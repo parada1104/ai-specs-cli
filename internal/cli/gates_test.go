@@ -382,7 +382,7 @@ func TestGatesPremergeResolvesTheChangeWithoutASlug(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, stdout, stderr := runGatesCLI(t, "gates", "premerge", "child", "--root", root)
+	code, stdout, stderr := runGatesCLI(t, "gates", "premerge", "--root", root)
 	if code != 1 || stdout != "" {
 		t.Fatalf("exit = %d, stdout = %q; want 1/empty", code, stdout)
 	}

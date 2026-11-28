@@ -163,13 +163,13 @@ func targetOf(worktree ledger.WorktreeStore, commonDir, branch, root string) tar
 	return targetDecision{Branch: branch, Target: gates.BaseRef(root, nil), Source: targetProjectDefault}
 }
 
-// targetValue is the target as a line prints it: `none` when the project default
-// resolves to no ref at all, which is an answer and never a hidden empty string.
-func targetValue(decision targetDecision) string {
-	if decision.Target == "" {
+// targetValue is the target as a line prints it: `none` when it resolves to no ref
+// at all, which is an answer and never a hidden empty string.
+func targetValue(target string) string {
+	if target == "" {
 		return "none"
 	}
-	return decision.Target
+	return target
 }
 
 // targetSourceLabel names where the answer came from: the inference's recorded start
@@ -305,6 +305,6 @@ func targetReport(stdout, stderr io.Writer, asJSON bool, decision targetDecision
 		fmt.Fprintf(stdout, "%s\n", encoded)
 		return 0
 	}
-	fmt.Fprintf(stdout, "target: %s (%s)\n", targetValue(decision), targetSourceLabel(decision))
+	fmt.Fprintf(stdout, "target: %s (%s)\n", targetValue(decision.Target), targetSourceLabel(decision))
 	return 0
 }
