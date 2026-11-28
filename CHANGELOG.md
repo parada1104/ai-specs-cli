@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ai-specs changes next --root <repo> [--json]`: the one next step, the checkpoint the
   phase is heading to and its posture, then every blocker and every advice line, with
   the same exits as `changes status`.
+- `ai-specs changes target --root <repo> [--set <branch> [--reason <text>]] [--json]`:
+  records the branch this worktree's changes integrate into, inferred from where git
+  recorded the branch was cut from and overridden only by `--set`. `changes status`,
+  `changes next`, the local merge proof and `worktree-cleanup` read that one recorded
+  fact, so an epic's branches integrate into the epic instead of into the line the
+  epic itself integrates into.
+- `ai-specs changes tracker --root <repo> [--checkpoint <name>] [--link <item-id>
+  [--url <url>]] [--skip] [--decide <choice>] [--json]`: records the tracker answer
+  once — the provider item the agent created, the decline, or one reconciliation
+  decision — and reports the provider, mode, item and verdict, with the fact-based
+  recommendation on a disagreement. The provider's card/item stays the agent's job;
+  the CLI only records the link. A worktree that is not a change reports
+  `owed: nothing (workstream)` and writes nothing.
 - Postures and the merge-time refutations. `R3` (the product diff is over the size or
   module threshold), `R4` (a path declared in `high_risk_paths` is deleted) and `R5`
   (the plan declares an `S#` without verification evidence) are advice by default and
@@ -29,6 +42,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A workstream has no checkpoint, so no posture applies to it.
 
 ### Changed
+- The tracker `ledger_mode` is one provider-generic vocabulary, `always|ask|off`
+  (`warn` is the deprecated report-only value), with `ask` as the default once a
+  tracker is enabled. `off` now resolves from `TRACKER_LEDGER_MODE` and from
+  `[recipes.<tracker>.config] ledger_mode` (before it existed only through the
+  legacy `gate_mode`), and a stamped legacy `warn` no longer pins the posture: a
+  project with no explicit mode now asks instead of reporting. Without a terminal
+  an ask informs and continues, naming `ai-specs changes tracker --link`/`--skip`;
+  a disagreement prints the six decisions and the recommended one, and the chosen
+  decision is recorded once instead of re-asked. A worktree that is not a change
+  is never asked for a tracker item.
 - The ledger note for rows an older ai-specs wrote differently now names the file
   that answers.
 

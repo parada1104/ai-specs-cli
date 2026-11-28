@@ -128,8 +128,8 @@ adapter would declare the same shared mapping shape against the same comparator 
 need no core change.
 
 Adapter mapping is separate from Tracker-domain policy. `ledger_mode` / `gate_mode`
-decide *when* the ledger speaks (`always` / `ask` / `warn`) and stay out of the
-mapping surface; `[config.reconcile]` only declares *what* the recipe maps, and a
+decide *when* the ledger speaks (`always` / `ask` / `off`, with `warn` deprecated)
+and stay out of the mapping surface; `[config.reconcile]` only declares *what* the recipe maps, and a
 policy key smuggled into it is rejected. An absent or unbound adapter is dormant
 (`unbound` / `witness-missing`) or reports an explicit `unconfigured` comparison —
 never a default and never a guessed provider.
@@ -159,9 +159,16 @@ ever guessing a provider.
   grades with **no `openspec/` tree** and never infers tracker item closure from
   an OpenSpec archive: `archive-close` is the tracker item close boundary, not
   the spec archive.
-- **Modes.** One project `ledger_mode`: `always`, `ask`, or `warn` (default `warn`;
-  promotion is an explicit human configuration change). `ask` opt-out is
-  checkpoint-scoped, so the next checkpoint prompts again.
+- **Modes.** One provider-generic project `ledger_mode`: `always`, `ask`, or `off`
+  (default `ask` once a tracker is enabled; `warn` stays accepted as the
+  deprecated report-only value). `off` disables every tracker checkpoint, and a
+  project with no tracker bound is dormant, which is `off` too. An `ask` is
+  answered once and recorded through `ai-specs changes tracker`: without a
+  terminal it informs and continues, naming `--link <item-id>` after creating the
+  provider's card/item or `--skip` for the decline, and a decline covers the rest
+  of the lifecycle. A disagreement is answered with one of the six decisions
+  (`--decide <choice>`) that the gate recommends from the facts. A worktree that
+  is not a change is never asked for an item.
 - **Dormancy is `doctor` only.** A `tracker-ledger` check reports `unbound` (INFO),
   `ambiguous` / `declared-not-bound` / missing witness / recorded conflict (WARN),
   and infrastructure failure (ERROR). The runtime brief gains no dormancy line.

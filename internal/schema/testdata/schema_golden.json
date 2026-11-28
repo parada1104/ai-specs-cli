@@ -1047,13 +1047,14 @@
       "validation": {}
      },
      "ledger_mode": {
-      "default": "warn",
+      "default": "ask",
       "enum": [
        "always",
        "ask",
+       "off",
        "warn"
       ],
-      "help_text": "Canonical Tracker ledger mode: always (strictest verdict; the Plan Build work-start checkpoint may still block on it), ask (prompt at each checkpoint; an opt-out is lifecycle-scoped), or warn (report on stderr — default). Tracker checkpoints never block source changes: a block/ask/needs-item is reported and the host continues. Overrides gate_mode when set; gate_mode off still skips the Tracker checkpoints.",
+      "help_text": "Canonical Tracker ledger mode, provider-generic: always (strictest verdict), ask (default once a tracker is enabled: each checkpoint asks and the answer is recorded once with `ai-specs changes tracker`), or off (the tracker is dormant and its checkpoints are skipped). warn is the deprecated report-only value. Tracker checkpoints never block source changes: a block/ask/needs-item is reported and the host continues. Overrides gate_mode when set; gate_mode off still skips the Tracker checkpoints.",
       "type": "string",
       "validation": {}
      },

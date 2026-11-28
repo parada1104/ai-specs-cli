@@ -781,15 +781,6 @@ func statusReviewFacts(root, baseSHA string) []statusFact {
 	return []statusFact{knownFact("receipt", value, statusSourceReceipt)}
 }
 
-// statusTargetValue is the target as the human report prints it: `none` when the
-// project default resolves to no ref at all, which is an answer and never a blank.
-func statusTargetValue(report statusReport) string {
-	if report.Target == "" {
-		return "none"
-	}
-	return report.Target
-}
-
 // statusFind returns the named fact, nil when the section was not reported.
 func statusFind(facts []statusFact, name string) *statusFact {
 	for i := range facts {
@@ -834,7 +825,7 @@ func statusLines(report statusReport) string {
 		statusFactValue(report.Worktree, "base"),
 		statusDivergenceLine(report.Worktree),
 	)
-	fmt.Fprintf(&out, "target:   %s (%s)\n", statusTargetValue(report),
+	fmt.Fprintf(&out, "target:   %s (%s)\n", targetValue(report.Target),
 		report.TargetSource)
 	fmt.Fprintf(&out, "phase:    %s — %s\n", report.Phase, report.Why)
 	if len(report.Plan) > 0 {

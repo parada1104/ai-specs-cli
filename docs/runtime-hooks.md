@@ -116,10 +116,12 @@ sync and why a hook cannot disagree with the manifest it was synced from.
   `gate_scope`, `repo_topology`, `protected`, `worktrees_dir` and
   `integration_branch`; `WORKTREE_GATE_MODE` remains a one-shot process override.
 - `trello-mcp-workflow`: `[tracker_gate].gate_mode` carries the legacy hint
-  (default `warn`), and `TRACKER_CARD_GATE_MODE` is the one-shot env override.
-  The ledger `ledger_mode` is not stamped: the checkpoint hosts read it from
-  `ai-specs/ai-specs.toml` at runtime (falling back to `gate_mode`), and
-  `TRACKER_LEDGER_MODE` is the one-shot override.
+  (default `warn`; a stamped `warn` no longer pins the posture, so the resolver
+  falls through to `ask` unless `off`/`always` was stamped), and
+  `TRACKER_CARD_GATE_MODE` is the one-shot env override. The ledger `ledger_mode`
+  is not stamped: the checkpoint hosts read it from `ai-specs/ai-specs.toml` at
+  runtime (falling back to `gate_mode`), and `TRACKER_LEDGER_MODE` is the one-shot
+  override.
 - `plan-build-flow`: reads no policy from the snapshot; its rule is the change
   folder itself.
 
@@ -241,7 +243,10 @@ by declaring a `[config.reconcile]` **adapter** mapping in the project manifest,
 while `ledger_mode` / `gate_mode` stay Tracker-domain policy. The tracker
 lifecycle host is `ai-specs tracker-card-gate` invoked directly
 (`--root <root> --checkpoint pre-merge|archive-close`); `ai-specs gates premerge`
-is Plan Build's artifact-only guardian and never invokes the ledger.
+is Plan Build's artifact-only guardian and never invokes the ledger. The answer a
+checkpoint asks for is recorded by `ai-specs changes tracker` (`--link <item-id>`,
+`--skip`, or `--decide <choice>`), so the change-to-card link is a ledger fact and
+never a markdown requirement.
 
 | Checkpoint | Host |
 |---|---|
@@ -329,8 +334,10 @@ The verdict is computed from the durable binding witness at
 ledger; missing, unreadable, or unknown-version witnesses stay dormant
 (`witness-missing`) and never guess a provider. Mode comes from project config at
 `recipes.<witness recipe_id>.config`: the tracker `ledger_mode`
-(`always | ask | warn`, default `warn`) wins, and the legacy `gate_mode` maps
-forward (`off` → skip checkpoints, `warn` → `warn`, `always` → `always`). The recipe
+(`always | ask | off`, default `ask`, `warn` deprecated) wins, and the legacy
+`gate_mode` maps forward (`off` → skip checkpoints, `warn` → `warn`, `always` →
+`always`). A stamped legacy `warn` does not pin the posture: it falls through to
+`ask`, so a newly enabled tracker asks by default. The recipe
 id is read from the durable witness (the legacy literal is only the bridge's
 fallback), so a non-legacy provider recipe's own config drives the checkpoint. The
 worktree gate's own mode is never read as the ledger mode. `TRACKER_LEDGER_MODE` is

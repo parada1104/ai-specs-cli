@@ -302,17 +302,6 @@ func branchHeldByWorktree(records []worktreeRecord, branch, except string) bool 
 	return false
 }
 
-// closeLedgerBeforeRemoval closes the single open ledger item matching the
-// repository's common dir and the candidate branch, at archive-close.
-//
-// This is the automatic VCS-boundary close: it is independent of SDD, ODD, or a
-// named agent workflow, and it makes no provider or network call. Cleanup knows
-// only the common dir and the branch, so the ledger matches on those two fields
-// and ignores any stored change slug. A missing or already-closed item is a
-// no-op. An identity, store, or write failure returns an error so the caller
-// preserves the candidate: fail closed for destructive cleanup. Dry-run never
-// mutates the ledger, and a protected branch is never a cleanup candidate, so
-// neither is closed here.
 // cleanupTargets reads the open integration targets recorded for this clone, by
 // branch. An absent or unreadable store yields none: such a branch keeps the
 // project default, and an unreadable store already fails the close that precedes
@@ -335,6 +324,17 @@ func cleanupTargets(repoRoot string) map[string]string {
 	return targets
 }
 
+// closeLedgerBeforeRemoval closes the single open ledger item matching the
+// repository's common dir and the candidate branch, at archive-close.
+//
+// This is the automatic VCS-boundary close: it is independent of SDD, ODD, or a
+// named agent workflow, and it makes no provider or network call. Cleanup knows
+// only the common dir and the branch, so the ledger matches on those two fields
+// and ignores any stored change slug. A missing or already-closed item is a
+// no-op. An identity, store, or write failure returns an error so the caller
+// preserves the candidate: fail closed for destructive cleanup. Dry-run never
+// mutates the ledger, and a protected branch is never a cleanup candidate, so
+// neither is closed here.
 func closeLedgerBeforeRemoval(repoRoot, branch string, cfg cleanupConfig, out io.Writer) error {
 	if cfg.dryRun || branch == "" || isProtectedBranch(cfg.protected, branch) {
 		return nil

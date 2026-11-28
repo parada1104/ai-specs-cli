@@ -37,7 +37,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"ai-specs.dev/ai-specs/internal/gates"
+	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/tracker"
+	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
 	shared "ai-specs.dev/worktree-gate/shared"
 )
@@ -50,15 +53,29 @@ const (
 	trackerGateProdDirsEnv = "TRACKER_CARD_GATE_PATHS"
 	// trackerGateDefaultProdDirs is the host-only default of that env.
 	trackerGateDefaultProdDirs = "lib catalog bin src"
-	// trackerGateNoTerminal answers an ask checkpoint when /dev/tty is absent.
-	trackerGateNoTerminal = "%s: %s needs a decision but no terminal is available; " +
-		"no opt-out was recorded — Tracker advisory, continuing without blocking.\n"
+	// trackerGateNeedsItem is the generic advisory at a checkpoint that allows
+	// and reports a missing provider item: both answers are recorded once by the
+	// CLI verb, so the line names them instead of asking for a document.
+	trackerGateNeedsItem = "%s: needs-item at %s for %s — create the tracker %s and " +
+		"record it with %s, or record the decline with %s (Tracker advisory).\n"
+	// trackerGateNeedsItemAsk is the ask text when no terminal is available: it
+	// informs and continues, naming the two commands that record the answer once
+	// (S6).
+	trackerGateNeedsItemAsk = "%s: needs-item at %s for %s: create the tracker %s, then " +
+		"record it with %s, or record the decline with %s (Tracker advisory, continuing " +
+		"without blocking).\n"
+	// trackerGateConflictAsk is the ask text for a tracker-to-change disagreement
+	// when no terminal is available: it names the verb that records one of the six
+	// decisions (S7).
+	trackerGateConflictAsk = "%s: conflict at %s: record one of the six decisions with " +
+		"%s (Tracker advisory, continuing without blocking).\n"
 	// trackerGateNoTrackerSection is the strong advisory for a change whose
 	// planning document exists but has no ## Tracker section (S13): the cause is a
-	// plan nobody wrote the card into, which the generic needs-item line hides.
+	// plan nobody recorded the card into. It points at the CLI verb, which is the
+	// record, instead of asking for a document.
 	trackerGateNoTrackerSection = "%s: missing-tracker-section at %s for %s: %s has no " +
-		"## Tracker section — add `## Tracker` with `card_id` (or record the exemption " +
-		"in tracker.none); reported, never blocking (Tracker advisory).\n"
+		"## Tracker section — record the tracker %s with %s, or record the decline with " +
+		"%s (Tracker advisory).\n"
 )
 
 // trackerCardGateUsage is the verb's help text, on stdout for --help/-h.
@@ -91,12 +108,18 @@ const trackerCardGateHostUsage = "usage: ai-specs tracker-card-gate --root <proj
 type trackerGateVerdict struct {
 	Decision string `json:"decision"`
 	Reason   string `json:"reason"`
+	Mode     string `json:"mode"`
 	Active   bool   `json:"active"`
+	Item     *struct {
+		ItemID string `json:"item_id"`
+		URL    string `json:"url"`
+	} `json:"item"`
 	Identity struct {
 		Branch string  `json:"branch"`
 		Change *string `json:"change"`
 	} `json:"identity"`
 	Prompt *struct {
+		Reason   string `json:"reason"`
 		Evidence struct {
 			Local  string `json:"local"`
 			Remote string `json:"remote"`
@@ -110,9 +133,9 @@ type trackerGateVerdict struct {
 // runTrackerCardGate dispatches the two argv-selected modes.
 func runTrackerCardGate(home string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if trackerGateHostRequest(args) {
-		return runTrackerCardGateHost(home, args, stdout, stderr)
+		return runTrackerCardGateHost(home, args, stdin, stdout, stderr)
 	}
-	return runTrackerCardGateHook(home, stdin, stderr)
+	return runTrackerCardGateHook(home, stdin, stdout, stderr)
 }
 
 // trackerGateHostRequest reports whether argv selects the direct host mode. The
@@ -132,7 +155,7 @@ func trackerGateHostRequest(args []string) bool {
 
 // runTrackerCardGateHost parses the host grammar (verbatim messages and exit 2
 // on a usage error) and grades the requested checkpoint.
-func runTrackerCardGateHost(home string, args []string, stdout, stderr io.Writer) int {
+func runTrackerCardGateHost(home string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	usageError := func(message string) int {
 		fmt.Fprintf(stderr, "%s: %s\n", trackerGateName, message)
 		fmt.Fprint(stderr, trackerCardGateHostUsage)
@@ -201,7 +224,7 @@ func runTrackerCardGateHost(home string, args []string, stdout, stderr io.Writer
 		fmt.Fprintf(stderr, "%s: no git work tree at '%s'; failing open\n", trackerGateName, root)
 		return 0
 	}
-	trackerGateGrade(home, checkpoint, repoRoot, slug, stderr)
+	trackerGateGrade(home, checkpoint, repoRoot, slug, stdin, stdout, stderr)
 	return 0
 }
 
@@ -210,7 +233,7 @@ func runTrackerCardGateHost(home string, args []string, stdout, stderr io.Writer
 // runTrackerCardGateHook grades one pre-tool-use event. Every step fails open:
 // an unclassifiable event, a missing work tree, or a non-production target
 // simply exits 0 without grading.
-func runTrackerCardGateHook(home string, stdin io.Reader, stderr io.Writer) int {
+func runTrackerCardGateHook(home string, stdin io.Reader, stdout, stderr io.Writer) int {
 	event, err := io.ReadAll(stdin)
 	if err != nil {
 		return 0
@@ -256,7 +279,7 @@ func runTrackerCardGateHook(home string, stdin io.Reader, stderr io.Writer) int 
 		if !trackerGateProductionPath(rel) {
 			return 0
 		}
-		trackerGateGrade(home, "apply-start", repoRoot, "", stderr)
+		trackerGateGrade(home, "apply-start", repoRoot, "", stdin, stdout, stderr)
 		return 0
 	case "shell":
 		repoRoot, ok := trackerGateResolveRepo(cwd, "")
@@ -266,7 +289,7 @@ func runTrackerCardGateHook(home string, stdin io.Reader, stderr io.Writer) int 
 		for _, line := range lines[1:] {
 			action, _, _ := strings.Cut(line, "\t")
 			if action == "pr_create" {
-				trackerGateGrade(home, "pr-review", repoRoot, "", stderr)
+				trackerGateGrade(home, "pr-review", repoRoot, "", stdin, stdout, stderr)
 			}
 		}
 		return 0
@@ -366,7 +389,7 @@ func trackerGateResolveRepo(cwd, hint string) (string, bool) {
 // trackerGateGrade runs one checkpoint through the Go predicate and reports the
 // verdict. It never fails: the Tracker host is advisory, so a block or ask is
 // printed and the caller continues.
-func trackerGateGrade(home, checkpoint, root, slug string, stderr io.Writer) {
+func trackerGateGrade(home, checkpoint, root, slug string, stdin io.Reader, stdout, stderr io.Writer) {
 	var extra []string
 	evidence, done := trackerGateEvidence(root, slug)
 	if evidence != "" {
@@ -380,7 +403,9 @@ func trackerGateGrade(home, checkpoint, root, slug string, stderr io.Writer) {
 		// reported, because an empty verdict is not a pass and that silence is what
 		// S5 forbids.
 		mode := trackerGateMode(home, root)
-		if mode == "off" {
+		// `off` may come from the stamped hint or, since T9, from the env or the
+		// configured ledger_mode, which only the predicate's own skip line reports.
+		if mode == "off" || strings.HasPrefix(predicateErr, "worktree-gate: ledger_mode off;") {
 			return
 		}
 		line := fmt.Sprintf("%s: %s could not be graded", trackerGateName, checkpoint)
@@ -399,6 +424,11 @@ func trackerGateGrade(home, checkpoint, root, slug string, stderr io.Writer) {
 	if err := json.Unmarshal([]byte(out), &verdict); err != nil || verdict.Decision == "" {
 		return
 	}
+	if trackerGateWouldAnswer(verdict) && trackerGateWorkstream(root) {
+		// A worktree that is not a change owes nothing (S16): it opens no row and
+		// is never asked for an item, so the ask surfaces stay silent.
+		return
+	}
 	if trackerGateApplyStartBind(home, checkpoint, root, slug, verdict, stderr) {
 		return
 	}
@@ -415,7 +445,7 @@ func trackerGateGrade(home, checkpoint, root, slug string, stderr io.Writer) {
 		return
 	}
 	if verdict.Decision == "ask" {
-		trackerGateAsk(home, checkpoint, root, verdict, stderr)
+		trackerGateAsk(home, checkpoint, root, verdict, stdin, stdout, stderr)
 		return
 	}
 	if verdict.Active && verdict.Decision == "allow" && verdict.Reason == "needs-item" {
@@ -423,8 +453,9 @@ func trackerGateGrade(home, checkpoint, root, slug string, stderr io.Writer) {
 			fmt.Fprint(stderr, line)
 			return
 		}
-		fmt.Fprintf(stderr, "%s: needs-item at %s for %s — link or create the tracker item, or record the exemption (Tracker advisory).\n",
-			trackerGateName, checkpoint, trackerGateIdentity(verdict))
+		fmt.Fprintf(stderr, trackerGateNeedsItem, trackerGateName, checkpoint, trackerGateIdentity(verdict),
+			trackerGateItemNoun(trackerGateProvider(root)),
+			trackerGateLinkCommand(root, checkpoint), trackerGateSkipCommand(root, checkpoint))
 		return
 	}
 	if verdict.Active && verdict.Decision != "allow" {
@@ -443,7 +474,8 @@ func trackerGateMissingTrackerSection(checkpoint, root, slug, identity string) s
 		return ""
 	}
 	return fmt.Sprintf(trackerGateNoTrackerSection, trackerGateName, checkpoint, identity,
-		trackerGateDocumentPath(root, doc.Path))
+		trackerGateDocumentPath(root, doc.Path), trackerGateItemNoun(trackerGateProvider(root)),
+		trackerGateLinkCommand(root, checkpoint), trackerGateSkipCommand(root, checkpoint))
 }
 
 // trackerGateDocumentPath renders a planning document relative to the graded root
@@ -562,11 +594,12 @@ func trackerGateEvidence(root, slug string) (string, func()) {
 	return name, func() { _ = os.Remove(name) }
 }
 
-// trackerGateAsk offers the human opt-out for an ask verdict: it prints the
-// evidence sides and the legal choices, then reads one answer from the
-// terminal. Without a terminal it reports and proceeds. Every outcome is
-// advisory: the caller always continues.
-func trackerGateAsk(home, checkpoint, root string, verdict trackerGateVerdict, stderr io.Writer) {
+// trackerGateAsk offers the human answer for an ask verdict: it prints the
+// evidence sides and the legal choices, then records one answer. Without a
+// terminal it informs and continues, naming the CLI verb that records it (S6/S7).
+// Every outcome is advisory: the caller always continues.
+func trackerGateAsk(home, checkpoint, root string, verdict trackerGateVerdict, stdin io.Reader, stdout, stderr io.Writer) {
+	conflict := verdict.Prompt != nil && verdict.Prompt.Reason == "conflict"
 	if verdict.Prompt != nil {
 		evidence := verdict.Prompt.Evidence
 		for _, side := range []struct{ name, value string }{
@@ -578,15 +611,46 @@ func trackerGateAsk(home, checkpoint, root string, verdict trackerGateVerdict, s
 			fmt.Fprintf(stderr, "  %s: %s\n", side.name, trackerGateOr(side.value, "(unavailable)"))
 		}
 		fmt.Fprintf(stderr, "  choices: %s\n", strings.Join(verdict.Prompt.Choices, ", "))
+		if conflict {
+			choice, why := ledger.Recommend(ledger.Evidence{
+				Local: evidence.Local, Remote: evidence.Remote,
+				Code: evidence.Code, Git: evidence.Git,
+			})
+			fmt.Fprintf(stderr, "  recommended: %s — %s\n", choice, why)
+		}
+	}
+	if !isTTY(stdin, stdout) {
+		trackerGateAskWithoutTerminal(checkpoint, root, verdict, conflict, stderr)
+		return
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		fmt.Fprintf(stderr, trackerGateNoTerminal, trackerGateName, checkpoint)
+		trackerGateAskWithoutTerminal(checkpoint, root, verdict, conflict, stderr)
 		return
 	}
 	defer tty.Close()
+	reader := bufio.NewReader(tty)
+	if conflict {
+		fmt.Fprintf(stderr, "%s: decide %s (one of %s; Enter records nothing): ",
+			trackerGateName, checkpoint, strings.Join(verdict.Prompt.Choices, ", "))
+		answer, _ := reader.ReadString('\n')
+		choice := strings.TrimSpace(answer)
+		if !containsString(verdict.Prompt.Choices, choice) {
+			fmt.Fprintf(stderr, "%s: no decision recorded for %s — Tracker advisory, continuing without blocking.\n",
+				trackerGateName, checkpoint)
+			return
+		}
+		decide := fmt.Sprintf(`{"checkpoint":%q,"kind":"adjudicate","choice":%q}`, checkpoint, choice)
+		if rc := trackerGateDecide(home, checkpoint, root, decide, stderr); rc == 0 {
+			fmt.Fprintf(stderr, "%s: decision %s recorded for %s; proceeding.\n", trackerGateName, choice, checkpoint)
+			return
+		}
+		fmt.Fprintf(stderr, "%s: failed to record the %s decision — Tracker advisory, continuing without blocking.\n",
+			trackerGateName, checkpoint)
+		return
+	}
 	fmt.Fprintf(stderr, "%s: opt out of the %s checkpoint? [y/N] ", trackerGateName, checkpoint)
-	answer, _ := bufio.NewReader(tty).ReadString('\n')
+	answer, _ := reader.ReadString('\n')
 	switch strings.TrimSpace(answer) {
 	case "y", "Y", "yes", "YES", "Yes":
 		decide := fmt.Sprintf(`{"checkpoint":%q,"kind":"opt-out","choice":"continue"}`, checkpoint)
@@ -600,6 +664,20 @@ func trackerGateAsk(home, checkpoint, root string, verdict trackerGateVerdict, s
 	}
 	fmt.Fprintf(stderr, "%s: no opt-out recorded for %s — Tracker advisory, continuing without blocking.\n",
 		trackerGateName, checkpoint)
+}
+
+// trackerGateAskWithoutTerminal informs and continues, naming the command that
+// records the answer once: the two needs-item answers, or the six conflict
+// decisions. Nothing is fabricated for the human.
+func trackerGateAskWithoutTerminal(checkpoint, root string, verdict trackerGateVerdict, conflict bool, stderr io.Writer) {
+	if conflict {
+		fmt.Fprintf(stderr, trackerGateConflictAsk, trackerGateName, checkpoint,
+			trackerGateDecideCommand(root, checkpoint))
+		return
+	}
+	fmt.Fprintf(stderr, trackerGateNeedsItemAsk, trackerGateName, checkpoint, trackerGateIdentity(verdict),
+		trackerGateItemNoun(trackerGateProvider(root)),
+		trackerGateLinkCommand(root, checkpoint), trackerGateSkipCommand(root, checkpoint))
 }
 
 // trackerGateApplyStartBind records the card the change evidence names when the
@@ -645,7 +723,7 @@ func trackerGateBind(home, checkpoint, root string, item tracker.ProviderItem, i
 		"kind":        "bind",
 		"item_id":     item.CardID,
 		"url":         item.URL,
-		"native_type": "card",
+		"native_type": trackerGateItemNoun(trackerGateProvider(root)),
 		"change":      item.Change,
 	})
 	if err != nil {
@@ -686,6 +764,77 @@ func trackerGateBindFailed(checkpoint, identity, reason string) string {
 		line += " (" + reason + ")"
 	}
 	return line + " — needs-item; link or create the tracker item, or record the exemption (Tracker advisory)."
+}
+
+// trackerGateWouldAnswer reports whether a verdict would ask the human or report
+// a missing item. Only then is the workstream fact collected (S16).
+func trackerGateWouldAnswer(verdict trackerGateVerdict) bool {
+	return verdict.Decision == "ask" || verdict.Reason == "needs-item"
+}
+
+// trackerGateWorkstream reports whether this worktree is not a change at all. It
+// is the same fact collection the write gate and `changes status` grade, so the
+// tracker surfaces cannot disagree about what owes nothing.
+func trackerGateWorkstream(root string) bool {
+	mode := planbuild.ResolveRepo(root)
+	branch := planbuild.Branch(root)
+	change, _ := planbuild.ChangeFromBranch(branch)
+	facts := gates.WriteFactsFor(root, mode, change, "")
+	// The integration line is not a workstream: it owes no change artifact but it
+	// is the line changes merge into, so the gate keeps reporting there.
+	if statusIntegrationBranch(root, branch, facts.Base) != "" {
+		return false
+	}
+	return facts.Workstream
+}
+
+// trackerGateProvider names the tracker recipe the witness bound at root, "" when
+// the checkout has no bound tracker.
+func trackerGateProvider(root string) string {
+	common := ledger.PlanIdentityReadAt(root, nil).CommonDir
+	if common == "" {
+		return ""
+	}
+	return ledger.ReadBinding(ledger.WitnessPath(common)).RecipeID
+}
+
+// trackerGateItemNoun names the provider's item, so every line speaks the noun the
+// bound provider uses instead of assuming a Trello card.
+func trackerGateItemNoun(provider string) string {
+	switch {
+	case strings.Contains(provider, "trello"):
+		return "card"
+	case strings.Contains(provider, "jira"):
+		return "issue"
+	case strings.Contains(provider, "openproject"):
+		return "work package"
+	}
+	return "item"
+}
+
+// trackerGateLinkCommand is the command that records a provider item once.
+func trackerGateLinkCommand(root, checkpoint string) string {
+	return fmt.Sprintf("`ai-specs changes tracker --root %s --checkpoint %s --link <item-id>`", root, checkpoint)
+}
+
+// trackerGateSkipCommand is the command that records the decline once.
+func trackerGateSkipCommand(root, checkpoint string) string {
+	return fmt.Sprintf("`ai-specs changes tracker --root %s --checkpoint %s --skip`", root, checkpoint)
+}
+
+// trackerGateDecideCommand is the command that records one reconciliation choice.
+func trackerGateDecideCommand(root, checkpoint string) string {
+	return fmt.Sprintf("`ai-specs changes tracker --root %s --checkpoint %s --decide <choice>`", root, checkpoint)
+}
+
+// containsString reports whether list holds want.
+func containsString(list []string, want string) bool {
+	for _, value := range list {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }
 
 // trackerGateIdentity names the graded identity: its change slug when one is

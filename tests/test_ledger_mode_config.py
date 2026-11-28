@@ -3,12 +3,12 @@
 Covers three things at once:
 
 1. ``catalog/recipes/trello-mcp-workflow/recipe.toml`` declares the project
-   ``ledger_mode`` (``always|ask|warn``, default ``warn``).
+   ``ledger_mode`` (``always|ask|off``, default ``ask``, ``warn`` deprecated).
 2. The host boundary: the shell hosts forward the raw stamped legacy gate hint
    (``--ledger-gate-mode``) and never resolve a mode, never read the manifest,
    and never skip ``off`` themselves. Effective mode resolution
    (``TRACKER_LEDGER_MODE`` → witness-bound recipe ``ledger_mode`` → recipe
-   ``gate_mode`` → ``TRACKER_CARD_GATE_MODE`` → raw stamped hint → ``warn``,
+   ``gate_mode`` → ``TRACKER_CARD_GATE_MODE`` → a stamped off/always hint → ``ask``,
    with ``off`` disabling the checkpoint before grading) is owned by Go in
    ``ledger_mode.go`` / ``ledger_cmd.go`` and pinned by ``ledger_mode_test.go``
    and ``TestLedgerEffectiveModeResolutionViaCLI``.
@@ -197,7 +197,7 @@ class LedgerModeConfigTests(unittest.TestCase):
 
     # --- 5.2: the recipe declares the field ---
     #
-    # The declared default (`warn`) and enum (`always | ask | warn`) are pinned
+    # The declared default (`ask`) and enum (`always | ask | off | warn`) are pinned
     # natively by internal/sync mergeconfig_test.go
     # TestNativeMergeConfigRealCatalogSchema, which merges the real catalog
     # recipe and surfaces the enum in the rejection message.

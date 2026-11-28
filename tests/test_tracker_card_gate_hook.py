@@ -17,7 +17,7 @@ verdict, and assert:
   here;
 - the script still parses and runs under bash 3.2.
 
-Effective mode resolution (env -> witness recipe config -> raw hint -> warn, with
+Effective mode resolution (env -> witness recipe config -> raw hint -> ask, with
 `off` disabling the checkpoint) is Go-owned (``ledger_mode.go`` /
 ``ledger_cmd.go``) and pinned by ``ledger_mode_test.go`` and
 ``TestLedgerEffectiveModeResolutionViaCLI``; this suite asserts the transport
