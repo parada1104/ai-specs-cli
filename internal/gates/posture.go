@@ -17,6 +17,7 @@ package gates
 // not be read is never mistaken for one that was.
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -71,6 +72,16 @@ func LoadPosture(root string) Posture {
 	posture := Posture{Thresholds: DefaultThresholds}
 	manifest, err := config.LoadManifest(planbuild.ManifestPath(root))
 	if err != nil {
+		// A project that never wrote the manifest declares nothing, which is an answer.
+		// One whose manifest exists but cannot be read may well have opted into
+		// `require`, so the fallback posture is named instead of applied in silence.
+		var missing *config.ManifestNotFoundError
+		if !errors.As(err, &missing) {
+			posture.Notes = append(posture.Notes, fmt.Sprintf(
+				"%s could not be read (%v), so the posture is unknown: `advise` is the one applied "+
+					"and a declared `require` is not enforced until the manifest parses",
+				planbuild.ManifestRelPath, err))
+		}
 		return posture
 	}
 	_, _, cfg := config.RecipeConfigState(manifest, planbuild.RecipeID)
@@ -163,11 +174,13 @@ func thresholdValue(raw any) (int, bool) {
 type MergeFacts struct {
 	// Lines is added plus deleted lines over product paths, and Modules the distinct
 	// first path segments of those paths (`.` for a root file). SizeKnown reports
-	// whether git answered the numstat at all: an unanswered count is a note, never a
-	// pass and never a block.
-	Lines     int
-	Modules   int
-	SizeKnown bool
+	// whether git answered the numstat at all, and Unmeasured names the paths it
+	// answered without a line count (a binary file): an unmeasurable size is a note,
+	// never a pass and never a block.
+	Lines      int
+	Modules    int
+	SizeKnown  bool
+	Unmeasured []string
 	// Specs is how many `S#` requirements the change's plan declares, and
 	// Verification is the guardian's own verdict on its `## Verification` rows.
 	Specs        int
@@ -184,7 +197,7 @@ func MergeFactsFor(root string, facts WriteFacts) MergeFacts {
 	if facts.Change == "" || facts.Workstream {
 		return merge
 	}
-	if lines, ok := planbuild.DiffLines(root, facts.Base); ok {
+	if lines, unmeasured, ok := planbuild.DiffLines(root, facts.Base); ok {
 		merge.SizeKnown = true
 		modules := make(map[string]bool, len(lines))
 		for rel, count := range lines {
@@ -195,6 +208,11 @@ func MergeFactsFor(root string, facts WriteFacts) MergeFacts {
 			modules[firstSegment(rel)] = true
 		}
 		merge.Modules = len(modules)
+		for _, rel := range unmeasured {
+			if GradedPath(rel) && facts.Scope.Path(rel) {
+				merge.Unmeasured = append(merge.Unmeasured, rel)
+			}
+		}
 	}
 	for _, entry := range facts.Diff {
 		if entry.Status != "D" || !highRiskPattern(facts.HighRisk, entry.Path) {
@@ -230,12 +248,24 @@ func (f WriteFacts) MergeRefutations(merge MergeFacts, thresholds Thresholds) []
 // MergeNotes names the facts the merge-time rules could not observe, so a rule that
 // could not run is never indistinguishable from a rule that found nothing.
 func (f WriteFacts) MergeNotes(merge MergeFacts) []string {
-	if f.Workstream || f.Change == "" || merge.SizeKnown {
+	if f.Workstream || f.Change == "" {
 		return nil
 	}
-	return []string{"R3 was not applied: `git diff --numstat` against the base produced no usable " +
-		"answer (a shallow clone, no base ref, or no such history in this root), so the changed line " +
-		"and module counts of the product paths are unknown and the size threshold was not graded."}
+	var notes []string
+	if !merge.SizeKnown {
+		notes = append(notes, "R3 was not applied: `git diff --numstat` against the base produced no "+
+			"usable answer (a shallow clone, no base ref, or no such history in this root), so the "+
+			"changed line and module counts of the product paths are unknown and the size threshold "+
+			"was not graded.")
+	}
+	if len(merge.Unmeasured) > 0 {
+		notes = append(notes, fmt.Sprintf(
+			"R3 counted %s as zero changed line(s): git cannot measure their size (a binary file), so a "+
+				"change whose size lives there is under the line and module thresholds only by that "+
+				"silence — write the change's plan if its size is what the threshold is for.",
+			firstFew(merge.Unmeasured, 3)))
+	}
+	return notes
 }
 
 // sizeRefutation is R3: a `none` change over the project's line or module threshold.

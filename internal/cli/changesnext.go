@@ -132,6 +132,10 @@ func runChangesNext(args []string, stdout, stderr io.Writer) int {
 func nextLines(report statusReport) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "next: %s\n", report.Next)
+	// The base the answer was graded against, and where it came from: a branch cut from
+	// epic/x integrates into epic/x (T8b, S1), so a reader never assumes the project
+	// default answered.
+	fmt.Fprintf(&out, "target: %s (%s)\n", statusTargetValue(report), report.TargetSource)
 	if report.Checkpoint == "" {
 		// No checkpoint means no posture governs this worktree (S16): say so instead
 		// of leaving a reader to assume the default posture applied.

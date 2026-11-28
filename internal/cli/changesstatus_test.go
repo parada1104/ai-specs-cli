@@ -528,3 +528,37 @@ func TestChangesStatusTrackerNotApplicableOnlyWithoutARecipe(t *testing.T) {
 		})
 	}
 }
+
+// R2-posture-none-advice (T8b.4): a phase with no checkpoint is subject to no posture,
+// so the merge-time rules are neither collected nor advised for it — even when a rule
+// would have fired for the same worktree at the merge checkpoint.
+func TestChangesStatusPrintsNoAdviceWithoutACheckpoint(t *testing.T) {
+	root := t.TempDir()
+	gitTest(t, root, "init", "-q", "-b", "development")
+	gitTest(t, root, "config", "user.email", "status@example.invalid")
+	gitTest(t, root, "config", "user.name", "status")
+	flowWrite(t, root, "ai-specs/ai-specs.toml",
+		"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n")
+	flowWrite(t, root, "README.md", "base\n")
+	gitTest(t, root, "add", "-A")
+	gitTest(t, root, "commit", "-q", "-m", "base")
+	gitTest(t, root, "checkout", "-q", "-b", "feat/thing")
+	// A plan whose `## Specs` row has no `## Verification` behind it: R5 fires.
+	flowWrite(t, root, "odd/tasks/thing.md", changesPlan)
+	gitTest(t, root, "add", "-A")
+	gitTest(t, root, "commit", "-q", "-m", "plan: thing")
+	gitTest(t, root, "checkout", "-q", "development")
+	gitTest(t, root, "merge", "-q", "--ff-only", "feat/thing")
+	gitTest(t, root, "checkout", "-q", "feat/thing")
+
+	code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root)
+	if code != 0 || stderr != "" {
+		t.Fatalf("status = (%d, %q, %q), want a silent report", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "phase:    merged") {
+		t.Fatalf("report %q is not the merged phase this case needs", stdout)
+	}
+	if strings.Contains(stdout, "advice:") || strings.Contains(stdout, "posture:") {
+		t.Fatalf("report %q applies a posture to a phase with no checkpoint", stdout)
+	}
+}

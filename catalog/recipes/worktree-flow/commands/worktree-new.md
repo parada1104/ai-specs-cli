@@ -39,7 +39,18 @@ Resolve `repo_topology` from `[recipes.worktree-flow.config]` (default `auto`).
 2. Ensure `<worktrees_dir>/` (default `.worktrees/`) is listed in `.gitignore`
    at the **superproject** root (shared layout for all topologies).
 3. Create the worktree off the integration branch using the topology below.
-4. Do all file-writing work for the change inside that worktree.
+4. Record where the new branch integrates — run this **inside the new worktree**,
+   right after `git worktree add`:
+
+   ```bash
+   ai-specs changes target --root <worktree path>
+   ```
+
+   It records the integration target in the worktree ledger, inferred from the
+   branch the worktree was cut from: a branch created from `epic/x` integrates
+   into `epic/x`, not into the line the epic itself integrates into. Pass
+   `--set <branch>` to override the inference (`--reason <text>` records why).
+5. Do all file-writing work for the change inside that worktree.
 
 ### standalone / monorepo-apps
 

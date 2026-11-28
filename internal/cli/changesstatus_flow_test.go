@@ -120,7 +120,10 @@ func TestChangesStatusFlow(t *testing.T) {
 			keys = append(keys, key)
 		}
 		sort.Strings(keys)
-		want := []string{"advice", "blockers", "checkpoint", "next", "phase", "plan", "posture", "review", "tracker", "unknown", "why", "worktree"}
+		// `target`/`target_source` are the integration target the facts were graded
+		// against and where it came from (T8b, S1).
+		want := []string{"advice", "blockers", "checkpoint", "next", "phase", "plan", "posture", "review",
+			"target", "target_source", "tracker", "unknown", "why", "worktree"}
 		if strings.Join(keys, ",") != strings.Join(want, ",") {
 			t.Fatalf("--json keys = %v, want %v", keys, want)
 		}

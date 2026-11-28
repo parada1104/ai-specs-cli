@@ -19,16 +19,16 @@ first.
 
 - T8b.1 — The integration-target fact per worktree row, inferred from the branch it was
   cut from and recorded when the row is written; never guessed at removal time. Specs: S1.
-  route: pending. commit: pending.
+  route: inline (parent). commit: 987b98c1.
 - T8b.2 — The explicit CLI override, recorded as a worktree-ledger decision; it wins over
   the inference. The project's toml (`base_branch`/`integration_branch`) stays the default
-  and is never rewritten. Specs: S1. route: pending. commit: pending.
+  and is never rewritten. Specs: S1. route: gentle-ai-worker (context backstop). commit: see L8.
 - T8b.3 — Consumers: `changes status`/`next` (the `integration` phase and the merge
   proof), the local merge proof and `worktree-cleanup` read the per-worktree target;
   `gates premerge` applies the `require` posture (carried from T8 L7). Specs: S1, S16.
-  route: pending. commit: pending.
+  route: gentle-ai-worker. commit: see L8.
 - T8b.4 — Carried from T8 (L3 below): resolve or re-carry each one with a reason.
-  route: pending. commit: pending.
+  route: gentle-ai-worker (all five resolved). commit: see L8.
 - T8b.5 — Validation: real flow (a branch cut from `epic/x` reports `epic/x` and is proven
   merged only into it; the override wins; a project without either keeps the toml default;
   cleanup removes a worktree merged into its own target and keeps one merged only into the
@@ -118,3 +118,53 @@ first.
     (`plan-build-gate`) keeps the project base: not touched in T8b (hot path).
   - Compatibility: an older binary that saves the worktree section drops `targets`
     (unknown field); accepted, versions ship together.
+- **L7** — T8b.2/T8b.3/T8b.4 implemented test-first. Files (lines added, net):
+  `internal/cli/changestarget.go` (new, 310) with the verb `changes target` (inference
+  recorded once, `--set` override with `--reason`, detached/self/unknown-branch refusals
+  before any store write, `--json` `{branch,target,source,from,reason,recorded}`), the
+  shared `targetDecision`/`targetOf`/`gatesTarget` helpers; `internal/cli/cli.go` +12/-5
+  (route + arm); `internal/cli/changes.go` +6 and `internal/cli/help.txt` +1 (family and
+  root usage, with `tests/parity/parity.py` N20 and `parityHelpSnapshot` adding the
+  matching normalization); `internal/cli/changesstatus.go` +61/-29 (the target as the
+  collection's base via `WriteFactsFor(..., base)`, `target:`/`target_source` in the
+  report and `--json`, and R2-posture-none-advice: the merge facts and R3-R5 are collected
+  only when the phase has a checkpoint); `internal/cli/changesnext.go` +5 (`target:` line);
+  `internal/cli/gates.go` +44/-2 (recorded target as base when no `--base`, posture applied:
+  `require` makes R3-R5 blockers with exit 2, advise prints them as NOTE); the doc
+  `catalog/recipes/worktree-flow/commands/worktree-new.md` step 4 (`changes target` right
+  after `git worktree add`). Advisories: R2-next-test-duplicate-call (duplicate
+  `nextFlowRun` dropped, comment moved), R2-posture-none-advice, R2-root-comment-merged
+  (both doc comments restored), R3-001 (`internal/gates/posture.go`: an unreadable or
+  malformed manifest, not an absent one, notes that `advise` was applied and a declared
+  `require` is unenforced), R3-002 (`internal/planbuild/git.go` `DiffLines` returns the
+  paths git cannot measure and refuses an unreadable numstat; `MergeFacts.Unmeasured` +
+  `MergeNotes` name them instead of counting a binary as zero).
+  Tests added: `internal/cli/changestarget_test.go` (inference recorded and idempotent,
+  project default writes nothing, override wins and never rewrites the toml, three
+  refusals byte-identical, remote-tracking override accepted, argument errors, route and
+  family usage), `internal/cli/changesstatus_target_test.go` (status reads the target as
+  base, the epic's 1200 lines leave the child's diff and R3 stops advising, `--json`
+  target/target_source, override wins; next prints the target),
+  `internal/cli/changesstatus_test.go` (+R2-posture-none-advice: a merged phase prints no
+  advice; the flow test's pinned `--json` key list gains target/target_source),
+  `internal/cli/gates_test.go` (+the recorded target is the premerge base and `--base`
+  still wins; +required posture exits 2 with the R3 blocker),
+  `internal/gates/posture_test.go` (+R3-001, +R3-002),
+  `catalog/recipes/worktree-flow/gate/runner/cleanup_test.go` (+
+  `TestCleanupProvesAgainstTheRecordedTarget`: merged into the project base only is kept,
+  merged into `epic/x` is eligible, and the `epic/x` worktree is skipped as an integration
+  target — this one passed on the committed T8b.1 code, so no defect was found there).
+  RED observed: `undefined: routeChangesTarget` before the verb existed; status/next
+  reporting the project default and grading the epic's work before the target was read;
+  premerge printing no R3 and exiting 0 before the target/posture wiring; `MergeFacts has
+  no field Unmeasured`; and, by temporarily reverting only the guard, `advice: R5` beside
+  a phase with no checkpoint and `an unreadable manifest selected the advise posture in
+  silence`.
+  Validation: root module `go build ./...` + `go vet ./...` clean; `go test ./...` fails
+  only on the pre-existing environment oracles — the three frozen at 0.28.0
+  (`TestDifferentialSmoke`, `TestRecipeConfigureDifferentialAgainstScript`,
+  `TestSkillsAddDifferentialAgainstShell`) and the python3-dependent parity tests in
+  `internal/toml`/`internal/target` (`TestParseDifferentialCorpus`,
+  `TestDateTimePythonParity`, `TestBigIntPythonParity`,
+  `TestPyReprNestedDepthDifferential`), all reproduced on the base commit 987b98c1 in a
+  scratch copy. Gate module `go vet ./...` + `go test ./...` clean. `gofmt -l` clean.
