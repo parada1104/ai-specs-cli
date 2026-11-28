@@ -137,6 +137,34 @@ func TestChangesTrackerInvalidDecideLeavesTheLedgerUntouched(t *testing.T) {
 	}
 }
 
+// With the tracker off, an answer cannot be recorded: each action is refused with exit
+// 1 and the store stays byte-identical, instead of reporting an unperformed record.
+// The bare report still answers `mode: off`.
+func TestChangesTrackerOffRefusesEveryAnswer(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, false)
+	home := t.TempDir()
+	t.Setenv("TRACKER_LEDGER_MODE", "off")
+	before := readLedgerBytes(t, common)
+
+	for _, action := range [][]string{{"--link", "card-9"}, {"--skip"}, {"--decide", "local"}} {
+		args := append([]string{"tracker", "--root", repo, "--checkpoint", "pre-merge"}, action...)
+		code, stdout, stderr := runChangesTrackerCLI(t, home, args...)
+		want := "changes tracker: ledger_mode is off, so " + action[0] + " was not recorded; " +
+			"enable the tracker ledger (ledger_mode always or ask) first\n"
+		if code != 1 || stdout != "" || stderr != want {
+			t.Fatalf("%v under off = (%d, %q, %q), want (1, %q, %q)", action, code, stdout, stderr, "", want)
+		}
+	}
+	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
+		t.Fatalf("an answer under off rewrote the ledger")
+	}
+	code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo)
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "mode: off\n") || strings.Contains(stdout, "recorded:") {
+		t.Fatalf("report under off = (%d, %q, %q), want mode: off and nothing recorded", code, stdout, stderr)
+	}
+}
+
 // Every grammar refusal is a usage error: exit 2, nothing on stdout.
 func TestChangesTrackerRejectsUsageErrors(t *testing.T) {
 	repo, _, _ := trackerGateFixtureRepo(t)

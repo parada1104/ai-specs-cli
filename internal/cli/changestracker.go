@@ -288,9 +288,15 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 				trackerGateOr(errLine, "the ledger refused the answer"))
 			return 2
 		}
-		// A resolved `off` is the one silent success: the checkpoint is disabled.
+		// A resolved `off` skips the checkpoint before any write, so an answer was not
+		// recorded: say so and fail rather than report an unperformed record.
+		if action != "" {
+			fmt.Fprintf(stderr, "changes tracker: ledger_mode is off, so --%s was not recorded; "+
+				"enable the tracker ledger (ledger_mode always or ask) first\n", action)
+			return 1
+		}
 		return changesTrackerPrint(stdout, stderr, request.asJSON, changesTrackerReport{
-			Provider: provider, Mode: "off", Decision: ledger.DecisionDormant, Recorded: action,
+			Provider: provider, Mode: "off", Decision: ledger.DecisionDormant,
 		})
 	}
 	var verdict trackerGateVerdict
