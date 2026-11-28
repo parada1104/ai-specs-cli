@@ -35,9 +35,11 @@ type WorktreeDecision struct {
 	Note       string `json:"note"`
 }
 
-// WorktreeStore is the worktree section: the lifecycle rows.
+// WorktreeStore is the worktree section: the lifecycle rows and the integration
+// target decisions (target.go).
 type WorktreeStore struct {
-	Items []WorktreeItem `json:"items"`
+	Items   []WorktreeItem   `json:"items"`
+	Targets []WorktreeTarget `json:"targets,omitempty"`
 }
 
 // OpenItems returns the open rows for key in stored order.

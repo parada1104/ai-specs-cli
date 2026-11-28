@@ -37,9 +37,10 @@ first.
 
 ## Allowed edit surfaces
 
-To be confirmed when T8b starts (expected: `internal/cli/`, `internal/gates/`,
-`internal/planbuild/`, `catalog/recipes/worktree-flow/gate/ledger/`,
-`catalog/recipes/worktree-flow/gate/runner/`, `tests/`, `odd/tasks/change-ledger-t8b.md`).
+`internal/cli/`, `internal/gates/`, `internal/planbuild/`,
+`catalog/recipes/worktree-flow/gate/ledger/`, `catalog/recipes/worktree-flow/gate/runner/`,
+`catalog/recipes/worktree-flow/commands/worktree-new.md`, `tests/`,
+`odd/tasks/change-ledger-t8b.md`.
 
 ## Log
 
@@ -82,3 +83,38 @@ To be confirmed when T8b starts (expected: `internal/cli/`, `internal/gates/`,
   suite directly (`python3 -m unittest discover -s tests -p 'test_*.py'`, ~10 min, one
   pre-existing failure `test_skill_never_recommends_delete_branch`); a merge retires the
   worktree and the cwd; `gentle_review` needs a full 40-character `baseRef`.
+- **L5** — Mandate for T8b, verbatim (Robert): «implementar → GREEN → commit → validar con
+  flujo real y RED → revisión nativa; si se traba (paso de validación, presupuesto de
+  diff, etc.) no insistas: avísame con la línea LISTO REVISAR-T8b y reviso yo.» Context,
+  verbatim: «el caso típico es una épica: las ramas que salen de epic/x deben integrar en
+  epic/x, no en development; la épica integra en development. El destino es un hecho del
+  ledger de worktree (inferido de la rama de origen, override por CLI), no del toml (que
+  viaja a development al mergear la épica).» Rebased onto `development@c0cf0ceb`.
+- **L6** — Design decisions (exploration found worktree rows are lazy: written only by the
+  gate's `ledger --write` at apply-start, i.e. only for tracker-backed changes; nothing
+  recorded the cut-from branch):
+  - The target is its own entry in the worktree section, `WorktreeStore.Targets
+    []WorktreeTarget{common_dir, branch, target, source inferred|override, from, reason,
+    at, closed}` (`gate/ledger/target.go`). One open decision per commonDir+branch; a new
+    one closes the previous (history kept). `TargetFor`, `OpenTargets`, `RecordTarget`.
+  - Inference = git's own recorded fact: the first line of
+    `<common>/logs/refs/heads/<branch>`, `branch: Created from <start>`, mapped to a local
+    branch, or a remote-tracking ref minus its remote. HEAD, a sha, a start that names no
+    branch now, or the branch itself infer nothing (the toml default applies).
+  - Recorded (a) automatically when `ApplyWrite` writes a branch's first row (T8b.1 as
+    written) and (b) by the new verb `ai-specs changes target --root <r>` (records the
+    inference if no open decision; idempotent), which `/worktree-new` runs right after
+    `git worktree add`. `--set <branch> [--reason <t>]` records the override (T8b.2); it
+    replaces any differing open decision; an inference never replaces an open decision.
+  - Cleanup closes the branch's open target in `CloseBranchItem` (same locked save), so a
+    reused branch name never inherits it.
+  - `worktree-cleanup` reads the open targets once per pass; each linked worktree and
+    stale branch is proven against its own target (candidates resolved once per target);
+    every recorded target joins the protected set, and a linked worktree whose branch is a
+    recorded target is skipped (`integration target of an open branch`). Absent store →
+    no targets → project default; an unreadable store already fails the pre-removal close.
+  - `changes status`/`next` and `gates premerge` use the recorded target as their base
+    (in place of `git-pr-flow base_branch`) and print it with its source. The write gate
+    (`plan-build-gate`) keeps the project base: not touched in T8b (hot path).
+  - Compatibility: an older binary that saves the worktree section drops `targets`
+    (unknown field); accepted, versions ship together.
