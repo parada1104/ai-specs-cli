@@ -437,3 +437,21 @@ func TestMergeNotesAnUnmeasurableSize(t *testing.T) {
 		t.Fatalf("notes = %v, want one naming R3 and the unmeasurable path", notes)
 	}
 }
+
+// A binary-only change still spans its modules: R3's breadth rule fires on it.
+func TestR3CountsUnmeasuredPathsTowardModules(t *testing.T) {
+	root := postureRepo(t, postureManifest(""), nil)
+	for _, module := range []string{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"} {
+		writeFile(t, filepath.Join(root, module, "asset.bin"), "\x00\x01"+strings.Repeat("\x00", 32))
+	}
+	gitRun(t, root, "add", "-A")
+	gitRun(t, root, "commit", "-q", "-m", "assets")
+	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	merge := MergeFactsFor(root, facts)
+	if merge.Modules != 6 || len(merge.Unmeasured) != 6 {
+		t.Fatalf("merge facts = %+v, want 6 unmeasured paths over 6 modules", merge)
+	}
+	if postureRefutation(facts.MergeRefutations(merge, DefaultThresholds), "R3") == nil {
+		t.Fatal("a binary-only change over the module threshold escaped R3")
+	}
+}

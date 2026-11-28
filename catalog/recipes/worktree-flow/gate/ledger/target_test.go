@@ -37,7 +37,7 @@ func TestInferTargetReadsTheRecordedStartPoint(t *testing.T) {
 		ok           bool
 	}{
 		{"feat/child", "epic/x", true},
-		{"feat/remote-child", "epic/y", true},
+		{"feat/remote-child", "origin/epic/y", true},
 		{"feat/from-sha", "", false},
 		{"no/such", "", false},
 	}
@@ -78,6 +78,42 @@ func TestRecordTargetOverrideWinsAndInferenceNeverReplaces(t *testing.T) {
 	}
 	if len(file.Worktree.Targets) != 2 || file.Worktree.Targets[0].Closed == "" {
 		t.Fatalf("history must keep the closed inference: %+v", file.Worktree.Targets)
+	}
+}
+
+// A name deleted and recreated outside cleanup is a new branch: the old decision no
+// longer answers, and the new inference replaces it.
+func TestRecreatedBranchNeverInheritsItsTarget(t *testing.T) {
+	root, common := targetRepo(t)
+	loc := LedgerAt(common)
+	now := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+	if applied, _, err := RecordTarget(loc, WorktreeTarget{CommonDir: common, Branch: "feat/child",
+		Target: "epic/x", Source: TargetInferred}, now); err != nil || !applied {
+		t.Fatalf("record: %v %v", applied, err)
+	}
+	for _, args := range [][]string{{"branch", "-D", "feat/child"}, {"commit", "-q", "--allow-empty", "-m", "next"},
+		{"branch", "feat/child", "development"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	file, _, _ := loc.Load()
+	if got, ok := file.Worktree.TargetFor(common, "feat/child"); ok {
+		t.Fatalf("the recreated branch inherited %+v", got)
+	}
+	if len(file.Worktree.OpenTargets()) != 0 {
+		t.Fatal("a stale decision still protects its target")
+	}
+	if applied, _, _ := RecordTarget(loc, WorktreeTarget{CommonDir: common, Branch: "feat/child",
+		Target: "development", Source: TargetInferred}, now); !applied {
+		t.Fatal("the new incarnation's inference must be recorded")
+	}
+	file, _, _ = loc.Load()
+	if got, ok := file.Worktree.TargetFor(common, "feat/child"); !ok || got.Target != "development" {
+		t.Fatalf("TargetFor = %+v, %v", got, ok)
 	}
 }
 

@@ -217,6 +217,8 @@ func TestChangesTargetSetRefusalsLeaveTheLedgerUntouched(t *testing.T) {
 	gitTest(t, root, "update-ref", "refs/remotes/origin/epic/y", "HEAD")
 	if code, stdout, stderr := targetRun(t, root, "--set", "origin/epic/y"); code != 0 {
 		t.Fatalf("target --set origin/epic/y = (%d, %q, %q), want it accepted", code, stdout, stderr)
+	} else if !strings.Contains(stdout, "target: origin/epic/y (override)") {
+		t.Fatalf("stdout = %q, want the remote-qualified ref recorded as given", stdout)
 	}
 }
 

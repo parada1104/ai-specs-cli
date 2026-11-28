@@ -207,12 +207,15 @@ func MergeFactsFor(root string, facts WriteFacts) MergeFacts {
 			merge.Lines += count
 			modules[firstSegment(rel)] = true
 		}
-		merge.Modules = len(modules)
+		// A path git cannot measure still spans its module: breadth never shrinks
+		// because a line count is unknown.
 		for _, rel := range unmeasured {
 			if GradedPath(rel) && facts.Scope.Path(rel) {
 				merge.Unmeasured = append(merge.Unmeasured, rel)
+				modules[firstSegment(rel)] = true
 			}
 		}
+		merge.Modules = len(modules)
 	}
 	for _, entry := range facts.Diff {
 		if entry.Status != "D" || !highRiskPattern(facts.HighRisk, entry.Path) {

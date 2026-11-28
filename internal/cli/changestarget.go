@@ -250,13 +250,6 @@ func runChangesTarget(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stderr, refusal)
 			return 2
 		}
-		// A remote-tracking name is recorded as the branch it tracks, the same form an
-		// inference records, so cleanup protects and proves against one spelling.
-		if !planbuild.RefExists(root, "refs/heads/"+request.set) {
-			if _, rest, ok := strings.Cut(request.set, "/"); ok && rest != "" && rest != branch {
-				request.set = rest
-			}
-		}
 		decision := targetDecision{Branch: branch, Target: request.set, Source: ledger.TargetOverride,
 			Reason: request.reason}
 		applied, report, err := ledger.RecordTarget(loc, ledger.WorktreeTarget{

@@ -472,7 +472,10 @@ func TestGatesPremergeNotesARefutationItCouldNotApply(t *testing.T) {
 		if stderr != gatesNotePrefix+"the explicit `--base no-such-ref` does not resolve to a commit "+
 			"in this root, so there is no diff to grade. Pass a ref that exists "+
 			"(`git rev-parse --verify no-such-ref`) or omit `--base` to use the project's base "+
-			"branch.\n" {
+			"branch.\n"+"premerge-guardian: NOTE: R3 was not applied: `git diff --numstat` "+
+			"against the base produced no usable answer (a shallow clone, no base ref, or no such "+
+			"history in this root), so the changed line and module counts of the product paths are "+
+			"unknown and the size threshold was not graded.\n" {
 			t.Fatalf("stderr = %q, want the note naming the unresolved --base", stderr)
 		}
 	})

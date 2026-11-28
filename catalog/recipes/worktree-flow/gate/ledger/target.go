@@ -32,31 +32,71 @@ type WorktreeTarget struct {
 	Source    string `json:"source"`
 	From      string `json:"from,omitempty"`
 	Reason    string `json:"reason,omitempty"`
-	At        string `json:"at"`
-	Closed    string `json:"closed,omitempty"`
+	// Born is the branch incarnation the decision belongs to (BranchBirth): a name
+	// deleted and recreated outside cleanup never inherits its predecessor's target.
+	Born   string `json:"born,omitempty"`
+	At     string `json:"at"`
+	Closed string `json:"closed,omitempty"`
 }
 
-// TargetFor returns the open target decision for commonDir+branch.
+// TargetFor returns the open target decision for commonDir+branch that belongs to
+// the branch's current incarnation.
 func (s WorktreeStore) TargetFor(commonDir, branch string) (WorktreeTarget, bool) {
 	for i := len(s.Targets) - 1; i >= 0; i-- {
 		t := s.Targets[i]
 		if t.Closed == "" && t.CommonDir == commonDir && t.Branch == branch {
-			return t, true
+			return t, t.current()
 		}
 	}
 	return WorktreeTarget{}, false
 }
 
-// OpenTargets returns every open target decision, for callers that must protect
-// each recorded target from removal.
+// OpenTargets returns every open decision of a current incarnation, for callers
+// that must protect each recorded target from removal.
 func (s WorktreeStore) OpenTargets() []WorktreeTarget {
 	var open []WorktreeTarget
 	for _, t := range s.Targets {
-		if t.Closed == "" {
+		if t.Closed == "" && t.current() {
 			open = append(open, t)
 		}
 	}
 	return open
+}
+
+// current reports whether the decision still belongs to the branch that bears the
+// name: an unreadable birth now (an expired reflog) cannot disprove it, a different
+// one does.
+func (t WorktreeTarget) current() bool {
+	if t.Born == "" {
+		return true
+	}
+	born := BranchBirth(t.CommonDir, t.Branch)
+	return born == "" || born == t.Born
+}
+
+// BranchBirth identifies a branch incarnation by the first entry of its reflog (the
+// commit and the time git created it); "" when there is no reflog to read. Deleting
+// a branch deletes its reflog, so a recreated name gets a new birth.
+func BranchBirth(commonDir, branch string) string {
+	line := firstReflogLine(commonDir, branch)
+	fields := strings.Fields(strings.SplitN(line, "\t", 2)[0])
+	if len(fields) < 5 {
+		return ""
+	}
+	return fields[1] + " " + fields[len(fields)-2]
+}
+
+func firstReflogLine(commonDir, branch string) string {
+	if commonDir == "" || branch == "" {
+		return ""
+	}
+	f, err := os.Open(filepath.Join(commonDir, "logs", "refs", "heads", filepath.FromSlash(branch)))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	line, _ := bufio.NewReader(f).ReadString('\n')
+	return strings.TrimRight(line, "\n")
 }
 
 // closeTargets closes the open decisions for commonDir+branch and reports whether
@@ -83,30 +123,23 @@ func (s *WorktreeStore) recordInferredTarget(commonDir, branch, at string) bool 
 	if !ok {
 		return false
 	}
+	s.closeTargets(commonDir, branch, at)
 	s.Targets = append(s.Targets, WorktreeTarget{CommonDir: commonDir, Branch: branch,
-		Target: target, Source: TargetInferred, From: from, At: at})
+		Target: target, Source: TargetInferred, From: from, Born: BranchBirth(commonDir, branch), At: at})
 	return true
 }
 
 // InferTarget reads the start point git recorded when branch was created (the first
 // entry of its reflog, "branch: Created from <start>") and maps it to a branch name:
-// a local branch as is, a remote-tracking ref without its remote. HEAD, a commit id,
+// a local branch as is, a remote-tracking ref with its remote (origin/epic/x), so the
+// proof runs against exactly the ref the branch was cut from. HEAD, a commit id,
 // a start point that no longer names a branch, and the branch itself (a checkout of
 // its own remote counterpart) infer nothing.
 func InferTarget(commonDir, branch string) (target, from string, ok bool) {
 	if commonDir == "" || branch == "" {
 		return "", "", false
 	}
-	f, err := os.Open(filepath.Join(commonDir, "logs", "refs", "heads", filepath.FromSlash(branch)))
-	if err != nil {
-		return "", "", false
-	}
-	defer f.Close()
-	line, err := bufio.NewReader(f).ReadString('\n')
-	if err != nil && line == "" {
-		return "", "", false
-	}
-	_, msg, found := strings.Cut(strings.TrimRight(line, "\n"), "\t")
+	_, msg, found := strings.Cut(firstReflogLine(commonDir, branch), "\t")
 	from, found2 := strings.CutPrefix(msg, "branch: Created from ")
 	from = strings.TrimSpace(from)
 	if !found || !found2 || from == "" {
@@ -127,7 +160,7 @@ func branchOfStart(commonDir, start string) string {
 	remoteRef := strings.TrimPrefix(start, "refs/remotes/")
 	if remote, rest, ok := strings.Cut(remoteRef, "/"); ok && remote != "" && rest != "" &&
 		refExists(commonDir, "refs/remotes/"+remoteRef) {
-		return rest
+		return remoteRef
 	}
 	return ""
 }
@@ -161,6 +194,7 @@ func RecordTarget(loc StoreLocation, t WorktreeTarget, now time.Time) (bool, Sto
 			}
 		}
 		t.At = rfc3339Stamp(now)
+		t.Born = BranchBirth(t.CommonDir, t.Branch)
 		file.Worktree.closeTargets(t.CommonDir, t.Branch, t.At)
 		file.Worktree.Targets = append(file.Worktree.Targets, t)
 		saveReport, err := loc.Save(file, SectionWorktree)

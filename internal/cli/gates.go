@@ -256,15 +256,18 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 	// what MergeFactsFor and MergeRefutations already answer.
 	posture := gates.LoadPosture(root)
 	mergeFacts := gates.WriteFactsFor(root, mode, change, "", baseValue)
-	refutations := mergeFacts.MergeRefutations(gates.MergeFactsFor(root, mergeFacts), posture.Thresholds)
+	mergeSize := gates.MergeFactsFor(root, mergeFacts)
+	refutations := mergeFacts.MergeRefutations(mergeSize, posture.Thresholds)
 	var required []string
 	if posture.Requires(gates.CheckpointMerge) {
 		for _, refutation := range refutations {
 			required = append(required, refutation.String())
 		}
 	}
+	// The merge notes (an unmeasurable size, a plan gap) are said on both paths, so a
+	// rule that could not grade is never invisible at the gate.
 	postureNote := func() {
-		for _, text := range posture.Notes {
+		for _, text := range append(append([]string{}, posture.Notes...), mergeFacts.MergeNotes(mergeSize)...) {
 			fmt.Fprintf(stderr, "premerge-guardian: NOTE: %s\n", text)
 		}
 	}

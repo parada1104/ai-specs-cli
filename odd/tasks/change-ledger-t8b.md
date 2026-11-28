@@ -168,3 +168,12 @@ first.
   `TestDateTimePythonParity`, `TestBigIntPythonParity`,
   `TestPyReprNestedDepthDifferential`), all reproduced on the base commit 987b98c1 in a
   scratch copy. Gate module `go vet ./...` + `go test ./...` clean. `gofmt -l` clean.
+- **L8** — Commits: T8b.1 `987b98c1`; T8b.2-T8b.4 `36865251` (worker, plus the parent's
+  check of the verb). Real flow `/private/tmp/change-ledger-v2/t8b/flow.sh` FLOW OK, 10
+  checks, RED against the base binary (`unknown subcommand 'target'`; base cleanup
+  `would remove child` and `would remove epic/x`). Native review `review-59c95b1794899006`
+  (high, escalated item 1) asked for one correction (4 findings). Fixes, each with its RED
+  observed on `36865251`: unmeasured (binary) paths count toward R3's modules and premerge
+  prints the merge notes; a remote-tracking target is kept as given (`origin/epic/y`), by
+  `--set` and by inference; a target decision carries `born` (the branch's first reflog
+  entry), so a branch deleted and recreated outside cleanup never inherits it.
