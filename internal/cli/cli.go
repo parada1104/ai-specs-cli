@@ -60,6 +60,7 @@ const (
 	routeChangesStatus                      // native: `changes status`, the read-only composite (change-ledger-v2 T7)
 	routeChangesNext                        // native: `changes next`, the one next step and its posture (change-ledger-v2 T8)
 	routeChangesTarget                      // native: `changes target`, the integration target of this worktree (change-ledger-v2 T8b)
+	routeChangesTracker                     // native: `changes tracker`, the recorded tracker answer (change-ledger-v2 T9)
 	routeGates                              // native: the `gates` family remainder — usage/help/unknown (GO-20 U2e U-B)
 	routeGatesPremerge                      // native: `gates premerge`, port of lib/_internal/premerge_guardian.py (GO-20 U2e U-B)
 	routeTracker                            // native: the `tracker` family remainder — usage/help/unknown (GO-20 U2e U-C)
@@ -227,6 +228,9 @@ func Route(args []string) route {
 		}
 		if len(args) > 1 && args[1] == "target" {
 			return route{kind: routeChangesTarget}
+		}
+		if len(args) > 1 && args[1] == "tracker" {
+			return route{kind: routeChangesTracker}
 		}
 		return route{kind: routeChanges}
 	}
@@ -434,6 +438,11 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeChangesTarget:
 		// args[0]=changes, args[1]=target: the verb's own grammar sees args[2:].
 		return runChangesTarget(args[2:], stdout, stderr)
+	case routeChangesTracker:
+		// args[0]=changes, args[1]=tracker: the verb's own grammar sees args[2:].
+		// It records the answer through the in-process ledger runner and never
+		// calls a provider.
+		return runChangesTracker(home, args[2:], stdout, stderr)
 	case routeGates:
 		// args[0]=gates: the family remainder sees the subcommand slot.
 		return runGatesDispatch(args[1:], stdout, stderr)

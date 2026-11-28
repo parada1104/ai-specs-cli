@@ -808,12 +808,12 @@ func TestNativeMergeConfigRealCatalogSchema(t *testing.T) {
 			t.Fatalf("config has no ledger_mode: %s", mergeConfigRaw(t, got))
 		}
 		raw, _ := json.Marshal(value)
-		if string(raw) != `"warn"` {
-			t.Fatalf("ledger_mode = %s, want \"warn\"", raw)
+		if string(raw) != `"ask"` {
+			t.Fatalf("ledger_mode = %s, want \"ask\"", raw)
 		}
 
 		got = plan(t, "trello-mcp-workflow", "board_id = \"b\"\nledger_mode = \"bogus\"\n")
-		want := "recipe 'Trello MCP Workflow': config field 'ledger_mode' value 'bogus' is invalid; allowed: always | ask | warn"
+		want := "recipe 'Trello MCP Workflow': config field 'ledger_mode' value 'bogus' is invalid; allowed: always | ask | off | warn"
 		if got.Error != want {
 			t.Fatalf("error = %q, want %q", got.Error, want)
 		}

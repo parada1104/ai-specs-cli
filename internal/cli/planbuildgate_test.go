@@ -239,6 +239,8 @@ func TestPlanBuildGateExplainsALedgerBlock(t *testing.T) {
 func TestPlanBuildGateLedgerWarnStaysSilent(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
+	// warn is an explicit report-only posture since T9; the default is ask.
+	t.Setenv("TRACKER_LEDGER_MODE", "warn")
 	if code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go")); code != 0 || stdout != "" || stderr != "" {
 		t.Fatalf("gate = (%d, %q, %q), want silence", code, stdout, stderr)
 	}

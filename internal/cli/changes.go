@@ -49,6 +49,9 @@ Subcommands:
                              Print the one next step, its checkpoint and its posture
   target --root <repo-root> [--set <branch> [--reason <text>]]
                              Record, or override, the branch this worktree integrates into
+  tracker --root <repo-root> [--checkpoint <name>] [--link <id> [--url <url>]]
+          [--skip] [--decide <choice>] [--json]
+                             Record the tracker answer once, or report the checkpoint
   start --none --root <planning-root>
                              Deprecated: the tier is inferred from the artifacts
 Run 'ai-specs changes archive --help' for full options.
@@ -56,6 +59,7 @@ Run 'ai-specs changes workstream --help' for full options.
 Run 'ai-specs changes status --help' for full options.
 Run 'ai-specs changes next --help' for full options.
 Run 'ai-specs changes target --help' for full options.
+Run 'ai-specs changes tracker --help' for full options.
 Run 'ai-specs changes start --help' for full options.
 `
 

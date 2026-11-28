@@ -151,9 +151,13 @@ class TrelloMcpWorkflowRecipeTests(_CliFixtureMixin, unittest.TestCase):
                 self.assertFalse(hook["blocking"], "Tracker hooks must not claim blocking")
                 self.assertIn("advisory", (hook.get("description") or "").lower())
         self.assertIn("ledger_mode", raw["config"])
-        self.assertNotIn(
-            "off", set(raw["config"]["ledger_mode"]["enum"]),
-            "ledger_mode is always|ask|warn; off stays a gate_mode compatibility value",
+        self.assertEqual(
+            set(raw["config"]["ledger_mode"]["enum"]), {"always", "ask", "off", "warn"},
+            "ledger_mode is the one provider-generic mode: always|ask|off, with warn deprecated",
+        )
+        self.assertEqual(
+            raw["config"]["ledger_mode"]["default"], "ask",
+            "ask is the default once a tracker is enabled",
         )
         self.assertIn("deprecated", (raw["config"]["gate_mode"].get("help_text") or "").lower())
 

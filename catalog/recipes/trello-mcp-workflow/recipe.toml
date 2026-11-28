@@ -99,9 +99,9 @@ help_text = "Deprecated compatibility only: the Trello tracker is advisory and n
 [config.ledger_mode]
 required = false
 type = "string"
-default = "warn"
-enum = ["always", "ask", "warn"]
-help_text = "Canonical Tracker ledger mode: always (strictest verdict; the Plan Build work-start checkpoint may still block on it), ask (prompt at each checkpoint; an opt-out is lifecycle-scoped), or warn (report on stderr — default). Tracker checkpoints never block source changes: a block/ask/needs-item is reported and the host continues. Overrides gate_mode when set; gate_mode off still skips the Tracker checkpoints."
+default = "ask"
+enum = ["always", "ask", "off", "warn"]
+help_text = "Canonical Tracker ledger mode, provider-generic: always (strictest verdict), ask (default once a tracker is enabled: each checkpoint asks and the answer is recorded once with `ai-specs changes tracker`), or off (the tracker is dormant and its checkpoints are skipped). warn is the deprecated report-only value. Tracker checkpoints never block source changes: a block/ask/needs-item is reported and the host continues. Overrides gate_mode when set; gate_mode off still skips the Tracker checkpoints."
 
 # Remote reconciliation mapping (ledger remote reconciliation, T2). This is the
 # recipe's Tracker-domain adapter declaration: it maps native config values to

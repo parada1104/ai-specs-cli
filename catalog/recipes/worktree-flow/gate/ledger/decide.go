@@ -9,6 +9,45 @@ import (
 // DecisionChoices is the closed human-answer vocabulary (design decisions[]).
 var DecisionChoices = []string{"local", "remote", "code", "git", "exempt", "continue"}
 
+// Recommend names the reconciliation choice the evidence itself supports (S7).
+// The value the most available sides name wins; ties go to the side that named it
+// first in the order remote, local, code, git, because that is the order of
+// authority the conflict already prints. With no available side it recommends
+// `continue` instead of inventing a winner. It is pure: it reads the four sides
+// and never decides on the human's behalf.
+func Recommend(ev Evidence) (choice, why string) {
+	sides := []struct{ name, value string }{
+		{"remote", ev.Remote}, {"local", ev.Local}, {"code", ev.Code}, {"git", ev.Git},
+	}
+	counts := map[string]int{}
+	// first is the highest-authority side that named a value: it is the choice a
+	// human records, and it breaks a tie between values the same way.
+	first := map[string]string{}
+	var order []string
+	available := 0
+	for _, side := range sides {
+		if side.value == "" {
+			continue
+		}
+		available++
+		if counts[side.value] == 0 {
+			order = append(order, side.value)
+			first[side.value] = side.name
+		}
+		counts[side.value]++
+	}
+	if available == 0 {
+		return "continue", "no evidence side is available"
+	}
+	best := order[0]
+	for _, value := range order[1:] {
+		if counts[value] > counts[best] {
+			best = value
+		}
+	}
+	return first[best], fmt.Sprintf("%d of %d available sides name %s", counts[best], available, best)
+}
+
 // Persist errors. Persisting a human answer fails closed: the caller must exit 2
 // rather than pretend the answer was recorded.
 var (

@@ -366,12 +366,16 @@ func TestTrackerCardGateApplyStartWithoutCardReportsNeedsItemInWarnMode(t *testi
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
 	home := t.TempDir()
+	// The legacy warn posture is now an explicit answer, not the default (T9).
+	t.Setenv("TRACKER_LEDGER_MODE", "warn")
 	writeTrackerSnapshot(t, repo, home, "warn")
 
 	input := `{"tool_name":"Write","cwd":"` + repo + `","tool_input":{"file_path":"lib/app.go"}}`
 	code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
 	want := "tracker-card-gate: needs-item at apply-start for " + branch +
-		" — link or create the tracker item, or record the exemption (Tracker advisory).\n"
+		" — create the tracker card and record it with `ai-specs changes tracker --root " + sharedRealPath(repo) +
+		" --checkpoint apply-start --link <item-id>`, or record the decline with `ai-specs changes tracker --root " +
+		sharedRealPath(repo) + " --checkpoint apply-start --skip` (Tracker advisory).\n"
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("gate = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}
@@ -386,10 +390,14 @@ func TestTrackerCardGateReviewCheckpointReportsNeedsItemInWarnMode(t *testing.T)
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
 	home := t.TempDir()
+	// The legacy warn posture is now an explicit answer, not the default (T9).
+	t.Setenv("TRACKER_LEDGER_MODE", "warn")
 	writeTrackerSnapshot(t, repo, home, "warn")
 	code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
 	want := "tracker-card-gate: needs-item at pre-merge for " + branch +
-		" — link or create the tracker item, or record the exemption (Tracker advisory).\n"
+		" — create the tracker card and record it with `ai-specs changes tracker --root " + sharedRealPath(repo) +
+		" --checkpoint pre-merge --link <item-id>`, or record the decline with `ai-specs changes tracker --root " +
+		sharedRealPath(repo) + " --checkpoint pre-merge --skip` (Tracker advisory).\n"
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("host = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}
@@ -398,10 +406,12 @@ func TestTrackerCardGateReviewCheckpointReportsNeedsItemInWarnMode(t *testing.T)
 // trackerGateMissingTrackerMessage is the strong advisory an existing change
 // document without a ## Tracker section produces. Pinned verbatim so a later
 // edit cannot silently soften it.
-func trackerGateMissingTrackerMessage(checkpoint, identity, document string) string {
+func trackerGateMissingTrackerMessage(checkpoint, identity, document, root string) string {
 	return "tracker-card-gate: missing-tracker-section at " + checkpoint + " for " + identity +
-		": " + document + " has no ## Tracker section — add `## Tracker` with `card_id` " +
-		"(or record the exemption in tracker.none); reported, never blocking (Tracker advisory).\n"
+		": " + document + " has no ## Tracker section — record the tracker card with " +
+		"`ai-specs changes tracker --root " + root + " --checkpoint " + checkpoint + " --link <item-id>`, " +
+		"or record the decline with `ai-specs changes tracker --root " + root + " --checkpoint " +
+		checkpoint + " --skip` (Tracker advisory).\n"
 }
 
 // S13: an ODD plan that exists but has no ## Tracker section reports the strong
@@ -410,8 +420,16 @@ func TestTrackerCardGateReportsAMissingTrackerSectionInAnODDPlan(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
 	home := t.TempDir()
+	// The legacy warn posture is now an explicit answer, not the default (T9).
+	t.Setenv("TRACKER_LEDGER_MODE", "warn")
 	writeTrackerSnapshot(t, repo, home, "warn")
 	gitTest(t, repo, "checkout", "-q", "-b", "feat/odd-demo")
+	// The ODD marker is what makes this repository odd-mode; without it the plan
+	// document is not an artifact of the resolved mode and the worktree would
+	// honestly grade as a workstream (S16).
+	if err := os.MkdirAll(filepath.Join(repo, ".git", "gentle-ai"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(repo, "odd", "tasks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -422,7 +440,7 @@ func TestTrackerCardGateReportsAMissingTrackerSectionInAnODDPlan(t *testing.T) {
 
 	input := `{"tool_name":"Write","cwd":"` + repo + `","tool_input":{"file_path":"lib/app.go"}}`
 	code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
-	want := trackerGateMissingTrackerMessage("apply-start", "feat/odd-demo", "odd/tasks/odd-demo.md")
+	want := trackerGateMissingTrackerMessage("apply-start", "feat/odd-demo", "odd/tasks/odd-demo.md", sharedRealPath(repo))
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("gate = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}
@@ -436,11 +454,13 @@ func TestTrackerCardGateReportsAMissingTrackerSectionInAnOpenSpecChange(t *testi
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
 	home := t.TempDir()
+	// The legacy warn posture is now an explicit answer, not the default (T9).
+	t.Setenv("TRACKER_LEDGER_MODE", "warn")
 	writeTrackerSnapshot(t, repo, home, "warn")
 	trackerWriteCard(t, repo, "demo", "# demo\n\n## Why\n\nNo tracker yet.\n")
 
 	code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
-	want := trackerGateMissingTrackerMessage("pre-merge", "demo", "openspec/changes/demo/proposal.md")
+	want := trackerGateMissingTrackerMessage("pre-merge", "demo", "openspec/changes/demo/proposal.md", sharedRealPath(repo))
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("host = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}
@@ -457,6 +477,12 @@ func TestTrackerCardGateApplyStartBindsAnODDPlanCard(t *testing.T) {
 	home := t.TempDir()
 	writeTrackerSnapshot(t, repo, home, "warn")
 	gitTest(t, repo, "checkout", "-q", "-b", "feat/odd-demo")
+	// The ODD marker is what makes this repository odd-mode; without it the plan
+	// document is not an artifact of the resolved mode and the worktree would
+	// honestly grade as a workstream (S16).
+	if err := os.MkdirAll(filepath.Join(repo, ".git", "gentle-ai"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(repo, "odd", "tasks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -484,11 +510,15 @@ func TestTrackerCardGateWithoutAnyDocumentKeepsTheGenericLine(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
 	home := t.TempDir()
+	// The legacy warn posture is now an explicit answer, not the default (T9).
+	t.Setenv("TRACKER_LEDGER_MODE", "warn")
 	writeTrackerSnapshot(t, repo, home, "warn")
 
 	code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
 	want := "tracker-card-gate: needs-item at pre-merge for " + branch +
-		" — link or create the tracker item, or record the exemption (Tracker advisory).\n"
+		" — create the tracker card and record it with `ai-specs changes tracker --root " + sharedRealPath(repo) +
+		" --checkpoint pre-merge --link <item-id>`, or record the decline with `ai-specs changes tracker --root " +
+		sharedRealPath(repo) + " --checkpoint pre-merge --skip` (Tracker advisory).\n"
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("host = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}
