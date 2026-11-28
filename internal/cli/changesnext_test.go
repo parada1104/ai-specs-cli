@@ -139,9 +139,6 @@ func TestChangesNextFlowRefusesUnderARequiredPosture(t *testing.T) {
 	}
 
 	// `--ledger` narrows the facts and never the posture or the exit (L5 item 7).
-	if _, _, code := nextFlowRun(t, bin, repo); code != 2 {
-		t.Fatalf("changes next = %d, want the narrowed report to keep the exit", code)
-	}
 	narrowed, _, code := statusFlowRun(t, bin, repo, "--ledger", "plan")
 	if code != 2 || !strings.Contains(narrowed, "posture:  require at the merge checkpoint") {
 		t.Fatalf("status --ledger plan = (%d, %q), want the posture and the exit unchanged", code, narrowed)

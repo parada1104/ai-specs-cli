@@ -246,6 +246,8 @@ _CHANGES_STATUS_HELP_LINE = ("  changes status --root <repo-root>  Report the ph
                             "worktree owes, composed read-only\n")
 _CHANGES_NEXT_HELP_LINE = ("  changes next --root <repo-root>  Print the one next step, its "
                           "checkpoint and its posture\n")
+_CHANGES_TARGET_HELP_LINE = ("  changes target --root <repo-root>  Record the branch this worktree "
+                            "integrates into (--set overrides)\n")
 _TRACKER_LEDGER_ERROR_RE = re.compile(
     r"^(  ERROR  tracker-ledger   ).*the tracker ledger is failing open.*$",
     re.MULTILINE)
@@ -279,6 +281,12 @@ def _norm_changes_next_help_line(text: str, ctx: dict) -> str:
     if tuple(ctx.get("argv") or ())[:1] != ("help",):
         return text
     return text.replace(_CHANGES_NEXT_HELP_LINE, "")
+
+
+def _norm_changes_target_help_line(text: str, ctx: dict) -> str:
+    if tuple(ctx.get("argv") or ())[:1] != ("help",):
+        return text
+    return text.replace(_CHANGES_TARGET_HELP_LINE, "")
 
 
 def _norm_tracker_ledger_probe(text: str, ctx: dict) -> str:
@@ -588,6 +596,14 @@ NORMALIZATIONS = (
         justification="change-ledger-v2 T8: `changes next` is a new verb the "
                       "frozen legacy goldens predate. Scoped to that exact line.",
         fn=_norm_changes_next_help_line,
+    ),
+    Normalization(
+        rule_id="N20-changes-target-help-verb",
+        surfaces=("stdout",),
+        description="Drop the `changes target` verb line from `ai-specs help`.",
+        justification="change-ledger-v2 T8b: `changes target` is a new verb the "
+                      "frozen legacy goldens predate. Scoped to that exact line.",
+        fn=_norm_changes_target_help_line,
     ),
     Normalization(
         rule_id="N15-tracker-ledger-probe",

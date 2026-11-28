@@ -494,6 +494,11 @@ func parityHelpSnapshot(stdout string) string {
 	const nextLine = "  changes next --root <repo-root>  Print the one next step, its " +
 		"checkpoint and its posture\n"
 	stdout = strings.ReplaceAll(stdout, nextLine, "")
+	// N20 in tests/parity/parity.py: `changes target` is the verb T8b adds, and the
+	// frozen legacy goldens predate it too.
+	const targetLine = "  changes target --root <repo-root>  Record the branch this worktree " +
+		"integrates into (--set overrides)\n"
+	stdout = strings.ReplaceAll(stdout, targetLine, "")
 	const hubPrefix = "  hub [path] Interactive status + command menu (also bare "
 	const helpAnchor = "\n  help Show this help"
 	if start := strings.Index(stdout, hubPrefix); start >= 0 {

@@ -86,13 +86,17 @@ type WriteFacts struct {
 	Workstream bool
 }
 
-// WriteFactsFor collects every fact of one pending write, once.
-func WriteFactsFor(repoRoot, mode, change, target string) WriteFacts {
+// WriteFactsFor collects every fact of one pending write, once. The optional base is
+// the ref the diff is graded against: the write gate omits it and keeps the project's
+// base, while a reader that knows the worktree's integration target passes it here so
+// every fact of the collection — the diff, the merge proof, the size of the change — is
+// read against the one base.
+func WriteFactsFor(repoRoot, mode, change, target string, base ...*string) WriteFacts {
 	facts := WriteFacts{
 		Mode:   mode,
 		Change: change,
 		Target: target,
-		Base:   BaseRef(repoRoot, nil),
+		Base:   BaseRef(repoRoot, baseOption(base)),
 		Unborn: !planbuild.RefExists(repoRoot, "HEAD"),
 	}
 	// One product predicate per root: the target, the workstream fact and every

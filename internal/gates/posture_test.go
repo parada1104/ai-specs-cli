@@ -390,3 +390,68 @@ func TestMergeNotesNameTheFactTheyCouldNotObserve(t *testing.T) {
 		t.Fatalf("notes = %v, want none when git answered", notes)
 	}
 }
+
+// R3-001: a manifest that cannot be read or parsed leaves the posture unknown, and that
+// is said out loud — a project that opted into `require` must never be silently advised.
+func TestPostureNotesAManifestItCouldNotRead(t *testing.T) {
+	root := postureRepo(t, postureManifest(""), nil)
+	writeFile(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[recipes.plan-build-flow\nrubbish\n")
+
+	posture := LoadPosture(root)
+	if len(posture.Notes) == 0 {
+		t.Fatal("an unreadable manifest selected the advise posture in silence")
+	}
+	note := strings.Join(posture.Notes, "\n")
+	if !strings.Contains(note, planbuild.ManifestRelPath) || !strings.Contains(note, "advise") {
+		t.Fatalf("notes = %v, want them naming the manifest and the posture left unapplied", posture.Notes)
+	}
+	if len(posture.Require) != 0 || posture.Thresholds != DefaultThresholds {
+		t.Fatalf("posture = %+v, want the CLI defaults", posture)
+	}
+
+	// An absent manifest declares nothing, which is an answer and not a note.
+	if notes := LoadPosture(t.TempDir()).Notes; len(notes) != 0 {
+		t.Fatalf("notes = %v, want none for a project that declares nothing", notes)
+	}
+}
+
+// R3-002: a size git cannot measure — a binary file — is a note, never a silent zero
+// that lets the change pass R3 ungraded.
+func TestMergeNotesAnUnmeasurableSize(t *testing.T) {
+	root := postureRepo(t, postureManifest(""), nil)
+	writeFile(t, filepath.Join(root, "assets", "logo.bin"), "\x00\x01\x02"+strings.Repeat("\x00", 64))
+	gitRun(t, root, "add", "-A")
+	gitRun(t, root, "commit", "-q", "-m", "asset: a binary")
+
+	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	merge := MergeFactsFor(root, facts)
+	if !merge.SizeKnown {
+		t.Fatal("size is unknown for a numstat git answered")
+	}
+	if len(merge.Unmeasured) != 1 || merge.Unmeasured[0] != "assets/logo.bin" {
+		t.Fatalf("unmeasured = %v, want the binary path", merge.Unmeasured)
+	}
+	notes := facts.MergeNotes(merge)
+	if len(notes) != 1 || !strings.Contains(notes[0], "R3") ||
+		!strings.Contains(notes[0], "assets/logo.bin") {
+		t.Fatalf("notes = %v, want one naming R3 and the unmeasurable path", notes)
+	}
+}
+
+// A binary-only change still spans its modules: R3's breadth rule fires on it.
+func TestR3CountsUnmeasuredPathsTowardModules(t *testing.T) {
+	root := postureRepo(t, postureManifest(""), nil)
+	for _, module := range []string{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"} {
+		writeFile(t, filepath.Join(root, module, "asset.bin"), "\x00\x01"+strings.Repeat("\x00", 32))
+	}
+	gitRun(t, root, "add", "-A")
+	gitRun(t, root, "commit", "-q", "-m", "assets")
+	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	merge := MergeFactsFor(root, facts)
+	if merge.Modules != 6 || len(merge.Unmeasured) != 6 {
+		t.Fatalf("merge facts = %+v, want 6 unmeasured paths over 6 modules", merge)
+	}
+	if postureRefutation(facts.MergeRefutations(merge, DefaultThresholds), "R3") == nil {
+		t.Fatal("a binary-only change over the module threshold escaped R3")
+	}
+}

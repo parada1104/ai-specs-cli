@@ -200,23 +200,29 @@ func unknownFact(name, source, reason string) statusFact {
 // fields are the T8 half: the checkpoint the phase heads to, the posture it is graded
 // under there, and the rules that only advise under the default posture.
 type statusReport struct {
-	Phase      string       `json:"phase"`
-	Why        string       `json:"why"`
-	Next       string       `json:"next"`
-	Checkpoint string       `json:"checkpoint"`
-	Posture    string       `json:"posture"`
-	Worktree   []statusFact `json:"worktree,omitempty"`
-	Plan       []statusFact `json:"plan,omitempty"`
-	Tracker    []statusFact `json:"tracker,omitempty"`
-	Review     []statusFact `json:"review,omitempty"`
-	Blockers   []string     `json:"blockers"`
-	Advice     []string     `json:"advice"`
-	Unknown    []string     `json:"unknown"`
+	Phase      string `json:"phase"`
+	Why        string `json:"why"`
+	Next       string `json:"next"`
+	Checkpoint string `json:"checkpoint"`
+	Posture    string `json:"posture"`
+	// Target is the branch this checkout integrates into, and TargetSource where that
+	// answer came from: a recorded decision of the worktree ledger (inferred or
+	// override) or the project's own default (T8b, S1).
+	Target       string       `json:"target,omitempty"`
+	TargetSource string       `json:"target_source,omitempty"`
+	Worktree     []statusFact `json:"worktree,omitempty"`
+	Plan         []statusFact `json:"plan,omitempty"`
+	Tracker      []statusFact `json:"tracker,omitempty"`
+	Review       []statusFact `json:"review,omitempty"`
+	Blockers     []string     `json:"blockers"`
+	Advice       []string     `json:"advice"`
+	Unknown      []string     `json:"unknown"`
 	// needed are the unknown facts the phase depends on: they decide exit 3 and are
 	// reported in Unknown, never hidden behind a resolved-looking phase.
 	needed []statusFact
 	// root is the resolved root the report was read from, for the next line.
-	root string // report is the ledger's own account of what reading it took. It is printed once on
+	root string
+	// report is the ledger's own account of what reading it took. It is printed once on
 	// stderr and never persisted (T7.4).
 	report *ledger.StoreReport
 	// ledgerErr is a ledger section that could not be read at all.
@@ -386,14 +392,11 @@ func collectStatus(root, narrow string) statusReport {
 	mode := planbuild.ResolveRepo(root)
 	branch := planbuild.Branch(root)
 	change, _ := planbuild.ChangeFromBranch(branch)
-	facts := gates.WriteFactsFor(root, mode, change, "")
-	report.scopeNotes = facts.Scope.Notes
-	// The untracked listing is collected here, once, and written back into the collected
-	// facts, so the report and the workstream predicate cannot disagree about whether git
-	// answered it (L5 item 8).
-	untracked, untrackedOK := planbuild.UntrackedPaths(root)
-	facts.Untracked, facts.UntrackedKnown = statusProductPaths(untracked, facts.Scope), untrackedOK
-
+	// The ledger is read once, and the integration target comes out of that one read: it
+	// is the base of every fact below (T8b, S1), so a branch cut from epic/x is graded
+	// against epic/x and the epic's own work is never part of its diff, its size or its
+	// merge proof. A branch with no record keeps the project's toml default, which is
+	// what an absent base option resolves to.
 	loaded, ledgerErr := planledger.Load(root)
 	if ledgerErr != nil {
 		report.ledgerErr = ledgerErr
@@ -401,6 +404,19 @@ func collectStatus(root, narrow string) statusReport {
 		note := loaded.Report
 		report.report = &note
 	}
+	target := targetOf(loaded.File.Worktree, loaded.Ident.CommonDir, branch, root)
+	report.Target, report.TargetSource = target.Target, target.Source
+	var base *string
+	if target.Open {
+		base = &target.Target
+	}
+	facts := gates.WriteFactsFor(root, mode, change, "", base)
+	report.scopeNotes = facts.Scope.Notes
+	// The untracked listing is collected here, once, and written back into the collected
+	// facts, so the report and the workstream predicate cannot disagree about whether git
+	// answered it (L5 item 8).
+	untracked, untrackedOK := planbuild.UntrackedPaths(root)
+	facts.Untracked, facts.UntrackedKnown = statusProductPaths(untracked, facts.Scope), untrackedOK
 
 	view := loaded.File.View()
 	openRow, closedRow := statusRows(view, loaded.Ident.CommonDir, branch)
@@ -430,18 +446,23 @@ func collectStatus(root, narrow string) statusReport {
 	// The posture half (L5 items 6-7): one collection, so `status` and `next` cannot
 	// disagree about which checkpoint the phase heads to or which rules advise. R1/R2
 	// above keep blocking in both postures; R3-R5 advise unless the project requires
-	// this checkpoint.
+	// this checkpoint. A phase with no checkpoint is subject to no posture at all
+	// (S16), so the merge facts — and the numstat call behind them — are not collected
+	// for it, and no advice can appear beside `posture none`.
 	posture := gates.LoadPosture(root)
-	merge := gates.MergeFactsFor(root, facts)
 	report.Checkpoint = statusCheckpoint(report.Phase)
 	report.Posture = statusPosture(posture, report.Checkpoint)
-	report.postureNotes = append(append([]string{}, posture.Notes...), facts.MergeNotes(merge)...)
-	for _, refutation := range facts.MergeRefutations(merge, posture.Thresholds) {
-		if report.Posture == statusPostureRequire {
-			report.Blockers = append(report.Blockers, refutation.String())
-			continue
+	report.postureNotes = append(report.postureNotes, posture.Notes...)
+	if report.Checkpoint != "" {
+		merge := gates.MergeFactsFor(root, facts)
+		report.postureNotes = append(report.postureNotes, facts.MergeNotes(merge)...)
+		for _, refutation := range facts.MergeRefutations(merge, posture.Thresholds) {
+			if report.Posture == statusPostureRequire {
+				report.Blockers = append(report.Blockers, refutation.String())
+				continue
+			}
+			report.Advice = append(report.Advice, refutation.String())
 		}
-		report.Advice = append(report.Advice, refutation.String())
 	}
 	report.Worktree, report.needed = statusWorktreeFacts(facts, loaded.Ident, branch, proof, openRow, closedRow,
 		ledgerErr, report.needed)
@@ -760,6 +781,15 @@ func statusReviewFacts(root, baseSHA string) []statusFact {
 	return []statusFact{knownFact("receipt", value, statusSourceReceipt)}
 }
 
+// statusTargetValue is the target as the human report prints it: `none` when the
+// project default resolves to no ref at all, which is an answer and never a blank.
+func statusTargetValue(report statusReport) string {
+	if report.Target == "" {
+		return "none"
+	}
+	return report.Target
+}
+
 // statusFind returns the named fact, nil when the section was not reported.
 func statusFind(facts []statusFact, name string) *statusFact {
 	for i := range facts {
@@ -804,6 +834,8 @@ func statusLines(report statusReport) string {
 		statusFactValue(report.Worktree, "base"),
 		statusDivergenceLine(report.Worktree),
 	)
+	fmt.Fprintf(&out, "target:   %s (%s)\n", statusTargetValue(report),
+		report.TargetSource)
 	fmt.Fprintf(&out, "phase:    %s — %s\n", report.Phase, report.Why)
 	if len(report.Plan) > 0 {
 		tier := statusFactValue(report.Plan, "tier")

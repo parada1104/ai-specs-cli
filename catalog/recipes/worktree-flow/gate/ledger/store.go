@@ -296,6 +296,8 @@ func ApplyWrite(loc StoreLocation, req ApplyWriteRequest, now time.Time) (WriteO
 			out.Reason = reason
 			return nil
 		}
+		// The first row a branch writes records where it integrates (T8b).
+		view.Worktree.recordInferredTarget(ident.CommonDir, ident.Branch, rfc3339Stamp(now))
 		file.Worktree, file.Tracker = view.Worktree, view.Tracker
 		if _, err := loc.Save(file, SectionWorktree, SectionTracker); err != nil {
 			return err
@@ -459,9 +461,19 @@ func CloseBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, no
 			return err
 		}
 		matching := file.Worktree.OpenItemsForBranch(commonDir, branch)
+		if len(matching) > 1 {
+			return ErrMultipleOpen
+		}
+		// Retiring the branch closes its target too, so a reused name starts clean.
+		targetClosed := file.Worktree.closeTargets(commonDir, branch, rfc3339Stamp(now))
 		switch len(matching) {
 		case 0:
 			out.Reason = WriteReasonAlreadyClosed
+			if targetClosed {
+				saveReport, err := loc.Save(file, SectionWorktree)
+				report.BackupFailed = saveReport.BackupFailed
+				return err
+			}
 			return nil
 		case 1:
 			if err := file.Worktree.closeItem(matching[0].ID, rfc3339Stamp(now), checkpoint); err != nil {
