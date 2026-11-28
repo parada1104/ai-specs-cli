@@ -15,15 +15,15 @@ immediate predecessor.
 
 - T9.1 — Tracker mode config `always|ask|off`, generic per provider (Trello card, Jira
   issue, OpenProject work package), `ask` by default once a tracker is enabled. Specs: S6.
-  route: gentle-ai-worker (L8). commit: pending.
+  route: gentle-ai-worker (L8). commit: `15f765b3`.
 - T9.2 — `ask` reusing the worktree mechanics: no TTY ⇒ inform and continue, recording
   the answer once; a workstream is never asked for an item. Specs: S6, S16.
-  route: gentle-ai-worker (L8). commit: pending.
+  route: gentle-ai-worker (L8). commit: `15f765b3`.
 - T9.3 — Disagreement tracker↔change: report and offer the decisions, recommending one
   from the facts; the chosen decision is appended once and not re-asked. Specs: S7.
-  route: gentle-ai-worker (L8). commit: pending.
+  route: gentle-ai-worker (L8). commit: `15f765b3`.
 - T9.4 — Carried from T8b (L3 below): resolve or re-carry each with a reason.
-  route: gentle-ai-worker (L8). commit: pending.
+  route: gentle-ai-worker (L8). commit: `2870e868` (R1 re-carried, L9).
 - T9.5 — Validation: real flow, RED with the base binary, both Go modules,
   `ledger_cleanup_flow.sh`, the full Python suite. route: pending. commit: pending.
 
@@ -131,3 +131,24 @@ immediate predecessor.
 - **L8** — Routing: the context backstop fired at the end of exploration, so T9.1-T9.4 go
   to one `gentle-ai-worker` in one handoff, because they depend on each other. The parent
   keeps T9.5 (real flow, RED, suites), the commits, and the review.
+- **L9** — Evidence and decisions after the worker (parent):
+  - The worker's interaction about the frozen recipe-schema oracle was answered by the
+    parent. That technical decision belongs to the parent: the deliberate `ledger_mode`
+    change is projected into `internal/schema/testdata/schema_golden.json`, which touches
+    only that one entry (3 insertions, 2 deletions).
+  - The real flow found a defect: a configured `ledger_mode = "off"`, or the env `off`,
+    printed `could not be graded`, because the host recognized only a stamped `off`. Fixed
+    in the gate host with a RED test (`TestTrackerCardGateLedgerModeOffIsSilent`).
+  - Flow (`/private/tmp/change-ledger-v2/t9/flow.sh` → `flow3.log`): FLOW OK, 10 checks.
+    The base binary (`e2d270a8`) supplies the RED: `unknown subcommand 'tracker'`, the
+    `## Tracker` text advisory, no recommendation, and `off` not honoured.
+  - The code side of the evidence is read only from an active openspec change
+    (`tracker.ChangeSlug`), so an ODD-only worktree feeds no code side and cannot show a
+    disagreement today. That is pre-existing behaviour; T10, which removes the md link,
+    owns it.
+  - Re-carried: `R1-cleanup-stale-authorization` goes to T10 with the other cleanup and
+    note work. The retired reference script
+    `catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh` is not materialized
+    (the hook is served by the CLI) but still holds the old text; T11 retires or aligns it.
+  - Without a terminal, the ask names the commands; with one, a needs-item ask keeps the
+    y/N opt-out and a conflict reads one of the six choices.
