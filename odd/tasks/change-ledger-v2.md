@@ -329,6 +329,11 @@ each unit's own delta lives in its own change folder.
     evidence source; T8's shadowed-note-once, `--rebuild` and one note owner per gate
     invocation; the write gate's base for epic children; `R1-cleanup-stale-authorization`
     (a note).
+  - PENDING (Cody's decision on Robert's 24-Nov rule, T10 L9): in odd mode the canonical
+    specs live in `odd/specs/`. T10 moved `tracker-ledger` there; the other 54 domains in
+    `openspec/specs/` migrate with the odd↔openspec migration command Robert asked for, together
+    with the worktree-flow canonical spec drift (the materialized launcher). The promoter also
+    drops a replaced block's trailing `---` and appends a renamed requirement (no RENAMED op).
 - T12 — Repo dogfood sync and CHANGELOG after the release (S15).
   route: inline. commit: none.
   - scope: `ai-specs sync` of this repository with the released CLI, lock-only PR

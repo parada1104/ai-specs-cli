@@ -84,9 +84,11 @@ func docsPlanBuildSpec(t *testing.T) string {
 	return docsPath(t, docsRepoRoot(t), "openspec", "specs", "plan-build-flow", "spec.md")
 }
 
+// The domain lives in odd/specs since T10 (odd-mode canonical tree, Cody's decision on
+// Robert's 24-Nov rule).
 func docsTrackerLedgerSpec(t *testing.T) string {
 	t.Helper()
-	return docsPath(t, docsRepoRoot(t), "openspec", "specs", "tracker-ledger", "spec.md")
+	return docsPath(t, docsRepoRoot(t), "odd", "specs", "tracker-ledger", "spec.md")
 }
 
 func docsVCSPrSpec(t *testing.T) string {

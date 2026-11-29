@@ -198,3 +198,25 @@ retired-symbol guard test and this plan.
   doctor `17 OK, 1 INFO, 4 WARN, 0 ERROR`, neither retired script reported missing.
   Validation: Go vet clean, root fails only the 3 frozen oracles, gate module green, behavior
   goldens ok, Python 1853 tests with only the pre-existing failure.
+- **L9** — Cody approved T10 on `f04d0dc7`. PR #633's `pr-gate` and the local pre-merge
+  guardian then blocked on R-a: the branch edited canonical
+  `openspec/specs/tracker-ledger/spec.md` without a delta, and in odd mode `specs promote`
+  writes `odd/specs/`, which did not exist. Cody's decision, verbatim (recorded as his, on
+  Robert's 24-Nov decision that in odd mode the canonical specs live in `odd/specs/`): «ni A
+  ni C tal cual. Haz A sin duplicar: MUEVE (git mv) el dominio tracker-ledger de
+  openspec/specs/ a odd/specs/ con su contenido base, aplica el delta con ai-specs specs
+  promote, verifica que el resultado sea idéntico a lo aprobado, commitea y archiva la carpeta
+  del change. Así cada dominio tiene una sola fuente y la spec deja de describir lo retirado.
+  Los otros 54 dominios se migran después con el comando de migración odd↔openspec que Robert
+  pidió (queda como pendiente en el plan maestro, junto con el desfase de la spec de
+  worktree-flow).»
+  Done: `git mv openspec/specs/tracker-ledger odd/specs/tracker-ledger` with the base
+  (`28e0fc72`) content; delta `specs/tracker-ledger/spec.md` (5 MODIFIED, the rename as
+  REMOVED+ADDED because RENAMED is rejected); `ai-specs specs promote change-ledger-t10
+  --allow-removed` applied the 7 operations; `ai-specs changes archive` moved the folder to
+  `odd/changes/archive/2026-11-29-change-ledger-t10/`. Identity check against the approved
+  file: preamble and all 21 requirement blocks byte-identical. The only differences are layout:
+  the renamed requirement sits last (ADDED appends) and 4 `---` separators after replaced
+  blocks are gone (the composer strips a replaced block's trailing separator). The promoter's
+  output is kept as written, so the promoter stays the only writer.
+  `internal/gates/docs_contract_test.go` now reads `odd/specs/tracker-ledger/spec.md`.

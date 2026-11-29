@@ -705,8 +705,6 @@ removed, so no work is destroyed without its lifecycle record.
 - THEN nothing grades the `archive-close` checkpoint on its own, `ai-specs worktree-cleanup` remains the
   command that records it, and nothing infers a close from an OpenSpec archive
 
----
-
 ### Requirement: Idempotent, collision-safe writes under a bounded lock
 
 Every write MUST mutate the store under the same exclusive store lock the existing append primitive
@@ -763,40 +761,6 @@ closed with exit `2` and no store change.
 
 ---
 
-### Requirement: Local evidence with every other side unavailable
-
-The ledger MUST retain the four-side evidence model while this slice produces only the local side (T10).
-`local` = the ledger store snapshot. A grade MUST NOT read a change's markdown: `code`, `git`, and
-`remote` stay in the payload as unavailable (an empty side means that), because the change-to-item link is
-the ledger row an explicit `ai-specs changes tracker --link` write records. The read-only
-`ai-specs tracker evidence` verb keeps its acquisition behaviour for a caller that asks for it, and no
-host feeds what it returns into a grade. The `remote` side MUST have no producer in this slice — no
-tracker MCP read — and the deliberate gap MUST be stated in the docs. Evidence handling MUST keep
-working from a cold CLI install with no project cache.
-
-#### Scenario: A recorded link is not contestable by a document
-
-- GIVEN an open item recorded by `ai-specs changes tracker --link` and a plan whose `## Tracker` section
-  names a different card
-- WHEN the apply-start and pre-merge hosts grade
-- THEN the recorded item satisfies the checkpoint, the `code` side stays unavailable, and no conflict is
-  invented from the document
-
-#### Scenario: Two open rows are the disagreement a host can show
-
-- GIVEN one identity with two open items
-- WHEN a checkpoint grades in `ask` mode
-- THEN the verdict is a conflict with every side unavailable, the six decisions are offered, and the
-  recommendation is `continue` because no side names a value
-
-#### Scenario: Evidence acquisition is offline
-
-- GIVEN a hermetic environment with no network, MCP, or `gh`
-- WHEN `ai-specs tracker evidence` runs for a change
-- THEN the acquisition completes without any external call
-
----
-
 ### Requirement: Persistent tracker.none exemption
 
 The ledger MUST record a `tracker.none` file in a change folder — the human-authored act of exempting
@@ -843,8 +807,6 @@ provider extension point; no provider-specific behavior enters ledger core.
 - WHEN a host resolves the effective ledger mode
 - THEN the legacy fallback is used and the effective behavior is unchanged from today
 
----
-
 ### Requirement: Plan Build-independent tracker checkpoint hosts
 
 The five checkpoints MUST keep their tracker-domain hosts: `work-start` → plan-build-flow gate;
@@ -883,8 +845,6 @@ other four checkpoints keep grading.
 - THEN no tracker checkpoint is graded by it
 - AND tracker state is never written by it
 
----
-
 ### Requirement: Write-path failure postures fail closed
 
 A failed write MUST persist nothing and exit `2`, like a failed `--decide` persist (L6): validation
@@ -897,3 +857,35 @@ and the output honest about the failure. Grade paths keep the existing fail-open
 - GIVEN a write with an invalid payload (or a lock timeout, or an ambiguous identity)
 - WHEN the write executes
 - THEN the command exits `2`, the store is byte-identical, and no item or decision was created
+
+### Requirement: Local evidence with every other side unavailable
+
+The ledger MUST retain the four-side evidence model while this slice produces only the local side (T10).
+`local` = the ledger store snapshot. A grade MUST NOT read a change's markdown: `code`, `git`, and
+`remote` stay in the payload as unavailable (an empty side means that), because the change-to-item link is
+the ledger row an explicit `ai-specs changes tracker --link` write records. The read-only
+`ai-specs tracker evidence` verb keeps its acquisition behaviour for a caller that asks for it, and no
+host feeds what it returns into a grade. The `remote` side MUST have no producer in this slice — no
+tracker MCP read — and the deliberate gap MUST be stated in the docs. Evidence handling MUST keep
+working from a cold CLI install with no project cache.
+
+#### Scenario: A recorded link is not contestable by a document
+
+- GIVEN an open item recorded by `ai-specs changes tracker --link` and a plan whose `## Tracker` section
+  names a different card
+- WHEN the apply-start and pre-merge hosts grade
+- THEN the recorded item satisfies the checkpoint, the `code` side stays unavailable, and no conflict is
+  invented from the document
+
+#### Scenario: Two open rows are the disagreement a host can show
+
+- GIVEN one identity with two open items
+- WHEN a checkpoint grades in `ask` mode
+- THEN the verdict is a conflict with every side unavailable, the six decisions are offered, and the
+  recommendation is `continue` because no side names a value
+
+#### Scenario: Evidence acquisition is offline
+
+- GIVEN a hermetic environment with no network, MCP, or `gh`
+- WHEN `ai-specs tracker evidence` runs for a change
+- THEN the acquisition completes without any external call
