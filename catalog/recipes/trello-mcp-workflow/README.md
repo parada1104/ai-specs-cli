@@ -56,7 +56,7 @@ Add configuration under `[recipes.trello-mcp-workflow.config]` in `ai-specs/ai-s
 | `default_list` | No | `In Progress` | List name where new cards are created. |
 | `epic_list` | No | `Epic` | List name where epic-type cards are placed. |
 | `gate_mode` | No | `warn` | **Deprecated compatibility only.** Legacy `off` / `warn` / `always`; the Trello tracker is advisory and never blocks source changes. Consulted only when `ledger_mode` is unset; prefer `ledger_mode`. |
-| `ledger_mode` | No | `warn` | **Canonical** Tracker mode: `always` / `ask` / `warn`. `always` is the strictest verdict (the Plan Build `work-start` checkpoint may still block on it); `ask` prompts per checkpoint (opt-out is lifecycle-scoped); `warn` reports on stderr. Tracker checkpoints never block: a `block` / `ask` / `needs-item` verdict is reported and the host continues. Overrides `gate_mode`. |
+| `ledger_mode` | No | `ask` | **Canonical** Tracker mode: `always` / `ask` / `off`. `always` is the strictest verdict (the Plan Build `work-start` checkpoint may still block on it); `ask` prompts per checkpoint (opt-out is lifecycle-scoped); `off` skips the Tracker checkpoints; `warn` is the deprecated report-only value. Tracker checkpoints never block: a `block` / `ask` / `needs-item` verdict is reported and the host continues. Overrides `gate_mode`. |
 | `reconcile` | No | — | Declarative remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). The recipe schema validates the declared shape and sync carries the project's block through unchanged. The Go gate reads only the project manifest, so an unbound block means every comparison is `unconfigured`, never a default. |
 
 ### Example
@@ -182,16 +182,16 @@ grade.
 
 | Mode | Behavior |
 |------|----------|
-| `off` (`gate_mode`) | Tracker checkpoints skip (doctor still reports the witness). |
-| `warn` | stderr verdict, never blocks (dogfood default). |
-| `ask` | Prompt at each checkpoint; an explicit opt-out is lifecycle-scoped. |
+| `off` | Tracker checkpoints skip (doctor still reports the witness). |
+| `ask` (default) | Prompt at each checkpoint; an explicit opt-out is lifecycle-scoped. |
+| `warn` (deprecated) | stderr verdict, never blocks. |
 | `always` | Strictest verdict; the Plan Build `work-start` checkpoint may still block on it. Tracker checkpoints report only. |
 
-`ledger_mode` (enum `always|ask|warn`, default `warn`) is canonical and wins
-whenever it is set. When it is unset the deprecated `gate_mode` maps forward for
-compatibility: `off`→skip, `warn`→`warn`, `always`→`always`. Neither value makes
-a Tracker checkpoint block: the strictest Tracker behavior is still a reported
-verdict, and `off` is not a `ledger_mode` value. The config section is the **witness-bound** recipe
+`ledger_mode` (enum `always|ask|off`, default `ask`, `warn` deprecated) is
+canonical and wins whenever it is set. When it is unset the deprecated
+`gate_mode` maps forward for compatibility: `off`→skip, `warn`→`warn`,
+`always`→`always`. Neither value makes a Tracker checkpoint block: the strictest
+Tracker behavior is still a reported verdict. The config section is the **witness-bound** recipe
 (`recipes.<witness recipe_id>.config`), so a non-legacy provider recipe drives the
 checkpoint; the `trello-mcp-workflow` literal is only the bridge's fallback when no
 witness resolves. The worktree gate mode is never read. One-shot env override:

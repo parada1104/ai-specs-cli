@@ -40,6 +40,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `[recipes.plan-build-flow.config] require = ["merge"]`, and adjusts the CLI defaults
   (`lines = 1000`, `modules = 5`) with `risk_thresholds = { lines = N, modules = M }`.
   A workstream has no checkpoint, so no posture applies to it.
+- The root `.gitignore` block `sync` manages now ignores `.ai-specs/`, where the plan
+  ledger's predecessor file (`.ai-specs/plan-ledger.jsonl`) and its one-shot copies live,
+  so a consumer project never sees them as untracked.
+- `ai-specs changes workstream` names a `product_exclude` it could not read on stderr,
+  once, as `changes workstream: note: …`, the way `changes status` already did.
+- `tests/scenarios/change_status_flow.sh`: a real-flow scenario for the composed flow —
+  status/next, postures, the workstream, tracker modes and an epic's integration target.
 
 ### Changed
 - The tracker `ledger_mode` is one provider-generic vocabulary, `always|ask|off`

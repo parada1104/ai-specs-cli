@@ -22,7 +22,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",
@@ -92,7 +92,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",
@@ -158,7 +158,7 @@
       "tree": [
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "ai-specs",
@@ -200,7 +200,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",
@@ -270,7 +270,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",

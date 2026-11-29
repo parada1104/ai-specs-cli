@@ -154,6 +154,15 @@ harness — see the coverage matrix in `docs/runtime-hooks.md`.
 | `repo_topology` | — | **Deprecated alias** of `[project].repo_topology`, read-only for one migration window. Declare topology on the project: `auto` (initialized `.gitmodules` → `monorepo-submodules`, else `standalone`), `standalone`, `monorepo-apps` (naming-only; same mechanics as standalone), or `monorepo-submodules`. |
 | `WORKTREE_GATE_PROTECTED` | `main development` | Space-separated branch names where the `worktree-gate` hook blocks Edit/Write in the main worktree. Passed to the rendered hook as the `WORKTREE_GATE_PROTECTED` env var. |
 
+The branch a worktree integrates into is a per-worktree fact, not only project
+config: `ai-specs changes target --root <repo-root>` records it, inferred from the
+branch the worktree was cut from (a branch cut from `epic/x` integrates into
+`epic/x`), and `--set <branch> --reason <text>` records an explicit override.
+`integration_branch` stays the default for every branch with no record and the
+toml is never rewritten. `ai-specs changes status`/`next`, the local merge proof
+and `ai-specs worktree-cleanup` read the recorded target: cleanup removes a
+worktree proven merged into its own target and preserves one whose branch is
+the integration target of an open branch.
 
 ## Repo topologies
 

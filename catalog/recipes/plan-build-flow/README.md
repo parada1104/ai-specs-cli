@@ -106,7 +106,11 @@ There is no `odd/config.yml`: the mode lives in the project manifest.
   grade the diff. A worktree that is not a change at all (an audit, an
   exploration, a spike) owes nothing: `ai-specs changes workstream` reports the
   facts, and `--reason <text>` records the decision when they cannot separate an
-  audit from unfinished product work.
+  audit from unfinished product work. A `product_exclude` the predicate cannot
+  read is named once on stderr as `changes workstream: note: …`, the way
+  `changes status` names it. `ai-specs sync` renders `.ai-specs/` into the
+  managed root `.gitignore` block, so the plan ledger's predecessor file and its
+  one-shot copies never show up as untracked in a consumer project.
 
 ## Project config (`config.yaml`) — optional and ungraded
 
@@ -238,6 +242,24 @@ requires `## Log` with `L1`; light keeps it optional.
   migration message. `--base <ref>` pins the diff the refutations grade; without
   it the guardian uses the project's `[recipes.git-pr-flow.config] base_branch`,
   tried as `origin/<base>`, `<base>`, then `main` or `master`.
+- **Posture is `advise` unless the project requires it:** `ai-specs changes next
+  --root <repo-root>` prints the one next step, the `target:` the answer was
+  graded against, the `checkpoint:` it heads to with its posture (or
+  `posture: none` where no checkpoint applies) and every `blocked:` / `advice:` /
+  `unknown:` line behind it; `ai-specs changes status` reports the same facts and
+  the same exit. The merge-time rules are R3 (the product diff over the size or
+  module threshold), R4 (a deleted path the project declares in
+  `high_risk_paths`) and R5 (a plan whose `S#` rows carry no `## Verification`
+  evidence): by default they are advice and never change the exit. A project
+  declares `require = ["merge"]` in `[recipes.plan-build-flow.config]` of
+  `ai-specs/ai-specs.toml` to turn them into blockers (exit `2`), and
+  `risk_thresholds = { lines = 1000, modules = 5 }` overrides the CLI defaults —
+  either key may be omitted, and a malformed value is reported as a note and not
+  applied, so a declaration that could not be read never looks like one that was.
+  Both are written by hand like `high_risk_paths`, because the recipe
+  schema models scalars only. The exit is `0` when the next step is available,
+  `2` when the facts refuse it, `3` when a fact it needs is unknown; a workstream
+  has no checkpoint, so no posture applies to it.
 - **Product scope is one predicate, not a folder list:** product work is any
   graded path — so never agent configuration and never the planning artifacts —
   outside the planning trees `odd/` and `openspec/`. The write gate's
@@ -337,6 +359,14 @@ runtime's session behavior.
 
 Implementation defers to `worktree-flow` when enabled. The recipe syncs
 standalone without a hard dependency.
+
+`ai-specs changes target --root <repo-root>` records the branch this worktree
+integrates into: it is inferred from the branch the worktree was cut from — a
+branch cut from `epic/x` integrates into `epic/x` — and `--set <branch> --reason
+<text>` records an explicit override. The project's `integration_branch` stays
+the default for every branch with no record and is never rewritten; `changes
+status`/`next`, the local merge proof and `ai-specs worktree-cleanup` read the
+per-worktree target when one is recorded.
 
 ## Cross-repository planning boundaries
 

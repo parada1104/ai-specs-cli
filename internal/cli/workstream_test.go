@@ -348,6 +348,26 @@ func TestChangesWorkstreamPrintsTheStoreNoteOnce(t *testing.T) {
 	})
 }
 
+// T11.3 (T8 L7): a product_exclude the predicate could not read changes what the verb
+// classifies, so the verb names it the way 'changes status' does, once, on stderr.
+func TestChangesWorkstreamPrintsTheScopeNotes(t *testing.T) {
+	root := workstreamRepo(t)
+	changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
+		"[recipes.plan-build-flow.config]\nmode = \"odd\"\nproduct_exclude = \"internal/**\"\n")
+	for _, args := range [][]string{
+		{"changes", "workstream", "--root", root},
+		{"changes", "workstream", "--root", root, "--json"},
+	} {
+		code, _, stderr := runChangesCLI(t, args...)
+		if code != 0 {
+			t.Fatalf("%v = (%d, %q), want a report", args, code, stderr)
+		}
+		if got := strings.Count(stderr, "changes workstream: note: `product_exclude` in "); got != 1 {
+			t.Fatalf("%v stderr = %q, want the scope note once (got %d)", args, stderr, got)
+		}
+	}
+}
+
 // T6b note c (T7/L5 item 6): the plan identity has a read form that reads the creation
 // token and never mints it. A verb that only reports must leave the git admin directory
 // untouched, or the report itself writes state.

@@ -54,7 +54,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, version strin
 	// gate flags and its mode never reads the worktree gate mode (A1/A9).
 	ledgerRun := fs.Bool("ledger", false, "evaluate a tracker-ledger checkpoint (JSON on stdout, exit 0/2)")
 	ledgerCheckpoint := fs.String("checkpoint", "", "ledger checkpoint: work-start|apply-start|pr-review|pre-merge|archive-close")
-	ledgerMode := fs.String("ledger-mode", "", "ledger mode: always|ask|warn (default: resolve from env/config/hint, then warn)")
+	ledgerMode := fs.String("ledger-mode", "", "ledger mode: always|ask|off, warn deprecated (default: resolve from env/config/hint, then ask)")
 	ledgerGateMode := fs.String("ledger-gate-mode", "", "raw stamped legacy tracker gate_mode hint (off|warn|always); used only when no --ledger-mode")
 	ledgerProjectRoot := fs.String("project-root", "", "owning repository path for ledger identity and the binding witness (default cwd)")
 	ledgerWitness := fs.String("witness", "", "override the ledger witness path")

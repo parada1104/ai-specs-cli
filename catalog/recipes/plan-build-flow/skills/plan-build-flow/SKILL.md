@@ -257,7 +257,9 @@ divergence, committed or not yet committed, or an artifact naming a change — a
 `ai-specs changes workstream` reports that classification; `--reason <text>`
 records the decision only when the facts cannot separate an audit from
 unfinished product work, and a workstream owes no plan, tier, tracker item or
-archive (Section 7.4).
+archive (Section 7.4). A `product_exclude` the predicate cannot read is named
+once on stderr as `changes workstream: note: …`, the way `changes status` names
+it.
 
 Exception — `odd` mode (Section 4.1): the plan is `odd/tasks/<change>.md` and no
 `openspec/changes/<slug>/` folder is created. A change that carries a delta keeps
@@ -579,6 +581,24 @@ names it in `[recipes.plan-build-flow.config] product_exclude` of
 segments and `*` stays inside one, written by hand like `high_risk_paths`
 because the recipe schema only describes scalar fields. A malformed value is
 reported as a note and never applied, so the scope never changes silently.
+
+`ai-specs changes next --root <repo-root>` is the one-step projection of
+`ai-specs changes status`: the next step, the `target:` it was graded against,
+the `checkpoint:` with its posture and every `blocked:` / `advice:` / `unknown:`
+line, exit `0`/`2`/`3`. Advise is the default, so R3 (the product diff over the
+size or module threshold), R4 (a deleted `high_risk_paths` path) and R5 (a plan
+whose `S#` rows carry no `## Verification` evidence) never change the exit; a
+project declares `require = ["merge"]` and/or `risk_thresholds = { lines = 1000,
+modules = 5 }` in `[recipes.plan-build-flow.config]` to require them and to
+override the CLI defaults. Both keys are written by hand like `product_exclude`,
+because the recipe schema models scalars only; a malformed value is reported as
+a note and not applied, so the CLI default stays and an unreadable declaration
+never looks like an absent one. The branch a worktree integrates into is a
+per-worktree fact: `ai-specs changes target --root <repo-root>` records it,
+inferred from the branch the worktree was cut from, and `--set <branch> --reason
+<text>` records an explicit override. `integration_branch` stays the default for
+every branch with no record, and `status`/`next`, the local merge proof and
+`worktree-cleanup` read the recorded target.
 
 Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge.
 The Tracker-domain checkpoint this guardian stays separate from is `pre-merge`
