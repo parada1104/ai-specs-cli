@@ -170,3 +170,31 @@ retired-symbol guard test and this plan.
     `openspec/specs/worktree-flow/spec.md` still specifies the materialized launcher
     (canonical spec drift); the read-only `tracker evidence|slug` verbs; a non-md code
     evidence source.
+- **L8** — Native review blocked at START preflight by `lens_context_budget_exceeded`
+  (lineage `review-d85f70a264df9f15` minted, no authority created); per the mandate the
+  review went to Cody. Cody's review of `229fb7a8`, verbatim: «Antes del merge corrige tres
+  restos de lo que se retira: (1) ALTA: catalog/recipes/plan-build-flow/hooks/plan-build-gate.sh
+  sigue bloqueando (exit 2) una escritura de producción sin plan en openspec y manda a correr
+  'ai-specs changes start --none' (líneas ~239 y ~244), que ya no existe. Si el hook lo sirve el
+  CLI y ese .sh no se materializa ni ejecuta, retíralo (con sus tests) como parte de T10; si algo
+  lo ejecuta todavía, alínéalo con la regla (sin plan nunca bloquea; solo refutaciones) y quita
+  la mención al comando retirado. (2) MEDIA: catalog/recipes/session-context/skills/
+  session-bootstrap/SKILL.md:44 todavía dice que la card del change se registra en la sección
+  '## Tracker' del proposal/tasks; el vínculo lo lleva el CLI (fila del ledger): corrige ese
+  texto, y revisa trello-mcp-workflow/README.md para que '## Tracker' quede solo como
+  presentación opcional, sin instrucción. (3) BAJA: el script de recipe.toml de worktree-flow
+  sigue apuntando a hooks/worktree-gate.sh a propósito (selector del route servido por el CLI);
+  está bien, solo confirma que sync/doctor no lo reportan como faltante.»
+  Fixes (worker + parent): (1) nothing shipped materializes or runs `plan-build-gate.sh`
+  (runtimesnapshot routes the script pair to the CLI verb, orphans prunes it, doctor calls a
+  copy stale): deleted with `tests/test_plan_build_gate_hook.py`; `script =` kept as the
+  CLI-served selector/prune marker; `TestCatalogShipsNoPlanBuildGateLauncher` RED→GREEN;
+  `tests/test_ledger_mode_config.py` keeps the three Tracker hosts (work-start is graded
+  in-process, pinned by `internal/cli/planbuildgate*_test.go`);
+  `tests/test_tracker_ledger_parity.py` bridge rows now run `ai-specs plan-build-gate`. (2)
+  session-bootstrap SKILL.md links through `changes tracker --link`; the trello README and
+  `docs/capabilities.md` keep `## Tracker` only as optional presentation. (3) Real fixture
+  (`init`, worktree-flow + plan-build-flow, `sync`, `doctor`): sync names no hook/script,
+  doctor `17 OK, 1 INFO, 4 WARN, 0 ERROR`, neither retired script reported missing.
+  Validation: Go vet clean, root fails only the 3 frozen oracles, gate module green, behavior
+  goldens ok, Python 1853 tests with only the pre-existing failure.
