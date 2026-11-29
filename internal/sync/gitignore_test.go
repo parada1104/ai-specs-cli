@@ -471,8 +471,8 @@ func assertUnchanged(t *testing.T, label string, target string, regular bool, wa
 // non-zero exit, empty stdout and an untouched file (frozen bytes). The error
 // text differs by contract (the Python authority raised a traceback, the port
 // prints one line), so stderr is only required to be non-empty.
-// T11.3 (T8 L7): the plan ledger lives at the repository root under .ai-specs/, so
-// the managed root block ignores it; a consumer project never sees it as untracked.
+// T11.3 (T8 L7): the plan ledger's predecessor file and its one-shot copies live at the
+// repository root under .ai-specs/, so the managed root block ignores them.
 func TestRootGitignoreBlockIgnoresThePlanLedger(t *testing.T) {
 	dir := t.TempDir()
 	var out, errOut bytes.Buffer

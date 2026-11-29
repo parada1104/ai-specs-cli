@@ -41,8 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`lines = 1000`, `modules = 5`) with `risk_thresholds = { lines = N, modules = M }`.
   A workstream has no checkpoint, so no posture applies to it.
 - The root `.gitignore` block `sync` manages now ignores `.ai-specs/`, where the plan
-  ledger (`.ai-specs/plan-ledger.jsonl`) lives, so a consumer project never sees it as
-  untracked.
+  ledger's predecessor file (`.ai-specs/plan-ledger.jsonl`) and its one-shot copies live,
+  so a consumer project never sees them as untracked.
 - `ai-specs changes workstream` names a `product_exclude` it could not read on stderr,
   once, as `changes workstream: note: …`, the way `changes status` already did.
 - `tests/scenarios/change_status_flow.sh`: a real-flow scenario for the composed flow —
