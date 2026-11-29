@@ -136,19 +136,22 @@ unavailable (`ai-specs doctor` reports ERROR).
 
 Resolution order (first hit wins):
 
-1. An executable `WORKTREE_GATE_BIN` override; with `WORKTREE_GATE_VERIFY=1`,
-   an override that fails `--selftest` is ignored.
-2. The installed CLI that ran sync (`dist/ai-specs`), then `ai-specs` on `PATH`.
-3. If no CLI is available, warn on stderr and exit `0` (fail open).
+1. The installed CLI that ran sync (`dist/ai-specs`), then `ai-specs` on `PATH`.
+2. If no CLI is available, warn on stderr and exit `0` (fail open).
    Use `ai-specs doctor` to diagnose the install; upgrade an old or failing
    CLI with `ai-specs upgrade`, or reinstall via `install.sh` if it is missing
    or not executable.
+
+There is no binary override: the launcher that read `WORKTREE_GATE_BIN` and
+`WORKTREE_GATE_VERIFY` is retired, so both variables are dead and only
+`WORKTREE_GATE_MODE`, `WORKTREE_GATE_SCOPE` and `WORKTREE_GATE_PROTECTED` remain
+per-invocation inputs.
 
 The gate ships inside the CLI release; the project-local pin and version-keyed
 cache are ignored, and there are no separate gate assets or checksum trust root.
 
 **Recovery (no Bash rollback path):** per invocation, set
-`WORKTREE_GATE_MODE=off` or `WORKTREE_GATE_BIN=<path>`. Full revert is install
+`WORKTREE_GATE_MODE=off`. Full revert is install
 the previous CLI release and run `ai-specs sync`. `gate_impl = auto` with an
 unavailable CLI route is a doctor ERROR, not a silent fallback.
 
@@ -217,7 +220,7 @@ block are preserved.
 | Recipe | Path hook id | Shell hook id | Shell heuristic |
 |--------|--------------|---------------|-----------------|
 | `worktree-flow` | `worktree-gate` | `worktree-gate-shell` | shell writes into protected main |
-| `trello-mcp-workflow` | `tracker-card-gate` | `tracker-card-gate-shell` | `gh pr create` (archive-close is graded by the verb's direct mode) |
+| `trello-mcp-workflow` | `tracker-card-gate` | `tracker-card-gate-shell` | `gh pr create` (item closure is not graded here) |
 
 Both share one script per recipe with two `[[provides.hooks]]` ids so
 Cursor's file-write skip does not swallow shell coverage. Neither gate
@@ -228,7 +231,7 @@ intercepts MCP tool calls.
 The `ai-specs plan-build-gate` and `ai-specs tracker-card-gate` verbs, plus the
 Tracker gate's direct host mode, are the hosts of one Go predicate: each calls
 `worktree-gate --ledger --checkpoint <name>` in process inside the installed
-CLI, not through the project-local pin, the cache, or `WORKTREE_GATE_BIN`. Both
+CLI, not through the project-local pin or the cache. Both
 rendered hook commands pin the sync-time install
 (`<sync-home>/dist/ai-specs <verb>`) instead of re-reading the agent's
 environment, and Go resolves the effective ledger mode. Neither host compiles or
@@ -240,9 +243,9 @@ a work-start block verdict and for its own missing-plan refusal.
 The domain is Tracker, not a provider. One pure Go grader compares neutral
 expectations against neutral observations; a provider recipe extends that domain
 by declaring a `[config.reconcile]` **adapter** mapping in the project manifest,
-while `ledger_mode` / `gate_mode` stay Tracker-domain policy. The tracker
+while `ledger_mode` / `gate_mode` stay Tracker-domain policy. The pre-merge
 lifecycle host is `ai-specs tracker-card-gate` invoked directly
-(`--root <root> --checkpoint pre-merge|archive-close`); `ai-specs gates premerge`
+(`--root <root> --checkpoint pre-merge`); `ai-specs gates premerge`
 is Plan Build's artifact-only guardian and never invokes the ledger. The answer a
 checkpoint asks for is recorded by `ai-specs changes tracker` (`--link <item-id>`,
 `--skip`, or `--decide <choice>`), so the change-to-card link is a ledger fact and
@@ -254,13 +257,15 @@ never a markdown requirement.
 | `apply-start` | `trello-mcp-workflow` `tracker-card-gate` hook, path kind |
 | `pr-review` | `trello-mcp-workflow` `tracker-card-gate` hook, shell `gh pr create` |
 | `pre-merge` | `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge` |
-| `archive-close` | `ai-specs tracker-card-gate --root <root> --checkpoint archive-close` |
+| `archive-close` | the verified worktree cleanup (`ai-specs worktree-cleanup`) at the merge boundary |
 
 The `pre-merge` and `archive-close` lifecycle is Plan Build-independent: the host
-needs **no `openspec/` tree**, and `--stage pre-merge|pre-archive` remains a
-compatibility alias for `--checkpoint pre-merge|archive-close`. `archive-close` is
-**tracker item closure**, not an OpenSpec archive — the host never reads archive
-state to infer a close, and it is acquisition-only (evidence + JSON bridge, no
+needs **no `openspec/` tree**, and `--stage pre-merge` remains a
+compatibility alias for `--checkpoint pre-merge`. `archive-close` is
+**tracker item closure**, not an OpenSpec archive — no host reads archive
+state to infer a close, the tracker gate's direct mode refuses `--checkpoint
+archive-close` and `--stage pre-archive` with a usage error naming
+`ai-specs worktree-cleanup`, and cleanup is acquisition-only (JSON bridge, no
 provider write, no network, no second grader).
 
 **Write surface.** Items are opened, linked, closed, and exempted only by explicit
@@ -293,35 +298,32 @@ worktree cleanup. Both write only `<git-common-dir>/ai-specs/ledgers/tracker.jso
 perform no provider MCP/API call and no network I/O, and are never reached from a
 grade path. Opening is therefore **not** agent-only.
 
-**Evidence sides.** `ai-specs tracker-card-gate` (pre-tool-use hook and direct
-host mode) builds its
-`--evidence` file through the native `ai-specs tracker evidence` verb — acquisition only
-(`## Tracker` / `tracker.none` / local Git facts; no `gh`, no MCP, no network).
-`local` is the ledger's own store snapshot, `code` is the change's `card_id`, `git`
-is that id when a `pr:` is recorded, and `remote` has **no producer in this
-`--evidence` file** — a deliberate 3-of-4 reconciliation there. Missing, malformed,
-or unreadable artifacts yield empty sides (fail open). Branch names and PR URLs are
+**Evidence sides.** `ai-specs tracker evidence` is the read-only acquisition verb
+(`## Tracker` / `tracker.none` / local Git facts; no `gh`, no MCP, no network). No
+host feeds it into a grade (T10): `local` is the ledger's own store snapshot and is
+the only produced side, while `code`, `git`, and `remote` stay in the payload as
+unavailable. The change-to-item link is the ledger row `ai-specs changes tracker
+--link` records, so no markdown text can contest it. Branch names and PR URLs are
 never used as evidence sides. Remote reconciliation is a separate, explicit
 `--reconcile` comparison that stays off the hooks and off the grade path and is
 opt-in per project (a project without the `[config.reconcile]` mapping gets an
 explicit `unconfigured`, never a default); it writes neither the store nor the
 provider and leaves the graded exit code unchanged.
 
-**`tracker.none`.** Where a host finds `openspec/changes/<slug>/tracker.none` it treats
-it as evidence only (blank `code` side) and grades; it never records the exemption
-itself (R1). The file is the human act and is never created, modified, or deleted by a
-host. Recording the exemption is the explicit human/agent
+**`tracker.none`.** The human-authored `openspec/changes/<slug>/tracker.none` is
+presentation-only: a host never reads it as an evidence side, never records the
+exemption itself (R1), and never creates, modifies, or deletes the file. Recording the exemption is the explicit human/agent
 `--write '{"kind":"exempt","reason":"<one line>"}'`. A recorded `Item.Exemption` is
 honored at every checkpoint as allow/exempt and is not a conflict; removing the file
 does not revoke it (a human adjudicates with `--decide`).
 
 Sync stamps the CLI home that served it into the rendered hook command, which
-execs `<sync-home>/dist/ai-specs tracker-card-gate`; the verb does its evidence
-acquisition (`tracker slug|evidence`) and stdin classification in process, so
+execs `<sync-home>/dist/ai-specs tracker-card-gate`; the verb does its stdin
+classification in process, so
 the hook carries no python3. `ai-specs` on PATH is the fallback only when that
-install's binary is gone, and a missing binary skips the evidence file and
+install's binary is gone, and a missing binary skips the grade and
 exits `0`. The legacy `__TRACKER_LIB_INTERNAL__` stamp remains a materializer
-placeholder that no gate reads any more: both verbs resolve the witness-bound
+placeholder that no gate reads any more: the verb resolves the witness-bound
 recipe id in process.
 
 Without the CLI the tracker gate also cannot classify the hook event, so it exits 0
@@ -376,9 +378,9 @@ on a match it runs the pass, otherwise it prints one line
 the cleanup pass.`) and exits `0`. The comparison lives in Go, so the hook still
 carries no policy. `ai-specs sync` deliberately runs no cleanup: it runs
 unattended in every project and must never delete worktrees. The trigger is workflow-agnostic (no SDD/ODD/OpenSpec and no provider
-call), and the direct tracker host
-(`ai-specs tracker-card-gate --root <root> --checkpoint archive-close`) remains
-the fallback when the hook is absent. The hook carries **no** config: the verb
+call), and the tracker gate's direct mode records only `pre-merge`: `archive-close`
+is recorded by the verified worktree cleanup, and asking the gate for it is a usage
+error that names `ai-specs worktree-cleanup`. The hook carries **no** config: the verb
 reads `worktrees_dir`, `integration_branch` and `repo_topology` from the
 per-project sync snapshot, so cleanup never silently falls back to
 `.worktrees`/current HEAD. The recorded topology is the CLI-resolved

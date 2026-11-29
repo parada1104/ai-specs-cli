@@ -461,11 +461,12 @@ class PlanBuildFlowGoldenContentTests(unittest.TestCase):
         self.assertIn("Exception — `odd` mode (Section 4.1)", section)
         self.assertIn("`odd/tasks/<change>.md`", section)
 
-    def test_skill_7_1_offers_the_none_waiver_at_the_block_response(self):
-        """S14: §7.1 offers `changes start --none` when the gate blocks, not a dead end."""
+    def test_skill_7_1_declares_nothing_for_a_change_that_owes_no_plan(self):
+        """S9: §7.1 names no declaration verb; the tier is inferred from artifacts."""
         section = _skill_section("7.1 Change folder required")
-        self.assertIn("ai-specs changes start --none", section)
-        self.assertIn("instead of writing a plan", section)
+        self.assertIn("Nothing declares the tier", section)
+        self.assertIn("ai-specs changes workstream", section)
+        self.assertNotIn("changes start", section)
 
     def test_skill_4_1_names_odd_layout_and_mode_key(self):
         """S1, S4, S6: §4.1 names the mode key and the odd artifact layout."""
@@ -541,9 +542,6 @@ class PlanBuildFlowGoldenContentTests(unittest.TestCase):
         self.assertRegex(skill, r"(?im)^#{1,6}\s*7\.5\s+The layer above the agent\b")
         self.assertNotRegex(skill, r"(?im)^#{1,6}\s*Review workload budget\b")
         self.assertNotRegex(skill, r"(?im)^\s*WARN:\s*review budget\b")
-        gate = (CATALOG / RECIPE_ID / "hooks" / "plan-build-gate.sh").read_text().lower()
-        self.assertNotIn(removed_root, gate)
-        self.assertNotIn("forecast", gate)
         catalog_section = (ROOT / "docs" / "recipes-catalog.md").read_text().lower()
         # The ODD mode signal names the state directory itself; every other
         # external-product mention stays forbidden on the recipe surface.
@@ -620,15 +618,16 @@ class PlanBuildFlowGoldenContentTests(unittest.TestCase):
 
     def test_promotion_open_spec_archive_and_tracker_closure_are_distinguished(self):
         """W6: Plan Build owns the OpenSpec archive; Tracker owns item closure."""
-        surfaces = (
-            (CATALOG / RECIPE_ID / "README.md").read_text(),
-            (ROOT / "docs" / "recipes-catalog.md").read_text(),
-        )
-        for raw in surfaces:
-            text = " ".join(raw.split()).lower()
-            self.assertIn("archive-close", text)
-            self.assertIn("tracker item closure", text)
-            self.assertIn("openspec", text)
+        # The tracker-gate host alias `archive-close` is retired (change-ledger-v2
+        # T10/L6): the checkpoint this README distinguishes is `pre-merge`, and
+        # item closure is recorded by `worktree-cleanup` after the merge. The
+        # `docs/recipes-catalog.md` half of this assertion travels with W3's
+        # surface, which still names the retired alias.
+        readme = " ".join((CATALOG / RECIPE_ID / "README.md").read_text().split()).lower()
+        self.assertIn("pre-merge", readme)
+        self.assertIn("tracker item closure", readme)
+        self.assertIn("ai-specs worktree-cleanup", readme)
+        self.assertIn("openspec", readme)
 
     def test_verification_evidence_source_selection_contract_is_documented(self):
         """Retired: success criteria read from verify-report.md, otherwise from

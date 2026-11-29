@@ -104,8 +104,15 @@ a default.
 
 ## Card-per-change contract
 
-Every active OpenSpec change must carry a `## Tracker` section in `proposal.md`
-(fallback `tasks.md`) with a non-empty `card_id` (and preferably `url`):
+The change-to-item link is the ledger row `ai-specs changes tracker --link` records:
+
+```bash
+ai-specs changes tracker --root "$PWD" --link <24-hex> --url https://trello.com/c/...
+```
+
+A `## Tracker` section in `proposal.md` (fallback `tasks.md`) is **optional**: a
+human-facing restatement of the recorded link for readers, never a field to fill
+in and never a step. When a change carries one, this is its presentation shape:
 
 ```markdown
 ## Tracker
@@ -114,9 +121,12 @@ Every active OpenSpec change must carry a `## Tracker` section in `proposal.md`
 - **url**: https://trello.com/c/...
 ```
 
-The `## Tracker` section (and the `tracker.none` exemption) is presentation, not
-the grader. The ledger is the only authority: the `tracker-card-gate` hook reports
-the `apply-start` / `pr-review` Go verdict (advisory, never blocking), and `doctor`
+No link is written there and nothing requires it: the ledger row above is the
+link. Neither that section nor the `tracker.none` exemption is the grader or an
+evidence side — no host reads a document to decide whether a change is linked, so
+no plan text can contest a recorded link (T10). The ledger is
+the only authority: the `tracker-card-gate` hook reports the `apply-start` /
+`pr-review` Go verdict (advisory, never blocking), and `doctor`
 renders its finding. The only documented exemption is
 `openspec/changes/<slug>/tracker.none` (conceptual name `tracker:none`) with a
 one-line reason — logged and rare. Archives are grandfathered.
@@ -132,17 +142,17 @@ The ledger is the only grader. The five checkpoints (`work-start`, `apply-start`
 `--ledger` predicate; this recipe only supplies the mode and the hooks.
 
 **Every Tracker verdict is advisory.** The Trello-recipe hooks (path
-`apply-start`, shell `pr-review`) and the direct lifecycle host (`pre-merge`,
-`archive-close`) report a Go `block` / `ask` / `needs-item` on stderr and still
+`apply-start`, shell `pr-review`) and the direct lifecycle host (`pre-merge`)
+report a Go `block` / `ask` / `needs-item` on stderr and still
 exit `0` — they never block a source change or a lifecycle boundary. Only the
 Plan Build `work-start` host keeps its own blocking authorization, separately.
 A Tracker non-zero verdict is informational; do not stop unrelated source work
 on it.
 
-### Tracker lifecycle host (`pre-merge`, `archive-close`)
+### Tracker lifecycle host (`pre-merge`)
 
-The `pre-merge` and `archive-close` checkpoints are Plan Build-independent: the
-`ai-specs tracker-card-gate` verb grades them with **no `openspec/` tree**. It is
+The `pre-merge` checkpoint is Plan Build-independent: the
+`ai-specs tracker-card-gate` verb grades it with **no `openspec/` tree**. It is
 also advisory —
 it reports every verdict and exits `0`, so a lifecycle check never blocks merge
 or close. Run its direct host mode at the lifecycle boundary — it is the generic
@@ -150,18 +160,20 @@ command a future Jira/Linear recipe reuses unchanged:
 
 ```bash
 ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>
-ai-specs tracker-card-gate --root "$PWD" --checkpoint archive-close <slug>
 ```
 
 `--root` is required (the resolved project root, never the process cwd) and the
-slug is optional. `--stage pre-merge|pre-archive` remains a compatibility alias
-for `--checkpoint pre-merge|archive-close`.
+slug is optional. `--stage pre-merge` remains a compatibility alias for
+`--checkpoint pre-merge`.
 
-**`archive-close` is tracker item closure, not an OpenSpec archive.** It asks the
-one Go predicate whether the bound tracker item can be closed; it never moves
-`openspec/changes/<slug>/`, never infers closure from archive state, and never
-writes. The host is acquisition only (evidence + JSON bridge): no provider write,
-no network, no second grader.
+**`archive-close` is not a host checkpoint.** Tracker item closure is recorded by
+`ai-specs worktree-cleanup` after the merge, so `--checkpoint archive-close` and
+`--stage pre-archive` are usage errors that name that replacement (T10). The
+`archive-close` ledger checkpoint itself stays: cleanup writes it, and it is
+tracker item closure, never an OpenSpec archive — it never moves
+`openspec/changes/<slug>/` and never infers closure from archive state. The host
+is acquisition only (JSON bridge): no provider write, no network, no second
+grader.
 
 This host and the ledger it calls are the generic Tracker domain, not Trello. A
 provider recipe contributes **only** its `[config.reconcile]` native-state mapping:
@@ -183,8 +195,9 @@ verdict, and `off` is not a `ledger_mode` value. The config section is the **wit
 (`recipes.<witness recipe_id>.config`), so a non-legacy provider recipe drives the
 checkpoint; the `trello-mcp-workflow` literal is only the bridge's fallback when no
 witness resolves. The worktree gate mode is never read. One-shot env override:
-`TRACKER_LEDGER_MODE` (and the legacy `TRACKER_CARD_GATE_MODE`). Production dirs
-override: `TRACKER_CARD_GATE_PATHS` (default `lib catalog bin src`). The gate
+`TRACKER_LEDGER_MODE` (and the legacy `TRACKER_CARD_GATE_MODE`). What is product
+work is the project's one product predicate (`gates.LoadProductScope` over the graded
+paths outside the planning trees, minus `product_exclude`), not a folder list. The gate
 **never** blocks `openspec/**` and **fails open** on a missing or unverified
 binary, parse errors, or unavailable IO.
 
@@ -239,14 +252,14 @@ JSON. Grade paths keep failing open.
 
 ### Evidence sides
 
-`ai-specs tracker-card-gate` (pre-tool-use hook and direct host mode) passes a
-bridge-built `--evidence`
-file (`ai-specs tracker evidence`, acquisition only): `local` is the ledger's
-own store snapshot, `code` is the change's `## Tracker` `card_id`, and `git` is that
-same id when a `pr:` is recorded. The `--evidence` `remote` side stays **unwired**:
-remote reconciliation is a separate, explicit `--reconcile` comparison documented in
-the `trello-mcp-workflow` skill, and the grade path stays offline. A missing or
-malformed artifact yields an empty side (fail open).
+`local` is the ledger's own store snapshot and is the only produced side (T10):
+the change-to-item link is the recorded ledger row, so the `code` side (once the
+change's `## Tracker` `card_id`) and the `pr:`-sourced `git` side stay in the
+payload as unavailable, and no host reads a document. The `--evidence` `remote`
+side stays **unwired**: remote reconciliation is a separate, explicit
+`--reconcile` comparison documented in the `trello-mcp-workflow` skill, and the
+grade path stays offline. The read-only `ai-specs tracker evidence` verb keeps its
+acquisition behaviour for a caller that asks for it; no host feeds it to a grade.
 
 Where a host finds `openspec/changes/<slug>/tracker.none`, it treats it as evidence
 only (blank `code` side) and grades; it never records the exemption itself (R1). The

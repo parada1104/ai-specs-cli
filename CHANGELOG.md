@@ -65,6 +65,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a refused bind instead of the note printed before it.
 - Reading the plan ledger no longer writes the checkout's creation token; only a
   recorded decision does.
+- **Breaking:** `tracker-card-gate` takes its apply-start trigger from the same
+  product predicate: `TRACKER_CARD_GATE_PATHS` and its `lib catalog bin src` default
+  are retired.
+- **Breaking:** the change↔item link is the ledger row `ai-specs changes tracker
+  --link` records. A `## Tracker` section in `proposal.md`, `tasks.md` or the ODD plan
+  no longer binds the item, no longer triggers an advisory, and no longer feeds the
+  code or git side of the tracker evidence.
+
+### Removed
+- **Breaking:** `ai-specs changes start --none` (deprecated and inert since 0.28.0) is gone; it is
+  now an unknown `changes` subcommand. A change that owes no plan declares nothing,
+  the tier is inferred; a worktree that is not a change is `ai-specs changes
+  workstream [--reason <text>]`.
+- The host checkpoint alias `tracker-card-gate --checkpoint archive-close` (and
+  `--stage pre-archive`): the host grades `pre-merge`, and the item closure is
+  recorded by `ai-specs worktree-cleanup` after the merge. The ledger checkpoint
+  `archive-close` and its history rows are unchanged.
+- **Breaking:** the retired `plan-build-flow/hooks/plan-build-gate.sh` shell host, which still refused
+  a production write with no plan and advised the removed `changes start --none`; the
+  hook is served by `ai-specs plan-build-gate`.
+- The retired `worktree-flow/hooks/worktree-gate.sh` launcher source; both hooks were
+  already served by the CLI. `WORKTREE_GATE_BIN` and `WORKTREE_GATE_VERIFY`, which only
+  that launcher read, are dead.
 
 ### Upgrade notes
 - `PLAN_BUILD_GATE_PATHS` is retired and the default `src lib catalog` list is gone:

@@ -22,7 +22,8 @@ import (
 )
 
 // worktreeGateLauncherScript is the retired launcher the worktree-flow hooks
-// declare. A hook declaring it is served by the CLI, not materialized.
+// declare. The catalog ships no such file (T10.1); the declaration is the
+// marker that selects the CLI-served route and the path sync prunes.
 const worktreeGateLauncherScript = "worktree-gate.sh"
 
 // trackerCardGateScript is the retired Tracker gate the trello recipe's hooks

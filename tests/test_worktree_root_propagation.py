@@ -35,7 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _blackbox import cli_path  # noqa: E402
-from gate_cli import gate_command, install_cli
+from gate_cli import gate_command
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = cli_path()
@@ -189,7 +189,7 @@ class WorktreeRootPropagationSyncTests(unittest.TestCase):
 
 
 class WorktreeEventCwdPropagationTests(unittest.TestCase):
-    """End-to-end: event cwd reaches the launcher/Go gate for block/allow."""
+    """End-to-end: event cwd reaches the Go gate for block/allow."""
 
     @classmethod
     def setUpClass(cls):
@@ -213,39 +213,21 @@ class WorktreeEventCwdPropagationTests(unittest.TestCase):
         self.wt = Path(self.tmp.name) / "wt"
         _git(base, "worktree", "add", "-q", "-b", "feat", str(self.wt))
 
-        # Materialize the launcher and install the CLI in the isolated home;
-        # both roots use the installed CLI route, independent of process cwd.
-        launcher_src = ROOT / "catalog" / "recipes" / "worktree-flow" / "hooks" / "worktree-gate.sh"
-        content = launcher_src.read_text()
-        for token, value in (
-            ("__WORKTREE_GATE_MODE__", "always"),
-            ("__WORKTREE_GATE_SCOPE__", "auto"),
-            ("__WORKTREE_REPO_TOPOLOGY__", "auto"),
-        ):
-            content = content.replace(token, value)
-        install_cli(self.home)
-        for root in (base, self.wt):
-            hook = root / "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh"
-            hook.parent.mkdir(parents=True, exist_ok=True)
-            hook.write_text(content)
-            hook.chmod(0o755)
-        self.launcher = base / "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh"
-
     def _gate_env(self) -> dict:
-        env = dict(os.environ, WORKTREE_GATE_PROTECTED="main development",
-                   AI_SPECS_HOME=str(self.home))
-        env.pop("WORKTREE_GATE_BIN", None)
+        env = dict(os.environ, WORKTREE_GATE_PROTECTED="main development")
         env.pop("WORKTREE_GATE_MODE", None)
         env.pop("WORKTREE_GATE_SCOPE", None)
         return env
 
     def _run_event(self, event: dict, cwd: Path) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["bash", str(self.launcher)], input=json.dumps(event),
-            capture_output=True, text=True, cwd=cwd, env=self._gate_env(),
+            [str(self.GO_BINARY), "--gate-mode", "always", "--gate-scope", "auto",
+             "--repo-topology", "auto", "--protected", "main development"],
+            input=json.dumps(event), capture_output=True, text=True,
+            cwd=cwd, env=self._gate_env(),
         )
 
-    def test_event_cwd_worktree_allows_through_launcher(self):
+    def test_event_cwd_worktree_allows(self):
         # The candidate is RELATIVE, so the event cwd is the sole resolver:
         # the process runs from the main checkout, yet the relative write must
         # land in the linked worktree and be allowed.
@@ -260,7 +242,7 @@ class WorktreeEventCwdPropagationTests(unittest.TestCase):
                          "relative write with worktree event cwd must allow")
         self.assertEqual(r.stderr, "")
 
-    def test_event_cwd_main_checkout_blocks_through_launcher(self):
+    def test_event_cwd_main_checkout_blocks(self):
         # Same shape from the opposite side: the relative candidate resolves
         # against the main-checkout event cwd and must block — even though the
         # process itself runs from the linked worktree.

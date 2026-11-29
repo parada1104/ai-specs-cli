@@ -157,10 +157,12 @@ MUST NOT change when its folder is archived mid-item.
 ### Requirement: Human adjudication of conflicts and new primary after branch reuse
 
 The ledger MUST reconcile four evidence sides — local ledger state, remote provider evidence,
-code/change artifact state (the `## Tracker` section or `tracker.none` exemption, read as presentation,
-not graded), and Git/PR evidence — while this slice produces only the local, code, and Git sides (L3):
-the `remote` side remains accepted by the model but has no producer yet. Any disagreement between
-produced sides MUST produce a recorded conflict with no default winner: the host MUST present the
+code/change artifact state, and Git/PR evidence — while this slice produces only the local side (T10):
+the markdown `## Tracker` text is not an evidence producer, because the change-to-item link is the ledger
+row an explicit `ai-specs changes tracker --link` write records and no document may contest it. The
+`remote`, `code`, and `git` sides remain accepted by the model as unavailable (an empty side) and have no
+producer yet. Any disagreement between produced sides MUST produce a recorded conflict with no default
+winner: the host MUST present the
 conflicting evidence to a human at the terminal, and the human decision MUST be persisted in the ledger
 as an append-only decision (kind `adjudicate`, with a choice among the sides or exemption) alongside a
 conflict snapshot on the item. The ledger MUST never pick a winning side on its own.
@@ -172,10 +174,11 @@ requiring human adjudication, never as a silent pick.
 
 #### Scenario: Disagreement presents evidence and persists the human choice
 
-- GIVEN a bound ledger whose local item state disagrees with the code or Git evidence for the identity
+- GIVEN a bound ledger with two open items for one identity
 - WHEN a checkpoint grades the work
-- THEN the verdict records the conflict, the host presents the produced evidence sides (with `remote`
-  absent), and only after the human answers is the decision appended to the ledger; the next grade for
+- THEN the verdict records the conflict, the host presents the produced evidence sides (`local` is
+  unavailable while two rows are open, and `remote`, `code`, and `git` stay unavailable), and only after
+  the human answers is the decision appended to the ledger; the next grade for
   the same input reflects the persisted decision
 
 #### Scenario: Branch reuse after closed work opens a new item only by explicit write
@@ -221,10 +224,15 @@ the predicate.
 - GIVEN a pinned fixture input (identity, evidence, mode, checkpoint)
 - WHEN each checkpoint host invokes the ledger (`work-start` via the
   plan-build gate, `apply-start`/`pr-review` via the tracker gate in hook mode,
-  `pre-merge` and `archive-close` via that same tracker gate in direct host mode
-  `--root <root> --checkpoint pre-merge|archive-close`)
+  `pre-merge` via that same tracker gate in direct host mode
+  `--root <root> --checkpoint pre-merge`, and `archive-close` via the verified
+  worktree cleanup at the merge boundary)
 - THEN every host observes the same decision, conflict, and exit code for that
   input
+- AND a checkpoint is requested only from its own host: the tracker gate's direct
+  mode grades `pre-merge` alone and refuses the retired `archive-close` alias
+  with a usage error naming `ai-specs worktree-cleanup`, which records that
+  checkpoint after the merge
 
 #### Scenario: Work-start without a change folder
 
@@ -660,9 +668,9 @@ any agent. A managed `post-merge` trigger MUST invoke the verified worktree clea
 matching item **before** any destructive removal. Cleanup matches the open primary by the repository's Git
 common dir and the candidate branch, ignoring any stored change slug, and records the `archive-close`
 checkpoint. A missing or already-closed matching item is an idempotent no-op, and a collision of two open
-rows for the pair fails closed rather than guessing (D17). The direct tracker host
-(`tracker-card-gate.sh --root <root> --checkpoint archive-close`) remains the fallback when the Git hook is
-absent.
+rows for the pair fails closed rather than guessing (D17). No separate host grades the same checkpoint:
+the tracker gate's direct mode refuses `--checkpoint archive-close` (and `--stage pre-archive`) with a
+usage error that names the verified worktree cleanup, so closure is recorded once, at the merge boundary.
 
 The close MUST be reached only from the merge boundary, and it MUST NOT invent or reopen a row: a branch
 whose merge is not proven is preserved. The `post-merge` hook MUST be fail-open for the sealed merge
@@ -690,14 +698,12 @@ removed, so no work is destroyed without its lifecycle record.
 - THEN the candidate worktree and branch are preserved and reported as failed, no destructive action is
   taken, and the merge outcome observed by Git is unchanged
 
-#### Scenario: Hook absence falls back to the direct host
+#### Scenario: Hook absence is reported instead of re-hosted
 
 - GIVEN a project with no managed `post-merge` hook installed
 - WHEN the merge boundary passes
-- THEN closing the item remains available through the direct tracker host at `archive-close`, and nothing
-  infers a close from an OpenSpec archive
-
----
+- THEN nothing grades the `archive-close` checkpoint on its own, `ai-specs worktree-cleanup` remains the
+  command that records it, and nothing infers a close from an OpenSpec archive
 
 ### Requirement: Idempotent, collision-safe writes under a bounded lock
 
@@ -755,41 +761,6 @@ closed with exit `2` and no store change.
 
 ---
 
-### Requirement: Local, code, and Git evidence with remote deferred
-
-The ledger MUST retain the four-side evidence model while this slice produces only three sides (L3). A
-thin Python bridge — acquisition only — MUST build the evidence file from local facts: `local` = the
-ledger store snapshot; `code` = the change's `## Tracker` `card_id` and recorded `pr:` parsed by the
-existing pure parser, or the presence of `tracker.none`; `git` = locally derivable branch/HEAD/commit
-plus the recorded PR URL. The bridge MUST NOT grade, MUST NOT introduce a new Python predicate, and MUST
-NOT call `gh`, MCP, or the network. The tracker gate host — in hook mode and in its direct
-`--root <root> --checkpoint pre-merge|archive-close` mode — MUST pass the
-bridge-built evidence at its checkpoints (`apply-start`, `pr-review`, `pre-merge`, `archive-close`);
-`work-start` keeps its existing host behavior. Unreadable or malformed evidence MUST fail open (empty
-evidence side), as today. The `remote` side MUST have no producer in this slice — no tracker MCP read —
-and the deliberate gap MUST be stated in the docs. The bridge and evidence passing MUST keep working from
-a cold CLI install with no project cache.
-
-#### Scenario: Code-vs-ledger mismatch conflicts in production
-
-- GIVEN an open item whose id differs from the `## Tracker` `card_id`
-- WHEN the apply-start and pre-merge hosts grade with bridge-built evidence
-- THEN the verdict is a conflict requiring adjudication per mode, with `remote` absent
-
-#### Scenario: Malformed artifact fails open
-
-- GIVEN a missing or malformed `## Tracker` section
-- WHEN the bridge builds evidence and the checkpoint grades
-- THEN the code side is empty, no conflict is invented, and the checkpoint proceeds (fail open)
-
-#### Scenario: Evidence acquisition is offline
-
-- GIVEN a hermetic environment with no network, MCP, or `gh`
-- WHEN hosts grade with bridge-built evidence
-- THEN the evidence path completes without any external call
-
----
-
 ### Requirement: Persistent tracker.none exemption
 
 The ledger MUST record a `tracker.none` file in a change folder — the human-authored act of exempting
@@ -817,7 +788,7 @@ a human act (remove the file and adjudicate in the ledger); no grade MAY auto-re
 ### Requirement: Witness-derived provider configuration lookup
 
 The ledger mode / gate mode configuration lookup MUST resolve the bound recipe id from the durable
-binding witness (`Binding.RecipeID`) at every host layer — the plan-build work-start gate, the tracker gate (including its direct `--root <root> --checkpoint pre-merge|archive-close` host mode), and doctor. Reading the witness is acquisition, not grading. When the
+binding witness (`Binding.RecipeID`) at every host layer — the plan-build work-start gate, the tracker gate (including its direct `--root <root> --checkpoint pre-merge` host mode), and doctor. Reading the witness is acquisition, not grading. When the
 witness is missing or unreadable, the lookup MUST fall back to the legacy literal so behavior is
 identical to today. No host MAY resolve its config section from a hardcoded provider or recipe literal:
 the one literal MUST live in the bridge's fallback, and each host MUST read
@@ -836,18 +807,18 @@ provider extension point; no provider-specific behavior enters ledger core.
 - WHEN a host resolves the effective ledger mode
 - THEN the legacy fallback is used and the effective behavior is unchanged from today
 
----
-
 ### Requirement: Plan Build-independent tracker checkpoint hosts
 
 The five checkpoints MUST keep their tracker-domain hosts: `work-start` → plan-build-flow gate;
-`apply-start` and `pr-review` → tracker card gate; `pre-merge` and `archive-close` →
-the `tracker-card-gate.sh` shell bridge in direct host mode
-(`--root <root> --checkpoint pre-merge|archive-close`). The `pre-merge` and
+`apply-start` and `pr-review` → tracker card gate; `pre-merge` → that same tracker card gate in direct
+host mode (`--root <root> --checkpoint pre-merge`); `archive-close` → the verified worktree cleanup at
+the merge boundary. The tracker gate's direct host mode grades `pre-merge` only: `--checkpoint
+archive-close` and `--stage pre-archive` are usage errors that name `ai-specs worktree-cleanup`, so one
+checkpoint is never graded at two hosts. The `pre-merge` and
 `archive-close` checkpoints MUST be executable with no `openspec/` tree, and tracker item closure MUST
 stay independent of OpenSpec archive: archive state MUST NOT select, infer, or substitute for a tracker
 checkpoint, and the Plan Build artifact guardian MUST NOT host, grade, or write tracker state. Plan Build
-owns its own verify → promotion → read-only guardian → archive tail; the `tracker-card-gate.sh` direct
+owns its own verify → promotion → read-only guardian → archive tail; the tracker gate direct
 checkpoint host owns only tracker lifecycle grading. Where `work-start`'s host is not enabled (a tracker-bound project without
 plan-build-flow), that limitation MUST be visible through the doctor check or documentation while the
 other four checkpoints keep grading.
@@ -862,9 +833,10 @@ other four checkpoints keep grading.
 #### Scenario: Tracker closure without an OpenSpec archive
 
 - GIVEN a tracker-bound change with no `openspec/` tree
-- WHEN `archive-close` is graded through the `tracker-card-gate.sh` direct checkpoint host
+- WHEN the verified worktree cleanup records `archive-close` at the merge boundary
 - THEN the checkpoint reaches the same Go predicate and returns a verdict
 - AND no OpenSpec archive is required, read, or inferred
+- AND asking the tracker gate's direct host mode for `archive-close` is refused with the replacement named
 
 #### Scenario: The artifact guardian never hosts a tracker checkpoint
 
@@ -872,8 +844,6 @@ other four checkpoints keep grading.
 - WHEN it reports its verdict
 - THEN no tracker checkpoint is graded by it
 - AND tracker state is never written by it
-
----
 
 ### Requirement: Write-path failure postures fail closed
 
@@ -887,3 +857,35 @@ and the output honest about the failure. Grade paths keep the existing fail-open
 - GIVEN a write with an invalid payload (or a lock timeout, or an ambiguous identity)
 - WHEN the write executes
 - THEN the command exits `2`, the store is byte-identical, and no item or decision was created
+
+### Requirement: Local evidence with every other side unavailable
+
+The ledger MUST retain the four-side evidence model while this slice produces only the local side (T10).
+`local` = the ledger store snapshot. A grade MUST NOT read a change's markdown: `code`, `git`, and
+`remote` stay in the payload as unavailable (an empty side means that), because the change-to-item link is
+the ledger row an explicit `ai-specs changes tracker --link` write records. The read-only
+`ai-specs tracker evidence` verb keeps its acquisition behaviour for a caller that asks for it, and no
+host feeds what it returns into a grade. The `remote` side MUST have no producer in this slice — no
+tracker MCP read — and the deliberate gap MUST be stated in the docs. Evidence handling MUST keep
+working from a cold CLI install with no project cache.
+
+#### Scenario: A recorded link is not contestable by a document
+
+- GIVEN an open item recorded by `ai-specs changes tracker --link` and a plan whose `## Tracker` section
+  names a different card
+- WHEN the apply-start and pre-merge hosts grade
+- THEN the recorded item satisfies the checkpoint, the `code` side stays unavailable, and no conflict is
+  invented from the document
+
+#### Scenario: Two open rows are the disagreement a host can show
+
+- GIVEN one identity with two open items
+- WHEN a checkpoint grades in `ask` mode
+- THEN the verdict is a conflict with every side unavailable, the six decisions are offered, and the
+  recommendation is `continue` because no side names a value
+
+#### Scenario: Evidence acquisition is offline
+
+- GIVEN a hermetic environment with no network, MCP, or `gh`
+- WHEN `ai-specs tracker evidence` runs for a change
+- THEN the acquisition completes without any external call

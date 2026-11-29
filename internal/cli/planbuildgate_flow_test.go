@@ -147,18 +147,15 @@ func TestPlanBuildGateWriteFlow(t *testing.T) {
 		}
 	})
 
-	t.Run("a fresh declaration warns and has no effect", func(t *testing.T) {
+	t.Run("the retired declaration verb is an unknown subcommand", func(t *testing.T) {
 		repo := flowRepo(t, "openspec", nil)
+		want := "ai-specs changes: unknown subcommand 'start'\nRun 'ai-specs changes --help' for usage.\n"
 		stdout, stderr, code := flowRun(t, bin, repo, "", "changes", "start", "--none", "--root", repo)
-		if code != 0 || stdout != "" || !strings.Contains(stderr, "deprecated") {
-			t.Fatalf("start = (%d, %q, %q), want the deprecation notice", code, stdout, stderr)
+		if code != 2 || stdout != "" || stderr != want {
+			t.Fatalf("start = (%d, %q, %q), want (2, %q, %q)", code, stdout, stderr, "", want)
 		}
 		if out, _ := exec.Command("git", "-C", repo, "config", "--get", "branch.feat/thing.aiSpecsCeremony").Output(); string(out) != "" {
 			t.Fatalf("declaration recorded %q, want nothing", out)
-		}
-		stdout, stderr, code = flowRun(t, bin, repo, flowEvent(repo, "src/app.go"), "plan-build-gate")
-		if code != 0 || stdout != "" || stderr != "" {
-			t.Fatalf("gate after start = (%d, %q, %q), want silence", code, stdout, stderr)
 		}
 	})
 }

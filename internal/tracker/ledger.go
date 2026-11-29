@@ -336,37 +336,17 @@ func trackerFields(root, slug string) (map[string]string, string, error) {
 	return doc.Fields, doc.Slug, nil
 }
 
-// ProviderItem is the provider card a change's ## Tracker section records.
-// Change is the OpenSpec slug, and "" when the ODD plan supplied the card.
-type ProviderItem struct {
-	CardID string
-	URL    string
-	Change string
-}
-
-// ResolveProviderItem returns the card recorded for a change, OpenSpec first and
-// the branch's ODD plan second. ok is false when no card id is recorded, so a
-// bind is never fabricated.
-func ResolveProviderItem(root, slug string) (ProviderItem, bool, error) {
-	fields, change, err := trackerFields(root, slug)
-	if err != nil {
-		return ProviderItem{}, false, err
-	}
-	card := strings.TrimSpace(fields["card_id"])
-	if card == "" {
-		return ProviderItem{}, false, nil
-	}
-	return ProviderItem{CardID: card, URL: strings.TrimSpace(fields["url"]), Change: change}, true, nil
-}
-
 // EvidencePayload mirrors ledger_bridge.evidence_payload: local and remote stay
 // empty, code is the change's card_id (blank under tracker.none) and git is that
 // same id only when a pr: is recorded. Parse and decode errors propagate.
 //
+// It is the read-only `ai-specs tracker evidence` acquisition, not a gate input:
+// the change-to-item link is the ledger row `ai-specs changes tracker --link`
+// records, so no host grades a markdown section (T10).
+//
 // An explicitly empty slug means NO scope and yields empty evidence, exactly as
-// before the ODD port (R1-003): discovery belongs to ResolveChangeDocument and
-// ResolveProviderItem, so an unscoped caller never inherits an inferred change's
-// card.
+// before the ODD port (R1-003): discovery belongs to ResolveChangeDocument, so an
+// unscoped caller never inherits an inferred change's card.
 func EvidencePayload(root, slug string) (Evidence, error) {
 	empty := Evidence{}
 	if slug == "" {

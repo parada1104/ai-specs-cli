@@ -285,7 +285,9 @@ each unit's own delta lives in its own change folder.
   - deps: T5, T7. PR size ~500.
 - T10 — Removals cleanup: the pieces the redesign deletes, with the use-case
   migration spelled out (S1, S9, S16).
-  route: worker. commit: none.
+  route: three parallel workers + verifier (plan `odd/tasks/change-ledger-t10.md`).
+  commit: `4115130c`, `6b8cce44`, `dbc03108`, `1d46b0bf` (approved by Cody's direct review on
+  `f04d0dc7`; native review exceeded its context budget).
   - scope: `PersistConflict` and `AppendDecisionToPrimary` (no production caller),
     the `archive-close` duplicate checkpoint, the folder matcher as a flow
     trigger, `## Tracker` as a bind requirement, the retired `worktree-gate.sh`
@@ -320,6 +322,18 @@ each unit's own delta lives in its own change folder.
   - carried from T8 (its L7): `.ai-specs/` in the managed ignore block; `product_exclude`,
     `require` and `risk_thresholds` documented (the recipe schema models scalars only);
     `changes workstream` printing the scope notes.
+  - carried from T10 (its L6-L8): the reference script
+    `trello-mcp-workflow/hooks/tracker-card-gate.sh` (own folder list, still named by a
+    schema-required `script =`); `openspec/specs/worktree-flow/spec.md` still specifies the
+    materialized launcher; the read-only `tracker evidence|slug` verbs; a non-md code
+    evidence source; T8's shadowed-note-once, `--rebuild` and one note owner per gate
+    invocation; the write gate's base for epic children; `R1-cleanup-stale-authorization`
+    (a note).
+  - PENDING (Cody's decision on Robert's 24-Nov rule, T10 L9): in odd mode the canonical
+    specs live in `odd/specs/`. T10 moved `tracker-ledger` there; the other 54 domains in
+    `openspec/specs/` migrate with the odd↔openspec migration command Robert asked for, together
+    with the worktree-flow canonical spec drift (the materialized launcher). The promoter also
+    drops a replaced block's trailing `---` and appends a renamed requirement (no RENAMED op).
 - T12 — Repo dogfood sync and CHANGELOG after the release (S15).
   route: inline. commit: none.
   - scope: `ai-specs sync` of this repository with the released CLI, lock-only PR

@@ -7,7 +7,7 @@ Quick reference for the Trello MCP Workflow skill capabilities.
 | Capability | When to Invoke |
 |---|---|
 | `trello-session-bootstrap` | Session start; detect active card and recommend next task. |
-| `trello-card-linking` | On OpenSpec change creation; link or create a Trello card and record it in the change's `## Tracker` section (`proposal.md` / `tasks.md`). |
+| `trello-card-linking` | On OpenSpec change creation; link or create a Trello card and record the link with `ai-specs changes tracker --link` (a `## Tracker` section may restate it). |
 | `trello-state-sync` | On SDD phase transitions; move card and update labels. |
 | `trello-progress-comment` | After apply/verify phases; post structured progress update. |
 
@@ -38,9 +38,9 @@ See the Board Isolation section in `skills/trello-mcp-workflow/SKILL.md` for ful
 
 ## Card link section
 
-Every active change must carry a `## Tracker` section in `proposal.md` (fallback `tasks.md`) with non-empty `card_id` (+ `url`). Exemption: `openspec/changes/<slug>/tracker.none`. See the skill's **Card link section (`## Tracker`)** for the canonical shape.
+Every active change records its card as a ledger row: `ai-specs changes tracker --root "$PWD" --link <card-id> --url <url>` (or `--skip` to record the decline). A `## Tracker` section in `proposal.md` (fallback `tasks.md`) may restate the link for humans, but no host grades that text (T10). Exemption: `openspec/changes/<slug>/tracker.none`. See the skill's **Card link section (`## Tracker`)** for the canonical shape.
 
-`## Tracker` is **artifact sugar only**: it is presentation, never authority, and it **never opens or binds** a ledger row. Rows are opened, linked, closed, and exempted only by explicit writes.
+`## Tracker` is **artifact sugar only**: it is presentation, never authority, it is **never read as evidence**, and it **never opens or binds** a ledger row. Rows are opened, linked, closed, and exempted only by explicit writes.
 
 ## Provider-backed lifecycle seam
 
@@ -57,16 +57,15 @@ At a delivery, review, or merge lifecycle transition the agent/provider adapter 
 
 **Ask path (`ledger_mode = ask`).** At cycle start the gate can return a `needs-item` verdict (decision `ask`). The agent's options are to **create or link** the provider card and then bind it locally with the write above, or to record the human's explicit decline once with `--decide ... --kind opt-out`. The decline is **lifecycle-scoped** and is **not repeated** at every checkpoint; it is never inferred and creates no item. The `ask` prompt is advisory: without a terminal the gate reports the pending `needs-item` state, records no opt-out, and proceeds without blocking.
 
-## Tracker lifecycle checkpoints
+## Tracker lifecycle checkpoint
 
-The tracker ledger lifecycle is Plan Build-independent and needs no `openspec/` tree. Grade it directly with the tracker gate verb:
+The tracker ledger lifecycle is Plan Build-independent and needs no `openspec/` tree. Grade the `pre-merge` checkpoint directly with the tracker gate verb:
 
 ```bash
 ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>
-ai-specs tracker-card-gate --root "$PWD" --checkpoint archive-close <slug>
 ```
 
-`--root` is required; the slug is optional. `--stage pre-merge|pre-archive` stays as a compatibility alias for `--checkpoint pre-merge|archive-close`. **`archive-close` is tracker item closure, not an OpenSpec archive** — it never infers a close from archive state. A provider recipe only maps native state through `[config.reconcile]`; it does not enable, configure, or implement the ledger.
+`--root` is required; the slug is optional. `--stage pre-merge` stays as a compatibility alias for `--checkpoint pre-merge`. **Tracker item closure is not this host's checkpoint**: it is recorded by `ai-specs worktree-cleanup` after the merge, so `--checkpoint archive-close` and `--stage pre-archive` are usage errors naming that replacement. A provider recipe only maps native state through `[config.reconcile]`; it does not enable, configure, or implement the ledger.
 
 The Tracker host is **advisory**: it reports a `block` / `ask` / `needs-item` verdict on stderr and exits `0`, so a non-zero Tracker verdict never blocks a merge, a close, or unrelated source work. Only the Plan Build `work-start` checkpoint may still block, separately.
 

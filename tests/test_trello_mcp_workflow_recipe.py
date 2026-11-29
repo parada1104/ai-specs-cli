@@ -135,7 +135,7 @@ class TrelloMcpWorkflowRecipeTests(_CliFixtureMixin, unittest.TestCase):
         self.assertFalse(hooks["tracker-card-gate"]["blocking"])
         self.assertFalse(hooks["tracker-card-gate-shell"]["blocking"])
         rules = " ".join(raw["provides"]["brief"]["workflow_rules"])
-        self.assertIn("## Tracker", rules)
+        self.assertIn("ai-specs changes tracker --root <root> --link <id>", rules)
         self.assertIn("tracker.none", rules)
         self.assertIn("never bypass", rules.lower())
         self.assertIn("phase", rules.lower())

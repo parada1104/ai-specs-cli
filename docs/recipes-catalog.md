@@ -269,10 +269,12 @@ dated-plus-undated candidates.
 
 This OpenSpec archive is Plan Build's change-folder boundary and is separate from
 a tracker recipe's `archive-close` checkpoint: `archive-close` is tracker item
-closure through the tracker gate verb (`ai-specs tracker-card-gate --root
-<root> --checkpoint archive-close`), never moving the change folder, never
-inferring closure from archive state, and writing nothing. The pre-merge
-artifact guardian is tracker-free.
+closure recorded by the verified worktree cleanup (`ai-specs worktree-cleanup`)
+at the merge boundary, never moving the change folder, never inferring closure
+from archive state, and writing nothing. The tracker gate's direct mode grades
+`pre-merge` only and refuses the retired `archive-close` host alias, naming
+`ai-specs worktree-cleanup` as the replacement. The pre-merge artifact guardian
+is tracker-free.
 
 - **Provides:** skill `plan-build-flow`; capability `plan-build-flow`.
 - **Config:**
@@ -526,8 +528,10 @@ isolation — forbids cross-board tools and requires card validation against the
 configured board. Ships an MCP preset for `@delorenj/mcp-server-trello` (needs
 `TRELLO_API_KEY` / `TRELLO_TOKEN` in the environment), a read-only
 `ai-specs recipe init` brief to confirm setup before sync, and a phased
-`tracker-card-gate` (`gate_mode` = `off|warn|always`, default `warn`) that
-requires a `## Tracker` link section before production/PR-archive work.
+`tracker-card-gate` (`ledger_mode` = `always|ask|off`, default `ask`; the legacy
+`gate_mode` is deprecated) that reports a missing recorded card link before
+production/PR work: the link is the ledger row `ai-specs changes tracker --link`
+records, never a markdown section.
 
 - **Provides:** skill `trello-mcp-workflow`, command `/trello-workflow`, 6 card
   templates, an MCP preset, dual runtime hooks (`tracker-card-gate` +

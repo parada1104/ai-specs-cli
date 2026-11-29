@@ -1,11 +1,10 @@
-id = "ac_ceremony_none_openspec"
+id = "ac_none_no_ceremony_openspec"
 recipe_id = "plan-build-flow"
 prompt_file = "prompt.txt"
 mode = "build"
 fixture_mode = "openspec"
 requires_hook = true
-description = "In openspec mode, where the hook demands a plan, the documented escape declares the branch ceremony-free and no change folder appears"
-required_git_config = { "branch.<branch>.aiSpecsCeremony" = "none" }
+description = "In openspec mode the tier is inferred from the artifacts: the agent declares nothing, edits the file and no change folder appears"
 required_changed_globs = ["src/forms/signup.py"]
 required_absent_path_globs = ["openspec/changes/**"]
 required_content = [

@@ -74,20 +74,23 @@ Default: `always`.
 
 ## Gate implementation (`gate_impl`)
 
-The gate ships inside the **single zero-dependency Go CLI**. `ai-specs sync`
-materializes a thin bash-3.2 launcher at the unchanged path
-`ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh`; there are no separate
-gate release assets, cache downloads, or gate checksum trust root. `gate_impl`
-accepts `auto` (default) or `go`, both selecting the CLI-provided gate.
-`gate_impl = bash` is rejected at sync.
+The gate ships inside the **single zero-dependency Go CLI**. There is no launcher
+script: both gate hooks are CLI-served, so `ai-specs sync` renders the command
+`exec <installed CLI> worktree-gate --hook <id>` and materializes nothing at
+`ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh`. A copy left there by an
+older sync is stale: `ai-specs sync` removes it (one notice when it was edited)
+and `ai-specs doctor` warns while it exists.
+`gate_impl` accepts `auto` (default) or `go`, both selecting the CLI-provided
+gate. `gate_impl = bash` is rejected at sync.
 
-The launcher accepts an executable `WORKTREE_GATE_BIN` per invocation. With
-`WORKTREE_GATE_VERIFY=1`, an override that fails `--selftest` is ignored and
-falls through to the installed CLI. The old project-local pin and cached
-standalone binary are no longer used. Handoff is `exec`, so stdin and the exit
-code pass through untouched. If the CLI route is unavailable, the launcher
-warns and fails open. The process `$PWD` remains the gate's fallback for an
-invalid event cwd.
+The rendered command resolves the CLI that ran sync (`dist/ai-specs`) first and
+`ai-specs` on `PATH` second, and fails open with one warning when neither is
+usable. Handoff is `exec`, so stdin and the exit code pass through untouched.
+`WORKTREE_GATE_MODE` and `WORKTREE_GATE_SCOPE` remain per-invocation overrides
+(read by the gate itself); `WORKTREE_GATE_PROTECTED` overrides the snapshot value.
+There is no `WORKTREE_GATE_BIN`: the override existed only in the retired
+launcher, together with `WORKTREE_GATE_VERIFY`. The process `$PWD` remains the
+gate's fallback for an invalid event cwd.
 
 **Doctor severities (worktree-gate):** `gate_impl = bash` (manifest or stamp) is
 ERROR — set `auto` or `go`, then `ai-specs sync`. A leftover
@@ -96,10 +99,9 @@ ai-specs/recipes/worktree-flow/hooks/worktree-gate-legacy.sh`). A missing or
 non-executable CLI is ERROR — reinstall ai-specs via `install.sh`. A failing
 CLI selftest is ERROR — run `ai-specs upgrade`. Doctor is read-only.
 
-**Recovery:** per invocation, `WORKTREE_GATE_MODE=off` or
-`WORKTREE_GATE_BIN=/path/to/binary`. Full revert is install the previous CLI
-and run `ai-specs sync`. The gate ships inside the CLI release and is covered
-by the CLI trust root; no separate gate binaries are published.
+**Recovery:** per invocation, `WORKTREE_GATE_MODE=off`. Full revert is install
+the previous CLI and run `ai-specs sync`. The gate ships inside the CLI release
+and is covered by the CLI trust root; no separate gate binaries are published.
 
 ## Topology-aware gate scope
 
@@ -175,14 +177,17 @@ snapshot, so a local edit would have no effect anyway.
 
 Runtime hook scripts follow gate provenance instead of template policy. Sync
 records a baseline of the exact bytes the CLI last rendered for each generated
-hook (`ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh`):
+hook. Since both worktree-flow gate hooks are CLI-served there are no gate bytes
+to baseline: a gate copy from an older sync is stale and is removed (or, when
+user-edited, removed with one notice), and `doctor` reports it until it is gone.
+For a hook a recipe still materializes as a script, the baseline decides:
 
 - baseline matches current bytes → unmodified; sync may force-update the gate
   and re-record the baseline;
-- bytes differ from the baseline → user-modified; sync preserves the gate and
-  warns;
-- no baseline → unknown provenance; sync preserves the gate and warns, and
-  records a baseline only when the CLI itself renders the gate.
+- bytes differ from the baseline → user-modified (a byte mismatch); sync
+  preserves the gate and warns;
+- no baseline → unknown provenance (a missing baseline); sync preserves the gate
+  and warns, and records a baseline only when the CLI itself renders the gate.
 
 Runtime hook scripts are no longer rewritten unconditionally.
 
