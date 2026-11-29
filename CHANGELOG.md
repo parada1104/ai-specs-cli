@@ -74,7 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code or git side of the tracker evidence.
 
 ### Removed
-- `ai-specs changes start --none` (deprecated and inert since 0.28.0) is gone; it is
+- **Breaking:** `ai-specs changes start --none` (deprecated and inert since 0.28.0) is gone; it is
   now an unknown `changes` subcommand. A change that owes no plan declares nothing,
   the tier is inferred; a worktree that is not a change is `ai-specs changes
   workstream [--reason <text>]`.
@@ -82,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--stage pre-archive`): the host grades `pre-merge`, and the item closure is
   recorded by `ai-specs worktree-cleanup` after the merge. The ledger checkpoint
   `archive-close` and its history rows are unchanged.
-- The retired `plan-build-flow/hooks/plan-build-gate.sh` shell host, which still refused
+- **Breaking:** the retired `plan-build-flow/hooks/plan-build-gate.sh` shell host, which still refused
   a production write with no plan and advised the removed `changes start --none`; the
   hook is served by `ai-specs plan-build-gate`.
 - The retired `worktree-flow/hooks/worktree-gate.sh` launcher source; both hooks were
