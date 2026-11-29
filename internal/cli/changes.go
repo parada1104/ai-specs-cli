@@ -262,6 +262,11 @@ func runChangesWorkstream(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	// A product_exclude the predicate could not read changes the classification, so it
+	// is named the way 'changes status' names it, once, from the facts reported (T11.3).
+	for _, note := range facts.Scope.Notes {
+		fmt.Fprintf(stderr, "changes workstream: note: %s\n", note)
+	}
 	view := workstreamViewOf(facts, branch, ledgerWhere)
 	if request.asJSON {
 		encoded, err := json.Marshal(view)

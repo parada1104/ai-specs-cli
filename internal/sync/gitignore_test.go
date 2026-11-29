@@ -471,6 +471,26 @@ func assertUnchanged(t *testing.T, label string, target string, regular bool, wa
 // non-zero exit, empty stdout and an untouched file (frozen bytes). The error
 // text differs by contract (the Python authority raised a traceback, the port
 // prints one line), so stderr is only required to be non-empty.
+// T11.3 (T8 L7): the plan ledger lives at the repository root under .ai-specs/, so
+// the managed root block ignores it; a consumer project never sees it as untracked.
+func TestRootGitignoreBlockIgnoresThePlanLedger(t *testing.T) {
+	dir := t.TempDir()
+	var out, errOut bytes.Buffer
+	template := filepath.Join(gitignoreRepoRoot(t), "templates", "gitignore-root.tmpl")
+	if rc := RefreshRootGitignore(dir, template, &out, &errOut); rc != 0 {
+		t.Fatalf("refresh rc = %d (%s)", rc, errOut.String())
+	}
+	got, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin := strings.Index(string(got), testRootMarkerBegin)
+	end := strings.Index(string(got), "# --- end ai-specs ---")
+	if begin < 0 || end < begin || !strings.Contains(string(got[begin:end]), "\n.ai-specs/\n") {
+		t.Fatalf(".gitignore = %q, want .ai-specs/ inside the managed block", got)
+	}
+}
+
 func TestGitignoreDifferentialUnmatchedBeginMarker(t *testing.T) {
 	rec := goldenCase(t, loadGitignoreGolden(t), "unmatched begin marker")
 	if rec.RC == 0 {
