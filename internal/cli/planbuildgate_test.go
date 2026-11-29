@@ -586,57 +586,17 @@ func TestPlanBuildGateOpenspecPairedFolderNeedsAPlan(t *testing.T) {
 	}
 }
 
-// --- Local no-plan declaration (plan-build-openspec-odd-align T14/S19) ------
+// --- A stored legacy declaration is inert (change-ledger-v2 T10/S9) ---------
 
-// In openspec mode the local declaration lets a production write through with no
-// plan at all.
-func TestPlanBuildGateOpenspecDeclarationAllowsWithoutAPlan(t *testing.T) {
+// A branch.<branch>.aiSpecsCeremony value left behind by the retired verb
+// waives nothing: the gate infers the tier from the artifacts alone, so this
+// production write is allowed with or without it.
+func TestPlanBuildGateIgnoresAStoredCeremonyValue(t *testing.T) {
 	repo := sharedRealPath(newGateFixture(t))
 	planBuildWriteMode(t, repo, "openspec")
 	planBuildBranch(t, repo, "feat/alpha")
-	if err := planbuild.DeclareCeremonyNone(repo, "feat/alpha"); err != nil {
-		t.Fatalf("DeclareCeremonyNone: %v", err)
-	}
+	gitTest(t, repo, "config", "--local", "branch.feat/alpha.aiSpecsCeremony", "none")
 	if code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/app.go")); code != 0 || stdout != "" || stderr != "" {
-		t.Fatalf("declared gate = (%d, %q, %q), want silence", code, stdout, stderr)
+		t.Fatalf("stored declaration = (%d, %q, %q), want silence", code, stdout, stderr)
 	}
-}
-
-// Without the declaration the same write is allowed: the declaration is inert.
-func TestPlanBuildGateOpenspecWithoutDeclarationStillRefuses(t *testing.T) {
-	repo := sharedRealPath(newGateFixture(t))
-	planBuildWriteMode(t, repo, "openspec")
-	planBuildBranch(t, repo, "feat/alpha")
-	if code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/app.go")); code != 0 || stdout != "" || stderr != "" {
-		t.Fatalf("undeclared gate = (%d, %q, %q), want silence", code, stdout, stderr)
-	}
-}
-
-// A declaration written for another branch changes nothing either.
-func TestPlanBuildGateDeclarationOnAnotherBranchDoesNotApply(t *testing.T) {
-	repo := sharedRealPath(newGateFixture(t))
-	planBuildWriteMode(t, repo, "openspec")
-	planBuildBranch(t, repo, "feat/alpha")
-	if err := planbuild.DeclareCeremonyNone(repo, "feat/other"); err != nil {
-		t.Fatalf("DeclareCeremonyNone: %v", err)
-	}
-	if code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/app.go")); code != 0 || stdout != "" || stderr != "" {
-		t.Fatalf("other-branch declaration = (%d, %q, %q), want silence", code, stdout, stderr)
-	}
-}
-
-// The declaration does not touch odd mode: the canonical spec tree still needs a
-// delta on the declared branch.
-func TestPlanBuildGateDeclarationDoesNotRelaxOddSpecs(t *testing.T) {
-	repo, _ := oddRepo(t)
-	if err := planbuild.DeclareCeremonyNone(repo, "feat/odd-change"); err != nil {
-		t.Fatalf("DeclareCeremonyNone: %v", err)
-	}
-	target := "odd/specs/cap/spec.md"
-	want := planBuildOddSpecsRefusal("Write", target, "odd-change")
-	code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", target))
-	if code != 2 || stdout != "" || stderr != want {
-		t.Fatalf("declared odd gate = (%d, %q, %q), want (2, %q, %q)", code, stdout, stderr, "", want)
-	}
-	planBuildAssertAbsent(t, filepath.Join(repo, filepath.FromSlash(target)))
 }

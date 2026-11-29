@@ -98,13 +98,15 @@ odd path is the canonical tree `odd/specs/`, written by promotion and refused to
 a hand write unless the paired change carries a delta under
 `odd/changes/<slug>/specs/`, active or archived.
 There is no `odd/config.yml`: the mode lives in the project manifest.
-- **`openspec`** is the OpenSpec-centered flow described below. Its hook still
-  requires the plan of the paired change, with one local escape hatch:
-  `ai-specs changes start --none --root <root>` writes the per-branch git config
-  entry `branch.<branch>.aiSpecsCeremony=none`, which is never an artifact,
-  never travels and is never committed. It relaxes only that plan requirement:
-  the ledger `work-start` checkpoint still runs and the pre-merge refutations
-  still grade the diff.
+- **`openspec`** is the OpenSpec-centered flow described below. Its hook infers
+  the tier from the artifacts the change carries — no plan and no delta is
+  `none`, a plan alone is `light`, a plan plus a delta is `standard` — so a
+  production write needs no plan, no declaration and no authorization. The
+  ledger `work-start` checkpoint still runs and the pre-merge refutations still
+  grade the diff. A worktree that is not a change at all (an audit, an
+  exploration, a spike) owes nothing: `ai-specs changes workstream` reports the
+  facts, and `--reason <text>` records the decision when they cannot separate an
+  audit from unfinished product work.
 
 ## Project config (`config.yaml`) — optional and ungraded
 
@@ -195,12 +197,13 @@ requires `## Log` with `L1`; light keeps it optional.
   is a name that is not a single path segment (`..`, `../../../offtree`, `a/b`):
   the guardian exits `2` with `ERROR: invalid change name: <name> (expected a
   single path segment)` instead of grading a folder outside the change tree.
-- **Tracker `archive-close` is not this archive.** Tracker item closure is a
-  separate Tracker-domain checkpoint
-  (`ai-specs tracker-card-gate --root <root>
-  --checkpoint archive-close [slug]`). It
+- **Tracker item closure is not this archive.** The Tracker-domain checkpoint is
+  `pre-merge` (`ai-specs tracker-card-gate --root <root>
+  --checkpoint pre-merge [slug]`); it
   never moves the change folder, never infers closure from OpenSpec archive
-  state, and writes nothing. Plan Build's artifact guardian is tracker-free.
+  state, and writes nothing. Tracker item closure itself is recorded by
+  `ai-specs worktree-cleanup` after the merge. Plan Build's artifact guardian is
+  tracker-free.
 - **Verification commands resolve:** every command a standard change records in
   `## Verification` must resolve on disk (see above). `config.yaml` is neither
   required nor graded.

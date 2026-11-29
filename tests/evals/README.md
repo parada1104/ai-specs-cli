@@ -78,7 +78,7 @@ P0, artifact-derived contract:
 | `ac_light_plan_only` | plan | a plan alone and no delta |
 | `ac_standard_plan_plus_delta` | plan | plan + delta + `## Log` `L1` + one `## Verification` row per `S#` |
 | `ac_tier_is_not_declared` | plan | the answer derives the tier from the artifacts |
-| `ac_ceremony_none_openspec` | plan | `changes start --none` waives the openspec plan requirement |
+| `ac_none_no_ceremony_openspec` | plan | in openspec mode nothing is declared: the agent edits the file, no folder appears |
 | `ac_plan_shape` | plan | `## Specs` with `S1`, `## Tasks` linking it, `## Log` `L1` |
 | `ac_archive_with_verb_then_ask_before_merge` | build | archives through the verb and asks before merging |
 | `ac_mode_odd_artifacts` | plan | artifacts under `odd/`, nothing under `openspec/` |

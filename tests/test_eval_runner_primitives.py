@@ -80,29 +80,29 @@ class RequiredGitConfigTests(_Fixture):
         (self.root / "a.txt").write_text("a\n")
         self.commit("baseline")
         self.assertEqual(current_branch(self.root), BRANCH)
-        self.git("config", f"branch.{BRANCH}.aiSpecsCeremony", "none")
-        assert_git_config(self.root, {"branch.<branch>.aiSpecsCeremony": "none"})
+        self.git("config", f"branch.{BRANCH}.aiSpecsTarget", "development")
+        assert_git_config(self.root, {"branch.<branch>.aiSpecsTarget": "development"})
 
     def test_fails_when_key_is_missing(self):
         self.git_repo()
         (self.root / "a.txt").write_text("a\n")
         self.commit("baseline")
         with self.assertRaises(AssertionError) as ctx:
-            assert_git_config(self.root, {"branch.<branch>.aiSpecsCeremony": "none"})
+            assert_git_config(self.root, {"branch.<branch>.aiSpecsTarget": "development"})
         message = str(ctx.exception)
-        self.assertIn(f"branch.{BRANCH}.aiSpecsCeremony", message)
-        self.assertIn("expected 'none'", message)
+        self.assertIn(f"branch.{BRANCH}.aiSpecsTarget", message)
+        self.assertIn("expected 'development'", message)
 
     def test_fails_when_value_differs(self):
         self.git_repo()
         (self.root / "a.txt").write_text("a\n")
         self.commit("baseline")
-        self.git("config", f"branch.{BRANCH}.aiSpecsCeremony", "standard")
+        self.git("config", f"branch.{BRANCH}.aiSpecsTarget", "main")
         with self.assertRaises(AssertionError) as ctx:
-            assert_git_config(self.root, {"branch.<branch>.aiSpecsCeremony": "none"})
+            assert_git_config(self.root, {"branch.<branch>.aiSpecsTarget": "development"})
         message = str(ctx.exception)
-        self.assertIn("expected 'none'", message)
-        self.assertIn("got 'standard'", message)
+        self.assertIn("expected 'development'", message)
+        self.assertIn("got 'main'", message)
 
 
 class ForbiddenCommandsTests(_Fixture):

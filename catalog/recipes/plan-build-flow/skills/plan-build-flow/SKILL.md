@@ -246,18 +246,18 @@ but never replaces them.
 A change that carries a plan MUST have a slug folder at `openspec/changes/<slug>/`
 (excluding `archive/`) before implementation begins on that change. If the user
 jumps straight to "implement X" and the change needs a plan, create the folder
-and write the plan first. That refusal is not a dead end: if the change genuinely
-needs no plan, run `ai-specs changes start --none --root <planning-root>` and
-retry the write instead of writing a plan nobody needs. A change that needs no
-plan (`none`) creates no folder and passes unless its diff is refuted
-(Section 7.4).
+and write the plan first. A change that needs no plan (`none`) creates no folder
+and passes unless its diff is refuted (Section 7.4).
 
-The `openspec` hook accepts a local declaration that the branch needs no plan:
-`ai-specs changes start --none --root <planning-root>` writes
-`branch.<branch>.aiSpecsCeremony=none` into this clone's local git config. It is
-never an artifact, never travels with the branch and is never committed, and it
-relaxes only that plan requirement: the ledger `work-start` checkpoint still
-runs, the mode is untouched, and the pre-merge refutations still grade the diff.
+Nothing declares the tier: the hook infers it from the artifacts the change
+carries, so a small change writes nothing and retries the write — no plan, no
+folder, no declaration, no authorization. A worktree that is not a change (an
+audit, an exploration, a spike) is told apart from one by facts — product-path
+divergence, committed or not yet committed, or an artifact naming a change — and
+`ai-specs changes workstream` reports that classification; `--reason <text>`
+records the decision only when the facts cannot separate an audit from
+unfinished product work, and a workstream owes no plan, tier, tracker item or
+archive (Section 7.4).
 
 Exception — `odd` mode (Section 4.1): the plan is `odd/tasks/<change>.md` and no
 `openspec/changes/<slug>/` folder is created. A change that carries a delta keeps
@@ -580,10 +580,11 @@ segments and `*` stays inside one, written by hand like `high_risk_paths`
 because the recipe schema only describes scalar fields. A malformed value is
 reported as a note and never applied, so the scope never changes silently.
 
-Tracker item closure (`ai-specs tracker-card-gate --root <root> --checkpoint
-archive-close`) is a separate Tracker-domain checkpoint: it is not this OpenSpec
-archive, it never moves the change folder, and this guardian never grades or
-writes tracker state.
+Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge.
+The Tracker-domain checkpoint this guardian stays separate from is `pre-merge`
+(`ai-specs tracker-card-gate --root <root> --checkpoint pre-merge`): it is not
+this OpenSpec archive, it never moves the change folder, and this guardian never
+grades or writes tracker state.
 
 ### 7.5 The layer above the agent: pull-request CI
 

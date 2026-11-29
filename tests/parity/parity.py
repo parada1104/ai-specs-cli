@@ -238,8 +238,6 @@ def _norm_gate_cache_size(text: str, ctx: dict) -> str:
 # a separately acquired binary (contract: "Worktree-gate doctor probe").
 _GATE_HELP_LINE = ("  worktree-gate [gate args...]  Run the worktree gate "
                    "(arguments passed through unchanged)\n")
-_CHANGES_START_HELP_LINE = ("  changes start --none --root <planning-root>  "
-                            "Deprecated: the tier is inferred from the artifacts\n")
 _CHANGES_WORKSTREAM_HELP_LINE = ("  changes workstream --root <repo-root>  Report a change or a "
                                  "workstream, or declare the workstream (--reason, --end)\n")
 _CHANGES_STATUS_HELP_LINE = ("  changes status --root <repo-root>  Report the phase and what the "
@@ -257,12 +255,6 @@ def _norm_gate_help_line(text: str, ctx: dict) -> str:
     if tuple(ctx.get("argv") or ())[:1] != ("help",):
         return text
     return text.replace(_GATE_HELP_LINE, "")
-
-
-def _norm_changes_start_help_line(text: str, ctx: dict) -> str:
-    if tuple(ctx.get("argv") or ())[:1] != ("help",):
-        return text
-    return text.replace(_CHANGES_START_HELP_LINE, "")
 
 
 def _norm_changes_workstream_help_line(text: str, ctx: dict) -> str:
@@ -564,14 +556,6 @@ NORMALIZATIONS = (
         justification="gate-into-cli: the gate is now a CLI verb the legacy "
                       "help never listed. Scoped to that exact line.",
         fn=_norm_gate_help_line,
-    ),
-    Normalization(
-        rule_id="N16-changes-start-help-verb",
-        surfaces=("stdout",),
-        description="Drop the `changes start` verb line from `ai-specs help`.",
-        justification="odd-align S19: `changes start --none` is a new verb the "
-                      "frozen legacy goldens predate. Scoped to that exact line.",
-        fn=_norm_changes_start_help_line,
     ),
     Normalization(
         rule_id="N17-changes-workstream-help-verb",
