@@ -291,6 +291,19 @@ is tracker-free.
   files, and `verify-report.md` — never by the store selection; Engram MAY mirror artifacts
   but never replaces them.
 
+  The composed answer is two read-only verbs: `ai-specs changes status` reports the
+  phase, what the change owes and the facts behind it, and `ai-specs changes next`
+  prints the one next step with the `target:` it was graded against and the
+  `checkpoint:` with its posture (`advise` by default; exit `0`/`2`/`3`).
+  `ai-specs changes target` records the branch a worktree integrates into —
+  inferred from the branch it was cut from, overridden with `--set <branch>
+  --reason <text>` — while the project's `integration_branch` stays the default.
+  Two declarations are written by hand in `[recipes.plan-build-flow.config]`, like
+  `high_risk_paths` and `product_exclude`, because the recipe schema models
+  scalars only: `require = ["merge"]` turns the merge-time rules R3/R4/R5 from
+  advice into blockers, and `risk_thresholds = { lines = 1000, modules = 5 }`
+  overrides the CLI defaults (a malformed value is a note and is not applied).
+
 - **Full README:** [`catalog/recipes/plan-build-flow/README.md`](../catalog/recipes/plan-build-flow/README.md)
 
 ```toml

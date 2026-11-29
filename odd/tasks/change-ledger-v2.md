@@ -343,6 +343,13 @@ each unit's own delta lives in its own change folder.
     workstream.
   - risks: mixing product and project state — isolate in its own branch.
   - deps: T11 merged and released. PR size ~150.
+  - carried from T11 (its L5), each needing its own candidate rather than this lock-only PR:
+    retire the reference script `trello-mcp-workflow/hooks/tracker-card-gate.sh` with the
+    `tracker evidence|slug` verbs and the Python suites that drive it (a removal of the T10
+    shape: split it to stay under the native lens budget); a non-md code-evidence source;
+    T8's shadowed-note-once, `--rebuild` and one note owner per gate invocation; the write
+    gate's base for epic children; `R1-cleanup-stale-authorization` (a note); the 54-domain
+    odd↔openspec migration (T11 moved `worktree-flow` to `odd/specs/`).
   - carried from T8 (its L7): refresh the three differential oracles frozen at 0.28.0.
 
 ## Log

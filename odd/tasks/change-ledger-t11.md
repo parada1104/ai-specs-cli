@@ -28,9 +28,14 @@ L6-L8) first: it is the immediate predecessor and it re-carried its leftovers he
 
 ## Allowed edit surfaces
 
-To be confirmed when T11 starts (expected: `tests/scenarios/`, `docs/`, `catalog/recipes/*/`,
-`internal/sync/` for the ignore block, `internal/cli/changes*.go` for the workstream notes,
-`odd/tasks/change-ledger-t11.md`).
+Confirmed at start (L5): `internal/cli/changes.go` + `workstream_test.go`, `templates/gitignore-root.tmpl`,
+`internal/sync/gitignore_test.go` and the goldens that pin the root block
+(`internal/sync/testdata/gitignore_golden.json`, `internal/cli/testdata/skills_add_golden.json`,
+`tests/fixtures/init-native/golden.json`, `tests/behavior/goldens/**`, `tests/parity/goldens/**`),
+`tests/scenarios/`, `docs/{recipes-catalog,runtime-hooks}.md`, `catalog/recipes/{plan-build-flow,
+trello-mcp-workflow,worktree-flow}/README.md`, the plan-build-flow SKILL, `openspec/specs/worktree-flow/**`
+→ `odd/specs/worktree-flow/**`, `odd/changes/change-ledger-t11/**`, `odd/changes/archive/**`,
+`CHANGELOG.md`, the T11 and master plans.
 
 ## Log
 
@@ -74,3 +79,30 @@ To be confirmed when T11 starts (expected: `tests/scenarios/`, `docs/`, `catalog
   Go VCS stamping in a linked worktree shows the main checkout's HEAD (prove a binary by
   behaviour); native review cannot run above ~3,000 changed lines
   (`lens_context_budget_exceeded`), so keep the unit small or split it into chained commits.
+- **L5** — Start (rebased onto `development@1db1cc60`, T10 #633 merged; the post-T10
+  `ai-specs sync` produced no diff per the T10 handoff, main checkout clean). Decisions on
+  the L3 carried items (T11.4):
+  - Worktree-flow canonical drift: RESOLVED here — the domain moves to `odd/specs/` (Cody's
+    T10 decision) with a delta that rewrites only the launcher wording to the CLI-served
+    command, promoted and archived with this change.
+  - Reference script `trello-mcp-workflow/hooks/tracker-card-gate.sh` and the read-only
+    `tracker evidence|slug` verbs (its only caller): RE-CARRIED to a removal unit after T11.
+    Reason: generated hooks already exec the CLI (`cliServedHookCommand`), so the script is
+    unreachable from them; deleting it with the four Python suites that drive it is a removal
+    of the T10 shape, which blew the native lens budget at ~3,000 lines — it gets its own
+    candidate. The docs say the verbs feed no grade.
+  - Non-md code-evidence source: RE-CARRIED — a new fact needs a design decision (which fact
+    names an item in code); not coverage or docs.
+  - T8 notes (shadowed-note-once needs a recorded acknowledgement, `--rebuild`, one note
+    owner per gate invocation): RE-CARRIED — new behaviour, not coverage.
+  - Write-gate base for epic children: RE-CARRIED — a write-gate behaviour change; T11 pins
+    the composed view (`changes target` → status/next) in the scenario only.
+  - `R1-cleanup-stale-authorization`: stays a note.
+  - The 54-domain migration: PENDING on the odd↔openspec migration command.
+- **L6** — T11.3 RED→GREEN (`92926f66`): `TestChangesWorkstreamPrintsTheScopeNotes` RED (stderr
+  empty) → GREEN; `TestRootGitignoreBlockIgnoresThePlanLedger` RED → GREEN. Fan-out of the one
+  template line: frozen oracles `gitignore_golden.json` (base64 + sha256), `skills_add_golden.json`,
+  `init-native/golden.json` (content + tree hash), behavior golden `sync-plan-build-hook`, and the
+  `.gitignore` tree hash in 36 parity goldens. Parity: 28/35 failing on base and on head, identical
+  logs (pre-existing). Root Go module: only the 3 oracles frozen at 0.28.0 fail (same as base).
+

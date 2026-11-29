@@ -268,8 +268,11 @@ archive-close` and `--stage pre-archive` with a usage error naming
 `ai-specs worktree-cleanup`, and cleanup is acquisition-only (JSON bridge, no
 provider write, no network, no second grader).
 
-**Write surface.** Items are opened, linked, closed, and exempted only by explicit
-writes on the same dispatcher:
+**Write surface.** The change-to-item link is the ledger row the CLI records —
+`ai-specs changes tracker --root <repo-root> --link <item-id> [--url <url>]` —
+and `## Tracker` is presentation only: no checkpoint reads it as a bind
+requirement, an advice source or evidence (T10). The gate's own machine write
+surface stays for its hosts and for the exemption:
 
 ```bash
 ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode warn \
@@ -281,38 +284,45 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode warn --pr
   --write '{"kind":"bind","item_id":"<native-id>","url":"<url>","native_type":"card","state":"in-progress"}'
 ```
 
-`bind` is the one verb that combines open and link, so SDD, ODD, and no-flow callers
-can seed the branch item with no `## Tracker` / `tracker.none` / `openspec/` artifact
-and no provider or network call. `--write` and `--decide` are mutually exclusive
-(both → exit `2`, nothing persisted). Success adds
+`bind` is the one verb that combines open and link, so a caller seeds the branch
+item in one locked transaction with no artifact and no provider or network call.
+`--write` and `--decide` are mutually exclusive (both → exit `2`, nothing
+persisted). Success adds
 `"write":{"kind":…,"applied":…,"reason":…}` to the verdict JSON, with
 `already-open` / `unchanged` / `already-closed` for the idempotent no-ops. A failed
 write prints `worktree-gate: ledger --write failed: …` on stderr, persists nothing,
 and exits `2` with **no** stdout JSON.
 
-**Pure grade paths vs. authorized lifecycle writes.** Every *grade* path is pure: no
-checkpoint, in any mode, opens or mutates an item because a `## Tracker` section
-parses. Exactly two writers record lifecycle locally: the generic machine write
-surface above, and the VCS-boundary `archive-close` writer run by the verified
-worktree cleanup. Both write only `<git-common-dir>/ai-specs/ledgers/tracker.json`,
-perform no provider MCP/API call and no network I/O, and are never reached from a
-grade path. Opening is therefore **not** agent-only.
+**Pure grade paths vs. authorized lifecycle writes.** Every *grade* path is pure:
+no checkpoint, in any mode, opens or mutates an item because a markdown section
+parses. Three writers record lifecycle locally: `ai-specs changes tracker` (the
+link, the skip and the adjudication), the generic machine write surface above,
+and the VCS-boundary `archive-close` writer run by the verified worktree cleanup.
+All three write only `<git-common-dir>/ai-specs/ledgers/tracker.json`, perform no
+provider MCP/API call and no network I/O. A grade opens or mutates nothing by
+itself: the one write a host issues on its path is the answer the human just gave
+(the `ask` opt-out). Opening is therefore **not** agent-only.
 
-**Evidence sides.** `ai-specs tracker evidence` is the read-only acquisition verb
-(`## Tracker` / `tracker.none` / local Git facts; no `gh`, no MCP, no network). No
-host feeds it into a grade (T10): `local` is the ledger's own store snapshot and is
-the only produced side, while `code`, `git`, and `remote` stay in the payload as
-unavailable. The change-to-item link is the ledger row `ai-specs changes tracker
---link` records, so no markdown text can contest it. Branch names and PR URLs are
-never used as evidence sides. Remote reconciliation is a separate, explicit
-`--reconcile` comparison that stays off the hooks and off the grade path and is
-opt-in per project (a project without the `[config.reconcile]` mapping gets an
-explicit `unconfigured`, never a default); it writes neither the store nor the
-provider and leaves the graded exit code unchanged.
+**Evidence sides.** `ai-specs tracker evidence <root> <slug> <outfile>` is the
+read-only acquisition verb: it writes `local` and `remote` empty, `code` as the
+change's `## Tracker` `card_id` (blank under `tracker.none`) and `git` as that
+same id only when a `pr:` is recorded — no `gh`, no MCP, no network. No host feeds
+it into a grade (T10), so the grade's own evidence carries `local` alone:
+`remote`, `code` and `git` stay unavailable there. `ai-specs tracker slug` is the
+same read-only family; both feed no grade, and both stay until the reference hook
+script is retired. The
+change-to-item link is the ledger row `ai-specs changes tracker --link` records,
+so no markdown text can contest it. Branch names and PR URLs are never used as
+evidence sides. Remote reconciliation is a separate, explicit `--reconcile`
+comparison that stays off the hooks and off the grade path and is opt-in per
+project (a project without the `[config.reconcile]` mapping gets an explicit
+`unconfigured`, never a default); it writes neither the store nor the provider
+and leaves the graded exit code unchanged.
 
 **`tracker.none`.** The human-authored `openspec/changes/<slug>/tracker.none` is
-presentation-only: a host never reads it as an evidence side, never records the
-exemption itself (R1), and never creates, modifies, or deletes the file. Recording the exemption is the explicit human/agent
+presentation-only: no checkpoint reads it as an evidence side or as a bind
+requirement, no host records the exemption itself (R1), and no host creates,
+modifies, or deletes the file. Recording the exemption is the explicit human/agent
 `--write '{"kind":"exempt","reason":"<one line>"}'`. A recorded `Item.Exemption` is
 honored at every checkpoint as allow/exempt and is not a conflict; removing the file
 does not revoke it (a human adjudicates with `--decide`).
