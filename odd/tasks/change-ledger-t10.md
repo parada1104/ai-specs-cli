@@ -16,26 +16,42 @@ is the immediate predecessor.
 - T10.1 — Delete `PersistConflict` and `AppendDecisionToPrimary` (no production caller),
   the `archive-close` duplicate checkpoint, the folder matcher as a flow trigger, the
   retired `worktree-gate.sh` launcher and its README promise. Specs: S1, S9.
-  route: pending. commit: pending.
+  route: W2 (launcher) + W3 (host alias, matcher); see L6. commit: pending.
 - T10.2 — `## Tracker` stops being a bind requirement: the change↔item link is the
   ledger row `ai-specs changes tracker --link` writes (T9). Remove the md bind fallback
   (`trackerGateApplyStartBind`, `tracker.ResolveProviderItem`) and the md-sourced evidence,
   or give the code side a non-md source; decide from facts. Specs: S1, S9.
-  route: pending. commit: pending.
+  route: W3; see L6. commit: pending.
 - T10.3 — Migrate the two uses of `changes start --none` (master plan L8 inventory, 12
   call sites) and retire the verb once its deprecation window has passed. Specs: S16.
-  route: pending. commit: pending.
+  route: W1; see L6. commit: pending.
 - T10.4 — Carried items (L3, L4): resolve or re-carry each with a reason.
-  route: pending. commit: pending.
+  route: W3 (L3) + parent (L4, T8 notes); see L6. commit: pending.
 - T10.5 — Validation: real flow, RED with the base binary, both Go modules,
   `ledger_cleanup_flow.sh`, the full Python suite, and a grep guard proving that the
   retired symbols are gone. route: pending. commit: pending.
 
 ## Allowed edit surfaces
 
-To be confirmed when T10 starts (expected: `internal/cli/`, `internal/tracker/`,
-`internal/gates/`, `catalog/recipes/worktree-flow/gate/`, `catalog/recipes/*/README.md`,
-`tests/`, `docs/`, `odd/tasks/change-ledger-t10.md`).
+Confirmed at start (L6), split into three disjoint writer surfaces; the parent alone
+edits `internal/schema/testdata/schema_golden.json`, `CHANGELOG.md`, `AGENTS.md`, the
+retired-symbol guard test and this plan.
+
+- W1 (T10.3): `internal/cli/changes.go`, `internal/cli/changes_test.go`,
+  `internal/cli/cli.go`, `internal/cli/help.txt`, `internal/planbuild/ceremony.go`,
+  `internal/planbuild/ceremony_test.go`, `internal/cli/planbuildgate_test.go`,
+  `internal/cli/planbuildgate_flow_test.go`, `catalog/recipes/plan-build-flow/**`,
+  `tests/test_plan_build_flow_recipe.py`, `tests/parity/parity.py`,
+  `tests/test_eval_runner_primitives.py`, `tests/evals/**`.
+- W2 (T10.1 launcher): `catalog/recipes/worktree-flow/**`, `internal/doctor/**`,
+  `internal/sync/**`, `tests/test_worktree_gate_*.py`,
+  `tests/test_worktree_root_propagation.py`, `tests/parity/goldens/**`.
+- W3 (T10.1 alias + matcher, T10.2, T10.4 L3): `internal/cli/trackercardgate*.go`,
+  `internal/cli/changestracker*.go`, `internal/tracker/**`,
+  `internal/gates/docs_contract_test.go`, `catalog/recipes/trello-mcp-workflow/**`,
+  `docs/**`, `openspec/specs/tracker-ledger/spec.md`,
+  `tests/test_tracker_card_gate_hook.py`, `tests/test_tracker_ledger_host.py`,
+  `tests/scenarios/ledger_cleanup_flow.sh`.
 
 ## Log
 
@@ -87,3 +103,43 @@ To be confirmed when T10 starts (expected: `internal/cli/`, `internal/tracker/`,
   `gentle_review` needs a full 40-character `baseRef`; `gentle_review_run` with `escalate` +
   `requestContextPath` runs the whole review in one call, and resuming by lineageId after the
   correction commit runs the validator and the acknowledgement.
+- **L6** — Start (rebased onto `development@28e0fc72`, plan commit `49f033aa`; the post-T9
+  `ai-specs sync .` produced no diff per handoff #556, main checkout clean at `28e0fc72`).
+  Explorer map facts and the decisions taken from them:
+  - `PersistConflict`/`AppendDecisionToPrimary` were already deleted by T6b (no hit in any
+    source file): nothing to delete; the retired-symbol guard pins their absence.
+  - `archive-close` is a LIVE ledger checkpoint (cleanup's `CloseBranchItem` writes it,
+    `changes status` reads it, `changes tracker --checkpoint` accepts it, the 14 history
+    rows carry it). Only the host alias duplicates it: `tracker-card-gate --checkpoint
+    archive-close` / `--stage pre-archive`. Decision: retire the host alias only; the
+    host accepts `--checkpoint pre-merge` (and `--stage pre-merge`); `archive-close` there
+    is a usage error naming the replacement (item closure is recorded by
+    `worktree-cleanup` after the merge). The ledger checkpoint stays.
+  - Folder matcher: `trackerGateProductionPath` (`lib catalog bin src`,
+    `TRACKER_CARD_GATE_PATHS`) is the hook's only apply-start trigger. Decision: the one
+    product predicate `gates.LoadProductScope(root).Path(rel)` (T7 L7-1) replaces it; the
+    env and the default list go.
+  - `## Tracker`: Robert's rule (L1) «El vínculo change↔card lo resuelve el CLI, nunca un
+    texto en un md.» Decision: delete the md bind (`trackerGateApplyStartBind`,
+    `tracker.ResolveProviderItem`, the missing-section advisory); an unlinked
+    apply-start prints the `changes tracker --link` advice. The md-sourced code (and
+    `pr:`-sourced git) evidence also stops feeding the gate and `changes tracker`:
+    keeping it would let md text contest a CLI-recorded link and drive a
+    recommendation. The sides stay in the payload as unavailable (no JSON shape change);
+    a non-md code source is re-carried to T11. The read-only `tracker evidence|slug`
+    verbs are not bind requirements and stay (re-carried to T11 with the reference script).
+  - `changes start --none` was deprecated in 0.28.0 and shipped inert in 0.28.0 and 0.29.0:
+    the one-version window has passed. Decision: remove the verb, `planbuild/ceremony.go`
+    (no production caller) and their tests; migrate every live mention (the L8 count of
+    12 is stale; ~25 doc and ~25 test sites) to (a) nothing to declare or (b)
+    `changes workstream`; frozen goldens keep only normalizations that name no live verb.
+  - `worktree-gate.sh` still exists and recipe.toml still points both hooks at it while
+    the hooks are CLI-served; the README both promises and denies the launcher. Decision:
+    delete it and its promise, keeping the recipe and doctor coherent.
+  - Re-carried with reason (not removals): T8's shadowed-note-once (needs a recorded
+    acknowledgement, a write), `--rebuild`, one note owner per gate invocation →
+    T11; the write gate's base for epic children → T11; `R1-cleanup-stale-authorization`
+    stays a note (refuted, T8b); the retired `trello-mcp-workflow/hooks/tracker-card-gate.sh`
+    reference script → T11 unless W3 deletes it within surface.
+  - Size: the explorer estimates 600-900 lines over ~40 files, above the master plan's ~350;
+    deletions dominate. Routed as three parallel writers with disjoint surfaces.
