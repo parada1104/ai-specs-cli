@@ -1,6 +1,6 @@
 """Direct host-mode contract for the Tracker ledger lifecycle checkpoints.
 
-The `pre-merge` / `archive-close` lifecycle used to be hosted by a dedicated
+The `pre-merge` lifecycle checkpoint used to be hosted by a dedicated
 Python module (``lib/_internal/tracker_ledger_host.py``). That host is retired:
 the contract now lives in the existing shell bridge
 ``catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh`` as a direct,
@@ -8,16 +8,17 @@ argv-selected host mode, and the merge skills/commands call it there.
 
 These tests pin the direct mode:
 
-  * ``--root <root> --checkpoint pre-merge|archive-close`` grades through the one
-    verified Go predicate with bridge-built ``--evidence``;
-  * the ``--stage pre-merge|pre-archive`` compatibility alias, and the rule that
-    contradictory flags grade nothing;
+  * ``--root <root> --checkpoint pre-merge`` grades through the one verified Go
+    predicate;
+  * the ``--stage pre-merge`` compatibility alias, and the retired
+    ``archive-close`` / ``--stage pre-archive`` spellings, which are usage errors
+    naming ``ai-specs worktree-cleanup`` and grade nothing;
   * ask/no-TTY, fail-open binary resolution, and the ``off`` skip;
   * every Tracker verdict is advisory: a ``block``/``ask`` is reported on
     stderr and the direct host still exits 0; only usage errors exit non-zero;
   * host mode is selected by argv, never by a piped hook payload;
-  * ``archive-close`` is tracker item closure, never an OpenSpec archive, and the
-    host never infers a tracker write.
+  * tracker item closure is recorded by ``ai-specs worktree-cleanup`` after the
+    merge, never by this host, and the host never infers a tracker write.
 
 A stub ``worktree-gate`` binary records its argv, so no test re-implements the go
 predicate. `tests.test_tracker_card_gate_hook` keeps the pre-tool-use hook
@@ -204,41 +205,42 @@ class TrackerLedgerHostDirectModeTests(unittest.TestCase):
 
     # --- direct checkpoint grading ---
 
-    def test_pre_merge_grades_with_bridge_evidence(self):
+    def test_pre_merge_grades_through_the_predicate(self):
         self._change()
         r = self._run_host("--root", str(self.repo), "--checkpoint", "pre-merge", "demo-change")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self._logged_checkpoints(), ["pre-merge"])
-        self.assertIn("--evidence", self._grade_lines()[0])
 
-    def test_archive_close_grades_without_inferring_a_write(self):
+    def test_retired_archive_close_checkpoint_is_a_usage_error(self):
         self._change()
         r = self._run_host(
             "--root", str(self.repo), "--checkpoint", "archive-close", "demo-change"
         )
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["archive-close"])
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("--checkpoint archive-close is retired", r.stderr)
+        self.assertIn("ai-specs worktree-cleanup", r.stderr)
+        self.assertEqual(self._logged_checkpoints(), [],
+                         "the retired spelling must grade nothing")
         self.assertEqual(self._write_lines(), [],
-                         "the lifecycle host never infers a tracker close write")
+                         "the host never infers a tracker close write")
 
-    def test_stage_alias_maps_pre_archive_to_archive_close(self):
-        r = self._run_host("--root", str(self.repo), "--stage", "pre-archive")
+    def test_stage_alias_maps_pre_merge(self):
+        r = self._run_host("--root", str(self.repo), "--stage", "pre-merge")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["archive-close"])
+        self.assertEqual(self._logged_checkpoints(), ["pre-merge"])
+
+    def test_retired_pre_archive_stage_is_a_usage_error(self):
+        r = self._run_host("--root", str(self.repo), "--stage", "pre-archive")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("--stage pre-archive is retired", r.stderr)
+        self.assertIn("ai-specs worktree-cleanup", r.stderr)
+        self.assertEqual(self._logged_checkpoints(), [],
+                         "the retired alias must grade nothing")
 
     def test_default_checkpoint_is_pre_merge(self):
         r = self._run_host("--root", str(self.repo))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self._logged_checkpoints(), ["pre-merge"])
-
-    def test_conflicting_checkpoint_and_stage_grade_nothing(self):
-        r = self._run_host(
-            "--root", str(self.repo),
-            "--checkpoint", "archive-close", "--stage", "pre-merge",
-        )
-        self.assertNotEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), [],
-                         "a contradictory lifecycle request must not grade anything")
 
     def test_root_is_required(self):
         r = self._run_host("--checkpoint", "pre-merge")
@@ -320,11 +322,11 @@ class TrackerLedgerHostDirectModeTests(unittest.TestCase):
             "cwd": str(self.repo),
         })
         r = self._run_host(
-            "--root", str(self.repo), "--checkpoint", "archive-close",
+            "--root", str(self.repo), "--checkpoint", "pre-merge",
             decision="block", stdin=stdin,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["archive-close"],
+        self.assertEqual(self._logged_checkpoints(), ["pre-merge"],
                          "the requested checkpoint wins over any piped hook payload")
 
 

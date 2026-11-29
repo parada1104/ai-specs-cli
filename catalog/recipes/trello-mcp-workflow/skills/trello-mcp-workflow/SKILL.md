@@ -114,9 +114,10 @@ Session start when the bootstrap marker exists at `<AI_SPECS_HOME>/cache/project
 
 ## Card link section (`## Tracker`)
 
-The sole card-link contract for active changes is a `## Tracker` section inside
-the change's `proposal.md` (fallback: `tasks.md` for tasks-only changes). No
-separate artifact file and no folder-schema `trello_card_id` field.
+Active changes may carry a `## Tracker` section inside the change's
+`proposal.md` (fallback: `tasks.md` for tasks-only changes) as a human-facing
+summary. It is **presentation only**: the change-to-item link is the ledger row
+`ai-specs changes tracker --link` records, and no host grades this text (T10).
 
 ```markdown
 ## Tracker
@@ -128,15 +129,21 @@ separate artifact file and no folder-schema `trello_card_id` field.
 - **pr**: https://github.com/...     # optional
 ```
 
-**Validity** (shared by doctor and the tracker-card gate): the section exists
+**Validity** (read by doctor, never graded): the section exists
 and yields a non-empty `card_id`. `url` is expected; its absence is an INFO
 nudge, not a block. Vocabulary that still says `trello_card_id` means the
 `card_id` recorded in this section.
 
-After creating or linking a card, agents MUST write this section before
-apply/production work. The only documented exemption is
-`openspec/changes/<slug>/tracker.none` (conceptual name `tracker:none`) with a
-one-line reason — log it; this is rare.
+After creating or linking a card, agents MUST record the link through the CLI
+before apply/production work:
+
+```bash
+ai-specs changes tracker --root "$PWD" --link <card-id> --url https://trello.com/c/...
+```
+
+The only documented exemption is `openspec/changes/<slug>/tracker.none`
+(conceptual name `tracker:none`) with a one-line reason — log it; this is rare.
+The recorded decline (`--skip`) is the other answer, and it is remembered.
 
 **The ledger records the item; the artifact only presents it.** The `## Tracker`
 section is **artifact sugar only** — presentation, never authority: it **never
@@ -209,10 +216,11 @@ The file itself is presentation/evidence only — no host auto-records it (R1); 
 treat it as blank `code` evidence and never create, modify, or delete the file.
 Removing the file does not revoke a recorded exemption — reopen evidence with
 `worktree-gate --ledger --checkpoint <name> --decide '{"kind":"adjudicate","choice":"<side>"}'`.
-Hosts grade with `local`/`code`/`git` evidence built from local facts; the `remote`
-side is unwired in this slice.
+Hosts grade with `local` evidence only: the change-to-item link is the recorded
+ledger row, so the `code` and `git` sides stay unavailable and the `remote` side
+is unwired in this slice.
 
-### Tracker lifecycle checkpoints (`pre-merge`, `archive-close`)
+### Tracker lifecycle checkpoint (`pre-merge`)
 
 The ledger's lifecycle is **Plan Build-independent**: this recipe never needs an
 `openspec/` tree to grade a tracker checkpoint. Run the tracker gate's direct
@@ -221,20 +229,20 @@ recipe reuses it unchanged:
 
 ```bash
 ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>
-ai-specs tracker-card-gate --root "$PWD" --checkpoint archive-close <slug>
 ```
 
 `--root` is required and is the resolved project root, never the process cwd. The
 slug is optional: a tracker-only project has no change tree, and the binding
-witness supplies the identity. `--stage pre-merge|pre-archive` remains a
-compatibility alias for `--checkpoint pre-merge|archive-close`.
+witness supplies the identity. `--stage pre-merge` remains a compatibility alias
+for `--checkpoint pre-merge`.
 
-**`archive-close` is tracker item closure, not an OpenSpec archive.** It asks the
-one Go predicate whether the bound tracker item can be closed. It never moves
-`openspec/changes/<slug>/`, never reads an OpenSpec archive to infer or select
-closure, and never writes. The verb is acquisition only: it resolves the mode from the last sync snapshot,
-builds local evidence through `ai-specs tracker evidence`, calls
-`worktree-gate --ledger --checkpoint <name>`, and reports the verdict. It is
+**Tracker item closure is not this host's checkpoint.** It is recorded by
+`ai-specs worktree-cleanup` after the merge, so `--checkpoint archive-close` and
+`--stage pre-archive` are usage errors naming that replacement. Closure never
+moves `openspec/changes/<slug>/`, never reads an OpenSpec archive to infer or
+select closure, and never writes. The verb is acquisition only: it resolves the
+mode from the last sync snapshot, calls
+`worktree-gate --ledger --checkpoint pre-merge`, and reports the verdict. It is
 advisory: `block` / `ask` / `needs-item` are reported on stderr and it exits
 `0`, so a Tracker checkpoint never blocks a merge, a close, or source work. No
 provider write, no network, no second grader.
@@ -448,7 +456,7 @@ New structured change or feature request.
 
 0. **Board guard**: Run the board guard precondition (see Board Isolation section above). If the guard fails and Trello operations are skipped, terminate this capability gracefully.
 1. Detect whether a Trello card is already linked:
-   - Check the `## Tracker` section of the change's `proposal.md` (fallback `tasks.md`).
+   - Read the recorded link with `ai-specs changes tracker --root "$PWD" --json` (the ledger row, not a document).
    - Search recent comments on candidate cards for references to the change folder path.
    - Before calling `trello_get_card`, run card idBoard validation (see Card idBoard Validation above).
 2. **If a card exists**: Post a structured linking comment using `trello_add_comment` with:
@@ -460,7 +468,7 @@ New structured change or feature request.
    - Select template type: `feature`, `bug`, `spike`, `epic`, or `handoff`.
    - Create the card in `default_list` using `trello_add_card_to_list(..., boardId: <board_id>)`.
    - Post the initial linking comment (same structure as step 2) using `trello_add_comment` with card idBoard validation.
-4. **Record the link** in the `## Tracker` section of the change's `proposal.md` (or `tasks.md`) with at least `card_id` + `url`.
+4. **Record the link** through the CLI: `ai-specs changes tracker --root "$PWD" --link <card-id> --url <url>`. A `## Tracker` section may restate it, but the ledger row is the link.
 5. **Only omit a card** by writing `openspec/changes/<slug>/tracker.none` with a one-line reason; log the exemption (stderr and/or `.recipe/trello-mcp-workflow/warnings.log`). This is rare — declining card creation without `tracker.none` is not a free pass.
 
 ### Templates
@@ -534,7 +542,7 @@ If progress data files are unavailable, post the comment with available data and
 
 - All runtime Trello **availability** failures (MCP/network/API down) emit warnings to stderr and continue — never block.
 - Optionally log warnings to `.recipe/trello-mcp-workflow/warnings.log` with timestamp, capability, and error detail.
-- A **missing `## Tracker` link section** is **not** an availability failure. Do not claim 'Trello unavailable' to skip it; create/link the card and write the section (or write `tracker.none` with a logged reason). The tracker-card gate reports a warn/block/ask verdict when the artifact is missing, but it is advisory and never blocks source or PR/archive work.
+- A **missing recorded link** is **not** an availability failure. Do not claim 'Trello unavailable' to skip it; create/link the card and record it with `ai-specs changes tracker --link <id>` (or write `tracker.none` with a logged reason). The tracker-card gate reports a warn/block/ask verdict when no link is recorded, but it is advisory and never blocks source or PR/archive work.
 - If the Trello MCP server is unreachable, skip Trello MCP calls for the remainder of the session and log a single warning — but still do not invent an availability excuse for a missing link section once MCP is back.
 
 ---

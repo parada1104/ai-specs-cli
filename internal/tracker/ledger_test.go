@@ -248,8 +248,7 @@ func trackerGit(t *testing.T, dir string, args ...string) {
 
 // R1-003: an explicitly empty slug means NO scope, exactly as at 75daa44e, so
 // an unscoped caller never inherits a change inferred by discovery. Discovery
-// stays in ResolveChangeDocument/ResolveProviderItem, and an explicit slug still
-// scopes the evidence.
+// stays in ResolveChangeDocument, and an explicit slug still scopes the evidence.
 func TestEvidencePayloadEmptySlugIsNoScope(t *testing.T) {
 	root := t.TempDir()
 	trackerGit(t, root, "init", "-b", "feat/odd-feature")
@@ -315,35 +314,6 @@ func TestEvidencePayloadPrefersTheOpenSpecChangeOverTheODDPlan(t *testing.T) {
 	want := `{"local": "", "remote": "", "code": "openspec-card", "git": ""}`
 	if string(got.JSON()) != want {
 		t.Fatalf("JSON = %s, want %s", got.JSON(), want)
-	}
-}
-
-// The bind resolver returns the same card and keeps an ODD identity branch-level.
-func TestResolveProviderItemKeepsTheODDIdentityBranchLevel(t *testing.T) {
-	root := t.TempDir()
-	trackerGit(t, root, "init", "-b", "feat/odd-feature")
-	trackerMkdir(t, filepath.Join(root, "odd", "tasks"))
-	writeFile(t, filepath.Join(root, "odd", "tasks", "odd-feature.md"),
-		"## Tracker\ncard_id: odd-card\nurl: https://example.test/odd\n")
-
-	item, ok, err := ResolveProviderItem(root, "")
-	if err != nil || !ok {
-		t.Fatalf("item = %+v, ok = %v, err = %v", item, ok, err)
-	}
-	if item.CardID != "odd-card" || item.URL != "https://example.test/odd" || item.Change != "" {
-		t.Fatalf("item = %+v, want odd-card / url / empty change", item)
-	}
-}
-
-// With no card id the resolver reports no item, so a bind is never fabricated.
-func TestResolveProviderItemWithoutACardIsNotBindeable(t *testing.T) {
-	root := t.TempDir()
-	trackerGit(t, root, "init", "-b", "feat/odd-feature")
-	trackerMkdir(t, filepath.Join(root, "odd", "tasks"))
-	writeFile(t, filepath.Join(root, "odd", "tasks", "odd-feature.md"), "## Tracker\nlist: In Progress\n")
-
-	if _, ok, err := ResolveProviderItem(root, ""); err != nil || ok {
-		t.Fatalf("ok = %v, err = %v, want no item", ok, err)
 	}
 }
 
@@ -490,11 +460,11 @@ func TestResolveChangeDocumentExplicitUnknownSlugDoesNotReachTheODDPlan(t *testi
 	}
 
 	// Discovery (empty slug) still reaches the ODD plan.
-	item, ok, err := ResolveProviderItem(root, "")
-	if err != nil || !ok {
-		t.Fatalf("discovery lost the ODD plan: ok=%v err=%v", ok, err)
+	doc, err = ResolveChangeDocument(root, "")
+	if err != nil {
+		t.Fatalf("discovery: %v", err)
 	}
-	if item.CardID != "odd-card" {
-		t.Fatalf("discovered card = %q, want odd-card", item.CardID)
+	if doc.Fields["card_id"] != "odd-card" {
+		t.Fatalf("discovered card = %q, want odd-card", doc.Fields["card_id"])
 	}
 }

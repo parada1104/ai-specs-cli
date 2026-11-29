@@ -85,13 +85,13 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 		fmt.Fprintln(stderr, "Run 'ai-specs changes tracker --help' for usage.")
 		return false
 	}
-	value := func(i int, flag string) (string, bool, bool) {
+	value := func(i int, flag string) (string, bool) {
 		if i+1 >= len(args) || optionShaped(args[i+1]) {
 			fmt.Fprintf(stderr, "ERROR: %s requires a value\n", flag)
 			fmt.Fprintln(stderr, "Run 'ai-specs changes tracker --help' for usage.")
-			return "", false, true
+			return "", true
 		}
-		return args[i+1], true, false
+		return args[i+1], false
 	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -100,35 +100,29 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 			fmt.Fprint(stdout, changesTrackerUsage)
 			return request, 0, true
 		case arg == "--root":
-			next, ok, stop := value(i, "--root")
+			next, stop := value(i, "--root")
 			if stop {
 				return request, 2, true
 			}
-			if ok {
-				i++
-			}
+			i++
 			request.root = next
 		case strings.HasPrefix(arg, "--root="):
 			request.root = strings.TrimPrefix(arg, "--root=")
 		case arg == "--checkpoint":
-			next, ok, stop := value(i, "--checkpoint")
+			next, stop := value(i, "--checkpoint")
 			if stop {
 				return request, 2, true
 			}
-			if ok {
-				i++
-			}
+			i++
 			request.checkpoint = next
 		case strings.HasPrefix(arg, "--checkpoint="):
 			request.checkpoint = strings.TrimPrefix(arg, "--checkpoint=")
 		case arg == "--link":
-			next, ok, stop := value(i, "--link")
+			next, stop := value(i, "--link")
 			if stop {
 				return request, 2, true
 			}
-			if ok {
-				i++
-			}
+			i++
 			if !claim("--link") {
 				return request, 2, true
 			}
@@ -139,13 +133,11 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 			}
 			request.linkSet, request.link = true, strings.TrimPrefix(arg, "--link=")
 		case arg == "--url":
-			next, ok, stop := value(i, "--url")
+			next, stop := value(i, "--url")
 			if stop {
 				return request, 2, true
 			}
-			if ok {
-				i++
-			}
+			i++
 			request.urlSet, request.url = true, next
 		case strings.HasPrefix(arg, "--url="):
 			request.urlSet, request.url = true, strings.TrimPrefix(arg, "--url=")
@@ -155,13 +147,11 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 			}
 			request.skip = true
 		case arg == "--decide":
-			next, ok, stop := value(i, "--decide")
+			next, stop := value(i, "--decide")
 			if stop {
 				return request, 2, true
 			}
-			if ok {
-				i++
-			}
+			i++
 			if !claim("--decide") {
 				return request, 2, true
 			}
@@ -241,45 +231,37 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 			changesTrackerReport{Owed: "nothing (workstream)"})
 	}
 	provider := trackerGateProvider(root)
-	var extra []string
-	action := ""
+	// One action, one payload, one encode: the answer is a closed vocabulary, so
+	// the shape is chosen first and marshalled once (L3/R2).
+	action, payload := "", map[string]string(nil)
 	switch {
 	case request.linkSet:
-		payload, err := json.Marshal(map[string]string{
+		action = "link"
+		payload = map[string]string{
 			"kind":        ledger.WriteBind,
 			"item_id":     request.link,
 			"url":         request.url,
 			"native_type": trackerGateItemNoun(provider),
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "changes tracker: cannot encode the link: %s\n", err)
-			return 1
 		}
-		extra, action = []string{"--write", string(payload)}, "link"
 	case request.skip:
-		payload, err := json.Marshal(map[string]string{
-			"kind": ledger.DecisionOptOut, "choice": "continue",
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "changes tracker: cannot encode the decline: %s\n", err)
-			return 1
-		}
-		extra, action = []string{"--decide", string(payload)}, "skip"
+		action = "skip"
+		payload = map[string]string{"kind": ledger.DecisionOptOut, "choice": "continue"}
 	case request.decideSet:
-		payload, err := json.Marshal(map[string]string{
-			"kind": ledger.DecisionAdjudicate, "choice": request.decide,
-		})
+		action = "decide"
+		payload = map[string]string{"kind": ledger.DecisionAdjudicate, "choice": request.decide}
+	}
+	var extra []string
+	if action != "" {
+		encoded, err := json.Marshal(payload)
 		if err != nil {
-			fmt.Fprintf(stderr, "changes tracker: cannot encode the decision: %s\n", err)
+			fmt.Fprintf(stderr, "changes tracker: cannot encode the %s: %s\n", action, err)
 			return 1
 		}
-		extra, action = []string{"--decide", string(payload)}, "decide"
-	}
-	// The evidence file lets the grade see the disagreement the change records;
-	// without one the verb still records, it just has fewer sides to report.
-	if evidence, done := trackerGateEvidence(root, ""); evidence != "" {
-		defer done()
-		extra = append(extra, "--evidence", evidence)
+		flag := "--decide"
+		if action == "link" {
+			flag = "--write"
+		}
+		extra = []string{flag, string(encoded)}
 	}
 	out, errLine, rc := trackerGateLedger(home, request.checkpoint, root, stderr, extra...)
 	if out == "" {
@@ -296,7 +278,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 			return 1
 		}
 		return changesTrackerPrint(stdout, stderr, request.asJSON, changesTrackerReport{
-			Provider: provider, Mode: "off", Decision: ledger.DecisionDormant,
+			Provider: provider, Mode: trackerGateResolvedMode(home, root), Decision: ledger.DecisionDormant,
 		})
 	}
 	var verdict trackerGateVerdict

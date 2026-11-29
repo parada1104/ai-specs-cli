@@ -7,11 +7,14 @@
 # raw stamped legacy gate hint as `--ledger-gate-mode` and never resolves or
 # skips a checkpoint itself. As a pre-tool-use hook it maps a production path
 # write to the `apply-start` checkpoint and `gh pr create` to the `pr-review`
-# checkpoint. As a CLI (`--root <root> --checkpoint pre-merge|archive-close`, or
-# the retained `--stage pre-merge|pre-archive` alias) it grades the Tracker
-# lifecycle checkpoints directly. That CLI mode absorbed the retired
+# checkpoint. As a CLI (`--root <root> --checkpoint pre-merge`, or the retained
+# `--stage pre-merge` alias) it grades the `pre-merge` Tracker lifecycle
+# checkpoint directly. That CLI mode absorbed the retired
 # `lib/_internal/tracker_ledger_host.py` Python host: no separate Python host
-# exists for `pre-merge` or `archive-close`.
+# exists for `pre-merge`. `archive-close` is NOT a host checkpoint: tracker item
+# closure is recorded by `ai-specs worktree-cleanup` after the merge, so both
+# retired spellings (`--checkpoint archive-close`, `--stage pre-archive`) are
+# usage errors naming that replacement (T10).
 #
 # Dual-input contract (one script, every harness):
 #   PATH mode stdin = JSON { "event", "tool_name",
@@ -55,10 +58,10 @@ _tracker_cli_bridge() {
 }
 
 # --- Direct host mode (argv-selected; never the stdin hook contract) ----------
-# Merge skills/commands grade a Tracker lifecycle checkpoint with an explicit
+# Merge skills/commands grade the Tracker lifecycle checkpoint with an explicit
 # host flag:
-#   tracker-card-gate.sh --root <project-root> --checkpoint pre-merge|archive-close [slug]
-#   tracker-card-gate.sh --root <project-root> --stage pre-merge|pre-archive [slug]
+#   tracker-card-gate.sh --root <project-root> --checkpoint pre-merge [slug]
+#   tracker-card-gate.sh --root <project-root> --stage pre-merge [slug]
 # The mode is selected by argv only, so a piped hook payload can never choose a
 # checkpoint, and the stdin contract below is untouched. Like hook mode this is
 # CLI/JSON transport to the Go predicate: no predicate, no
@@ -155,40 +158,24 @@ _ledger_ask() {
 _ledger_grade() {
   # $1 checkpoint, $2 root, $3 prefix, $4 explicit change slug (optional).
   # Always returns 0: the Tracker host is advisory, so a block/ask verdict is
-  # reported and never blocks. A caller-supplied slug scopes evidence to the
-  # change being graded (archive-close and pre-merge know it); without one the
-  # single active change is used, and an ambiguous planning tree contributes no
-  # evidence. The raw stamped legacy hint is forwarded and Go resolves the mode.
-  local checkpoint="$1" root="$2" prefix="$3" explicit_slug="${4:-}"
+  # reported and never blocks. The raw stamped legacy hint is forwarded and Go
+  # resolves the mode.
+  #
+  # No markdown is read: the change-to-item link is the ledger row
+  # `ai-specs changes tracker --link` records, so the `code`/`git` evidence sides
+  # stay unavailable and a plan text can never contest a recorded link (T10). The
+  # slug argument is still accepted and scopes nothing.
+  local checkpoint="$1" root="$2" prefix="$3"
   local bin
   if ! bin="$(_tracker_cli_bridge)"; then
     # Say why the checkpoint was skipped: a silent skip looks like a pass.
     echo "${prefix}: tracker-ledger: no installed ai-specs CLI resolved; failing open (see ai-specs doctor; reinstall via install.sh if missing)." >&2
     return 0
   fi
-  local extra=() evidence="" cli=""
-  if cli="$(_tracker_cli_bridge)"; then
-    local slug
-    # R1: the host never converts an artifact into a ledger write. A planning-tree
-    # tracker.none file is presentation and evidence only; recording the exemption is
-    # an explicit `--write kind=exempt` made outside this host, never a side effect of
-    # grading a checkpoint. The file is never created, modified, or deleted here.
-    slug="$explicit_slug"
-    [ -n "$slug" ] || slug="$("$cli" tracker slug "$root" 2>/dev/null)"
-    evidence="$(mktemp "${TMPDIR:-/tmp}/tracker-ledger-evidence.XXXXXX" 2>/dev/null)"
-    if [ -n "$evidence" ]; then
-      if "$cli" tracker evidence "$root" "$slug" "$evidence" 2>/dev/null; then
-        extra=(--evidence "$evidence")
-      else
-        rm -f "$evidence"; evidence=""
-      fi
-    fi
-  fi
   local out rc
   out="$("$bin" worktree-gate --ledger --checkpoint "$checkpoint" --ledger-gate-mode "$stamped_gate_mode" \
-      --project-root "$root" "${extra[@]}" 2>/dev/null)"
+      --project-root "$root" 2>/dev/null)"
   rc=$?
-  [ -z "$evidence" ] || rm -f "$evidence"
   if [ -z "$out" ] && [ "$rc" != 0 ]; then
     local probe
     probe="$("$bin" worktree-gate --selftest 2>&1)" || :
@@ -344,10 +331,11 @@ _repo_relative() {
 # --- Direct host mode dispatch (CLI lifecycle surface) ------------------------
 # `--root` is required and is resolved to the owning git work tree, never assumed
 # from the process cwd. The requested checkpoint always decides: an entry under
-# `openspec/changes/archive/` never selects `archive-close`, which is tracker item
-# closure, not an OpenSpec archive. Nothing is written or inferred here.
+# `openspec/changes/archive/` never selects a tracker checkpoint, and
+# `archive-close` is tracker item closure recorded by `ai-specs worktree-cleanup`
+# after the merge, not by this host. Nothing is written or inferred here.
 _host_usage() {
-  echo "usage: tracker-card-gate.sh --root <project-root> [--checkpoint pre-merge|archive-close | --stage pre-merge|pre-archive] [slug]" >&2
+  echo "usage: tracker-card-gate.sh --root <project-root> [--checkpoint pre-merge | --stage pre-merge] [slug]" >&2
 }
 
 tracker_host() {
@@ -376,23 +364,19 @@ tracker_host() {
     _host_usage
     return 2
   fi
-  local from_stage=""
+  local retired="tracker item closure is recorded by \`ai-specs worktree-cleanup\` after the merge"
   case "$stage" in
     "") ;;
-    pre-archive) from_stage="archive-close" ;;
-    pre-merge) from_stage="pre-merge" ;;
+    pre-merge) ;;
+    pre-archive) echo "tracker-card-gate: --stage pre-archive is retired: ${retired}" >&2; _host_usage; return 2 ;;
     *) echo "tracker-card-gate: invalid --stage '${stage}'" >&2; _host_usage; return 2 ;;
   esac
   case "$checkpoint" in
-    ""|pre-merge|archive-close) ;;
+    ""|pre-merge) ;;
+    archive-close) echo "tracker-card-gate: --checkpoint archive-close is retired: ${retired}" >&2; _host_usage; return 2 ;;
     *) echo "tracker-card-gate: invalid --checkpoint '${checkpoint}'" >&2; _host_usage; return 2 ;;
   esac
-  if [ -n "$checkpoint" ] && [ -n "$from_stage" ] && [ "$checkpoint" != "$from_stage" ]; then
-    echo "tracker-card-gate: --checkpoint ${checkpoint} conflicts with --stage ${stage}" >&2
-    _host_usage
-    return 2
-  fi
-  [ -n "$checkpoint" ] || checkpoint="${from_stage:-pre-merge}"
+  checkpoint="pre-merge"
   local repo_root
   repo_root="$(_resolve_repo "$root")" || {
     echo "tracker-card-gate: no git work tree at '${root}'; failing open" >&2

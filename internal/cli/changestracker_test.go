@@ -76,25 +76,25 @@ func TestChangesTrackerLinkBindsAndReportsTheItem(t *testing.T) {
 	}
 }
 
-// S7: the disagreement is reported with the offered decisions and one
+// S7: a disagreement is reported with the offered decisions and one
 // recommendation, and --decide records the adjudication once, so the checkpoint
-// is not asked again.
+// is not asked again. The markdown evidence is gone (T10), so the disagreement a
+// host can show is the ledger's own: a lifecycle row with no provider item grades
+// needs-item, and an adjudication settles that checkpoint.
 func TestChangesTrackerDecideRecordsOnceAndTheCheckpointIsNotAskedAgain(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
-	bindTrackerLedger(t, common, branch, true)
+	bindTrackerLedger(t, common, branch, false)
+	trackerAddOpenRow(t, common, branch, "", "2026-09-13T12:00:00Z")
 	home := t.TempDir()
-	trackerWriteCard(t, repo, "demo", "## Tracker\n- **card_id**: `card-doc`\n")
 
-	// The disagreement first: the ledger names card-1, the change names card-doc.
-	code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge", "demo")
+	code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
 	if code != 0 || stdout != "" {
 		t.Fatalf("gate = (%d, %q), want the ask on stderr", code, stdout)
 	}
 	for _, want := range []string{
-		"  local: card-1\n",
-		"  code: card-doc\n",
-		"  choices: local, remote, code, git, exempt, continue\n",
-		"  recommended: local — 1 of 2 available sides name card-1\n",
+		"  local: (unavailable)\n",
+		"  code: (unavailable)\n",
+		"  choices: exempt, continue\n",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Fatalf("gate stderr = %q, want line %q", stderr, want)
@@ -102,19 +102,37 @@ func TestChangesTrackerDecideRecordsOnceAndTheCheckpointIsNotAskedAgain(t *testi
 	}
 
 	code, stdout, stderr = runChangesTrackerCLI(t, home,
-		"tracker", "--root", repo, "--checkpoint", "pre-merge", "--decide", "local")
-	want := "provider: trello-mcp-workflow\nmode: ask\nitem: card-1\nverdict: allow (adjudicated)\nrecorded: decide\n"
+		"tracker", "--root", repo, "--checkpoint", "pre-merge", "--decide", "continue")
+	want := "provider: trello-mcp-workflow\nmode: ask\nverdict: allow (adjudicated)\nrecorded: decide\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("decide = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
 
 	before := readLedgerBytes(t, common)
-	code, stdout, stderr = runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge", "demo")
+	code, stdout, stderr = runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
 	if code != 0 || stdout != "" || stderr != "" {
 		t.Fatalf("gate after decide = (%d, %q, %q), want silence", code, stdout, stderr)
 	}
 	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
 		t.Fatalf("the adjudicated checkpoint rewrote the ledger")
+	}
+}
+
+// S7 + T10: the conflict payload keeps the four sides — all unavailable now that
+// the markdown evidence is gone — and the six decisions with the fact-based
+// recommendation. Two open rows for one identity are a conflict for a human.
+func TestChangesTrackerReportsTheConflictPayloadWithoutMarkdownEvidence(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, true)
+	trackerAddOpenRow(t, common, branch, "card-2", "2026-09-13T13:00:00Z")
+	home := t.TempDir()
+
+	code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--json")
+	want := `{"provider":"trello-mcp-workflow","mode":"ask","decision":"ask","reason":"conflict",` +
+		`"decisions":["local","remote","code","git","exempt","continue"],` +
+		`"recommended":{"choice":"continue","why":"no evidence side is available"}}` + "\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Fatalf("conflict = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
 }
 
@@ -159,9 +177,10 @@ func TestChangesTrackerOffRefusesEveryAnswer(t *testing.T) {
 	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
 		t.Fatalf("an answer under off rewrote the ledger")
 	}
-	code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo)
-	if code != 0 || stderr != "" || !strings.Contains(stdout, "mode: off\n") || strings.Contains(stdout, "recorded:") {
-		t.Fatalf("report under off = (%d, %q, %q), want mode: off and nothing recorded", code, stdout, stderr)
+	code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--json")
+	want := `{"provider":"trello-mcp-workflow","mode":"off","decision":"dormant"}` + "\n"
+	if code != 0 || stderr != "" || stdout != want {
+		t.Fatalf("report under off = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
 }
 

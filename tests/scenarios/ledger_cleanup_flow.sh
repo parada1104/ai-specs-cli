@@ -15,9 +15,9 @@
 #      why the generated hook's own probe (S10) exists;
 #   2. `sync` publishes the per-project runtime snapshot and binds the tracker
 #      witness (`state: bound`), the activation S3/S5 depend on;
-#   3. the pre-tool-use gate at `apply-start` binds exactly ONE ledger row for
-#      the change to the card its ODD plan's `## Tracker` names, and says so in
-#      one actionable line;
+#   3. the pre-tool-use gate at `apply-start` reports the missing item, and the
+#      CLI records the change-to-card link as one ledger row (`changes tracker
+#      --link`) — the markdown `## Tracker` text is not a link (T10);
 #   4. the merge itself, in the shape the chosen strategy demands, with the
 #      strategy's own precondition asserted so the case cannot silently degrade
 #      into another one;
@@ -54,7 +54,8 @@
 # Prerequisites: git and go.
 #
 # Checks per strategy: (1) cleanup verb, (2) scratch repo, (3) sync snapshot +
-# witness, (4) linked worktree with an ODD plan, (5) apply-start bind, (6) merge
+# witness, (4) linked worktree with an ODD plan, (5) apply-start report + the
+# recorded link, (6) merge
 # strategy, (7) dry-run + cleanup + ledger close, (8) second run is a no-op.
 # Check (9) runs ONCE after them, in its own scratch repository, with the
 # generated post-merge hook ACTIVE: the merge must trigger the cleanup by
@@ -271,24 +272,37 @@ EOF
     cat >"$W/odd/tasks/feat.md" <<EOF
 # feat (ODD)
 
-## Tracker
+## Specs
 
-- **card_id**: \`$CARD_ID\`
-- **url**: https://trello.com/c/47ab3c9e
-- **list**: En curso
+- S1 — the scratch plan declares nothing about the tracker.
 EOF
     printf 'package main\n\nfunc feat() {}\n' >"$W/src/app.go"
     (cd "$W" && git add -A && git commit -q -m "feat") ||
         fail "(4) could not commit the feature worktree"
     pass "(4) linked worktree .worktrees/feat created on change/feat"
 
-    say "== (5) apply-start: the pre-tool-use gate binds the ledger row"
+    say "== (5) apply-start: the gate reports the missing item and the CLI records the link"
     printf '%s' "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$W/src/app.go\"}}" |
         "$BIN" tracker-card-gate >"$S/apply.out" 2>"$S/apply.err"
     rc=$?
     [ "$rc" -eq 0 ] ||
         fail "(5) tracker-card-gate exited $rc; the Tracker gate is advisory and must exit 0" \
             "$S/apply.err" "$S/apply.out"
+    # The link is the ledger row the CLI records, never a markdown section (T10):
+    # the gate can only report the gap, and names the verb that records the answer.
+    [ "$(grep -c . "$S/apply.err")" = 1 ] ||
+        fail "(5) apply-start did not report exactly one actionable line" "$S/apply.err"
+    grep -q "needs-item at apply-start" "$S/apply.err" ||
+        fail "(5) apply-start did not report the missing item" "$S/apply.err"
+    grep -q "ai-specs changes tracker" "$S/apply.err" ||
+        fail "(5) apply-start did not name the verb that records the link" "$S/apply.err"
+    "$BIN" changes tracker --root "$W" --checkpoint apply-start \
+        --link "$CARD_ID" --url https://trello.com/c/47ab3c9e \
+        >"$S/link.out" 2>"$S/link.err" ||
+        fail "(5) changes tracker --link failed, so the change was never registered" \
+            "$S/link.err" "$S/link.out"
+    grep -q "recorded: link" "$S/link.out" ||
+        fail "(5) changes tracker did not report the recorded link" "$S/link.out"
     # The ledger file is an implementation detail, never a contract (S14): read the
     # file the binary under test wrote. Each capability owns its own section (L14), so
     # the lifecycle is asserted in the worktree section and the provider record in the
@@ -296,12 +310,10 @@ EOF
     # this seam when it lands (T7).
     LEDGER="$P/.git/ai-specs/ledger/state.json"
     [ -f "$LEDGER" ] ||
-        fail "(5) apply-start wrote no ledger, so the change was never registered" \
-            "$S/apply.err" "$S/apply.out"
+        fail "(5) the recorded link wrote no ledger, so the change was never registered" \
+            "$S/link.err" "$S/link.out"
     [ "$(grep -c . "$S/apply.err")" = 1 ] ||
         fail "(5) apply-start did not report exactly one actionable line" "$S/apply.err"
-    grep -q "bound card $CARD_ID at apply-start" "$S/apply.err" ||
-        fail "(5) apply-start did not report binding card $CARD_ID" "$S/apply.err"
     ledger_section "$LEDGER" tracker | grep -q "\"item_id\": \"$CARD_ID\"" ||
         fail "(5) the tracker section is not bound to card $CARD_ID" "$LEDGER"
     ledger_section "$LEDGER" worktree | grep -q '"branch": "change/feat"' ||
@@ -311,7 +323,7 @@ EOF
     [ "$(ledger_section "$LEDGER" tracker | grep -c '"kind": "open"')" = 1 ] ||
         fail "(5) apply-start did not open exactly one ledger item" "$LEDGER"
     assert_no_close_anywhere "(5)"
-    pass "(5) apply-start bound one open ledger row to $CARD_ID"
+    pass "(5) apply-start reported the gap and changes tracker bound the row to $CARD_ID"
 }
 
 # run_strategy <name>: checks (2)-(8) for one merge strategy.

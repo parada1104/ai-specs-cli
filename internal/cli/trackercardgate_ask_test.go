@@ -23,8 +23,8 @@ func TestTrackerCardGateNeedsItemAskWithoutTerminalNamesTheCommands(t *testing.T
 	want := "  local: (unavailable)\n  remote: (unavailable)\n  code: (unavailable)\n" +
 		"  git: (unavailable)\n  choices: exempt, continue\n" +
 		"tracker-card-gate: needs-item at pre-merge for " + branch + ": create the tracker card, then " +
-		"record it with `ai-specs changes tracker --root " + root + " --checkpoint pre-merge --link <item-id>`, " +
-		"or record the decline with `ai-specs changes tracker --root " + root + " --checkpoint pre-merge --skip` " +
+		"record it with `ai-specs changes tracker --root '" + root + "' --checkpoint pre-merge --link <item-id>`, " +
+		"or record the decline with `ai-specs changes tracker --root '" + root + "' --checkpoint pre-merge --skip` " +
 		"(Tracker advisory, continuing without blocking).\n"
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("ask = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
@@ -35,20 +35,22 @@ func TestTrackerCardGateNeedsItemAskWithoutTerminalNamesTheCommands(t *testing.T
 }
 
 // S7: a disagreement prints the four sides, the six decisions, the recommendation
-// drawn from the facts and the command that records the answer.
+// drawn from the facts and the command that records the answer. The markdown
+// evidence is gone (T10), so the sides a conflict can show are the ledger's own:
+// two open rows are a conflict for a human and no side is available to name one.
 func TestTrackerCardGateConflictAskPrintsChoicesAndRecommendation(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	root := sharedRealPath(repo)
 	bindTrackerLedger(t, common, branch, true)
+	trackerAddOpenRow(t, common, branch, "card-2", "2026-09-13T13:00:00Z")
 	home := t.TempDir()
-	trackerWriteCard(t, repo, "demo", "## Tracker\n- **card_id**: `card-doc`\n")
 
 	code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge", "demo")
-	want := "  local: card-1\n  remote: (unavailable)\n  code: card-doc\n  git: (unavailable)\n" +
-		"  choices: local, remote, code, git, exempt, continue\n" +
-		"  recommended: local — 1 of 2 available sides name card-1\n" +
+	want := "  local: (unavailable)\n  remote: (unavailable)\n  code: (unavailable)\n" +
+		"  git: (unavailable)\n  choices: local, remote, code, git, exempt, continue\n" +
+		"  recommended: continue — no evidence side is available\n" +
 		"tracker-card-gate: conflict at pre-merge: record one of the six decisions with " +
-		"`ai-specs changes tracker --root " + root + " --checkpoint pre-merge --decide <choice>` " +
+		"`ai-specs changes tracker --root '" + root + "' --checkpoint pre-merge --decide <choice>` " +
 		"(Tracker advisory, continuing without blocking).\n"
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("conflict = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
@@ -103,9 +105,9 @@ func TestTrackerCardGateWarnModeStillReportsNeedsItem(t *testing.T) {
 
 	code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
 	want := "tracker-card-gate: needs-item at pre-merge for " + branch +
-		" — create the tracker card and record it with `ai-specs changes tracker --root " + root +
-		" --checkpoint pre-merge --link <item-id>`, or record the decline with `ai-specs changes tracker --root " + root +
-		" --checkpoint pre-merge --skip` (Tracker advisory).\n"
+		" — create the tracker card and record it with `ai-specs changes tracker --root '" + root +
+		"' --checkpoint pre-merge --link <item-id>`, or record the decline with `ai-specs changes tracker --root '" + root +
+		"' --checkpoint pre-merge --skip` (Tracker advisory).\n"
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("host = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}

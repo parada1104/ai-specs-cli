@@ -116,9 +116,9 @@ class LedgerModeConfigTests(unittest.TestCase):
 
     def test_tracker_host_forwards_the_raw_stamped_hint(self):
         self._manifest(gate_mode="off")
-        r = self._tracker_host("archive-close", env=self._env())
+        r = self._tracker_host("pre-merge", env=self._env())
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["archive-close"], r.stderr)
+        self.assertEqual(self._logged_checkpoints(), ["pre-merge"], r.stderr)
         self.assertIn("--ledger-gate-mode warn", self.stub_log.read_text())
         self.assertEqual(self._ledger_modes(), [],
                          "the host must not resolve an explicit --ledger-mode; Go does")
@@ -379,9 +379,9 @@ class LedgerModeConfigTests(unittest.TestCase):
 
     def test_tracker_host_forwards_the_same_raw_hint_as_the_path_host(self):
         self._manifest(ledger_mode="always", gate_mode="off")
-        r = self._tracker_host("archive-close", env=self._env())
+        r = self._tracker_host("pre-merge", env=self._env())
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["archive-close"], r.stderr)
+        self.assertEqual(self._logged_checkpoints(), ["pre-merge"], r.stderr)
         self.assertIn("--ledger-gate-mode warn", self.stub_log.read_text())
         self.assertEqual(self._ledger_modes(), [])
 
@@ -432,13 +432,7 @@ class LedgerModeConfigTests(unittest.TestCase):
             ("work-start", ["bash", str(self._stamped_plan_build_gate())], plan_event, active),
             ("apply-start", ["bash", str(gate)], path_event, active),
             ("pr-review", ["bash", str(gate)], shell_event, active),
-            (
-                "archive-close",
-                ["bash", str(gate), "--root", str(self.repo),
-                 "--checkpoint", "archive-close", "demo-change"],
-                "",
-                active,
-            ),
+            # No archive-close host: item closure is recorded by worktree-cleanup.
             (
                 "pre-merge",
                 ["bash", str(gate), "--root", str(self.repo),
@@ -466,7 +460,7 @@ class LedgerModeConfigTests(unittest.TestCase):
                     self.assertIn("advisory", r.stderr.lower())
         self.assertEqual(
             sorted(self._logged_checkpoints()),
-            ["apply-start", "archive-close", "pr-review", "pre-merge", "work-start"],
+            ["apply-start", "pr-review", "pre-merge", "work-start"],
             self.stub_log.read_text(),
         )
 

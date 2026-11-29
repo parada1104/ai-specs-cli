@@ -126,13 +126,16 @@ func TestDocsContractPlanBuildGuardianIsNotOfferedToVCSMergeSkills(t *testing.T)
 
 // --- tracker-ledger: autonomous core + Tracker domain port ---
 
-func TestDocsContractTrackerGateDirectModeHostsThePreMergeAndArchiveCloseCheckpoints(t *testing.T) {
+func TestDocsContractTrackerGateDirectModeHostsOnlyPreMerge(t *testing.T) {
 	text := docsNorm(docsRead(t, docsTrackerLedgerSpec(t)))
-	// The canonical contract names the live shell bridge in direct host mode.
+	// The canonical contract names the one direct host checkpoint ...
 	docsMustContain(t, text,
-		"`pre-merge` and `archive-close` \u2192 the `tracker-card-gate.sh` shell "+
-			"bridge in direct host mode "+
-			"(`--root <root> --checkpoint pre-merge|archive-close`)")
+		"`pre-merge` \u2192 that same tracker card gate in direct host mode "+
+			"(`--root <root> --checkpoint pre-merge`)")
+	// ... and the retired duplicate spelling, naming its replacement.
+	docsMustContain(t, text,
+		"`--checkpoint archive-close` and `--stage pre-archive` are usage errors "+
+			"that name `ai-specs worktree-cleanup`")
 	// ... and no longer names the retired Python host anywhere.
 	docsMustNotContain(t, text, "tracker_ledger_host.py")
 }
@@ -162,7 +165,7 @@ func TestDocsContractNoHostResolvesConfigFromAHardcodedLiteral(t *testing.T) {
 	docsMustContain(t, text, "No host MAY resolve its config section from a hardcoded")
 	docsMustContain(t, text,
 		"the plan-build work-start gate, the tracker gate (including its direct "+
-			"`--root <root> --checkpoint pre-merge|archive-close` host mode), and doctor")
+			"`--root <root> --checkpoint pre-merge` host mode), and doctor")
 }
 
 // --- vcs-pr-flow: transport/review/merge/cleanup only ---
@@ -188,7 +191,9 @@ func TestDocsContractTrackerGateCommentsNameTheDirectCheckpointHost(t *testing.T
 	root := docsRepoRoot(t)
 	text := docsRead(t, docsPath(t, root, "catalog", "recipes", "trello-mcp-workflow", "hooks", "tracker-card-gate.sh"))
 	docsMustNotContain(t, text, "pre-merge guardian")
-	docsMustContain(t, text, "--checkpoint pre-merge|archive-close")
+	docsMustContain(t, text, "--checkpoint pre-merge")
+	docsMustContain(t, text, "--checkpoint archive-close is retired")
+	docsMustContain(t, text, "ai-specs worktree-cleanup")
 	// The retired Python host may survive only as a historical removal note.
 	if strings.Contains(text, "tracker_ledger_host.py") {
 		docsMustContain(t, text, "retired")
@@ -199,9 +204,10 @@ func TestDocsContractUnreleasedChangelogRecordsThePythonHostRemoval(t *testing.T
 	changelog := docsRead(t, docsPath(t, docsRepoRoot(t), "CHANGELOG.md"))
 	unreleased := strings.SplitN(changelog, "## [0.22.0]", 2)[0]
 	// Historical removal note only: the entry names the retired module and the
-	// shell bridge that now hosts the checkpoints, never a live Python host.
+	// shell bridge that then hosted the checkpoints. It deliberately pins no host
+	// spelling: the direct host grades `pre-merge` alone since T10, and the
+	// CHANGELOG wording belongs to its own owner.
 	docsMustContain(t, unreleased, "`lib/_internal/tracker_ledger_host.py` Python host is removed")
-	docsMustContain(t, unreleased, "--checkpoint pre-merge|archive-close")
 	docsMustNotContain(t, unreleased, "pre-merge guardian")
 }
 
