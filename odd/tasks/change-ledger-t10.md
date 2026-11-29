@@ -16,20 +16,23 @@ is the immediate predecessor.
 - T10.1 — Delete `PersistConflict` and `AppendDecisionToPrimary` (no production caller),
   the `archive-close` duplicate checkpoint, the folder matcher as a flow trigger, the
   retired `worktree-gate.sh` launcher and its README promise. Specs: S1, S9.
-  route: W2 (launcher) + W3 (host alias, matcher); see L6. commit: pending.
+  route: W2 (launcher) + W3 (host alias, matcher); see L6. commit: `6b8cce44` (launcher),
+  `dbc03108` (alias, matcher).
 - T10.2 — `## Tracker` stops being a bind requirement: the change↔item link is the
   ledger row `ai-specs changes tracker --link` writes (T9). Remove the md bind fallback
   (`trackerGateApplyStartBind`, `tracker.ResolveProviderItem`) and the md-sourced evidence,
   or give the code side a non-md source; decide from facts. Specs: S1, S9.
-  route: W3; see L6. commit: pending.
+  route: W3; see L6. commit: `dbc03108`.
 - T10.3 — Migrate the two uses of `changes start --none` (master plan L8 inventory, 12
   call sites) and retire the verb once its deprecation window has passed. Specs: S16.
-  route: W1; see L6. commit: pending.
+  route: W1; see L6. commit: `4115130c`.
 - T10.4 — Carried items (L3, L4): resolve or re-carry each with a reason.
-  route: W3 (L3) + parent (L4, T8 notes); see L6. commit: pending.
+  route: W3 (L3) + parent (L4, T8 notes); see L6. commit: `dbc03108` (L3); L4 and T8
+  notes re-carried to T11 (L6).
 - T10.5 — Validation: real flow, RED with the base binary, both Go modules,
   `ledger_cleanup_flow.sh`, the full Python suite, and a grep guard proving that the
-  retired symbols are gone. route: pending. commit: pending.
+  retired symbols are gone. route: gentle-ai-verify (real flow) + parent (suites, guard).
+  commit: `dbc03108` (guard); evidence L7.
 
 ## Allowed edit surfaces
 
@@ -143,3 +146,27 @@ retired-symbol guard test and this plan.
     reference script → T11 unless W3 deletes it within surface.
   - Size: the explorer estimates 600-900 lines over ~40 files, above the master plan's ~350;
     deletions dominate. Routed as three parallel writers with disjoint surfaces.
+- **L7** — Implementation and evidence (scratch `/private/tmp/change-ledger-v2/t10`).
+  Commits: `4115130c` (T10.3), `6b8cce44` (launcher), `dbc03108` (tracker + integration);
+  61 files, +997/−2247 against `5d3eabee`. The parent also migrated two callers outside
+  the writer surfaces: `tests/test_ledger_mode_config.py` (no archive-close host; four
+  hosts) and `tests/test_trello_mcp_workflow_recipe.py` (brief names `changes tracker
+  --link`), and regenerated `tests/behavior/goldens/sync-plan-build-hook.json` (hashes only:
+  the brief text and the recipe hash). Shared integration files (schema golden, AGENTS.md,
+  help + parity surface-verbs, CHANGELOG) ride in `dbc03108`, so `4115130c` alone leaves the
+  schema differential red.
+  - Real flow (independent verifier): `flow.sh` → `flow-head.log` FLOW OK 8/8;
+    `flow-base.log` 6 expected RED (`changes start` inert, archive-close accepted,
+    `internal/x.go` silent, md binds the card, unquoted advice breaks in `sh -c`, help lists
+    the retired forms) + 2 preserve checks (sync writes no launcher, S1 tier none).
+  - Guard `TestRetiredSymbolsStayGone`: RED on the `28e0fc72` tree, GREEN on head.
+  - Go: `vet` clean; root module fails only the 3 oracles frozen at 0.28.0 (as base); gate
+    module green. `ledger_cleanup_flow.sh` 7/7. Python: 1906 tests, failures only
+    `test_skill_never_recommends_delete_branch` (pre-existing) and
+    `test_sync_plan_build_hook` (fixed by the golden regeneration above, rerun ok).
+  - Left for T11 with reason: the reference scripts `plan-build-flow/hooks/plan-build-gate.sh`
+    (still names `changes start --none`) and `trello-mcp-workflow/hooks/tracker-card-gate.sh`
+    (own folder list) are frozen references a schema-required `script =` still names;
+    `openspec/specs/worktree-flow/spec.md` still specifies the materialized launcher
+    (canonical spec drift); the read-only `tracker evidence|slug` verbs; a non-md code
+    evidence source.
