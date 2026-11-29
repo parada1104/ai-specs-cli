@@ -21,13 +21,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from tests.gate_cli import gate_command
+from tests.gate_cli import gate_binary, gate_command
 
 BINARY = gate_command()
 CORPUS = ROOT / "tests" / "fixtures" / "tracker-ledger-corpus"
-PLAN_BUILD_GATE = (
-    ROOT / "catalog" / "recipes" / "plan-build-flow" / "hooks" / "plan-build-gate.sh"
-)
 
 STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:?\d{2})$")
 LEDGER_ALLOWED_NAMES = frozenset(
@@ -438,7 +435,7 @@ class TrackerLedgerParityTests(unittest.TestCase):
                     "cwd": str(repo),
                 }
                 proc = subprocess.run(
-                    ["bash", str(PLAN_BUILD_GATE)],
+                    [str(gate_binary()), "plan-build-gate"],
                     input=json.dumps(event), capture_output=True, text=True, env=env,
                 )
                 self.assertEqual(

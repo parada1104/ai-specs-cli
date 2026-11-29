@@ -110,8 +110,9 @@ The change-to-item link is the ledger row `ai-specs changes tracker --link` reco
 ai-specs changes tracker --root "$PWD" --link <24-hex> --url https://trello.com/c/...
 ```
 
-A `## Tracker` section in `proposal.md` (fallback `tasks.md`) may restate it for
-humans, but it is presentation only:
+A `## Tracker` section in `proposal.md` (fallback `tasks.md`) is **optional**: a
+human-facing restatement of the recorded link for readers, never a field to fill
+in and never a step. When a change carries one, this is its presentation shape:
 
 ```markdown
 ## Tracker
@@ -120,9 +121,10 @@ humans, but it is presentation only:
 - **url**: https://trello.com/c/...
 ```
 
-The `## Tracker` section (and the `tracker.none` exemption) is presentation, not
-the grader and not an evidence side: no host reads a document to decide whether a
-change is linked, so no plan text can contest a recorded link (T10). The ledger is
+No link is written there and nothing requires it: the ledger row above is the
+link. Neither that section nor the `tracker.none` exemption is the grader or an
+evidence side — no host reads a document to decide whether a change is linked, so
+no plan text can contest a recorded link (T10). The ledger is
 the only authority: the `tracker-card-gate` hook reports the `apply-start` /
 `pr-review` Go verdict (advisory, never blocking), and `doctor`
 renders its finding. The only documented exemption is

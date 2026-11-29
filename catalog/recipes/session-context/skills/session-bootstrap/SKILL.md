@@ -40,11 +40,13 @@ project's manifest (see `docs/capabilities.md`).
       configured MCPs/capabilities, blockers, workflow rules, conflict policy.
    c. **Consult the tracker capability** — when a tracker capability is
       bound in the manifest, this is **mandatory** for new or ambiguous changes:
-      resolve/confirm the active card before proceeding, and ensure a new
-      structured change has a linked card recorded in the `## Tracker` section of
-      its proposal.md (or tasks.md). When no tracker capability is bound,
-      cross-check only if memory is missing/stale. If the tracker is unavailable,
-      degrade (warn + continue) without blocking.
+      resolve/confirm the active card before proceeding, and link a new
+      structured change to its card through the CLI —
+      `ai-specs changes tracker --root <root> --link <id> [--url <url>]` writes the
+      ledger row that is the link. A `## Tracker` section in the change is optional
+      presentation for humans, never the link and never graded. When no tracker
+      capability is bound, cross-check only if memory is missing/stale. If the
+      tracker is unavailable, degrade (warn + continue) without blocking.
    d. **Read the latest handoff from the canonical-store capability** when one is
       configured and memory coverage is thin.
 

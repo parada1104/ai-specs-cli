@@ -267,10 +267,12 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
   (`work-start is unhosted`) while the other four checkpoints keep grading.
 
 This is the project-level Python→Go strangler policy applied at the seam it
-touches: the Go predicate is the single authoritative grader for `## Tracker`
-validity, and the legacy Python copies (the link parser, the hook heredoc, and
-`doctor`) delegate to it or are held by parity tests that fail on divergence. The
-Python that remains is a thin acquisition/witness/JSON bridge only.
+touches: the ledger row `ai-specs changes tracker --link` records is the single
+authority for the change↔item link, no host parses a `## Tracker` section, and
+the read-only `tracker evidence` verb only presents it. The legacy Python copies
+(the link parser, the hook heredoc, and `doctor`) delegate to that Go authority
+or are held by parity tests that fail on divergence. The Python that remains is a
+thin acquisition/witness/JSON bridge only.
 
 ## Worktree lifecycle: the Worktree domain port
 

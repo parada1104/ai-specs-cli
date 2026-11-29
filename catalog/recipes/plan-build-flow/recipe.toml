@@ -45,6 +45,11 @@ workflow_rules = [
     "Present an artifact-derived plan with intent, scope, key decisions, affected areas, risks, open questions, and labeled recommendations/assumptions; ask accept, adjust, or stop and block unresolved product decisions."
 ]
 
+# The hook is CLI-SERVED: sync renders `ai-specs plan-build-gate` and
+# materializes nothing. `script` is required by the schema and stays the
+# retired script's path on purpose — the base name is what selects the
+# CLI-served route and the path an older sync left behind that sync prunes.
+# No file ships at that path since T10.
 [[provides.hooks]]
 id = "plan-build-gate"
 event = "pre-tool-use"

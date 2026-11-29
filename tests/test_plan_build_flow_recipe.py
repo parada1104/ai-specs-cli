@@ -542,9 +542,6 @@ class PlanBuildFlowGoldenContentTests(unittest.TestCase):
         self.assertRegex(skill, r"(?im)^#{1,6}\s*7\.5\s+The layer above the agent\b")
         self.assertNotRegex(skill, r"(?im)^#{1,6}\s*Review workload budget\b")
         self.assertNotRegex(skill, r"(?im)^\s*WARN:\s*review budget\b")
-        gate = (CATALOG / RECIPE_ID / "hooks" / "plan-build-gate.sh").read_text().lower()
-        self.assertNotIn(removed_root, gate)
-        self.assertNotIn("forecast", gate)
         catalog_section = (ROOT / "docs" / "recipes-catalog.md").read_text().lower()
         # The ODD mode signal names the state directory itself; every other
         # external-product mention stays forbidden on the recipe surface.
