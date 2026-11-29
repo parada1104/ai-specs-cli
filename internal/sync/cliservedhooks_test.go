@@ -72,6 +72,35 @@ func TestSyncWritesRuntimeSnapshot(t *testing.T) {
 	}
 }
 
+// S1/T10.1: the retired launcher is no longer shipped. The recipe keeps
+// declaring its path, because that declaration IS the CLI-served marker
+// (cliServedHookCommand) and the prune target an older sync left behind.
+func TestCatalogShipsNoRetiredGateLauncher(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipeDir := filepath.Join(root, "catalog", "recipes", "worktree-flow")
+	if _, err := os.Lstat(filepath.Join(recipeDir, "hooks", "worktree-gate.sh")); !os.IsNotExist(err) {
+		t.Fatalf("catalog still ships the retired launcher: %v", err)
+	}
+	recipe, err := schema.LoadRecipeToml(filepath.Join(recipeDir, "recipe.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recipe.RuntimeHooks) != 2 {
+		t.Fatalf("worktree-flow declares %d hooks, want its two gate hooks", len(recipe.RuntimeHooks))
+	}
+	for _, hook := range recipe.RuntimeHooks {
+		if hook.Script != "hooks/worktree-gate.sh" {
+			t.Fatalf("hook %s declares script %q, want the retired launcher marker", hook.ID, hook.Script)
+		}
+		if cliServedHookCommand("worktree-flow", hook) == "" {
+			t.Fatalf("hook %s is no longer CLI-served", hook.ID)
+		}
+	}
+}
+
 // S1/T2: no .sh launcher is materialized and every renderer wires the CLI verb.
 func TestSyncServesWorktreeGateFromCLI(t *testing.T) {
 	home, _ := spineEnv(t)

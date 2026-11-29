@@ -1,7 +1,7 @@
-"""Phase 4 harness-coverage tests for the launcher-based worktree gate.
+"""Phase 4 harness-coverage tests for the CLI-served worktree gate.
 
-Tasks 4.1-4.4: prove that the thin launcher (Phase 3) changed nothing in how
-the five harnesses consume the gate:
+Tasks 4.1-4.3: prove that the CLI-served gate changed nothing in how the five
+harnesses consume it:
 
 - 4.1  the renderer emits the same bytes for the same resolved-hooks document
        for claude, cursor, opencode, pi and omp (command stability): pinned by
@@ -17,12 +17,6 @@ the five harnesses consume the gate:
        The wrapper reads the sync-time snapshot through its AI_SPECS_HOME.
 - 4.3  spawnSync(COMMAND, ...) semantics hold for opencode/pi/omp: the shell
        command the renderer emits runs without a materialized script.
-- 4.4  live smoke through the real catalog launcher: blocked write on a
-       protected branch, allowed write inside a linked worktree.
-
-The Go binary is required for live launcher smoke. Missing-binary
-scenarios fail open with one warning and never exec a planted legacy
-script.
 """
 from __future__ import annotations
 
@@ -31,17 +25,16 @@ import os
 import subprocess
 import sys
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _blackbox import invoke, isolated_home  # noqa: E402
+
+from tests.evals.lib.project_fixture import recipe_version  # noqa: E402
 from tests.gate_cli import install_cli  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-GATE = ROOT / "catalog" / "recipes" / "worktree-flow" / "hooks" / "worktree-gate.sh"
-RECIPE_TOML = ROOT / "catalog" / "recipes" / "worktree-flow" / "recipe.toml"
 
 AGENTS = ("claude", "cursor", "opencode", "pi", "omp")
 
@@ -59,13 +52,7 @@ ARTIFACTS = {
 # ones the shipped recipe declares ([[provides.hooks]] worktree-gate and
 # worktree-gate-shell). sync renders them as a CLI command; the retired
 # launcher path below must appear in no rendered artifact.
-MATERIALIZED_SCRIPT = "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh"
 CLI_VERB = "worktree-gate --hook"
-
-
-def _recipe_version() -> str:
-    with open(RECIPE_TOML, "rb") as fh:
-        return tomllib.load(fh)["recipe"]["version"]
 
 
 def _sync(project: Path, home: Path) -> None:
@@ -81,7 +68,7 @@ def _synced_project(base: Path) -> tuple[Path, Path]:
     (project / "ai-specs" / "ai-specs.toml").write_text(
         "[project]\nname = 'harness'\n\n"
         f"[agents]\nenabled = [{', '.join(repr(a) for a in AGENTS)}]\n\n"
-        f"[recipes.worktree-flow]\nenabled = true\nversion = \"{_recipe_version()}\"\n"
+        f"[recipes.worktree-flow]\nenabled = true\nversion = \"{recipe_version(ROOT / 'catalog', 'worktree-flow')}\"\n"
     )
     home = isolated_home(base)
     _sync(project, home)
@@ -95,41 +82,6 @@ def _artifact(project: Path, agent: str) -> Path:
 def _git(cwd: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(cwd), *args], check=True,
                    capture_output=True, text=True)
-
-
-def _materialize_launcher(dest: Path, *, mode: str = "always",
-                          scope: str = "auto", topology: str = "auto",
-                          impl: str = "auto", version: str = "0.21.0") -> Path:
-    """Stamp the catalog launcher for a scratch project (like sync does)."""
-    content = GATE.read_text()
-    content = content.replace("__WORKTREE_GATE_MODE__", mode)
-    content = content.replace("__WORKTREE_GATE_SCOPE__", scope)
-    content = content.replace("__WORKTREE_REPO_TOPOLOGY__", topology)
-    content = content.replace("__WORKTREE_GATE_IMPL__", impl)
-    content = content.replace("__WORKTREE_GATE_VERSION__", version)
-    dest.write_text(content, encoding="utf-8")
-    dest.chmod(0o755)
-    return dest
-
-
-def _install_binary_in(project: Path) -> Path:
-    """Install the CLI where the launcher resolves AI_SPECS_HOME."""
-    return install_cli(project / ".ai-specs-home")
-
-
-def _project_launcher(root: Path) -> Path:
-    """Materialize the launcher and installed CLI in the real project layout.
-
-    Mirrors a synced project: launcher at
-    ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh. The launcher
-    resolves the CLI from AI_SPECS_HOME, while processes run with cwd=root
-    (the project root), exactly like every harness spawns the hook.
-    """
-    hook = root / MATERIALIZED_SCRIPT
-    hook.parent.mkdir(parents=True, exist_ok=True)
-    _materialize_launcher(hook)
-    install_cli(root / ".ai-specs-home")
-    return hook
 
 
 def _launcher_env(root: Path) -> dict:
@@ -276,135 +228,6 @@ class CursorLauncherWrapperTests(unittest.TestCase):
         # The gate never writes to stdout — the deny JSON is built from the
         # exit code, not from stdout bytes.
         self.assertNotIn("refusing", proc.stdout)
-
-
-class SpawnSyncExecutableLauncherTests(unittest.TestCase):
-    """Task 4.3: spawnSync(SCRIPT, ...) with no shell — shebang + mode 0755.
-
-    opencode/pi/omp extensions call spawnSync with the script path directly
-    (no `shell: true`). The launcher must therefore be directly executable:
-    correct shebang and mode 0755 on the materialized file.
-    """
-
-    def test_materialized_launcher_is_directly_executable(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        hook = _materialize_launcher(Path(tmp.name) / "gate.sh")
-        mode = os.stat(hook).st_mode
-        self.assertTrue(mode & 0o111, "launcher must be executable (mode 0755)")
-        first = hook.read_text(encoding="utf-8").splitlines()[0]
-        self.assertTrue(first.startswith("#!"), "launcher must carry a shebang")
-
-    def test_launcher_runs_without_shell_and_passes_stdin(self):
-        # spawnSync with no shell on a blocked write → exit 2, stderr message,
-        # stdout empty (the exact spawnSync contract the TS shims rely on).
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
-        repo = root / "repo"
-        repo.mkdir()
-        _git(repo, "init", "-q")
-        _git(repo, "config", "user.email", "t@t.t")
-        _git(repo, "config", "user.name", "t")
-        (repo / "README.md").write_text("x\n")
-        _git(repo, "add", "-A")
-        _git(repo, "commit", "-qm", "init")
-        _git(repo, "checkout", "-q", "-B", "main")
-        hook = _project_launcher(root)
-        event = {
-            "event": "pre-tool-use",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(repo / "src.py")},
-            "cwd": str(repo),
-        }
-        proc = subprocess.run(
-            [str(hook)], input=json.dumps(event),
-            capture_output=True, text=True, cwd=str(root),
-            env=_launcher_env(root),
-        )
-        self.assertEqual(proc.returncode, 2, proc.stderr)
-        self.assertEqual(proc.stdout, "")
-        self.assertIn("refusing", proc.stderr)
-
-
-class LauncherLiveSmokeTests(unittest.TestCase):
-    """Task 4.4: live smoke through the real launcher on real Git fixtures."""
-
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.repo = self.root / "repo"
-        self.repo.mkdir()
-        _git(self.repo, "init", "-q")
-        _git(self.repo, "config", "user.email", "t@t.t")
-        _git(self.repo, "config", "user.name", "t")
-        (self.repo / "README.md").write_text("x\n")
-        _git(self.repo, "add", "-A")
-        _git(self.repo, "commit", "-qm", "init")
-        _git(self.repo, "checkout", "-q", "-B", "main")
-        # Project root carries ai-specs/; the launcher runs from there (the
-        # real harness shape) while the event cwd points at the git fixture.
-        self.hook = _project_launcher(self.root)
-
-    def _run(self, event: dict) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [str(self.hook)], input=json.dumps(event),
-            capture_output=True, text=True, cwd=str(self.root),
-            env=_launcher_env(self.root),
-        )
-
-    def test_blocked_write_on_protected_branch(self):
-        event = {
-            "event": "pre-tool-use",
-            "tool_name": "Edit",
-            "tool_input": {"file_path": str(self.repo / "src.py")},
-            "cwd": str(self.repo),
-        }
-        r = self._run(event)
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("protected branch", r.stderr)
-        self.assertEqual(r.stdout, "")
-
-    def test_allowed_write_inside_linked_worktree(self):
-        wt = self.root / "wt"
-        _git(self.repo, "worktree", "add", "-q", "-b", "feat", str(wt))
-        event = {
-            "event": "pre-tool-use",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(wt / "f.txt")},
-            "cwd": str(wt),
-        }
-        r = self._run(event)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stderr, "")
-
-    def test_missing_binary_fails_open_without_legacy_exec(self):
-        # No CLI anywhere: fail open with one warning. A planted leftover
-        # worktree-gate-legacy.sh must not run.
-        cli = self.root / ".ai-specs-home" / "dist" / "ai-specs"
-        cli.unlink(missing_ok=True)
-        sentinel = "SENTINEL-HARNESS-LEGACY-MUST-NOT-EXEC"
-        leftover = (
-            self.root / "ai-specs" / "recipes" / "worktree-flow"
-            / "hooks" / "worktree-gate-legacy.sh"
-        )
-        leftover.parent.mkdir(parents=True, exist_ok=True)
-        leftover.write_text(
-            f"#!/usr/bin/env bash\necho '{sentinel}' >&2\nexit 2\n"
-        )
-        leftover.chmod(0o755)
-        event = {
-            "event": "pre-tool-use",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(self.repo / "src.py")},
-            "cwd": str(self.repo),
-        }
-        r = self._run(event)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn(sentinel, r.stderr)
-        warnings = [line for line in r.stderr.splitlines() if "no usable gate" in line]
-        self.assertEqual(len(warnings), 1, r.stderr)
 
 
 if __name__ == "__main__":

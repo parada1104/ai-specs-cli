@@ -101,6 +101,11 @@ workflow_rules = [
     "If a structured Edit/Write/MultiEdit call is blocked or errors for any reason while on a protected branch, that is never grounds to retry the write via bash/shell (heredoc, `python3 -c`, `cat >`, `tee`, `sed -i`). With `gate_mode = always`, create a dedicated worktree first (e.g. `/worktree-new`) and write there instead; with `gate_mode = ask`, ask the user which destination to use — worktree (recommended), feature branch in place, or explicit protected-branch override — and wait; with `gate_mode = off`, the gate does not block.",
 ]
 
+# Both hooks are CLI-SERVED: sync renders `ai-specs worktree-gate --hook <id>`
+# and materializes nothing. `script` is required by the schema and stays the
+# retired launcher's path on purpose — the base name is what selects the
+# CLI-served route and the path an older sync left behind that sync prunes.
+# No file ships at that path since T10.
 [[provides.hooks]]
 id = "worktree-gate"
 event = "pre-tool-use"

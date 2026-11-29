@@ -5,49 +5,24 @@ of pre-Go materialized gates, and invalid-value rejection. `gate_impl=bash` is
 retired: sync must fail closed naming bash as removed.
 
 Every materialize assertion goes through the native `ai-specs sync` verb (the
-only producer of the stamped launcher); the retired `python3
+only producer of a synced project's gate wiring); the retired `python3
 lib/_internal/recipe-materialize.py` transport is gone. The digest-recheck half
 of this suite moved to `internal/gatebinary` with the port.
 """
 from __future__ import annotations
 
-import json
 import os
-import platform
-import subprocess
 import sys
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _blackbox import invoke, isolated_home  # noqa: E402
 
+from tests.evals.lib.project_fixture import recipe_version  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
-RECIPE_DIR = ROOT / "catalog" / "recipes" / "worktree-flow"
-
-
-def recipe_version() -> str:
-    with open(RECIPE_DIR / "recipe.toml", "rb") as fh:
-        return tomllib.load(fh)["recipe"]["version"]
-
-
-def _cache_platform() -> str:
-    """Host `<goos>-<goarch>` segment for the launcher's version-keyed cache.
-
-    Mirrors the launcher's own `uname` mapping (catalog/recipes/worktree-flow/
-    hooks/worktree-gate.sh) so these launcher-resolution tests stay portable off
-    darwin-arm64 without importing any lib/ module.
-    """
-    goos = {"Darwin": "darwin", "Linux": "linux"}.get(platform.system(), "")
-    goarch = {
-        "arm64": "arm64", "aarch64": "arm64",
-        "x86_64": "amd64", "amd64": "amd64",
-    }.get(platform.machine().lower(), "")
-    if not goos or not goarch:
-        raise unittest.SkipTest(f"unsupported platform {goos}/{goarch}")
-    return f"{goos}-{goarch}"
 
 
 class WorktreeGatePhase3MaterializeTests(unittest.TestCase):
@@ -65,7 +40,7 @@ class WorktreeGatePhase3MaterializeTests(unittest.TestCase):
         (proj / "ai-specs").mkdir(parents=True)
         (proj / "ai-specs" / "skills").mkdir()
         (proj / "ai-specs" / "commands").mkdir()
-        ver = recipe_version()
+        ver = recipe_version(ROOT / "catalog", "worktree-flow")
         text = (
             "[project]\nname = 'fixture'\n\n"
             "[agents]\nenabled = ['claude']\n\n"
@@ -191,149 +166,6 @@ class WorktreeGatePhase3MaterializeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(hook.read_text(), pre_go,
                          "the retired launcher is not a refresh target either")
-
-    def test_launcher_forwards_the_raw_stamped_mode_to_go(self):
-        # The launcher is transport only: env/stamp precedence and fallback are
-        # Go's ResolveGateMode (config.go / config_test.go). The shell must
-        # forward the raw stamped value and do no resolution of its own.
-        src = (RECIPE_DIR / "hooks" / "worktree-gate.sh").read_text()
-        self.assertIn('--gate-mode "$stamped_gate_mode"', src)
-        for token in ("_resolve_gate_mode", 'gate_mode="$('):
-            with self.subTest(token=token):
-                self.assertNotIn(token, src,
-                                 "shell mode resolution belongs in Go's ResolveGateMode")
-
-    def test_launcher_keeps_literal_staleness_sentinel(self):
-        # Task 3.2: sync upgrades existing projects when the literal
-        # `stamped_gate_scope="` token is present.
-        src = (RECIPE_DIR / "hooks" / "worktree-gate.sh").read_text()
-        self.assertIn('stamped_gate_scope="', src)
-        # And the launcher source itself is bash-3.2 clean (no mapfile, no
-        # associative arrays, no ${v,,}) — scanning only non-comment lines.
-        code_lines = [
-            line for line in src.splitlines()
-            if line.strip() and not line.lstrip().startswith("#")
-        ]
-        for banned in ("mapfile", "readarray", "declare -A", ",,"):
-            self.assertNotIn(banned, "\n".join(code_lines))
-        proc = subprocess.run(
-            ["bash", "-n", str(RECIPE_DIR / "hooks" / "worktree-gate.sh")],
-            capture_output=True, text=True,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-
-
-class WorktreeGateLauncherResolutionTests(unittest.TestCase):
-    """Task 3.4: launcher implementation resolution order.
-
-    Order: $WORKTREE_GATE_BIN -> project-local pin -> version-keyed cache ->
-    legacy Bash. Each step is exercised independently so a precedence
-    regression (e.g. the cache silently winning over the explicit override)
-    fails loudly.
-    """
-
-    from tests.gate_cli import gate_command
-    GO_BINARY = gate_command()
-
-    def _stamp(self, dest: Path, *, impl: str = "auto",
-               version: str = "0.21.0") -> Path:
-        content = (RECIPE_DIR / "hooks" / "worktree-gate.sh").read_text()
-        content = content.replace("__WORKTREE_GATE_MODE__", "always")
-        content = content.replace("__WORKTREE_GATE_SCOPE__", "auto")
-        content = content.replace("__WORKTREE_REPO_TOPOLOGY__", "auto")
-        content = content.replace("__WORKTREE_GATE_IMPL__", impl)
-        content = content.replace("__WORKTREE_GATE_VERSION__", version)
-        dest.write_text(content, encoding="utf-8")
-        dest.chmod(0o755)
-        return dest
-
-    def _launcher(self, root: Path, *, impl: str = "auto",
-                  version: str = "0.21.0") -> Path:
-        """Materialize the launcher at its standard synced location.
-
-        The launcher derives its installation root from BASH_SOURCE[0], so the
-        fixture must place it exactly where sync materializes it — under
-        ``<root>/ai-specs/recipes/worktree-flow/hooks/`` — for the derived
-        recipe root ``hooks/../`` to contain the project-local pin.
-        """
-        hook = root / "ai-specs" / "recipes" / "worktree-flow" / "hooks" / "worktree-gate.sh"
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        return self._stamp(hook, impl=impl, version=version)
-
-    def _fixture(self, root: Path) -> tuple[Path, str]:
-        repo = root / "repo"
-        repo.mkdir()
-        for args in (("init", "-q"), ("config", "user.email", "t@t.t"),
-                     ("config", "user.name", "t")):
-            subprocess.run(["git", "-C", str(repo), *args], check=True,
-                           capture_output=True, text=True)
-        (repo / "README.md").write_text("x\n")
-        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True,
-                       capture_output=True, text=True)
-        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"],
-                       check=True, capture_output=True, text=True)
-        subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-B", "main"],
-                       check=True, capture_output=True, text=True)
-        event = json.dumps({
-            "event": "pre-tool-use",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(repo / "src.py")},
-            "cwd": str(repo),
-        })
-        return repo, event
-
-    def _env(self, root: Path, **extra: str) -> dict:
-        env = dict(os.environ)
-        env["WORKTREE_GATE_PROTECTED"] = "main development"
-        env["AI_SPECS_HOME"] = str(root / "home")
-        env.pop("WORKTREE_GATE_BIN", None)
-        env.pop("WORKTREE_GATE_MODE", None)
-        env.pop("WORKTREE_GATE_SCOPE", None)
-        env.update(extra)
-        return env
-
-    def _run(self, launcher: Path, event: str, root: Path,
-             env: dict) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            ["bash", str(launcher)], input=event, capture_output=True,
-            text=True, cwd=str(root), env=env)
-
-    def test_bin_override_wins_over_project_pin(self):
-        """Spec 'Explicit binary override wins' (F5)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            launcher = self._launcher(root)
-            repo, event = self._fixture(root)
-            # A project-local pin that would ALLOW the write if the launcher
-            # wrongly consulted it before the override.
-            pin = root / "ai-specs" / "recipes" / "worktree-flow" / "bin" / "worktree-gate"
-            pin.parent.mkdir(parents=True, exist_ok=True)
-            pin.write_bytes(b"#!/usr/bin/env bash\nexit 0\n")
-            pin.chmod(0o755)
-            override = root / "override-gate"
-            override.write_bytes(self.GO_BINARY.read_bytes())
-            override.chmod(0o755)
-            env = self._env(root, WORKTREE_GATE_BIN=str(override))
-            proc = self._run(launcher, event, root, env)
-            self.assertEqual(proc.returncode, 2,
-                             "WORKTREE_GATE_BIN must win over the project pin")
-            self.assertIn("refusing", proc.stderr)
-
-    def test_non_executable_override_ignored(self):
-        """A non-executable WORKTREE_GATE_BIN warns and falls through to the installed CLI."""
-        from tests.gate_cli import install_cli
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            launcher = self._launcher(root)
-            repo, event = self._fixture(root)
-            install_cli(root / "home")
-            broken = root / "broken"
-            broken.write_text("#!/usr/bin/env bash\nexit 0\n")
-            env = self._env(root, WORKTREE_GATE_BIN=str(broken))
-            proc = self._run(launcher, event, root, env)
-            self.assertEqual(proc.returncode, 2)
-            self.assertIn("is not executable", proc.stderr)
-            self.assertIn("refusing", proc.stderr)
 
 
 if __name__ == "__main__":

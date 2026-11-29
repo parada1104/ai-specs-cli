@@ -14,19 +14,12 @@ What is measured and asserted:
    comparison (design D11).
 
 2. One implementation process per invocation (spec "One process per
-   invocation"): the launcher execs the resolved binary, so exactly one
+   invocation"): the rendered hook execs the CLI verb, so exactly one
    implementation process is spawned for a four-candidate event. Measured
    by asserting the Go binary receives the full event and a PATH-wrapped
    interpreter counter records zero python3 spawns.
 
-3. No hashing on the hot path by default (spec "No hashing on the hot path
-   by default"): when WORKTREE_GATE_VERIFY is unset the launcher must not
-   compute a digest of the resolved binary. Measured by a PATH shim that
-   records every executed binary; the launcher must run the gate binary
-   directly with no shasum/digest utility on the invocation path. With
-   WORKTREE_GATE_VERIFY=1 the --selftest runs and a digest is expected.
-
-4. Latency: per-invocation wall time for the Go binary over four
+3. Latency: per-invocation wall time for the Go binary over four
    representative corpus cases, recorded for the verify report and
    asserted only for basic sanity (positive timings).
 """
@@ -41,8 +34,10 @@ import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 
+from tests.gate_cli import gate_command
 from tests.test_worktree_gate_parity import (
     CORPUS,
     STAMPED_MODE,
@@ -51,10 +46,6 @@ from tests.test_worktree_gate_parity import (
     build_fixture,
     substitute,
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-LAUNCHER = ROOT / "catalog" / "recipes" / "worktree-flow" / "hooks" / "worktree-gate.sh"
-from tests.gate_cli import gate_command, install_cli
 
 BINARY = gate_command()
 
@@ -77,8 +68,8 @@ def _counted_git_shim(dir: Path, counter: Path) -> Path:
         dir,
         "git",
         "#!/usr/bin/env bash\n"
-        'echo x >> "%s"\n'
-        'exec "%s" "$@"\n' % (counter, REAL_GIT),
+        f'echo x >> "{counter}"\n'
+        f'exec "{REAL_GIT}" "$@"\n',
     )
 
 
@@ -88,12 +79,12 @@ def _spawn_shim(dir: Path, counter: Path) -> Path:
         dir,
         "python3",
         "#!/usr/bin/env bash\n"
-        'echo x >> "%s"\n'
-        'exec "%s" "$@"\n' % (counter, sys.executable),
+        f'echo x >> "{counter}"\n'
+        f'exec "{sys.executable}" "$@"\n',
     )
 
 
-def _env_with_shim(base: dict, shim_dir: Path) -> dict:
+def _env_with_shim(base: Mapping[str, str], shim_dir: Path) -> dict:
     env = dict(base)
     env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
     return env
@@ -213,10 +204,10 @@ class WorktreeGateGitCountTests(unittest.TestCase):
     def test_go_runs_single_process_for_four_candidates(self):
         """Spec 'One process per invocation': exactly one gate process.
 
-        The launcher execs the resolved implementation (worktree-gate.sh:
-        `exec "$bin" ...`), so a four-candidate event spawns exactly one
-        implementation process. Measured by a PATH shim that fails loudly if
-        any `python3` interpreter is spawned. The Go binary must spawn none.
+        The rendered hook execs the CLI verb, so a four-candidate event
+        spawns exactly one implementation process. Measured by a PATH shim
+        that fails loudly if any `python3` interpreter is spawned. The Go
+        binary must spawn none.
         """
         if not BINARY.exists():
             self.skipTest("no Go gate binary in dist/")
@@ -243,114 +234,6 @@ class WorktreeGateGitCountTests(unittest.TestCase):
                              "Go gate must spawn zero interpreter processes "
                              "for a four-candidate event (exactly one gate "
                              "process per invocation)")
-
-
-class WorktreeGateNoHashHotPathTests(unittest.TestCase):
-    def _install_cli(self, home: Path) -> None:
-        cli = home / "dist" / "ai-specs"
-        cli.parent.mkdir(parents=True, exist_ok=True)
-        install_cli(home)
-
-    """Spec 'No hashing on the hot path by default' (launcher contract 3.x)."""
-
-    def _stamp_launcher(self, dest: Path, *, impl: str = "go",
-                        version: str = "0.22.0") -> Path:
-        content = LAUNCHER.read_text()
-        content = content.replace("__WORKTREE_GATE_MODE__", "always")
-        content = content.replace("__WORKTREE_GATE_SCOPE__", "auto")
-        content = content.replace("__WORKTREE_REPO_TOPOLOGY__", "auto")
-        content = content.replace("__WORKTREE_GATE_IMPL__", impl)
-        content = content.replace("__WORKTREE_GATE_VERSION__", version)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(content, encoding="utf-8")
-        dest.chmod(dest.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-        return dest
-
-    def test_no_digest_computed_without_verify_flag(self):
-        if not BINARY.exists():
-            self.skipTest("no Go gate binary in dist/")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            repo = root / "repo"
-            repo.mkdir()
-            subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
-            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@t.t"],
-                           check=True, capture_output=True, text=True)
-            subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"],
-                           check=True, capture_output=True, text=True)
-            (repo / "README.md").write_text("x\n")
-            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-            subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"],
-                           check=True, capture_output=True, text=True)
-            subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-B", "main"],
-                           check=True)
-
-            launcher = self._stamp_launcher(
-                root / "ai-specs" / "recipes" / "worktree-flow" / "hooks" / "worktree-gate.sh")
-            self._install_cli(root / "home")
-
-            # A shim that records every utility the launcher might shell out
-            # to for digest computation; the shim does NOT delegate, so if
-            # the launcher calls any of them the gate fails loudly here.
-            shim_dir = root / "shim"
-            shim_dir.mkdir()
-            for util in ("shasum", "sha256sum", "openssl", "cksum"):
-                _write_shim(shim_dir, util, "#!/usr/bin/env bash\nexit 99\n")
-
-            env = dict(os.environ)
-            env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
-            env["AI_SPECS_HOME"] = str(root / "home")
-            env.pop("WORKTREE_GATE_BIN", None)
-            env.pop("WORKTREE_GATE_VERIFY", None)
-            event = json.dumps({
-                "event": "pre-tool-use",
-                "tool_name": "Write",
-                "tool_input": {"file_path": str(repo / "src.py")},
-                "cwd": str(repo),
-            })
-            proc = subprocess.run(
-                ["bash", str(launcher)], input=event, capture_output=True,
-                text=True, cwd=root, env=env)
-            # The gate still runs and blocks — the shims were never invoked.
-            self.assertEqual(proc.returncode, 2, proc.stderr)
-            self.assertIn("refusing", proc.stderr)
-
-    def test_verify_flag_requests_selftest(self):
-        if not BINARY.exists():
-            self.skipTest("no Go gate binary in dist/")
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            repo = root / "repo"
-            repo.mkdir()
-            subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
-            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@t.t"],
-                           check=True, capture_output=True, text=True)
-            subprocess.run(["git", "-C", str(repo), "config", "user.name", "t"],
-                           check=True, capture_output=True, text=True)
-            (repo / "README.md").write_text("x\n")
-            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-            subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"],
-                           check=True, capture_output=True, text=True)
-            subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-B", "main"],
-                           check=True)
-            launcher = self._stamp_launcher(
-                root / "ai-specs" / "recipes" / "worktree-flow" / "hooks" / "worktree-gate.sh")
-            self._install_cli(root / "home")
-            env = dict(os.environ)
-            env["AI_SPECS_HOME"] = str(root / "home")
-            env.pop("WORKTREE_GATE_BIN", None)
-            env["WORKTREE_GATE_VERIFY"] = "1"
-            event = json.dumps({
-                "event": "pre-tool-use",
-                "tool_name": "Write",
-                "tool_input": {"file_path": str(repo / "src.py")},
-                "cwd": str(repo),
-            })
-            proc = subprocess.run(
-                ["bash", str(launcher)], input=event, capture_output=True,
-                text=True, cwd=root, env=env)
-            self.assertEqual(proc.returncode, 2, proc.stderr)
-            self.assertIn("refusing", proc.stderr)
 
 
 class WorktreeGateLatencyEvidenceTests(unittest.TestCase):
