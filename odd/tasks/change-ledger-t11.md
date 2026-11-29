@@ -14,15 +14,15 @@ L6-L8) first: it is the immediate predecessor and it re-carried its leftovers he
 
 - T11.1 — Extend `tests/scenarios/ledger_cleanup_flow.sh` and add
   `tests/scenarios/change_status_flow.sh` (including the workstream case). Specs: S15, S16.
-  route: pending. commit: pending.
+  route: worker (context backstop). commit: `7a8abb7c`.
 - T11.2 — Docs for the composed flow: `docs/{recipes-catalog,runtime-hooks}.md`, the recipe
   READMEs and the `plan-build-flow` SKILL; each doc edit tied to an S#. Specs: S15, S16.
-  route: pending. commit: pending.
+  route: worker (context backstop). commit: `6d343076`.
 - T11.3 — T8 carried items (master plan T11 entry): `.ai-specs/` in the managed ignore
   block; `product_exclude`, `require`, `risk_thresholds` documented; `changes workstream`
-  printing the scope notes. route: pending. commit: pending.
+  printing the scope notes. route: inline. commit: `92926f66` (docs in `6d343076`).
 - T11.4 — T10 carried items (L3): resolve or re-carry each with a reason.
-  route: pending. commit: pending.
+  route: worker for the spec move, inline decisions (L5, L7). commit: `afd81dbb` + the archive.
 - T11.5 — Validation: the scenarios themselves, RED with the base binary where behaviour
   changes, both Go modules, the full Python suite. route: pending. commit: pending.
 
@@ -105,4 +105,25 @@ trello-mcp-workflow,worktree-flow}/README.md`, the plan-build-flow SKILL, `opens
   `init-native/golden.json` (content + tree hash), behavior golden `sync-plan-build-hook`, and the
   `.gitignore` tree hash in 36 parity goldens. Parity: 28/35 failing on base and on head, identical
   logs (pre-existing). Root Go module: only the 3 oracles frozen at 0.28.0 fail (same as base).
+- **L7** — T11.4 worktree-flow: `git mv openspec/specs/worktree-flow odd/specs/`, delta with 4
+  MODIFIED (launcher wording → the CLI-served `ai-specs worktree-gate` command; `script =
+  "hooks/worktree-gate.sh"` kept because the recipe still declares it as the selector) and 2
+  REMOVED (`Forced Latest-Canonical Refresh for Governed Worktree-Flow Assets`, `Current Gate
+  Asset and Release Freshness`: every sentence graded a retired asset — launcher `6b8cce44`,
+  Bash gate `faa0903d`, trust root `d2c05c7c`, cleanup override pruned by sync). Parent decision
+  (REMOVED over a wording-only edit that would keep false MUSTs, or a rewrite with new normative
+  text). Identity: 16 untouched requirements byte-identical, 4 modified only in the wording.
+  Findings RE-CARRIED (master plan T12 entry):
+  - `specs promote` panics when one delta removes the last two consecutive requirements
+    (`internal/specs/compose.go:159`, offsets from the canonical text applied to the shrinking
+    result); worked around by promoting the two removals in two calls. Needs a RED and a fix.
+  - Requirement `worktree-cleanup.sh submodule enumeration` (~:209) grades the retired script and
+    a `--base` flag the `ai-specs worktree-cleanup` verb does not have; it needs a MODIFIED
+    rewrite to the verb, not a removal.
+- **L8** — Evidence (scratch `/private/tmp/change-ledger-v2/t11`): `change_status_flow.sh` head
+  PASS 20/20 (`scenario-head.log`); base `SOURCE_REF=1db1cc60` RED exactly a7 (`?? .ai-specs/`)
+  and b1 (no scope note), 18/20 (`base-final2.log`). Scenario finding: the declaration lands in
+  the versioned ledger's plan section, `.ai-specs/plan-ledger.jsonl` is the read-only predecessor
+  (T6b), so the ignore line covers the predecessor and its one-shot copies (CHANGELOG worded so).
+  The gate's `--ledger-mode` help now says `always|ask|off` (was `always|ask|warn`).
 

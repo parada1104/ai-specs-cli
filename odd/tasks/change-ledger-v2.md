@@ -350,6 +350,9 @@ each unit's own delta lives in its own change folder.
     T8's shadowed-note-once, `--rebuild` and one note owner per gate invocation; the write
     gate's base for epic children; `R1-cleanup-stale-authorization` (a note); the 54-domain
     odd↔openspec migration (T11 moved `worktree-flow` to `odd/specs/`).
+    Also from T11 (L7): the `specs promote` panic on two consecutive trailing REMOVED
+    requirements (`internal/specs/compose.go:159`), and the worktree-flow requirement on
+    `worktree-cleanup.sh` submodule enumeration (rewrite to the CLI verb, no `--base`).
   - carried from T8 (its L7): refresh the three differential oracles frozen at 0.28.0.
 
 ## Log
