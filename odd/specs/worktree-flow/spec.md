@@ -533,7 +533,7 @@ The resolved topology (not merely the configured `repo_topology` value) MUST be 
 
 ### Requirement: Shell Command Write-Bypass Detection
 
-The `worktree-flow` worktree gate (`hooks/worktree-gate.sh`) MUST accept shell/bash
+The `worktree-flow` worktree gate (the CLI-served `ai-specs worktree-gate` command) MUST accept shell/bash
 command strings in addition to structured file paths. When no
 `tool_input.file_path` / `tool_input.notebook_path` is present, the gate MUST
 extract a command string from stdin JSON using this precedence (first non-empty
@@ -576,7 +576,7 @@ bodies with no write API call. Path-mode behavior for structured
 - GIVEN the main worktree is checked out on a protected branch (e.g. `main`)
 - AND stdin is a shell event whose command redirects with `>` (or `>>`) to a
   path inside that worktree
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `2`
 
 #### Scenario: tee write blocks on protected main worktree
@@ -584,7 +584,7 @@ bodies with no write API call. Path-mode behavior for structured
 - GIVEN the main worktree is checked out on a protected branch
 - AND stdin is a shell event whose command pipes to `tee` (or `tee -a`) writing
   a path inside that worktree
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `2`
 
 #### Scenario: sed -i write blocks on protected main worktree
@@ -592,7 +592,7 @@ bodies with no write API call. Path-mode behavior for structured
 - GIVEN the main worktree is checked out on a protected branch
 - AND stdin is a shell event whose command runs `sed -i` (or equivalent in-place
   form) against a path inside that worktree
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `2`
 
 #### Scenario: Python heredoc write_text blocks on protected main worktree
@@ -601,14 +601,14 @@ bodies with no write API call. Path-mode behavior for structured
 - AND stdin is a shell event whose command is a `python3` (or `python`) heredoc
   or `-c` body that calls `Path(...).write_text(...)` (or `open(..., 'w')`) on a
   path inside that worktree
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `2`
 
 #### Scenario: Ambiguous or unparseable command fails open
 
 - GIVEN a shell event whose command is unbalanced, obfuscated, or otherwise
   yields no confident write-target candidate
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0`
 
 #### Scenario: Missing command field fails open
@@ -616,7 +616,7 @@ bodies with no write API call. Path-mode behavior for structured
 - GIVEN a shell-shaped event with no extractable command string (no
   `tool_input.command` / aliases and no top-level `command`/`script`) and no
   structured file path
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0`
 
 #### Scenario: Write target outside the repository fails open
@@ -624,14 +624,14 @@ bodies with no write API call. Path-mode behavior for structured
 - GIVEN the main worktree is on a protected branch
 - AND the shell command writes only to a path outside the repository (e.g.
   `/tmp/out.txt`)
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0`
 
 #### Scenario: Write target inside a linked worktree is allowed
 
 - GIVEN a linked worktree exists under the configured worktrees directory
 - AND the shell command writes to a path inside that linked worktree
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0`
 
 #### Scenario: Non-write shell command is allowed
@@ -639,7 +639,7 @@ bodies with no write API call. Path-mode behavior for structured
 - GIVEN the main worktree is on a protected branch
 - AND the shell command is a non-write invocation (e.g. `git status`, `ls`,
   `cat path`)
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0`
 
 #### Scenario: Read-only heredoc without write call is allowed
@@ -648,7 +648,7 @@ bodies with no write API call. Path-mode behavior for structured
 - AND the shell command is a Python (or similar) heredoc/`-c` body that reads
   or prints only and does not call a write API (`write_text`, write-mode
   `open`, etc.)
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0`
 
 ### Requirement: Dual Hook Registration for Shell Matchers
@@ -678,7 +678,7 @@ skipped entirely by the Cursor renderer).
 - THEN the generated extension set MUST include a file-write shim whose matcher
   is `Edit|Write|MultiEdit|NotebookEdit`
 - AND a distinct shell shim whose matcher is `Bash|Shell|Execute|Terminal`
-- AND both shims MUST invoke the same materialized `worktree-gate.sh` script
+- AND both shims MUST invoke the same CLI-served `ai-specs worktree-gate` command
 
 #### Scenario: Cursor registers a separate shell-only beforeShellExecution hook
 
@@ -707,7 +707,7 @@ gating. No additional bypass surface beyond existing `gate_mode` /
 - GIVEN the main worktree is on a protected branch and `gate_mode` is `always`
   or `ask`
 - AND a high-confidence shell write targets a path inside that worktree
-- WHEN `worktree-gate.sh` blocks the command
+- WHEN the CLI-served `ai-specs worktree-gate` command blocks it
 - THEN it MUST exit `2`
 - AND stderr MUST mention bash/shell bypass risk
 - AND stderr MUST guide the agent to create a worktree (e.g. `/worktree-new`)
@@ -717,7 +717,7 @@ gating. No additional bypass surface beyond existing `gate_mode` /
 - GIVEN `gate_mode=ask` (stamped or via env) and the main worktree is on a
   protected branch
 - AND a high-confidence shell write would otherwise block
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `2`
 - AND stderr MUST include the `WORKTREE_GATE_MODE=off` bypass hint identical in
   meaning and form to the path-write ask-mode hint
@@ -786,7 +786,7 @@ internal-URI bypass, even in PATH mode.
 
 - GIVEN the main worktree is on a protected branch
 - AND a shell command writes to a bare URI-looking token such as `xd://out.txt`
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `2` because the candidate is a literal write target
 
 #### Scenario: Known scheme masking a filesystem path stays gated
@@ -794,7 +794,7 @@ internal-URI bypass, even in PATH mode.
 - GIVEN the main worktree is on a protected branch
 - AND a path-mode candidate is `xd://<abs-repo-path>` or carries `../` traversal
   into the repository
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST be classified like the filesystem path it masks and exit `2`
 
 #### Scenario: Known internal URI is allowed on protected branch
@@ -802,7 +802,7 @@ internal-URI bypass, even in PATH mode.
 - GIVEN the main worktree is on a protected branch
 - AND a path-mode event targets a known internal URI such as `xd://resolve`,
   `artifact://id`, `local://name.md`, or `vault://path`
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0`
 - AND it MUST NOT invoke Git filesystem classification for that candidate
 
@@ -818,7 +818,7 @@ internal-URI bypass, even in PATH mode.
 - GIVEN the hook process cwd is inside a protected repository
 - AND the event cwd is an external directory
 - AND a relative shell write targets a file under that external directory
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `0` because the resolved destination is outside the repository
 
 #### Scenario: Relative event-cwd path inside protected repository remains blocked
@@ -826,7 +826,7 @@ internal-URI bypass, even in PATH mode.
 - GIVEN the hook process cwd is unrelated to the repository
 - AND the event cwd is the protected repository primary checkout
 - AND a relative shell or path candidate resolves under that checkout
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN it MUST exit `2`
 
 #### Scenario: Missing event cwd falls back to process cwd
@@ -834,7 +834,7 @@ internal-URI bypass, even in PATH mode.
 - GIVEN no usable event cwd is supplied
 - AND the process cwd is the protected repository primary checkout
 - AND a relative candidate targets a repository file
-- WHEN `worktree-gate.sh` runs
+- WHEN the CLI-served `ai-specs worktree-gate` command runs
 - THEN the existing protected-branch decision MUST be preserved
 
 ### Requirement: Request context owner and planning root separation
@@ -901,182 +901,3 @@ The system MUST resolve one explicit ai-specs request context carrying an `owner
 - WHEN sync processes the targets
 - THEN it stops at the first incompatible target
 - AND it does not partially continue past it
-
-### Requirement: Forced Latest-Canonical Refresh for Governed Worktree-Flow Assets
-
-The worktree-flow cleanup override, generated Go launcher, and materialized
-legacy gate MUST be classified using the existing lock-backed provenance and
-current would-write bytes before replacement or execution. A managed-current
-asset MAY be used without rewriting after its current bytes remain verified. A
-missing asset MAY be materialized and recorded. A managed-stale,
-user-modified, or unknown/untracked governed asset MUST be force-replaced by
-the latest verified canonical bytes during ordinary sync/materialization.
-
-The operation MUST use an existing immutable cache-only backup and rollback
-mechanism where supported, write the replacement atomically, verify the
-installed bytes, and update provenance only after replacement succeeds. It MUST
-report the exact project-relative target, prior classified state, observed and
-desired digests when available, relevant recipe/source, replacement result, and
-backup/recovery location when one exists. Unknown or user-modified bytes are
-recoverable evidence, not a reason to block or defer the canonical update.
-
-If canonical verification, backup, replacement, rollback, or lock update fails,
-the operation MUST fail closed, leave the target and lock consistent, and MUST
-NOT accept or execute an unverified asset. `ai-specs sync --refresh-gates` MUST
-use the same forced replacement transaction as ordinary sync; it is an
-explicit retry/diagnostic path, not the only replacement path. Doctor MUST use
-the same read-only classification and verification evidence without mutating
-the project.
-
-This requirement applies only to worktree-flow assets. It MUST NOT change
-generic template ownership policies for unrelated recipes.
-
-#### Scenario: Stale cleanup override forces verified replacement
-
-- GIVEN the materialized cleanup override matches its recorded managed digest
-- AND the catalog would-write bytes have changed
-- WHEN ordinary sync or materialization runs
-- THEN the materializer MUST back up the prior bytes where the existing cache
-  mechanism supports it
-- AND it MUST atomically replace the override with the verified catalog bytes
-- AND it MUST update the managed lock entry only after the replacement verifies
-- AND the operation MUST report the prior state/digest, desired digest, and
-  replacement/backup result
-
-#### Scenario: Unknown cleanup override forces canonical ownership replacement
-
-- GIVEN a cleanup override exists with no managed lock entry
-- AND its bytes diverge from the current catalog would-write bytes
-- WHEN ordinary sync runs
-- THEN ordinary sync MUST replace it with the verified catalog bytes
-- AND it MUST seed the managed entry from the installed canonical bytes only
-  after successful replacement
-- AND the result MUST identify unknown provenance, the observed digest, and the
-  replacement/backup result
-- AND doctor MUST remain read-only and report that ordinary sync will perform
-  the forced replacement
-
-#### Scenario: Customized gate is force-replaced by ordinary sync
-
-- GIVEN a materialized `worktree-gate.sh` or legacy gate differs from its
-  recorded baseline or has no baseline
-- WHEN ordinary sync or `ai-specs sync --refresh-gates` runs
-- THEN the pre-refresh bytes MUST be saved through the existing cache-only
-  immutable backup mechanism where that mechanism applies
-- AND the gate or legacy fallback MUST be atomically replaced with verified
-  canonical bytes
-- AND its baseline/lock evidence MUST be updated only after replacement succeeds
-- AND the operation MUST report the replacement rather than block on the local
-  customization
-
-#### Scenario: Current worktree-flow assets remain idempotent
-
-- GIVEN the cleanup override and gate assets match their current recorded
-  provenance and expected bytes
-- WHEN ordinary sync or doctor runs
-- THEN no freshness warning or hard failure MUST be emitted
-- AND no asset MUST be rewritten
-
-#### Scenario: Failed canonical verification fails closed
-
-- GIVEN a worktree-flow asset or version-keyed Go cache candidate is stale,
-  mismatched, or unknown
-- AND the latest canonical bytes fail digest, version, or self-test verification
-- WHEN ordinary sync, materialization, or acquisition evaluates it
-- THEN no unverified bytes MUST be accepted or executed
-- AND the operation MUST report the target/cache path and expected/observed
-  verification evidence
-- AND any prior bytes MUST remain recoverable or quarantined without being
-  selected as the current verified asset
-
-#### Scenario: Failed replacement rolls back governed state
-
-- GIVEN a stale, user-modified, or unknown governed asset is selected for forced
-  canonical replacement
-- AND its backup, atomic write, verification, or lock update fails
-- WHEN the replacement transaction runs
-- THEN the operation MUST fail closed
-- AND the prior target bytes and lock state MUST be restored or remain
-  internally consistent
-- AND no partial temporary file or unverified asset MUST become executable
-
-#### Scenario: Canonical preflight precedes project writes
-
-- GIVEN worktree-flow is enabled in a project manifest
-- AND the catalog cleanup template, launcher, legacy gate, and supported gate
-  trust-root inputs are available
-- WHEN ordinary `ai-specs sync` starts
-- THEN a read-only worktree-flow freshness preflight MUST verify those canonical
-  inputs before the first consumer-project write
-- AND materialization MUST repeat classification and verification immediately
-  before each governed replacement
-- AND the preflight MUST NOT create or rewrite the project's materialized assets
-  or lock
-
-### Requirement: Current Gate Asset and Release Freshness
-
-The version-keyed Go gate cache MUST not treat an executable file as current
-solely because it exists. For the current platform and CLI version, acceptance
-MUST be based on the existing committed `SHA256SUMS` trust root plus the
-current binary version and self-test checks. A missing, stale, mismatched, or
-unknown cached asset MUST trigger forced re-acquisition during ordinary
-acquisition/materialization or the explicit gate-refresh path. It MUST not be
-executed as a verified current gate before those checks pass. If verification
-or replacement fails, the operation MUST fail closed and the stale/unknown
-candidate MUST remain unselected. The diagnostic MUST name the attempted
-replacement or failure and its recovery evidence.
-
-The normal launcher invocation MUST retain the existing no-digest hot-path
-contract except for the bounded pre-exec rejection required to avoid executing
-an unverified cache candidate. Release build flags, exact toolchain pin, asset
-names, tag/version stamp, canonical digest comparison, and `ai-specs doctor`
-evidence MUST remain consistent with the committed trust root. The legacy Bash
-fallback remains a distinct governed asset and MUST not be used to bless an
-unverified Go cache file. A successful cache acquisition MUST leave an atomic
-`<binary>.verified` receipt containing the accepted version, digest, and passing
-self-test; the launcher MUST reject a cache executable without a current
-receipt. Sync and doctor MUST revalidate the trust-root digest before running
-version or self-test commands, so stale bytes are never executed merely for
-diagnostics.
-
-#### Scenario: Stale cache binary is not accepted as current
-
-- GIVEN the version-keyed cache contains an executable gate binary
-- AND its observed digest, reported version, or self-test does not match the
-  current accepted asset state
-- WHEN acquisition or materialization evaluates the cache
-- THEN it MUST force re-acquisition of the latest canonical asset
-- AND it MUST report the cache path, expected/observed digest, version, and
-  self-test evidence
-- AND it MUST not execute the stale/unknown bytes before the replacement is
-  verified
-- AND if re-acquisition or replacement fails, it MUST fail closed and leave the
-  candidate unselected
-
-#### Scenario: Committed release digest remains authoritative
-
-- GIVEN a release matrix artifact differs from the committed
-  `catalog/recipes/worktree-flow/bin/SHA256SUMS` entry
-- WHEN the release checksum gate runs
-- THEN the release MUST fail with the existing regeneration guidance
-- AND no mismatched artifact MUST become an accepted cache asset
-
-#### Scenario: Doctor exposes actionable freshness evidence
-
-- GIVEN a worktree-flow cleanup, launcher, legacy gate, or cached Go asset is
-  stale, unknown, or digest-invalid
-- WHEN `ai-specs doctor` runs
-- THEN it MUST report an ERROR naming the asset state and evidence
-- AND it MUST state that ordinary sync will force the latest verified
-  replacement, plus the explicit retry/re-acquisition action where applicable
-- AND doctor MUST not mutate the project or lock
-- AND the diagnostic MUST NOT turn the ordinary sync replacement into a
-  preserve-and-defer requirement
-
-#### Scenario: Version and lock drift is distinguishable
-
-- GIVEN the repository `VERSION`, stamped gate version, cache key, and
-  `.ai-specs.lock [meta].cli_version` do not describe the same sync state
-- WHEN the freshness checks run
-- THEN the result MUST identify which version relationship is stale or unknown
-- AND it MUST not silently rewrite the lock as part of reporting
