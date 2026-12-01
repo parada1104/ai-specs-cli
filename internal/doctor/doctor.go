@@ -108,6 +108,7 @@ func (d *Doctor) Run() int {
 	d.checkHarnessEnvLayout()
 	d.checkWorktreeGate()
 	d.checkRepoTopology()
+	d.checkArtifactScope()
 	d.checkStaleTemplateOverrides()
 	d.checkGateProvenance()
 
