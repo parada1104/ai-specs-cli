@@ -146,6 +146,13 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	if !gates.GradedPath(rel) {
 		return planBuildGateNotGraded(explain, stderr)
 	}
+	// Under artifact_scope = subrepo the superproject owes no ODD artifact: the
+	// change lives in its subrepo, so transversal config and docs work there needs
+	// no plan and no change. Its own planning tree stays graded, so the exemption
+	// never grows an artifact the policy puts elsewhere (S7).
+	if planbuild.ResolveScope(repoRoot).Superproject && !planBuildGatePlanningTree(rel, mode) {
+		return planBuildGateSuperprojectExempt(explain, stderr)
+	}
 	change := ""
 	if name, ok := planbuild.ChangeFromBranch(planbuild.Branch(target.Probe)); ok {
 		change = name
@@ -188,6 +195,26 @@ func planBuildGateNotGraded(explain bool, stderr io.Writer) int {
 			"planning artifact, so no rule applies\n", planBuildGateName)
 	}
 	return 0
+}
+
+// planBuildGateSuperprojectExempt allows a write the superproject policy never
+// grades, and says why when it was asked to explain.
+func planBuildGateSuperprojectExempt(explain bool, stderr io.Writer) int {
+	if explain {
+		fmt.Fprintf(stderr, "%s: not graded — %s declares artifact_scope = \"%s\", so the "+
+			"superproject owes no change artifact and the change lives in its subrepo (S7)\n",
+			planBuildGateName, planbuild.ManifestRelPath, planbuild.ArtifactScopeSubrepo)
+	}
+	return 0
+}
+
+// planBuildGatePlanningTree reports a path inside the planning tree of the mode.
+func planBuildGatePlanningTree(rel, mode string) bool {
+	tree := "openspec"
+	if mode == planbuild.ModeOdd {
+		tree = "odd"
+	}
+	return rel == tree || strings.HasPrefix(rel, tree+"/")
 }
 
 // planBuildGateCommonDir resolves git's common directory against the probe
