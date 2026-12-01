@@ -8,19 +8,26 @@ it is the immediate predecessor and it re-carried its leftovers here.
 ## Specs
 
 - **S15** — verbatim in the master plan (`## Specs`); quote it from there, never paraphrase.
+- **S16** — Robert, 2026-12-01, verbatim: «Robert decidió la Opción A: mover openspec/specs/plan-build-flow a odd/specs/plan-build-flow (git mv en un commit propio, sin editar contenido), luego promover+archivar artifact-scope y después plan-build-odd-companion.» Counts he fixed: «el total esperado es 31+3+3 = 37 requisitos sin duplicados; si el conteo no da 37, detente y repórtame.» Source state: «odd/changes/artifact-scope/ y odd/changes/archive/2026-12-01-artifact-scope/ tienen el spec idéntico (diff vacío): deja una sola fuente, promueve una vez y retira la copia activa en la misma unidad.»
 
 ## Tasks
 
 - T12.1 — Release the CLI carrying T1-T11 (VERSION, CHANGELOG `[Unreleased]` → version,
   `bin/SHA256SUMS`, the three version-pinning differential goldens), on the release path this
   repo uses (release/vX.Y.Z → main, tag on main; see the T3 handoff). Specs: S15.
-  route: pending. commit: pending.
+  route: shipped. commit: 9c3244db (0.30.0) / e3ef8e87 (0.30.1, #647).
 - T12.2 — `ai-specs sync` of this repository with the released CLI in its own branch: lock-only
   PR (the #605/#609 shape), upgrade note. Specs: S15. route: pending. commit: pending.
 - T12.3 — Evidence: `doctor` 0 ERROR; `changes status` on a real merged branch and on a real
   workstream; refresh the oracles frozen at 0.28.0 (T8 carry). route: pending. commit: pending.
 - T12.4 — Items carried from T11 (L3): schedule each as its own candidate or re-carry with a
-  reason; none rides in the lock-only PR. route: pending. commit: pending.
+  reason; none rides in the lock-only PR. route: carried. commit: none (each is its own candidate).
+- T12.5 — Canonical tree of `plan-build-flow` moved to `odd/specs/` (S16). Specs: S16/S4.
+  route: inline. commit: 618527b6 (31 requirements before and after, pure rename).
+- T12.6 — `artifact-scope` delta promoted and its active copy retired, one source (S16).
+  route: inline. commit: f99bff43 (31 → 34, append-only).
+- T12.7 — `plan-build-odd-companion` (#589) promoted and archived (S16).
+  route: inline. commit: 4dd17334 (34 → 37, no duplicate headings).
 
 ## Allowed edit surfaces
 
@@ -29,6 +36,29 @@ version-pinning goldens, `ai-specs/.ai-specs.lock` and synced targets, `odd/task
 
 ## Log
 
+- **L5** — Robert, 2026-12-01, verbatim: «Robert decidió la Opción A: mover
+  openspec/specs/plan-build-flow a odd/specs/plan-build-flow (git mv en un commit propio, sin
+  editar contenido), luego promover+archivar artifact-scope y después plan-build-odd-companion.»
+  And on the three open questions: «(1) odd/changes/artifact-scope/ y
+  odd/changes/archive/2026-12-01-artifact-scope/ tienen el spec idéntico (diff vacío): deja una
+  sola fuente, promueve una vez y retira la copia activa en la misma unidad. (2) Los 2 MODIFIED
+  de odd-companion (Pre-tool-use artifact gate hook; Promotion and archive ownership) ya existen
+  con ese nombre en el canónico: son ediciones en sitio, no renombres; el total esperado es
+  31+3+3 = 37 requisitos sin duplicados; si el conteo no da 37, detente y repórtame.
+  (3) compose.go:55 como follow-up, de acuerdo.»
+- **L6** — Execution evidence. The collision rule refused `specs promote artifact-scope` while
+  `plan-build-odd-companion` was still active, so the odd-companion delta was moved aside for
+  the duration of one command and restored before committing; the working tree never committed
+  the intermediate state. Counts observed: 31 (after the rename) → 34 (artifact-scope, +113
+  lines, 0 deletions, no duplicate headings) → 37 (odd-companion: 3 ADDED, 2 MODIFIED replaced
+  in place, 219 insertions / 36 deletions); the new requirements land before the
+  `## Acceptance Criteria (test map)` section, which survives. The archived bootleg
+  `artifact-scope` copy was kept and the active folder removed with `git rm`, because
+  `changes archive` refuses a change that already has a dated archive.
+- **L7** — Delivery shape. Past the ~400-line slice (570 authored lines in 4 commits), the
+  boundary is recorded here: PR 1 carries this plan, the rename and both promotions, because a
+  canonical spec split across PRs would be a fork; its size is composed spec text, not
+  hand-written logic. PR 2 carries the lock-only sync (S15), PR 3 the 0.28.0 oracle refresh.
 - **L1** — Mandate, verbatim (Robert, for T11; same shape per unit): «implementar → GREEN →
   commit → validar con flujo real y RED → revisión nativa; si se traba (paso de validación,
   presupuesto de diff, etc.) no insistas: avísame con la línea LISTO REVISAR-T11 y reviso yo.
