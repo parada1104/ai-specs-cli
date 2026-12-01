@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.4] — 2026-12-01
+
+### Fixed
+- `bin/SHA256SUMS` is regenerated. `#653` changed `catalog/recipes/worktree-flow/gate/ledger/store.go`,
+  and the CLI embeds the `catalog/` tree, so the published binaries changed bytes while the trust
+  root still listed the `v0.30.1` digests. The `v0.30.3` release therefore passed every build job and
+  failed the checksum gate, leaving that tag without assets. The file's own header already required
+  regenerating it in the same commit as any embedded-asset change; that rule now holds.
+- The ledger lock fix from `#653` ships here: the store lock waits on a 2 s wall-clock budget instead
+  of five 20 ms attempts, still bounded and still failing closed with `ErrLockTimeout`. DW3's
+  "writes are rare" premise no longer held: the store now also carries decisions, tracker state,
+  targets and cleanup, and several worktrees share one git common directory.
+
 ## [0.30.3] — 2026-12-01
 
 ### Fixed
