@@ -13,11 +13,11 @@
 
 | ID | Spec | Tarea | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1, S2, S3, S4, S5, S6 | Implement the domain migration service | internal/specs/migrate.go | pending |
-| T2 | S1, S2 | Expose the specs migrate-to-odd subcommand with --root, --domain and --dry-run | internal/cli/specs.go | pending |
-| T3 | S1, S2, S3, S4, S5 | Pin the rename, dry-run, idempotency, conflict and mode guard with tests | internal/specs/migrate_test.go | pending |
-| T4 | S2 | Pin the CLI surface and its exit codes | internal/cli/specs_test.go | pending |
-| T5 | S6 | Pin the remaining-reference report | internal/specs/migrate_test.go | pending |
+| T1 | S1, S2, S3, S4, S5, S6 | Implement the domain migration service | internal/specs/migrate.go | 56195534 |
+| T2 | S1, S2 | Expose the specs migrate-to-odd subcommand with --root, --domain and --dry-run | internal/cli/specs.go | 56195534 |
+| T3 | S1, S2, S3, S4, S5 | Pin the rename, dry-run, idempotency, conflict and mode guard with tests | internal/specs/migrate_test.go | 56195534 |
+| T4 | S2 | Pin the CLI surface and its exit codes | internal/cli/specs_test.go | 56195534 |
+| T5 | S6 | Pin the remaining-reference report | internal/specs/migrate_test.go | 56195534 |
 
 ## Verification
 
