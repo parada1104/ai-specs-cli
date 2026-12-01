@@ -13,6 +13,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
@@ -25,7 +26,25 @@ const specsUsage = `Usage: ai-specs specs <subcommand> [args]
 Subcommands:
   promote <slug> --root <planning-root> [--allow-removed]
                              Compose change delta specs into canonical specs
-Run 'ai-specs specs promote --help' for full options.
+  migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]
+                             Move canonical spec domains from openspec/specs to odd/specs
+Run 'ai-specs specs <subcommand> --help' for full options.
+`
+
+const specsMigrateUsage = `Usage: ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]
+
+Move canonical spec domains from openspec/specs/<domain> to odd/specs/<domain>
+as a pure rename: spec.md bytes are never edited. A domain present only under
+odd/specs is reported as already-migrated, so a rerun changes nothing. A domain
+present in both trees is a conflict: the command moves nothing and exits 1.
+The project must declare [recipes.plan-build-flow.config] mode = "odd". After a
+real run, the remaining references to openspec/specs are listed (informational).
+
+Options:
+  --root <dir>      Project root (default: the current directory)
+  --domain <name>   Migrate only this domain; repeatable (default: every domain)
+  --dry-run         Report the planned moves and write nothing
+  --help, -h        Show this help
 `
 
 const specsPromoteUsage = `Usage: ai-specs specs promote <slug> --root <planning-root> [--allow-removed]
@@ -59,6 +78,8 @@ func runSpecsDispatch(args []string, stdout, stderr io.Writer) int {
 		subcmd = args[0]
 	}
 	switch subcmd {
+	case "migrate-to-odd":
+		return runSpecsMigrate(args[1:], stdout, stderr)
 	case "--help", "-h", "help":
 		fmt.Fprint(stdout, specsUsage)
 		return 0
@@ -136,5 +157,72 @@ func runSpecsPromote(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	fmt.Fprintln(stdout, "spec-promotion: OK (nothing to promote)")
+	return 0
+}
+
+// runSpecsMigrate is `specs migrate-to-odd`: exit 0 on success or nothing to do,
+// 1 on a conflict or refusal, 2 on usage.
+func runSpecsMigrate(args []string, stdout, stderr io.Writer) int {
+	root := ""
+	var domains []string
+	dryRun := false
+	usageError := func(message string) int {
+		fmt.Fprintln(stderr, message)
+		fmt.Fprintln(stderr, "Run 'ai-specs specs migrate-to-odd --help' for usage.")
+		return 2
+	}
+
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--help" || arg == "-h":
+			fmt.Fprint(stdout, specsMigrateUsage)
+			return 0
+		case arg == "--dry-run":
+			dryRun = true
+		case arg == "--root" || arg == "--domain":
+			if i+1 >= len(args) {
+				return usageError("ERROR: " + arg + " requires a value")
+			}
+			i++
+			if arg == "--root" {
+				root = args[i]
+			} else {
+				domains = append(domains, args[i])
+			}
+		case strings.HasPrefix(arg, "--root="):
+			root = strings.TrimPrefix(arg, "--root=")
+		case strings.HasPrefix(arg, "--domain="):
+			domains = append(domains, strings.TrimPrefix(arg, "--domain="))
+		case strings.HasPrefix(arg, "-"):
+			return usageError("ERROR: unknown flag: " + arg)
+		default:
+			return usageError("ERROR: unexpected positional argument: " + arg)
+		}
+	}
+	if root == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintln(stderr, "ERROR: "+err.Error())
+			return 1
+		}
+		root = wd
+	}
+
+	report, err := specs.MigrateDomains(root, domains, dryRun)
+	for _, o := range report.Domains {
+		suffix := ""
+		if dryRun && o.Status == specs.StatusMoved {
+			suffix = " (dry-run)"
+		}
+		fmt.Fprintf(stdout, "%s: %s%s\n", o.Domain, o.Status, suffix)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "ERROR: "+err.Error())
+		return 1
+	}
+	for _, note := range report.References {
+		fmt.Fprintf(stdout, "remaining reference to openspec/specs: %s\n", note)
+	}
 	return 0
 }
