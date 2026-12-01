@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.2] — 2026-12-01
+
+### Changed
+- The repository's own `ai-specs/` project is synced with `0.30.1`: the lock records the
+  released CLI instead of `0.29.0`, and the regenerated managed `.gitignore` block now
+  carries `.ai-specs/`.
+- `plan-build-flow`'s canonical spec lives in `odd/specs/`, like `tracker-ledger` and
+  `worktree-flow`. Its pending deltas are promoted there (37 requirements) instead of
+  forking the domain, and `openspec/specs/plan-build-flow/` is gone.
+
 ## [0.30.1] — 2026-12-01
 
 ### Fixed
