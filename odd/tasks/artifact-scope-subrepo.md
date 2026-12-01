@@ -61,13 +61,13 @@ plans `odd/tasks/artifact-scope-t<N>.md`. Delta: `odd/changes/artifact-scope/spe
 
 - T1 — `artifact_scope` resolution core: `internal/planbuild/scope.go` (declared/resolved,
   subrepo detection, invalid value) plus manifest-root discovery used by the manifest
-  readers, unit tests. Specs: S5. route: inline. commit: pending.
+  readers, unit tests. Specs: S5. route: inline. commit: f9dd34d1.
 - T2 — Plan-build gate: with the option active the hook looks for the plan in the session's
   own repository and the superrepo owes none; flow tests. Specs: S7, S5. route: inline.
-  commit: pending.
+  commit: 4a790a40.
 - T3 — `sync` scaffolds `odd/{specs,tasks,changes}` in each subrepo target when active, and
   `doctor` validates the key and reports root-held artifacts. Specs: S6, S9. route: inline.
-  commit: pending.
+  commit: pending-this-unit.
 - T4 — `changes status` reports the same change name in sibling subrepos (text note + JSON),
   never blocking; `changes next` inherits it. Specs: S8. route: inline. commit: pending.
 - T5 — Docs (`docs/ai-specs-toml.md`, migration runbook, SKILL/README anchors), CHANGELOG,

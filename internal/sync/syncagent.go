@@ -769,6 +769,15 @@ func (a *agentRun) ensureTargetWorkspace(out, errW io.Writer) int {
 	}); rc != 0 {
 		return rc
 	}
+	// Artifact scope (S6): under the subrepo policy the target owns its odd/ tree,
+	// so the session that runs there never has to create it or reach the superproject.
+	if artifactScopeIsSubrepo(a.tomlPath) {
+		if rc := a.r.runStepW(out, errW, "odd/", func(stepOut, stepErr io.Writer) int {
+			return ensureOddScaffold(a.targetPath, stepOut, stepErr)
+		}); rc != 0 {
+			return rc
+		}
+	}
 	if rc := mirrorDirectory(a.targetPath, a.resolvedSkillsDir, filepath.Join(targetAiSpecs, "skills"), errW); rc != 0 {
 		return rc
 	}
