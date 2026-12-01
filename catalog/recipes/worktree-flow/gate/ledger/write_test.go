@@ -885,7 +885,8 @@ func TestApplyWriteRefusesUnavailableIdentity(t *testing.T) {
 }
 
 // TestApplyWriteHeldLockTimesOutFailsClosed pins the bounded lock: a held store
-// lock yields ErrLockTimeout in roughly 100 ms and the store is untouched.
+// lock yields ErrLockTimeout once the lockBudget deadline passes (DW3, revised:
+// 2 s) and the store is untouched.
 func TestApplyWriteHeldLockTimesOutFailsClosed(t *testing.T) {
 	path := writePath(t)
 	saveWriteStore(t, path, openFixture("card-1"))
@@ -916,8 +917,10 @@ func TestApplyWriteHeldLockTimesOutFailsClosed(t *testing.T) {
 	}
 }
 
-// TestApplyWriteFailuresLeaveStoreByteIdentical pins L6 for the whole failure
-// family: validation, lock timeout, refused collision and IO each persist nothing.
+// TestApplyWriteFailuresLeaveStoreByteIdentical pins L6 for the failure family that
+// can be driven here: validation, refused collision and IO each persist nothing. The
+// lock timeout persists nothing too, but it is pinned by
+// TestApplyWriteHeldLockTimesOutFailsClosed, which has to hold the lock to produce it.
 func TestApplyWriteFailuresLeaveStoreByteIdentical(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
