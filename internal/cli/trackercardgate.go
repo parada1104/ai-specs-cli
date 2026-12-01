@@ -499,7 +499,7 @@ func trackerGateMode(home, root string) string {
 // already printed them for this invocation.
 func trackerGateResolvedMode(home, root string) string {
 	configuredLedger, configuredGate := "", ""
-	if manifest, err := config.LoadManifest(planbuild.ManifestPath(root)); err == nil {
+	if manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root)); err == nil {
 		if _, _, cfg := config.RecipeConfigState(manifest, trackerGateProvider(root)); cfg != nil {
 			if value, ok := config.LookupNestedConfig(cfg, "ledger_mode"); ok {
 				// A non-string value is not a ledger mode: it falls through silently,

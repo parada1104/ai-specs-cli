@@ -738,7 +738,7 @@ func statusTrackerRecipe(root, commonDir string) string {
 			recipe = bound
 		}
 	}
-	manifest, err := config.LoadManifest(planbuild.ManifestPath(root))
+	manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root))
 	if err != nil {
 		return ""
 	}
