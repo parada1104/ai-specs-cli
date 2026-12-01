@@ -201,7 +201,7 @@ def claude_allowed_commands() -> tuple[str, ...]:
 def allow_cli_commands(project_root: Path) -> None:
     """Let the agent under test run `ai-specs`, `git add` and `git commit`.
 
-    The skill tells the agent to run `changes start --none`, `specs promote` and
+    The skill tells the agent to run `changes workstream`, `specs promote` and
     `changes archive`; the high-risk odd case needs a commit to carry a
     `Risk: item N` trailer. A headless session cannot approve them
     interactively, so without this the case measures the sandbox instead of the

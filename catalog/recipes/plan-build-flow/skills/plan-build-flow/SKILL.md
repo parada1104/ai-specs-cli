@@ -246,18 +246,20 @@ but never replaces them.
 A change that carries a plan MUST have a slug folder at `openspec/changes/<slug>/`
 (excluding `archive/`) before implementation begins on that change. If the user
 jumps straight to "implement X" and the change needs a plan, create the folder
-and write the plan first. That refusal is not a dead end: if the change genuinely
-needs no plan, run `ai-specs changes start --none --root <planning-root>` and
-retry the write instead of writing a plan nobody needs. A change that needs no
-plan (`none`) creates no folder and passes unless its diff is refuted
-(Section 7.4).
+and write the plan first. A change that needs no plan (`none`) creates no folder
+and passes unless its diff is refuted (Section 7.4).
 
-The `openspec` hook accepts a local declaration that the branch needs no plan:
-`ai-specs changes start --none --root <planning-root>` writes
-`branch.<branch>.aiSpecsCeremony=none` into this clone's local git config. It is
-never an artifact, never travels with the branch and is never committed, and it
-relaxes only that plan requirement: the ledger `work-start` checkpoint still
-runs, the mode is untouched, and the pre-merge refutations still grade the diff.
+Nothing declares the tier: the hook infers it from the artifacts the change
+carries, so a small change writes nothing and retries the write — no plan, no
+folder, no declaration, no authorization. A worktree that is not a change (an
+audit, an exploration, a spike) is told apart from one by facts — product-path
+divergence, committed or not yet committed, or an artifact naming a change — and
+`ai-specs changes workstream` reports that classification; `--reason <text>`
+records the decision only when the facts cannot separate an audit from
+unfinished product work, and a workstream owes no plan, tier, tracker item or
+archive (Section 7.4). A `product_exclude` the predicate cannot read is named
+once on stderr as `changes workstream: note: …`, the way `changes status` names
+it.
 
 Exception — `odd` mode (Section 4.1): the plan is `odd/tasks/<change>.md` and no
 `openspec/changes/<slug>/` folder is created. A change that carries a delta keeps
@@ -395,7 +397,8 @@ ai-specs specs promote <slug> --root <planning-root>
 5. In `openspec` mode, before moving the change folder, run the executable
 pre-archive gate and stop if it exits nonzero. `--root` is the resolved planning
 root from the request context — required, never the process cwd; a subrepo
-request passes the proven superproject root:
+request passes the proven superproject root (with `artifact_scope = "subrepo"`
+the rule is the opposite, see Section 10):
 
 ```bash
 ai-specs gates premerge <slug> --root <planning-root> --stage pre-archive
@@ -457,7 +460,8 @@ Before `gh pr merge` / `glab mr merge` / Bitbucket merge (or equivalent), verify
 the archive is complete. Prefer the shared helper when available. `--root` is
 the propagated planning root from the request context (required, never the
 process cwd): for a subrepo-context change whose planning root is the proven
-superproject, pass `<super>/openspec`'s parent — the superproject root — so the
+superproject (and `artifact_scope` is not `"subrepo"`; under `"subrepo"` pass the
+repository the session runs in), pass `<super>/openspec`'s parent — the superproject root — so the
 guardian inspects the canonical tree and never a subrepo-local change folder.
 
 ```bash
@@ -568,10 +572,41 @@ No diff computable means no refutation: without a base ref, in a shallow clone
 or outside a repository, the guardian refutes nothing rather than blocking every
 small change. `--base <ref>` pins it, and CI passes the pull request's base sha.
 
-Tracker item closure (`ai-specs tracker-card-gate --root <root> --checkpoint
-archive-close`) is a separate Tracker-domain checkpoint: it is not this OpenSpec
-archive, it never moves the change folder, and this guardian never grades or
-writes tracker state.
+Product scope is one predicate, not a folder list: product work is any graded
+path — never agent configuration, never the planning artifacts — outside the
+planning trees `odd/` and `openspec/`. The write gate's `work-start` checkpoint,
+the workstream discriminator, the divergence list and `ai-specs changes status`
+all read it, so a change that only touches `internal/` or `cmd/` is a change like
+any other. A project that generates, vendors or otherwise does not own a tree
+names it in `[recipes.plan-build-flow.config] product_exclude` of
+`ai-specs/ai-specs.toml`: an array of path globs where `**` covers any number of
+segments and `*` stays inside one, written by hand like `high_risk_paths`
+because the recipe schema only describes scalar fields. A malformed value is
+reported as a note and never applied, so the scope never changes silently.
+
+`ai-specs changes next --root <repo-root>` is the one-step projection of
+`ai-specs changes status`: the next step, the `target:` it was graded against,
+the `checkpoint:` with its posture and every `blocked:` / `advice:` / `unknown:`
+line, exit `0`/`2`/`3`. Advise is the default, so R3 (the product diff over the
+size or module threshold), R4 (a deleted `high_risk_paths` path) and R5 (a plan
+whose `S#` rows carry no `## Verification` evidence) never change the exit; a
+project declares `require = ["merge"]` and/or `risk_thresholds = { lines = 1000,
+modules = 5 }` in `[recipes.plan-build-flow.config]` to require them and to
+override the CLI defaults. Both keys are written by hand like `product_exclude`,
+because the recipe schema models scalars only; a malformed value is reported as
+a note and not applied, so the CLI default stays and an unreadable declaration
+never looks like an absent one. The branch a worktree integrates into is a
+per-worktree fact: `ai-specs changes target --root <repo-root>` records it,
+inferred from the branch the worktree was cut from, and `--set <branch> --reason
+<text>` records an explicit override. `integration_branch` stays the default for
+every branch with no record, and `status`/`next`, the local merge proof and
+`worktree-cleanup` read the recorded target.
+
+Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge.
+The Tracker-domain checkpoint this guardian stays separate from is `pre-merge`
+(`ai-specs tracker-card-gate --root <root> --checkpoint pre-merge`): it is not
+this OpenSpec archive, it never moves the change folder, and this guardian never
+grades or writes tracker state.
 
 ### 7.5 The layer above the agent: pull-request CI
 
@@ -643,6 +678,16 @@ merged base branch as the archive boundary.
 - **Standalone** repositories and non-submodule worktrees retain nearest-root
   behavior. If the relationship cannot be established, resolution is **fail-safe**
   and falls back to that nearest repository rather than guessing a parent.
+- **`artifact_scope = "subrepo"`** (`[project]`, default `"root"`) inverts the two
+  rules above: the ODD artifacts of a change live in the repository the session
+  runs in, so `--root` is that repository (the submodule), never the
+  superproject, and the CLI discovers the central `ai-specs.toml` itself. The
+  superproject then owes no plan and no change for its own transversal docs and
+  config work. A change that spans two repositories is two changes with the same
+  name, one per repository, coordinated by you; `ai-specs changes status` only
+  reports the same name in a sibling subrepo and never blocks. Moving a project
+  that still holds its artifacts in the superproject is the runbook in
+  `docs/artifact-scope.md`. Without the key, the paragraphs above apply as written.
 - Keep one canonical plan: no duplication, synchronization, or orchestration
   across subrepositories, and no worktree, branch, or pull-request side effects.
 

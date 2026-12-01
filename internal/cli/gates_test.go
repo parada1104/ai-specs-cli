@@ -472,7 +472,10 @@ func TestGatesPremergeNotesARefutationItCouldNotApply(t *testing.T) {
 		if stderr != gatesNotePrefix+"the explicit `--base no-such-ref` does not resolve to a commit "+
 			"in this root, so there is no diff to grade. Pass a ref that exists "+
 			"(`git rev-parse --verify no-such-ref`) or omit `--base` to use the project's base "+
-			"branch.\n" {
+			"branch.\n"+"premerge-guardian: NOTE: R3 was not applied: `git diff --numstat` "+
+			"against the base produced no usable answer (a shallow clone, no base ref, or no such "+
+			"history in this root), so the changed line and module counts of the product paths are "+
+			"unknown and the size threshold was not graded.\n" {
 			t.Fatalf("stderr = %q, want the note naming the unresolved --base", stderr)
 		}
 	})
@@ -515,5 +518,54 @@ func TestGatesPremergePreArchiveGradesTheRefutations(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "R-a:") || !strings.Contains(stderr, "carries no delta") {
 		t.Fatalf("stderr = %q, want the R-a blocker at pre-archive", stderr)
+	}
+}
+
+// S1: `gates premerge` grades against the worktree's recorded integration target when
+// no --base is given, so an epic's own work is never counted as the child's change. An
+// explicit --base still wins over the record.
+func TestGatesPremergeReadsTheRecordedTarget(t *testing.T) {
+	root := targetBaseFixture(t, "")
+
+	code, stdout, stderr := runGatesCLI(t, "gates", "premerge", "child", "--root", root)
+	if code != 0 || !strings.HasPrefix(stdout, "premerge-guardian: OK") {
+		t.Fatalf("premerge = (%d, %q, %q), want the project default to pass", code, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "R3:") || !strings.Contains(stderr, "1205 changed line(s)") {
+		t.Fatalf("stderr = %q, want the epic's work counted against the project base", stderr)
+	}
+
+	if code, _, targetErr := runChangesCLI(t, "changes", "target", "--root", root); code != 0 {
+		t.Fatalf("changes target = %d (%q)", code, targetErr)
+	}
+	code, stdout, stderr = runGatesCLI(t, "gates", "premerge", "child", "--root", root)
+	if code != 0 || !strings.HasPrefix(stdout, "premerge-guardian: OK") {
+		t.Fatalf("premerge = (%d, %q, %q), want the recorded target to pass", code, stdout, stderr)
+	}
+	if strings.Contains(stderr, "R3:") {
+		t.Fatalf("stderr = %q, want the epic's work out of the child's diff", stderr)
+	}
+
+	code, _, stderr = runGatesCLI(t, "gates", "premerge", "child", "--root", root, "--base", "development")
+	if code != 0 || !strings.Contains(stderr, "1205 changed line(s)") {
+		t.Fatalf("premerge --base = (%d, %q); want the explicit base to win over the record", code, stderr)
+	}
+}
+
+// T8b.3/L5 item 6: a project that declares require = ["merge"] gets the merge-time
+// rules as blockers at the checkpoint, with the refusal exit; the default posture only
+// advises.
+func TestGatesPremergeRefusesUnderARequiredPosture(t *testing.T) {
+	root := targetBaseFixture(t, "require = [\"merge\"]\n")
+
+	code, stdout, stderr := runGatesCLI(t, "gates", "premerge", "child", "--root", root)
+	if code != 2 || stdout != "" {
+		t.Fatalf("premerge = (%d, %q), want the refusal exit", code, stdout)
+	}
+	if !strings.Contains(stderr, "premerge-guardian: BLOCKED") || !strings.Contains(stderr, "  - R3:") {
+		t.Fatalf("stderr = %q, want the required rule as a blocker", stderr)
+	}
+	if !strings.Contains(stderr, "lines = 1000") {
+		t.Fatalf("stderr = %q, want the exit the rule names", stderr)
 	}
 }

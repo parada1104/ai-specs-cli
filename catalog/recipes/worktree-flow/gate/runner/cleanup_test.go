@@ -640,7 +640,7 @@ func seedCleanupLedger(t *testing.T, root, branch, change string) string {
 		ID: id, Identity: ident, ProviderID: "test-recipe",
 		Decisions: []ledger.Decision{{At: stamp, Kind: ledger.DecisionOpen}},
 	})
-	if _, err := ledger.StoreAt(path).Save(file); err != nil {
+	if _, err := ledger.StoreAt(path).Save(file, ledger.SectionWorktree, ledger.SectionTracker, ledger.SectionPlan); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	return path
@@ -1442,4 +1442,82 @@ func TestCleanupBareRepositoryCannotAuthorizeCleanup(t *testing.T) {
 	if got := cleanupGitTest(t, remote, "show-ref"); !strings.Contains(got, "refs/heads/eligible") {
 		t.Fatalf("remote branch was deleted by a bare cleanup: %q", got)
 	}
+}
+
+// S1/T8b.3: cleanup proves each candidate against its own recorded integration target.
+// A branch cut from epic/x is preserved while its work is only in the project base, and
+// eligible once it is in epic/x — whose own worktree is never a candidate, because an
+// open branch integrates into it.
+func TestCleanupProvesAgainstTheRecordedTarget(t *testing.T) {
+	// recordTarget writes the open decision the CLI and the gate write.
+	recordTarget := func(t *testing.T, root, branch, target string) {
+		t.Helper()
+		common := RealPath(gitCommon(root))
+		applied, _, err := ledger.RecordTarget(ledger.LedgerAt(common), ledger.WorktreeTarget{
+			CommonDir: common, Branch: branch, Target: target, Source: ledger.TargetOverride,
+		}, time.Now())
+		if err != nil || !applied {
+			t.Fatalf("record target %s -> %s: applied=%v err=%v", branch, target, applied, err)
+		}
+	}
+	// epicRepo lays out the epic: epic/x with its own worktree, and feat-child cut from
+	// it with one commit of its own.
+	epicRepo := func(t *testing.T) (root, epicPath string) {
+		t.Helper()
+		root = makeCleanupRepo(t)
+		cleanupGitTest(t, root, "branch", "epic/x")
+		epicPath = filepath.Join(root, ".worktrees", "epic-x")
+		childPath := filepath.Join(root, ".worktrees", "feat-child")
+		for _, path := range []string{epicPath, childPath} {
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cleanupGitTest(t, root, "worktree", "add", "-q", epicPath, "epic/x")
+		cleanupGitTest(t, root, "worktree", "add", "-q", "-b", "feat-child", childPath, "epic/x")
+		if err := os.WriteFile(filepath.Join(childPath, "child.txt"), []byte("child\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cleanupGitTest(t, childPath, "add", ".")
+		cleanupGitTest(t, childPath, "commit", "-qm", "the child's work")
+		return root, epicPath
+	}
+	dryRun := func(t *testing.T, root string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		cfg := newCleanupConfig(root, ".worktrees", "main", "main", "standalone", true, nil)
+		if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
+			t.Fatalf("cleanup exit=%d stderr=%s", code, stderr.String())
+		}
+		return stdout.String()
+	}
+
+	t.Run("merged into the project base only is kept", func(t *testing.T) {
+		root, _ := epicRepo(t)
+		cleanupGitTest(t, root, "merge", "-q", "--ff-only", "feat-child")
+		recordTarget(t, root, "feat-child", "epic/x")
+
+		stdout := dryRun(t, root)
+		if !strings.Contains(stdout, "skipped feat-child (unmerged)") {
+			t.Fatalf("work merged only into the project base was not preserved: %q", stdout)
+		}
+		if strings.Contains(stdout, "feat-child") && strings.Contains(stdout, "would remove feat-child") {
+			t.Fatalf("the child was removed against the project base: %q", stdout)
+		}
+	})
+
+	t.Run("merged into the epic is removed", func(t *testing.T) {
+		root, epicPath := epicRepo(t)
+		cleanupGitTest(t, epicPath, "merge", "-q", "--ff-only", "feat-child")
+		recordTarget(t, root, "feat-child", "epic/x")
+
+		stdout := dryRun(t, root)
+		if !strings.Contains(stdout, "would remove feat-child") {
+			t.Fatalf("work merged into the recorded target was not eligible: %q", stdout)
+		}
+		// The epic's own worktree integrates the child, so it is never a candidate.
+		if !strings.Contains(stdout, "skipped epic-x (integration target of an open branch)") {
+			t.Fatalf("the epic's worktree was not skipped as a target: %q", stdout)
+		}
+	})
 }

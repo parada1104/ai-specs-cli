@@ -7,6 +7,115 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] — 2026-12-01
+
+### Added
+- `[project].artifact_scope = "root" | "subrepo"` (default `"root"`, unchanged
+  behavior): under `monorepo-submodules`, `"subrepo"` makes the ODD artifacts
+  (`odd/tasks`, `odd/changes`, `odd/specs`) live in the repository the session runs
+  in while `ai-specs.toml` stays central and is discovered from the superproject.
+  The superproject then owes no plan or change for its own docs and config work,
+  `ai-specs sync` scaffolds an empty `odd/` in each subrepo target without copying
+  any spec, and `ai-specs changes status` notes (and reports in `--json`) the same
+  change name in a sibling subrepo without ever blocking. `ai-specs doctor` reports
+  an unknown value (`artifact-scope`, ERROR, resolved to `root`), subrepos without
+  `odd/` (`artifact-scope-scaffold`) and change artifacts a superproject still holds
+  (`artifact-scope-migration`); there is no mover command, so
+  [`docs/artifact-scope.md`](docs/artifact-scope.md) is the step-by-step runbook.
+- `ai-specs changes status --root <repo> [--json] [--explain] [--ledger
+  worktree|plan|tracker]`: a read-only view of what the worktree is, what it owes and
+  what it can do next, composed from the worktree, plan and tracker ledgers without
+  writing any of them. Phases are `integration`, `cleaned`, `merged`, `planned`, `open`
+  and `workstream`; exit 0 resolves a phase, 2 means the write verdict refuses the
+  step, 3 means a fact the phase needs is unknown. Every fact names its source, and a
+  fact git or a ledger cannot answer is reported as unknown, never as false. The
+  review receipt is read from `gentle-ai review assess` (`$GENTLE_AI_BIN` or `gentle-ai`
+  on PATH) and never decides the exit.
+- `ai-specs changes next --root <repo> [--json]`: the one next step, the checkpoint the
+  phase is heading to and its posture, then every blocker and every advice line, with
+  the same exits as `changes status`.
+- `ai-specs changes target --root <repo> [--set <branch> [--reason <text>]] [--json]`:
+  records the branch this worktree's changes integrate into, inferred from where git
+  recorded the branch was cut from and overridden only by `--set`. `changes status`,
+  `changes next`, the local merge proof and `worktree-cleanup` read that one recorded
+  fact, so an epic's branches integrate into the epic instead of into the line the
+  epic itself integrates into.
+- `ai-specs changes tracker --root <repo> [--checkpoint <name>] [--link <item-id>
+  [--url <url>]] [--skip] [--decide <choice>] [--json]`: records the tracker answer
+  once — the provider item the agent created, the decline, or one reconciliation
+  decision — and reports the provider, mode, item and verdict, with the fact-based
+  recommendation on a disagreement. The provider's card/item stays the agent's job;
+  the CLI only records the link. A worktree that is not a change reports
+  `owed: nothing (workstream)` and writes nothing.
+- Postures and the merge-time refutations. `R3` (the product diff is over the size or
+  module threshold), `R4` (a path declared in `high_risk_paths` is deleted) and `R5`
+  (the plan declares an `S#` without verification evidence) are advice by default and
+  never change the exit. A project opts into refusal per checkpoint with
+  `[recipes.plan-build-flow.config] require = ["merge"]`, and adjusts the CLI defaults
+  (`lines = 1000`, `modules = 5`) with `risk_thresholds = { lines = N, modules = M }`.
+  A workstream has no checkpoint, so no posture applies to it.
+- The root `.gitignore` block `sync` manages now ignores `.ai-specs/`, where the plan
+  ledger's predecessor file (`.ai-specs/plan-ledger.jsonl`) and its one-shot copies live,
+  so a consumer project never sees them as untracked.
+- `ai-specs changes workstream` names a `product_exclude` it could not read on stderr,
+  once, as `changes workstream: note: …`, the way `changes status` already did.
+- `tests/scenarios/change_status_flow.sh`: a real-flow scenario for the composed flow —
+  status/next, postures, the workstream, tracker modes and an epic's integration target.
+
+### Changed
+- The tracker `ledger_mode` is one provider-generic vocabulary, `always|ask|off`
+  (`warn` is the deprecated report-only value), with `ask` as the default once a
+  tracker is enabled. `off` now resolves from `TRACKER_LEDGER_MODE` and from
+  `[recipes.<tracker>.config] ledger_mode` (before it existed only through the
+  legacy `gate_mode`), and a stamped legacy `warn` no longer pins the posture: a
+  project with no explicit mode now asks instead of reporting. Without a terminal
+  an ask informs and continues, naming `ai-specs changes tracker --link`/`--skip`;
+  a disagreement prints the six decisions and the recommended one, and the chosen
+  decision is recorded once instead of re-asked. A worktree that is not a change
+  is never asked for a tracker item.
+- The ledger note for rows an older ai-specs wrote differently now names the file
+  that answers.
+
+- **Breaking:** the production scope is no longer a folder list. Product is every
+  path the write gate grades outside the planning trees `odd/` and `openspec/`, minus
+  the project's own exclusions in `ai-specs/ai-specs.toml`:
+  `[recipes.plan-build-flow.config] product_exclude = ["<glob>", …]` (path globs,
+  `**` allowed; a malformed value is reported and excludes nothing). One predicate
+  decides for the write gate, the workstream discriminator and `changes status`.
+- `tracker-card-gate` relays ledger store notes on stderr and reports the real error
+  of a refused bind instead of the note printed before it.
+- Reading the plan ledger no longer writes the checkout's creation token; only a
+  recorded decision does.
+- **Breaking:** `tracker-card-gate` takes its apply-start trigger from the same
+  product predicate: `TRACKER_CARD_GATE_PATHS` and its `lib catalog bin src` default
+  are retired.
+- **Breaking:** the change↔item link is the ledger row `ai-specs changes tracker
+  --link` records. A `## Tracker` section in `proposal.md`, `tasks.md` or the ODD plan
+  no longer binds the item, no longer triggers an advisory, and no longer feeds the
+  code or git side of the tracker evidence.
+
+### Removed
+- **Breaking:** `ai-specs changes start --none` (deprecated and inert since 0.28.0) is gone; it is
+  now an unknown `changes` subcommand. A change that owes no plan declares nothing,
+  the tier is inferred; a worktree that is not a change is `ai-specs changes
+  workstream [--reason <text>]`.
+- The host checkpoint alias `tracker-card-gate --checkpoint archive-close` (and
+  `--stage pre-archive`): the host grades `pre-merge`, and the item closure is
+  recorded by `ai-specs worktree-cleanup` after the merge. The ledger checkpoint
+  `archive-close` and its history rows are unchanged.
+- **Breaking:** the retired `plan-build-flow/hooks/plan-build-gate.sh` shell host, which still refused
+  a production write with no plan and advised the removed `changes start --none`; the
+  hook is served by `ai-specs plan-build-gate`.
+- The retired `worktree-flow/hooks/worktree-gate.sh` launcher source; both hooks were
+  already served by the CLI. `WORKTREE_GATE_BIN` and `WORKTREE_GATE_VERIFY`, which only
+  that launcher read, are dead.
+
+### Upgrade notes
+- `PLAN_BUILD_GATE_PATHS` is retired and the default `src lib catalog` list is gone:
+  a change that touches only `internal/`, `cmd/`, `docs/` or `tests/` is now a change,
+  and the write gate treats those writes as production. A project that relied on the
+  narrower list moves the paths it wants out of scope to `product_exclude`.
+
 ## [0.29.0] — 2026-11-27
 
 ### Changed

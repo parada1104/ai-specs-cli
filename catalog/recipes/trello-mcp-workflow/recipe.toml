@@ -99,9 +99,9 @@ help_text = "Deprecated compatibility only: the Trello tracker is advisory and n
 [config.ledger_mode]
 required = false
 type = "string"
-default = "warn"
-enum = ["always", "ask", "warn"]
-help_text = "Canonical Tracker ledger mode: always (strictest verdict; the Plan Build work-start checkpoint may still block on it), ask (prompt at each checkpoint; an opt-out is lifecycle-scoped), or warn (report on stderr — default). Tracker checkpoints never block source changes: a block/ask/needs-item is reported and the host continues. Overrides gate_mode when set; gate_mode off still skips the Tracker checkpoints."
+default = "ask"
+enum = ["always", "ask", "off", "warn"]
+help_text = "Canonical Tracker ledger mode, provider-generic: always (strictest verdict), ask (default once a tracker is enabled: each checkpoint asks and the answer is recorded once with `ai-specs changes tracker`), or off (the tracker is dormant and its checkpoints are skipped). warn is the deprecated report-only value. Tracker checkpoints never block source changes: a block/ask/needs-item is reported and the host continues. Overrides gate_mode when set; gate_mode off still skips the Tracker checkpoints."
 
 # Remote reconciliation mapping (ledger remote reconciliation, T2). This is the
 # recipe's Tracker-domain adapter declaration: it maps native config values to
@@ -159,11 +159,11 @@ commands = [{ id = "trello-workflow", path = "commands/trello-workflow.md" }]
 [provides.brief]
 workflow_rules = [
     "Inspect the active Trello card before resuming work and keep card state in sync with actual progress.",
-    "Before apply/production work on a structured change, create or link a Trello card and record it in the ## Tracker section of the change's proposal.md (or tasks.md) — card_id + url. openspec/** writes are never gated — write the link section there first.",
+    "Before apply/production work on a structured change, create or link a Trello card and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first.",
     "On SDD phase transitions, move the card and update its phase label; post a progress comment at milestones.",
-    "The tracker gate is advisory: a warn/block/ask verdict is a prompt to create/link the card and write the ## Tracker section — never bypass via shell writes, and never claim 'Trello unavailable' when the real gap is a missing link section. A missing card is an availability failure only when the MCP/network is genuinely down.",
-    "Only omit a card by writing openspec/changes/<slug>/tracker.none with a one-line reason; this is logged and rare.",
-    "Tracker lifecycle checkpoints are Plan Build-independent: grade them with the tracker gate verb `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge|archive-close [slug]`; no openspec/ tree is required, and `archive-close` is tracker item closure, never an OpenSpec archive.",
+    "The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim 'Trello unavailable' when the real gap is a missing recorded link. A missing card is an availability failure only when the MCP/network is genuinely down.",
+    "Only omit a card by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare.",
+    "Tracker lifecycle checkpoints are Plan Build-independent: grade them with the tracker gate verb `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge [slug]`; no openspec/ tree is required. Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge — no host grades an archive-close checkpoint.",
     "Provider tracker recipes only map native state through `[config.reconcile]`; they never enable, configure, or implement the ledger, and they never grade items.",
 ]
 

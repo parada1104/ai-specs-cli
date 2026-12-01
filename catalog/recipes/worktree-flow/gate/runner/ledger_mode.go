@@ -11,20 +11,22 @@ import (
 // ledgerModeOff is the sentinel effective mode that disables the tracker ledger
 // at a checkpoint. `off` is deliberately not one of ledger.LedgerModes: it never
 // reaches the grader, it short-circuits before grading (the shell behavior this
-// resolver takes ownership of).
+// resolver takes ownership of), but it is a legal configured and env input (T9).
 const ledgerModeOff = "off"
 
 // ResolveLedgerMode resolves the effective tracker ledger mode from already
-// acquired inputs, in the exact precedence the shell `_ledger_mode` helper used:
+// acquired inputs, in the exact precedence the shell `_ledger_mode` helper used,
+// extended by T9's `off` input and ask default:
 //
-//  1. a valid TRACKER_LEDGER_MODE env value (always|ask|warn);
-//  2. a valid bound-recipe configured ledger_mode (always|ask|warn);
+//  1. a valid TRACKER_LEDGER_MODE env value (always|ask|off, warn deprecated);
+//  2. a valid bound-recipe configured ledger_mode (always|ask|off, warn deprecated);
 //  3. the bound-recipe configured gate_mode, which maps off->off, always->always,
 //     and warn or any invalid value ->warn. A present configured gate shadows the
 //     raw legacy env even when its value is invalid;
 //  4. a valid raw legacy TRACKER_CARD_GATE_MODE env value (off|warn|always);
-//  5. a valid stamped legacy gate hint (off|warn|always);
-//  6. otherwise the warn-first default.
+//  5. a valid stamped legacy gate hint (off|always): a stamped `warn` was the
+//     pre-T9 default, not a decision, so it no longer pins the posture;
+//  6. otherwise ask, the posture a tracker gets as soon as it is enabled (S6).
 //
 // Invalid legacy inputs (the env value and the stamped hint) warn and fall
 // through; invalid ledger inputs fall through silently, which is the pinned
@@ -55,22 +57,22 @@ func ResolveLedgerMode(envLedger, envLegacyGate, configuredLedger, configuredGat
 	if envLegacyGate != "" {
 		fmt.Fprintf(warn, "worktree-gate: ledger: ignoring invalid TRACKER_CARD_GATE_MODE='%s'; falling back.\n", envLegacyGate)
 	}
-	if validLegacyGateMode(stampedGate) {
-		return stampedGate
+	if stampedGate != "" && stampedGate != ledger.ModeWarn {
+		if validLegacyGateMode(stampedGate) {
+			return stampedGate
+		}
+		fmt.Fprintf(warn, "worktree-gate: ledger: invalid stamped ledger gate_mode='%s'; falling back to ask.\n", stampedGate)
 	}
-	if stampedGate != "" {
-		fmt.Fprintf(warn, "worktree-gate: ledger: invalid stamped ledger gate_mode='%s'; falling back to warn.\n", stampedGate)
-	}
-	return ledger.ModeWarn
+	return ledger.ModeAsk
 }
 
-// validLedgerMode reports whether m is a valid ledger-mode input. Only the three
-// grader modes qualify: `off` is not a ledger mode, it is a mapping of the
-// configured or legacy gate_mode (precedence 3-5), so an `off` ledger env or
-// configured value is invalid input that falls through.
+// validLedgerMode reports whether m is a valid ledger-mode input. `off` is legal
+// here even though it is not a grader mode: it disables the checkpoint before
+// grading, which is the mode resolution's job. `warn` stays accepted as the
+// deprecated report-only value.
 func validLedgerMode(m string) bool {
 	switch m {
-	case ledger.ModeAlways, ledger.ModeAsk, ledger.ModeWarn:
+	case ledger.ModeAlways, ledger.ModeAsk, ledger.ModeWarn, ledgerModeOff:
 		return true
 	}
 	return false
@@ -90,7 +92,7 @@ func validLegacyGateMode(m string) bool {
 // and resolves the effective mode. Configuration comes through the existing
 // manifest acquisition seam (readManifestRecipeConfig + configValue); no TOML is
 // parsed here. A missing recipe, manifest or config value simply leaves the
-// configured inputs empty and the resolver falls through to env, hint and warn.
+// configured inputs empty and the resolver falls through to env, hint and ask.
 func resolveLedgerMode(dir string, binding ledger.Binding, stampedGate string, warn io.Writer) string {
 	config, err := readManifestRecipeConfig(dir, binding.RecipeID)
 	if err != nil {

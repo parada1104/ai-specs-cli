@@ -51,7 +51,7 @@ func Decide(declared string, gentleAIState bool) string {
 // common dir) falls back to auto.
 func Resolve(root, gitCommonDir string) string {
 	declared := ""
-	if manifest, err := config.LoadManifest(ManifestPath(root)); err == nil {
+	if manifest, err := config.LoadManifest(ManifestPathFor(root)); err == nil {
 		if _, _, cfg := config.RecipeConfigState(manifest, RecipeID); cfg != nil {
 			if value, ok := config.LookupNestedConfig(cfg, ConfigKey); ok {
 				if s, isString := value.(string); isString {

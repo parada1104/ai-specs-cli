@@ -8,10 +8,9 @@ package cli
 // odd/tasks/<change>.md; in openspec it lives inside the change folder and moves
 // with it.
 //
-// Native `ai-specs changes start --none --root <planning-root>`
-// (plan-build-openspec-odd-align T14/S19): the local, per-branch declaration that
-// the change needs no plan, written as one git config entry. Only the plan
-// requirement of the openspec hook is relaxed; it never becomes an artifact.
+// The `changes start --none` declaration is gone (change-ledger-v2 T10/S9: it
+// shipped inert for one version): the tier is inferred from the artifacts, and a
+// worktree that is not a change is classified by `changes workstream`.
 //
 // The root dispatcher has NO `archive` verb: the verb is reachable only through
 // the `changes` family, and the root help announces the family alone.
@@ -43,32 +42,21 @@ Subcommands:
                              Move the change folder into the dated archive
   workstream --root <repo-root> [--reason <text>] [--end] [--json]
                              Report whether this worktree is a change, or declare it a workstream
-  start --none --root <planning-root>
-                             Deprecated: the tier is inferred from the artifacts
+  status --root <repo-root> [--json] [--explain] [--ledger worktree|plan|tracker]
+                             Report the phase, what this worktree owes and what comes next (read-only)
+  next --root <repo-root> [--json]
+                             Print the one next step, its checkpoint and its posture
+  target --root <repo-root> [--set <branch> [--reason <text>]]
+                             Record, or override, the branch this worktree integrates into
+  tracker --root <repo-root> [--checkpoint <name>] [--link <id> [--url <url>]]
+          [--skip] [--decide <choice>] [--json]
+                             Record the tracker answer once, or report the checkpoint
 Run 'ai-specs changes archive --help' for full options.
 Run 'ai-specs changes workstream --help' for full options.
-Run 'ai-specs changes start --help' for full options.
-`
-
-const changesStartUsage = `Usage: ai-specs changes start --none --root <planning-root>
-
-Deprecated for one version. The change tier is inferred from the artifacts the
-change already carries (no plan and no delta = none, either one = light, both =
-standard), so a production write no longer needs a plan, a declaration or an
-authorization. This verb records nothing the gate reads and has no effect.
-
-A worktree that is not a change (an audit, an exploration, a spike) owes
-nothing: the CLI tells the two apart from facts — product-path divergence,
-committed or not yet committed, or an artifact naming a change. Run
-'ai-specs changes workstream' to report it, and declare it with
-'ai-specs changes workstream --reason <text>' only when the facts cannot
-separate an audit from unfinished product work. The gate ignores any
-pre-existing branch.<branch>.aiSpecsCeremony value.
-
-Options:
-  --none              Kept for compatibility. Required.
-  --root <path>       Resolved repository root. Required.
-  --help, -h          Show this help
+Run 'ai-specs changes status --help' for full options.
+Run 'ai-specs changes next --help' for full options.
+Run 'ai-specs changes target --help' for full options.
+Run 'ai-specs changes tracker --help' for full options.
 `
 
 const changesArchiveUsage = `Usage: ai-specs changes archive [<change>] --root <planning-root> [--date YYYY-MM-DD] [--change <name>]
@@ -101,57 +89,6 @@ Options:
   --help, -h          Show this help
 `
 
-// runChangesStart is the deprecated declaration verb: it keeps the argument
-// contract for one version, records nothing the gate reads, and explains the
-// inferred tier and the workstream classification instead.
-func runChangesStart(args []string, stdout, stderr io.Writer) int {
-	none := false
-	root := ""
-	usageError := func(message string) int {
-		fmt.Fprintln(stderr, message)
-		fmt.Fprintln(stderr, "Run 'ai-specs changes start --help' for usage.")
-		return 2
-	}
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "--help" || arg == "-h":
-			fmt.Fprint(stdout, changesStartUsage)
-			return 0
-		case arg == "--none":
-			none = true
-		case arg == "--root":
-			if i+1 >= len(args) {
-				return usageError("ERROR: --root requires a value")
-			}
-			i++
-			root = args[i]
-		case strings.HasPrefix(arg, "--root="):
-			root = strings.TrimPrefix(arg, "--root=")
-		case strings.HasPrefix(arg, "-"):
-			return usageError("ERROR: unknown flag: " + arg)
-		default:
-			return usageError("ERROR: unexpected positional argument: " + arg)
-		}
-	}
-
-	if root == "" {
-		return usageError("ERROR: missing required option: --root")
-	}
-	if !none {
-		fmt.Fprint(stderr, changesStartUsage)
-		return 2
-	}
-	fmt.Fprintln(stderr, changesStartDeprecation)
-	return 0
-}
-
-// changesStartDeprecation is the one-line notice the retired verb prints.
-const changesStartDeprecation = "changes start: deprecated — the tier is inferred from the change's " +
-	"artifacts, so this verb no longer affects any gate, and it records nothing. A worktree that is " +
-	"not a change is classified from facts; run 'ai-specs changes workstream --help'."
-
 // changesWorkstreamUsage is the verb's own usage.
 const changesWorkstreamUsage = `Usage: ai-specs changes workstream --root <repo-root> [--reason <text>] [--end] [--json]
 
@@ -169,8 +106,8 @@ can never disagree about what this worktree is.
 
 Options:
   --root <path>       Resolved repository root. Required.
-  --reason <text>     Declare this worktree a workstream, appending the decision to
-                      .ai-specs/plan-ledger.jsonl. Refused when the worktree
+  --reason <text>     Declare this worktree a workstream, recording the decision in
+                      the plan section of the CLI's ledger. Refused when the worktree
                       carries a plan or a delta: that is a change (S16). A text
                       starting with '-' needs the --reason=<text> form.
   --end               Close a standing declaration; the worktree returns to the
@@ -265,9 +202,30 @@ func runChangesWorkstream(args []string, stdout, stderr io.Writer) int {
 	collect := func() gates.WriteFacts { return gates.WriteFactsFor(root, mode, change, "") }
 	facts := collect()
 
+	// The declaration is read once, with its report: what reaching the plan section had to
+	// do — a predecessor absorbed, one that could not be read, a copy that could not be
+	// kept — is said out loud instead of being kept to the ledger. When a write follows, its
+	// own report is the one printed: the read's report would say the same thing twice (T6b
+	// note a).
+	ledgerWhere := planledger.Store(root)
+	if ledgerWhere == "" {
+		ledgerWhere = "a repository Git cannot name"
+	}
+	writes := request.end || request.reasonSet
+	declaration, readErr := planledger.Read(root)
+	if readErr != nil {
+		fmt.Fprintf(stderr, "changes workstream: cannot read the plan ledger in %s: %s\n",
+			ledgerWhere, readErr)
+	} else if !writes {
+		declaration.Report.Note(stderr, "changes workstream")
+	}
+
 	if request.end || request.reasonSet {
 		if request.end {
-			if declared, _ := planledger.Workstream(root); !declared {
+			if readErr != nil {
+				return 1
+			}
+			if !declaration.Declared {
 				fmt.Fprintf(stderr, "changes workstream: no workstream declaration is open for %s; "+
 					"nothing to end\n", workstreamBranch(branch))
 				return 1
@@ -283,18 +241,20 @@ func runChangesWorkstream(args []string, stdout, stderr io.Writer) int {
 		if request.end {
 			event = planledger.EventWorkstreamEnd
 		}
-		if err := planledger.Append(root, planledger.Event{
+		saveReport, err := planledger.Append(root, planledger.Event{
 			Event: event, At: time.Now().UTC().Format(time.RFC3339), Reason: request.reason,
-		}); err != nil {
+		})
+		saveReport.Note(stderr, "changes workstream")
+		if err != nil {
 			fmt.Fprintf(stderr, "changes workstream: cannot record the decision in %s: %s\n",
-				planledger.Path, err)
+				ledgerWhere, err)
 			return 1
 		}
 		facts = collect()
 		if !request.asJSON && !request.end {
 			fmt.Fprintf(stdout, "changes workstream: declared %s a workstream — recorded in %s "+
 				"(reason: %s). Nothing is owed until 'changes workstream --end'.\n",
-				workstreamBranch(branch), planledger.Path, request.reason)
+				workstreamBranch(branch), ledgerWhere, request.reason)
 		}
 		if !request.asJSON && request.end {
 			fmt.Fprintf(stdout, "changes workstream: ended the declaration for %s — the worktree returns "+
@@ -302,7 +262,12 @@ func runChangesWorkstream(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	view := workstreamViewOf(facts, branch)
+	// A product_exclude the predicate could not read changes the classification, so it
+	// is named the way 'changes status' names it, once, from the facts reported (T11.3).
+	for _, note := range facts.Scope.Notes {
+		fmt.Fprintf(stderr, "changes workstream: note: %s\n", note)
+	}
+	view := workstreamViewOf(facts, branch, ledgerWhere)
 	if request.asJSON {
 		encoded, err := json.Marshal(view)
 		if err != nil {
@@ -334,7 +299,7 @@ type workstreamView struct {
 	Ledger         string   `json:"ledger"`
 }
 
-func workstreamViewOf(facts gates.WriteFacts, branch string) workstreamView {
+func workstreamViewOf(facts gates.WriteFacts, branch, ledgerPath string) workstreamView {
 	view := workstreamView{
 		Classification: "change",
 		Mode:           facts.Mode,
@@ -346,7 +311,7 @@ func workstreamViewOf(facts gates.WriteFacts, branch string) workstreamView {
 		Reason:         facts.DeclaredReason,
 		Divergence:     workstreamDivergence(facts),
 		Note:           workstreamNote(facts),
-		Ledger:         planledger.Path,
+		Ledger:         ledgerPath,
 	}
 	if facts.HasPlan {
 		view.Plan = facts.PlanPath
@@ -358,11 +323,12 @@ func workstreamViewOf(facts gates.WriteFacts, branch string) workstreamView {
 }
 
 // workstreamDivergence is the product-path divergence actually observed: the diff
-// against the base plus the untracked files, deduplicated.
+// against the base plus the untracked files, deduplicated. The product predicate is
+// the one the gate reads, so the report and the gate cannot disagree.
 func workstreamDivergence(facts gates.WriteFacts) []string {
 	paths := append([]string(nil), facts.Untracked...)
 	for _, entry := range facts.Diff {
-		if gates.ProductPath(entry.Path) {
+		if facts.Scope.Path(entry.Path) {
 			paths = append(paths, entry.Path)
 		}
 	}

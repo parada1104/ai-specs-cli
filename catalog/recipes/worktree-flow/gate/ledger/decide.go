@@ -1,7 +1,6 @@
 package ledger
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -9,6 +8,45 @@ import (
 
 // DecisionChoices is the closed human-answer vocabulary (design decisions[]).
 var DecisionChoices = []string{"local", "remote", "code", "git", "exempt", "continue"}
+
+// Recommend names the reconciliation choice the evidence itself supports (S7).
+// The value the most available sides name wins; ties go to the side that named it
+// first in the order remote, local, code, git, because that is the order of
+// authority the conflict already prints. With no available side it recommends
+// `continue` instead of inventing a winner. It is pure: it reads the four sides
+// and never decides on the human's behalf.
+func Recommend(ev Evidence) (choice, why string) {
+	sides := []struct{ name, value string }{
+		{"remote", ev.Remote}, {"local", ev.Local}, {"code", ev.Code}, {"git", ev.Git},
+	}
+	counts := map[string]int{}
+	// first is the highest-authority side that named a value: it is the choice a
+	// human records, and it breaks a tie between values the same way.
+	first := map[string]string{}
+	var order []string
+	available := 0
+	for _, side := range sides {
+		if side.value == "" {
+			continue
+		}
+		available++
+		if counts[side.value] == 0 {
+			order = append(order, side.value)
+			first[side.value] = side.name
+		}
+		counts[side.value]++
+	}
+	if available == 0 {
+		return "continue", "no evidence side is available"
+	}
+	best := order[0]
+	for _, value := range order[1:] {
+		if counts[value] > counts[best] {
+			best = value
+		}
+	}
+	return first[best], fmt.Sprintf("%d of %d available sides name %s", counts[best], available, best)
+}
 
 // Persist errors. Persisting a human answer fails closed: the caller must exit 2
 // rather than pretend the answer was recorded.
@@ -82,7 +120,7 @@ func PersistDecision(loc StoreLocation, key string, req DecisionRequest, now tim
 				Key: key, Checkpoint: persisted.Checkpoint, Scope: persisted.Scope,
 				Choice: persisted.Choice, At: persisted.At,
 			})
-			_, saveErr := loc.Save(file)
+			_, saveErr := loc.Save(file, SectionTracker)
 			return saveErr
 		}
 		if err != nil {
@@ -97,7 +135,7 @@ func PersistDecision(loc StoreLocation, key string, req DecisionRequest, now tim
 			// exemption (DW1): file removal never revokes the store record.
 			clearExemption(&file.Tracker, item.ID)
 		}
-		_, saveErr := loc.Save(file)
+		_, saveErr := loc.Save(file, SectionTracker)
 		return saveErr
 	})
 	if err != nil {
@@ -118,29 +156,6 @@ func newDecision(req DecisionRequest, stamp string) Decision {
 	return d
 }
 
-// PersistConflict records the latest disagreement as the item's current conflict
-// snapshot. It never resolves anything and never picks a side.
-func PersistConflict(storePath, key string, c Conflict) error {
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return err
-	}
-	return withStoreLock(storePath, func() error {
-		loc := StoreAt(storePath)
-		file, _, err := loc.Load()
-		if err != nil {
-			return err
-		}
-		item, err := file.View().Primary(key)
-		if err != nil {
-			return err
-		}
-		setConflict(&file.Tracker, item.ID, raw)
-		_, err = loc.Save(file)
-		return err
-	})
-}
-
 // clearConflict drops the current conflict snapshot: once a human adjudicates,
 // the conflict is no longer current.
 func clearConflict(s *Store, id string) {
@@ -157,15 +172,6 @@ func clearExemption(s *Store, id string) {
 	for i := range s.Items {
 		if s.Items[i].ID == id {
 			s.Items[i].Exemption = ""
-		}
-	}
-}
-
-// setConflict stores the snapshot on the item with id.
-func setConflict(s *Store, id string, raw json.RawMessage) {
-	for i := range s.Items {
-		if s.Items[i].ID == id {
-			s.Items[i].Conflict = raw
 		}
 	}
 }

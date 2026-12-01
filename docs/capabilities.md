@@ -128,8 +128,8 @@ adapter would declare the same shared mapping shape against the same comparator 
 need no core change.
 
 Adapter mapping is separate from Tracker-domain policy. `ledger_mode` / `gate_mode`
-decide *when* the ledger speaks (`always` / `ask` / `warn`) and stay out of the
-mapping surface; `[config.reconcile]` only declares *what* the recipe maps, and a
+decide *when* the ledger speaks (`always` / `ask` / `off`, with `warn` deprecated)
+and stay out of the mapping surface; `[config.reconcile]` only declares *what* the recipe maps, and a
 policy key smuggled into it is rejected. An absent or unbound adapter is dormant
 (`unbound` / `witness-missing`) or reports an explicit `unconfigured` comparison —
 never a default and never a guessed provider.
@@ -148,20 +148,30 @@ ever guessing a provider.
   synthesized item. A branch reused after its item closed opens a new item, and two
   open items for one identity are a human conflict, never a silent pick.
 - **Five checkpoints.** `work-start` (plan-build gate), `apply-start` and
-  `pr-review` (tracker gate), and `pre-merge` / `archive-close` (tracker gate
-  direct host mode) all reach the same predicate and share one exit contract (`0` allow/ask/dormant,
+  `pr-review` (tracker gate), `pre-merge` (tracker gate direct host mode), and
+  `archive-close` (the verified worktree cleanup at the merge boundary) all reach
+the same predicate and share one exit contract (`0` allow/ask/dormant,
   `2` only when the host must stop). Path hosts never block `openspec/**`.
-- **Tracker lifecycle is Plan Build-independent.** The `pre-merge` and
-  `archive-close` checkpoints are hosted by the `ai-specs tracker-card-gate`
-  verb
-  (`--root <root> --checkpoint pre-merge|archive-close`, optional slug; the
-  `--stage pre-merge|pre-archive` form stays as a compatibility alias). The host
+- **Tracker lifecycle is Plan Build-independent.** The `pre-merge` checkpoint is
+  hosted by the `ai-specs tracker-card-gate` verb
+  (`--root <root> --checkpoint pre-merge`, optional slug; `--stage pre-merge`
+  stays as a compatibility alias). The host
   grades with **no `openspec/` tree** and never infers tracker item closure from
   an OpenSpec archive: `archive-close` is the tracker item close boundary, not
-  the spec archive.
-- **Modes.** One project `ledger_mode`: `always`, `ask`, or `warn` (default `warn`;
-  promotion is an explicit human configuration change). `ask` opt-out is
-  checkpoint-scoped, so the next checkpoint prompts again.
+  the spec archive. Only its own host grades that checkpoint — the tracker gate's
+  direct mode refuses `--checkpoint archive-close` and `--stage pre-archive` with a
+  usage error naming `ai-specs worktree-cleanup`, which records the close after the
+  merge (T10).
+- **Modes.** One provider-generic project `ledger_mode`: `always`, `ask`, or `off`
+  (default `ask` once a tracker is enabled; `warn` stays accepted as the
+  deprecated report-only value). `off` disables every tracker checkpoint, and a
+  project with no tracker bound is dormant, which is `off` too. An `ask` is
+  answered once and recorded through `ai-specs changes tracker`: without a
+  terminal it informs and continues, naming `--link <item-id>` after creating the
+  provider's card/item or `--skip` for the decline, and a decline covers the rest
+  of the lifecycle. A disagreement is answered with one of the six decisions
+  (`--decide <choice>`) that the gate recommends from the facts. A worktree that
+  is not a change is never asked for an item.
 - **Dormancy is `doctor` only.** A `tracker-ledger` check reports `unbound` (INFO),
   `ambiguous` / `declared-not-bound` / missing witness / recorded conflict (WARN),
   and infrastructure failure (ERROR). The runtime brief gains no dormancy line.
@@ -196,23 +206,26 @@ ever guessing a provider.
   removes a provably merged worktree or local branch. The close is idempotent and never
   reopens a closed row. The hook itself is fail-open for the already-sealed merge
   (failures to stderr, exit `0`), while the destructive cleanup fails closed: a close
-  that cannot be persisted preserves the candidate. The direct tracker host
-  (`ai-specs tracker-card-gate --root <root> --checkpoint archive-close`) stays the fallback
-  when the hook is absent.
+  that cannot be persisted preserves the candidate. Cleanup is the only host of that
+  checkpoint: the tracker gate's direct mode refuses the retired `archive-close`
+  alias and names `ai-specs worktree-cleanup` instead.
 - **Failed writes fail closed.** A validation failure, a lock timeout (bounded ~100 ms
   attempt), a `change-ambiguous` identity without an explicit slug, or a store IO
   error persists nothing, leaves the store byte-identical, prints
   `worktree-gate: ledger --write failed: …` on stderr, and exits `2` with no stdout
   JSON. Grade paths keep failing open (missing or unverified binary, unreadable
   evidence, flag-parse errors on verdict calls, grade-path lock timeout).
-- **Three of four evidence sides.** The native `ai-specs tracker evidence` verb
-  builds the `--evidence` file from local facts only: `local` is the ledger's own store snapshot,
-  `code` is the change's `## Tracker` `card_id`, `git` is that same native id when a
-  `pr:` is recorded, and `remote` has **no producer in this `--evidence` file**. The
-  verb never grades, never calls `gh`, MCP, or the network, works from a cold CLI
-  install with no project cache, and turns any read failure into an empty side (fail
-  open). `ai-specs tracker slug` resolves the single active change for the host.
-  Branch names and PR URLs are deliberately not evidence sides: the conflict
+- **Local evidence, every other side unavailable.** The read-only
+  `ai-specs tracker evidence` verb still builds an `--evidence` file from local facts:
+  `local` is the ledger's own store snapshot, `code` is the change's `## Tracker`
+  `card_id`, `git` is that same native id when a `pr:` is recorded, and `remote` has
+  **no producer**. No host feeds that file into a grade (T10): the change-to-item link
+  is the ledger row `ai-specs changes tracker --link` records, so the `code` and `git`
+  sides stay in the payload as unavailable and no plan text can contest a recorded
+  link. The verb never grades, never calls `gh`, MCP, or the network, works from a cold
+  CLI install with no project cache, and turns any read failure into an empty side
+  (fail open). `ai-specs tracker slug` resolves the single active change for the
+  caller. Branch names and PR URLs are deliberately not evidence sides: the conflict
   predicate equality-compares every non-empty side against the local item id.
 
   Remote reconciliation is a separate, **explicit and opt-in** comparison, never an
@@ -227,11 +240,12 @@ ever guessing a provider.
   item id matches exactly one locally stored closed row for the current identity: the
   row is compared read-only, never reopened, and never selected for new work, and a
   missing or ambiguous match stays `unbound-identity`.
-- **`tracker.none` is evidence, not a durable exemption on its own.** The human-authored
-  `openspec/changes/<slug>/tracker.none` is presentation/evidence-only; it becomes
+- **`tracker.none` is presentation, not a durable exemption on its own.** The human-authored
+  `openspec/changes/<slug>/tracker.none` is presentation-only; it becomes
   `Item.Exemption` only through the explicit human/agent `exempt` write, whose reason
-  is supplied in the payload. No host auto-records it (R1) — hosts treat it as blank
-  `code` evidence and never create, modify, or delete the file. Once recorded it is
+  is supplied in the payload. No host auto-records it (R1) — hosts never create,
+  modify, or delete the file, and a declared exemption needs no `exempt` write in the
+  project tree once the CLI recorded it. Once recorded it is
   honored at every checkpoint as allow/exempt and never registers as a conflict.
   Removing the file does not auto-revoke it — reopening evidence is a human act
   (`--decide '{"kind":"adjudicate","choice":"…"}'` clears the exemption).
@@ -253,10 +267,12 @@ ever guessing a provider.
   (`work-start is unhosted`) while the other four checkpoints keep grading.
 
 This is the project-level Python→Go strangler policy applied at the seam it
-touches: the Go predicate is the single authoritative grader for `## Tracker`
-validity, and the legacy Python copies (the link parser, the hook heredoc, and
-`doctor`) delegate to it or are held by parity tests that fail on divergence. The
-Python that remains is a thin acquisition/witness/JSON bridge only.
+touches: the ledger row `ai-specs changes tracker --link` records is the single
+authority for the change↔item link, no host parses a `## Tracker` section, and
+the read-only `tracker evidence` verb only presents it. The legacy Python copies
+(the link parser, the hook heredoc, and `doctor`) delegate to that Go authority
+or are held by parity tests that fail on divergence. The Python that remains is a
+thin acquisition/witness/JSON bridge only.
 
 ## Worktree lifecycle: the Worktree domain port
 

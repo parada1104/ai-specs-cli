@@ -238,10 +238,14 @@ def _norm_gate_cache_size(text: str, ctx: dict) -> str:
 # a separately acquired binary (contract: "Worktree-gate doctor probe").
 _GATE_HELP_LINE = ("  worktree-gate [gate args...]  Run the worktree gate "
                    "(arguments passed through unchanged)\n")
-_CHANGES_START_HELP_LINE = ("  changes start --none --root <planning-root>  "
-                            "Deprecated: the tier is inferred from the artifacts\n")
 _CHANGES_WORKSTREAM_HELP_LINE = ("  changes workstream --root <repo-root>  Report a change or a "
                                  "workstream, or declare the workstream (--reason, --end)\n")
+_CHANGES_STATUS_HELP_LINE = ("  changes status --root <repo-root>  Report the phase and what the "
+                            "worktree owes, composed read-only\n")
+_CHANGES_NEXT_HELP_LINE = ("  changes next --root <repo-root>  Print the one next step, its "
+                          "checkpoint and its posture\n")
+_CHANGES_TARGET_HELP_LINE = ("  changes target --root <repo-root>  Record the branch this worktree "
+                            "integrates into (--set overrides)\n")
 _TRACKER_LEDGER_ERROR_RE = re.compile(
     r"^(  ERROR  tracker-ledger   ).*the tracker ledger is failing open.*$",
     re.MULTILINE)
@@ -253,16 +257,28 @@ def _norm_gate_help_line(text: str, ctx: dict) -> str:
     return text.replace(_GATE_HELP_LINE, "")
 
 
-def _norm_changes_start_help_line(text: str, ctx: dict) -> str:
-    if tuple(ctx.get("argv") or ())[:1] != ("help",):
-        return text
-    return text.replace(_CHANGES_START_HELP_LINE, "")
-
-
 def _norm_changes_workstream_help_line(text: str, ctx: dict) -> str:
     if tuple(ctx.get("argv") or ())[:1] != ("help",):
         return text
     return text.replace(_CHANGES_WORKSTREAM_HELP_LINE, "")
+
+
+def _norm_changes_status_help_line(text: str, ctx: dict) -> str:
+    if tuple(ctx.get("argv") or ())[:1] != ("help",):
+        return text
+    return text.replace(_CHANGES_STATUS_HELP_LINE, "")
+
+
+def _norm_changes_next_help_line(text: str, ctx: dict) -> str:
+    if tuple(ctx.get("argv") or ())[:1] != ("help",):
+        return text
+    return text.replace(_CHANGES_NEXT_HELP_LINE, "")
+
+
+def _norm_changes_target_help_line(text: str, ctx: dict) -> str:
+    if tuple(ctx.get("argv") or ())[:1] != ("help",):
+        return text
+    return text.replace(_CHANGES_TARGET_HELP_LINE, "")
 
 
 def _norm_tracker_ledger_probe(text: str, ctx: dict) -> str:
@@ -542,20 +558,36 @@ NORMALIZATIONS = (
         fn=_norm_gate_help_line,
     ),
     Normalization(
-        rule_id="N16-changes-start-help-verb",
-        surfaces=("stdout",),
-        description="Drop the `changes start` verb line from `ai-specs help`.",
-        justification="odd-align S19: `changes start --none` is a new verb the "
-                      "frozen legacy goldens predate. Scoped to that exact line.",
-        fn=_norm_changes_start_help_line,
-    ),
-    Normalization(
         rule_id="N17-changes-workstream-help-verb",
         surfaces=("stdout",),
         description="Drop the `changes workstream` verb line from `ai-specs help`.",
         justification="change-ledger-v2 T3: `changes workstream` is a new verb the "
                       "frozen legacy goldens predate. Scoped to that exact line.",
         fn=_norm_changes_workstream_help_line,
+    ),
+    Normalization(
+        rule_id="N18-changes-status-help-verb",
+        surfaces=("stdout",),
+        description="Drop the `changes status` verb line from `ai-specs help`.",
+        justification="change-ledger-v2 T7: `changes status` is a new verb the "
+                      "frozen legacy goldens predate. Scoped to that exact line.",
+        fn=_norm_changes_status_help_line,
+    ),
+    Normalization(
+        rule_id="N19-changes-next-help-verb",
+        surfaces=("stdout",),
+        description="Drop the `changes next` verb line from `ai-specs help`.",
+        justification="change-ledger-v2 T8: `changes next` is a new verb the "
+                      "frozen legacy goldens predate. Scoped to that exact line.",
+        fn=_norm_changes_next_help_line,
+    ),
+    Normalization(
+        rule_id="N20-changes-target-help-verb",
+        surfaces=("stdout",),
+        description="Drop the `changes target` verb line from `ai-specs help`.",
+        justification="change-ledger-v2 T8b: `changes target` is a new verb the "
+                      "frozen legacy goldens predate. Scoped to that exact line.",
+        fn=_norm_changes_target_help_line,
     ),
     Normalization(
         rule_id="N15-tracker-ledger-probe",

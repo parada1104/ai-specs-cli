@@ -474,16 +474,26 @@ func parityHelpSnapshot(stdout string) string {
 	const gateLine = "  worktree-gate [gate args...]  Run the worktree gate " +
 		"(arguments passed through unchanged)\n"
 	stdout = strings.ReplaceAll(stdout, gateLine, "")
-	// N16 in tests/parity/parity.py: `changes start --none` is a verb the frozen
-	// legacy goldens predate, so the same line is dropped from the Go side.
-	const startLine = "  changes start --none --root <planning-root>  " +
-		"Deprecated: the tier is inferred from the artifacts\n"
-	stdout = strings.ReplaceAll(stdout, startLine, "")
 	// N17 in tests/parity/parity.py: `changes workstream` is the other verb the
 	// frozen legacy goldens predate (change-ledger-v2 T3).
 	const workstreamLine = "  changes workstream --root <repo-root>  Report a change or a " +
 		"workstream, or declare the workstream (--reason, --end)\n"
 	stdout = strings.ReplaceAll(stdout, workstreamLine, "")
+	// N18 in tests/parity/parity.py: `changes status` is the verb T7 adds, and the
+	// frozen legacy goldens predate it too.
+	const statusLine = "  changes status --root <repo-root>  Report the phase and what the " +
+		"worktree owes, composed read-only\n"
+	stdout = strings.ReplaceAll(stdout, statusLine, "")
+	// N19 in tests/parity/parity.py: `changes next` is the verb T8 adds, and the frozen
+	// legacy goldens predate it too.
+	const nextLine = "  changes next --root <repo-root>  Print the one next step, its " +
+		"checkpoint and its posture\n"
+	stdout = strings.ReplaceAll(stdout, nextLine, "")
+	// N20 in tests/parity/parity.py: `changes target` is the verb T8b adds, and the
+	// frozen legacy goldens predate it too.
+	const targetLine = "  changes target --root <repo-root>  Record the branch this worktree " +
+		"integrates into (--set overrides)\n"
+	stdout = strings.ReplaceAll(stdout, targetLine, "")
 	const hubPrefix = "  hub [path] Interactive status + command menu (also bare "
 	const helpAnchor = "\n  help Show this help"
 	if start := strings.Index(stdout, hubPrefix); start >= 0 {
@@ -593,18 +603,10 @@ func TestChangesArchiveNormalizesABranchShapedChange(t *testing.T) {
 	}
 }
 
-// --- changes start --none (plan-build-openspec-odd-align T14/S19) ----------
+// --- changes start --none is retired (change-ledger-v2 T10/S9) --------------
 
-// changesStartRepo is a real repository on the change branch.
-func changesStartRepo(t *testing.T, branch string) string {
-	t.Helper()
-	root := t.TempDir()
-	gitTest(t, root, "init", "-b", branch)
-	return root
-}
-
-// changesCeremonyValue reads the local declaration through git, so the test
-// asserts the stored state and not only the confirmation line.
+// changesCeremonyValue reads the legacy declaration key through git, so a test
+// asserts the stored state and not only the printed result.
 func changesCeremonyValue(t *testing.T, root, branch string) (string, bool) {
 	t.Helper()
 	out, err := exec.Command("git", "-C", root, "config", "--get", "branch."+branch+".aiSpecsCeremony").Output()
@@ -614,76 +616,28 @@ func changesCeremonyValue(t *testing.T, root, branch string) (string, bool) {
 	return strings.TrimSpace(string(out)), true
 }
 
-// changesStartNotice is the verb's one deprecation line, verbatim.
-const changesStartNotice = "changes start: deprecated — the tier is inferred from the change's " +
-	"artifacts, so this verb no longer affects any gate, and it records nothing. A worktree that is " +
-	"not a change is classified from facts; run 'ai-specs changes workstream --help'.\n"
-
-// The verb still runs for one version, prints its deprecation notice, exits 0
-// and records nothing the gate reads.
-func TestChangesStartDeclaresTheLocalNoPlanCeremony(t *testing.T) {
-	root := changesStartRepo(t, "feat/thing")
-
-	code, stdout, stderr := runChangesCLI(t, "changes", "start", "--none", "--root", root)
-
-	if code != 0 || stdout != "" || stderr != changesStartNotice {
-		t.Fatalf("exit = %d, stdout = %q, stderr = %q; want 0/empty/notice", code, stdout, stderr)
-	}
-	if value, found := changesCeremonyValue(t, root, "feat/thing"); found {
-		t.Errorf("git config branch.feat/thing.aiSpecsCeremony = %q; want nothing written", value)
-	}
-}
-
-// Running it twice is idempotent and prints the same notice, with no side effect.
-func TestChangesStartIsIdempotent(t *testing.T) {
-	root := changesStartRepo(t, "feat/thing")
-	first, firstStdout, firstStderr := runChangesCLI(t, "changes", "start", "--none", "--root", root)
-	second, secondStdout, secondStderr := runChangesCLI(t, "changes", "start", "--none", "--root", root)
-
-	if first != 0 || second != 0 || firstStdout != "" || secondStdout != "" {
-		t.Fatalf("exit = (%d, %d), stdout = (%q, %q); want 0/0 and empty", first, second, firstStdout, secondStdout)
-	}
-	if firstStderr != changesStartNotice || secondStderr != changesStartNotice {
-		t.Errorf("stderr = (%q, %q), want the same notice twice", firstStderr, secondStderr)
-	}
-	if value, found := changesCeremonyValue(t, root, "feat/thing"); found {
-		t.Errorf("git config value = %q; want nothing written", value)
-	}
-}
-
-// Without --none the verb names nothing it could declare: it prints its usage,
-// exits 2 and writes no config.
-func TestChangesStartWithoutNoneIsAUsageError(t *testing.T) {
-	root := changesStartRepo(t, "feat/thing")
-
-	code, stdout, stderr := runChangesCLI(t, "changes", "start", "--root", root)
-
-	if code != 2 || stdout != "" {
-		t.Fatalf("exit = %d, stdout = %q; want 2/empty", code, stdout)
-	}
-	if !strings.Contains(stderr, "Usage: ai-specs changes start") {
-		t.Errorf("stderr = %q, want the start usage", stderr)
-	}
-	if value, found := changesCeremonyValue(t, root, "feat/thing"); found {
-		t.Errorf("git config branch.feat/thing.aiSpecsCeremony = %q; want nothing written", value)
-	}
-}
-
-// A worktree that is not a Git repository is still served: the verb is inert, so
-// it warns and exits 0 instead of demanding a branch to declare on.
-func TestChangesStartOutsideARepositoryIsAUsageError(t *testing.T) {
+// The retired declaration verb is an ordinary unknown subcommand: the family
+// answers it like any other misspelt verb, with no message of its own, no
+// argument grammar and no side effect.
+func TestChangesStartIsAnUnknownSubcommand(t *testing.T) {
 	root := t.TempDir()
+	gitTest(t, root, "init", "-b", "feat/thing")
 
 	code, stdout, stderr := runChangesCLI(t, "changes", "start", "--none", "--root", root)
 
-	if code != 0 || stdout != "" || stderr != changesStartNotice {
-		t.Fatalf("exit = %d, stdout = %q, stderr = %q; want 0/empty/notice", code, stdout, stderr)
+	want := "ai-specs changes: unknown subcommand 'start'\nRun 'ai-specs changes --help' for usage.\n"
+	if code != 2 || stdout != "" || stderr != want {
+		t.Fatalf("changes start = (%d, %q, %q), want (2, %q, %q)", code, stdout, stderr, "", want)
+	}
+	if value, found := changesCeremonyValue(t, root, "feat/thing"); found {
+		t.Errorf("git config branch.feat/thing.aiSpecsCeremony = %q; want nothing written", value)
 	}
 }
 
-// The verb is registered as a native route with its own kind.
-func TestChangesStartRouteIsNative(t *testing.T) {
-	if got := Route([]string{"changes", "start"}).kind; got != routeChangesStart {
-		t.Fatalf("route = %v, want routeChangesStart", got)
+// The retired verb keeps no route of its own: it resolves to the family
+// remainder, the same arm that serves every unknown subcommand.
+func TestChangesStartHasNoRoute(t *testing.T) {
+	if got := Route([]string{"changes", "start"}).kind; got != routeChanges {
+		t.Fatalf("route = %v, want routeChanges", got)
 	}
 }

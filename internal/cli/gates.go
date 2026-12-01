@@ -231,6 +231,15 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 			"ERROR: invalid change name: %s (expected a single path segment)", change))
 	}
 
+	// T8b/S1: with no --base the base is the integration target recorded for this
+	// worktree, so an epic's branches are graded against the epic. An explicit --base
+	// always wins, and a branch with no record keeps the project's default.
+	if baseValue == nil {
+		if recorded, ok := gatesTarget(root); ok {
+			baseValue = &recorded
+		}
+	}
+
 	var result gates.Result
 	switch {
 	case stage == "pre-archive":
@@ -240,6 +249,28 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 	default:
 		result = gates.CheckPremerge(root, change, tier, baseValue)
 	}
+
+	// The merge checkpoint's posture (T8b.3, carried from T8 L7): R3-R5 advise by
+	// default, and a project that declares require = ["merge"] gets them as blockers with
+	// the refusal exit. A workstream or an unpaired branch is graded by neither, which is
+	// what MergeFactsFor and MergeRefutations already answer.
+	posture := gates.LoadPosture(root)
+	mergeFacts := gates.WriteFactsFor(root, mode, change, "", baseValue)
+	mergeSize := gates.MergeFactsFor(root, mergeFacts)
+	refutations := mergeFacts.MergeRefutations(mergeSize, posture.Thresholds)
+	var required []string
+	if posture.Requires(gates.CheckpointMerge) {
+		for _, refutation := range refutations {
+			required = append(required, refutation.String())
+		}
+	}
+	// The merge notes (an unmeasurable size, a plan gap) are said on both paths, so a
+	// rule that could not grade is never invisible at the gate.
+	postureNote := func() {
+		for _, text := range append(append([]string{}, posture.Notes...), mergeFacts.MergeNotes(mergeSize)...) {
+			fmt.Fprintf(stderr, "premerge-guardian: NOTE: %s\n", text)
+		}
+	}
 	// A refutation that could not be applied is said out loud, never silently
 	// skipped, and never turned into a blocker: the verdict alone decides the exit.
 	note := func() {
@@ -247,19 +278,33 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "premerge-guardian: NOTE: %s\n", text)
 		}
 	}
-	if result.OK {
+	if result.OK && len(required) == 0 {
 		if source == "positional" {
 			fmt.Fprintf(stdout, "premerge-guardian: OK (%s)\n", result.Tier)
 		} else {
 			fmt.Fprintf(stdout, "premerge-guardian: OK (%s, change %s)\n", result.Tier, change)
 		}
 		note()
+		postureNote()
+		// Under the default posture the merge-time rules only advise: they are said out
+		// loud and never change the verdict or its exit.
+		for _, refutation := range refutations {
+			fmt.Fprintf(stderr, "premerge-guardian: NOTE: %s\n", refutation.String())
+		}
 		return 0
 	}
 	fmt.Fprintln(stderr, "premerge-guardian: BLOCKED")
 	for _, blocker := range result.Blockers {
 		fmt.Fprintf(stderr, "  - %s\n", blocker)
 	}
+	for _, blocker := range required {
+		fmt.Fprintf(stderr, "  - %s\n", blocker)
+	}
 	note()
-	return 1
+	postureNote()
+	if !result.OK {
+		return 1
+	}
+	// The project required this checkpoint, so the merge-time rules refuse the merge.
+	return 2
 }

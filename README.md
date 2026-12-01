@@ -104,7 +104,10 @@ Single source of truth for the project's AI harness. Declares enabled agents,
 MCP servers, skill dependencies, recipes, and optionally a CLI version pin
 (`[tool]`). See [`docs/ai-specs-toml.md`](docs/ai-specs-toml.md) for the full
 reference. See [`CHANGELOG.md`](CHANGELOG.md) for migration notes between CLI
-versions.
+versions. In a `monorepo-submodules` project, `[project].artifact_scope =
+"subrepo"` keeps the manifest central while each subrepo holds its own ODD
+artifacts; [`docs/artifact-scope.md`](docs/artifact-scope.md) is the migration
+runbook.
 
 ### Agents
 

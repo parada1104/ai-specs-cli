@@ -22,7 +22,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",
@@ -34,7 +34,7 @@
         },
         {
           "path": "ai-specs/.ai-specs.lock",
-          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.28.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"obsidian-skills\".skills.\"obsidian-skills\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
+          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.30.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"obsidian-skills\".skills.\"obsidian-skills\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
         },
         {
           "path": "ai-specs/.deps",
@@ -92,7 +92,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",
@@ -104,7 +104,7 @@
         },
         {
           "path": "ai-specs/.ai-specs.lock",
-          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.28.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"src-ok\".skills.\"src-ok\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
+          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.30.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"src-ok\".skills.\"src-ok\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
         },
         {
           "path": "ai-specs/.deps",
@@ -158,7 +158,7 @@
       "tree": [
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "ai-specs",
@@ -200,7 +200,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",
@@ -212,7 +212,7 @@
         },
         {
           "path": "ai-specs/.ai-specs.lock",
-          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.28.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"my-override\".skills.\"my-override\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
+          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.30.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"my-override\".skills.\"my-override\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
         },
         {
           "path": "ai-specs/.deps",
@@ -270,7 +270,7 @@
         },
         {
           "path": ".gitignore",
-          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: agent-generated files (managed by ai-specs sync-agent) ---\n.claude/\n.cursor/\n.opencode/\nopencode.json\n.pi/\n.omp/\n.codex/\n.gemini/\n.github/copilot-instructions.md\nCLAUDE.md\n**/CLAUDE.md\nGEMINI.md\n.mcp.json\n.env\n.envrc\nai-specs.env\nai-specs/.env\nai-specs/.env.bak\nai-specs/.envrc.bak\n.ai-specs/\n# --- end ai-specs ---\n"
         },
         {
           "path": "AGENTS.md",
@@ -282,7 +282,7 @@
         },
         {
           "path": "ai-specs/.ai-specs.lock",
-          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.28.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"src-ok\".skills.\"src-ok\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
+          "content": "# Managed by ai-specs. Do not edit by hand.\n# Provenance stamp: [meta] records the CLI version and timestamp of the last\n# sync. [managed.*] records integrity only for CLI-owned override targets;\n# it is not a general content-integrity manifest. git covers the committed\n# project surface; dep content hashes ([deps.*]) are tracked for drift\n# detection; recipe/skill content hashes are not tracked.\n\n[meta]\ncli_version = \"0.30.0\"\nsynced_at = \"\u003cwall-clock\u003e\"\n\n[managed.\"AGENTS.md\"]\nsha256 = \"f66978f4a7cc4e097293a5ad8406e63d70007e8095f02526e39e2de727d6658a\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n\n[deps.\"src-ok\".skills.\"src-ok\"]\n\"SKILL.md\" = \"\u003cdep-hash\u003e\"\n"
         },
         {
           "path": "ai-specs/.deps",

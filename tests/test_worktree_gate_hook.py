@@ -1,6 +1,6 @@
-"""Integration tests for the worktree-flow worktree-gate.sh runtime hook.
+"""Integration tests for the worktree-flow worktree gate (CLI-served).
 
-Drives the script with normalized stdin-JSON events and asserts the exit-code
+Drives the gate with normalized stdin-JSON events and asserts the exit-code
 contract: 0 allow / 2 block / fail-open.
 
 Covers path-mode (Edit/Write) regression and shell-mode write-bypass heuristics
@@ -8,6 +8,7 @@ Covers path-mode (Edit/Write) regression and shell-mode write-bypass heuristics
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -15,8 +16,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]
-GATE = ROOT / "catalog" / "recipes" / "worktree-flow" / "hooks" / "worktree-gate.sh"
+
 from tests.gate_cli import gate_command
 
 
@@ -65,10 +65,8 @@ class WorktreeGateHookTests(unittest.TestCase):
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-qm", "init")
         # Ensure a predictable "main" exists for protected-branch tests.
-        try:
+        with contextlib.suppress(subprocess.CalledProcessError):
             _git(self.repo, "checkout", "-q", "-B", "main")
-        except subprocess.CalledProcessError:
-            pass
 
     def _stamped_gate(self, mode: str):
         """Stamp mode for the Go binary (Bash parameterization retired)."""
@@ -888,285 +886,6 @@ class WorktreeGateHookTests(unittest.TestCase):
         self.assertIn("command cwd could not be recovered", r.stderr)
         self.assertIn("not classified against the host process cwd", r.stderr)
         self.assertNotIn("refusing", r.stderr)
-class WorktreeGateLauncherRootTests(unittest.TestCase):
-    """BASH_SOURCE[0] installation-root resolution (stabilize-workspace-context
-    2.1 / 2.6 / 2.7).
-
-    Drives the real launcher materialized into a temporary installation and
-    proves which implementation candidate was selected with executable
-    markers: physical root from BASH_SOURCE[0], ``hooks/../bin`` project-local
-    lookup, symlinked and relative invocation, unrelated process cwd, override
-    and cache precedence, fail-open without a Bash fallback, and the rule that
-    a missing root never lets ``$PWD`` become a project root.
-    """
-
-    STAMP_TOKENS = (
-        ("__WORKTREE_GATE_MODE__", "always"),
-        ("__WORKTREE_GATE_SCOPE__", "auto"),
-        ("__WORKTREE_REPO_TOPOLOGY__", "auto"),
-        ("__WORKTREE_GATE_IMPL__", "go"),
-        ("__WORKTREE_GATE_VERSION__", "1.0.0"),
-    )
-
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.install = Path(self.tmp.name) / "install"
-        hooks = self.install / "hooks"
-        bins = self.install / "bin"
-        hooks.mkdir(parents=True)
-        bins.mkdir(parents=True)
-        self.launcher = hooks / "worktree-gate.sh"
-        self.launcher.write_text(self._stamped_launcher())
-        self.launcher.chmod(0o755)
-        self.bin_marker = bins / "worktree-gate"
-        self._write_marker(self.bin_marker, "MARKER:project-local")
-        # A scratch AI_SPECS_HOME so cache lookups are hermetic.
-        self.home = self.install / "home"
-        self.cli = self.home / "dist" / "ai-specs"
-
-    def _write_cli(self, *, status: int = 0, stdout: str = "CLI-OUT\n", stderr: str = "CLI-ERR\n", supports_version: bool = True) -> None:
-        self.cli.parent.mkdir(parents=True, exist_ok=True)
-        self.cli.write_text("\n".join([
-            "#!/usr/bin/env bash",
-            "printf '%s\\n' \"$*\" > \"$CLI_LOG\"",
-            *(["[ \"$*\" = 'worktree-gate --version' ] && exit 0"] if supports_version else []),
-            f"printf '%s' {stdout!r}",
-            f"printf '%s' {stderr!r} >&2",
-            f"exit {status}",
-            "",
-        ]))
-        self.cli.chmod(0o755)
-
-    def _stamped_launcher(self, **overrides) -> str:
-        content = (ROOT / "catalog" / "recipes" / "worktree-flow" /
-                   "hooks" / "worktree-gate.sh").read_text()
-        for token, value in self.STAMP_TOKENS:
-            content = content.replace(token, overrides.get(token, value))
-        return content
-
-    def _write_marker(self, path: Path, tag: str) -> None:
-        path.write_text(f"#!/usr/bin/env bash\necho '{tag}' >&2\nexit 0\n")
-        path.chmod(0o755)
-
-    def _gate_env(self, **extra) -> dict:
-        env = dict(os.environ, WORKTREE_GATE_PROTECTED="main",
-                   AI_SPECS_HOME=str(self.home))
-        env.pop("WORKTREE_GATE_BIN", None)
-        env.pop("WORKTREE_GATE_MODE", None)
-        env.pop("WORKTREE_GATE_SCOPE", None)
-        env.update(extra)
-        return env
-
-    def _run(self, launcher: Path, cwd: Path, *, stdin="{}",
-             env: dict | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            ["bash", str(launcher)], input=stdin, capture_output=True,
-            text=True, cwd=str(cwd), env=env or self._gate_env(),
-        )
-
-    def _elsewhere(self) -> Path:
-        d = self.install / "unrelated-cwd"
-        d.mkdir(exist_ok=True)
-        return d
-
-    def test_routes_gate_args_and_streams_through_installed_cli(self):
-        self._write_cli(status=2)
-        env = self._gate_env(CLI_LOG=str(self.install / "cli.log"))
-        r = self._run(self.launcher, self._elsewhere(), stdin="payload", env=env)
-        self.assertEqual(r.returncode, 2)
-        self.assertEqual(r.stdout, "CLI-OUT\\n")
-        self.assertEqual(r.stderr, "CLI-ERR\\n")
-        self.assertEqual((self.install / "cli.log").read_text().strip(),
-                         "worktree-gate --gate-mode always --gate-scope auto --repo-topology auto --protected main")
-
-    def test_routes_success_output_through_installed_cli(self):
-        self._write_cli(status=0, stdout="allowed", stderr="diagnostic")
-        r = self._run(self.launcher, self._elsewhere(), env=self._gate_env(CLI_LOG=str(self.install / "cli.log")))
-        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "allowed", "diagnostic"))
-
-    def test_missing_cli_fails_open_with_existing_warning(self):
-        r = self._run(self.launcher, self._elsewhere())
-        self.assertEqual(r.returncode, 0)
-        self.assertIn("no usable gate", r.stderr)
-
-    def test_relative_invocation_ignores_retired_project_local_bin(self):
-        cwd = self._elsewhere()
-        rel = os.path.relpath(self.launcher, cwd)
-        r = self._run(Path(rel), cwd)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("MARKER:project-local", r.stderr)
-        self.assertIn("no usable gate", r.stderr)
-
-    def test_symlink_invocation_ignores_retired_project_local_bin(self):
-        link_dir = self.install / "linked"
-        link_dir.mkdir()
-        link = link_dir / "gate-link.sh"
-        link.symlink_to(self.launcher)
-        r = self._run(link, self._elsewhere())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("MARKER:project-local", r.stderr)
-        self.assertIn("no usable gate", r.stderr)
-
-    def test_unrelated_process_cwd_does_not_enable_retired_project_local_bin(self):
-        r = self._run(self.launcher, self._elsewhere())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("MARKER:project-local", r.stderr)
-        self.assertIn("no usable gate", r.stderr)
-
-    def test_worktree_gate_bin_override_wins_without_cli(self):
-        self.bin_marker.unlink()
-        override = self.install / "override-bin"
-        args_file = self.install / "override.args"
-        override.write_text("\n".join(["#!/usr/bin/env bash", "printf '%s\\n' \"$*\" > \"$OVERRIDE_ARGS\"", ""]))
-        override.chmod(0o755)
-        r = self._run(self.launcher, self._elsewhere(), env=self._gate_env(
-            WORKTREE_GATE_BIN=str(override), OVERRIDE_ARGS=str(args_file)))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(args_file.read_text().strip(),
-                         "--gate-mode always --gate-scope auto --repo-topology auto --protected main")
-        self.assertNotIn("worktree-gate ", args_file.read_text())
-
-    def test_old_cli_fails_open_before_gate_exec(self):
-        self._write_cli(status=2, supports_version=False)
-        r = self._run(self.launcher, self._elsewhere(), env=self._gate_env(
-            CLI_LOG=str(self.install / "cli.log")))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("too old", r.stderr)
-        self.assertIn("ai-specs upgrade", r.stderr)
-        self.assertEqual((self.install / "cli.log").read_text().strip(),
-                         "worktree-gate --version")
-
-    def test_retired_cache_bin_is_ignored(self):
-        self.bin_marker.unlink()
-        platform = self._host_platform()
-        cache_bin = (self.home / "cache" / "bin" / "worktree-gate" / "1.0.0" /
-                     platform / "worktree-gate")
-        cache_bin.parent.mkdir(parents=True)
-        self._write_marker(cache_bin, "MARKER:cache")
-        r = self._run(self.launcher, self._elsewhere())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("MARKER:cache", r.stderr)
-        self.assertIn("no usable gate", r.stderr)
-
-    def test_retired_project_local_bin_is_ignored(self):
-        r = self._run(self.launcher, self._elsewhere())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("MARKER:project-local", r.stderr)
-        self.assertIn("no usable gate", r.stderr)
-
-    def test_unresolved_binary_fails_open_one_warning_never_execs_legacy(self):
-        """No env, pin, or cache: fail open with one warning; planted legacy is inert."""
-        self.bin_marker.unlink()
-        sentinel = "SENTINEL-LEGACY-MUST-NOT-EXEC"
-        legacy = self.install / "hooks" / "worktree-gate-legacy.sh"
-        legacy.write_text(
-            f"#!/usr/bin/env bash\necho '{sentinel}' >&2\nexit 2\n"
-        )
-        legacy.chmod(0o755)
-        r = self._run(self.launcher, self._elsewhere())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn(sentinel, r.stderr)
-        warnings = [
-            line for line in r.stderr.splitlines()
-            if "no usable gate" in line
-        ]
-        self.assertEqual(len(warnings), 1, r.stderr)
-        msg = warnings[0]
-        self.assertIn("ai-specs sync", msg)
-        self.assertIn("--refresh-gates", msg)
-        self.assertIn("ai-specs doctor", msg)
-
-    def test_launcher_does_not_branch_on_stamped_gate_impl_to_select_bash(self):
-        """stamped_gate_impl must not select a Bash implementation."""
-        self.bin_marker.unlink()
-        self.launcher.write_text(
-            self._stamped_launcher(**{"__WORKTREE_GATE_IMPL__": "bash"}))
-        self.launcher.chmod(0o755)
-        sentinel = "SENTINEL-STAMPED-BASH-MUST-NOT-EXEC"
-        legacy = self.install / "hooks" / "worktree-gate-legacy.sh"
-        legacy.write_text(
-            f"#!/usr/bin/env bash\necho '{sentinel}' >&2\nexit 2\n"
-        )
-        legacy.chmod(0o755)
-        r = self._run(self.launcher, self._elsewhere())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn(sentinel, r.stderr)
-        self.assertIn("no usable gate", r.stderr)
-
-    def test_legacy_fallback_under_derived_root(self):
-        # Retired: leftover worktree-gate-legacy.sh beside the launcher must
-        # not run. Fail open with exactly one warning.
-        self.bin_marker.unlink()
-        self.launcher.write_text(
-            self._stamped_launcher(**{"__WORKTREE_GATE_IMPL__": "auto"}))
-        self.launcher.chmod(0o755)
-        sentinel = "SENTINEL-LEGACY-FALLBACK"
-        leftover = self.install / "hooks" / "worktree-gate-legacy.sh"
-        leftover.write_text(
-            f"#!/usr/bin/env bash\necho '{sentinel}' >&2\nexit 2\n"
-        )
-        leftover.chmod(0o755)
-
-        repo = Path(self.tmp.name) / "repo"
-        repo.mkdir()
-        _git(repo, "init", "-q")
-        _git(repo, "config", "user.email", "t@t.t")
-        _git(repo, "config", "user.name", "t")
-        (repo / "README.md").write_text("x\n")
-        _git(repo, "add", "-A")
-        _git(repo, "commit", "-qm", "init")
-        _git(repo, "checkout", "-q", "-B", "main")
-        event = json.dumps({
-            "event": "pre-tool-use", "tool_name": "Write",
-            "tool_input": {"file_path": str(repo / "src.py")},
-            "cwd": str(repo),
-        })
-        r = self._run(self.launcher, self._elsewhere(), stdin=event)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn(sentinel, r.stderr)
-        self.assertIn("no usable gate", r.stderr)
-        self.assertNotEqual(r.returncode, 2)
-
-    def test_missing_root_never_makes_pwd_a_project_root(self):
-        # PATH-style bare-name invocation: when BASH_SOURCE[0] cannot be
-        # anchored, project-local and legacy lookup must be SKIPPED — a decoy
-        # ai-specs tree under $PWD must never be selected. (bash 5 resolves
-        # PATH lookups to the full script path, in which case the root derives
-        # from the PATH directory; either way the $PWD decoy is never used.)
-        self.bin_marker.unlink()
-        path_bin = self.install / "pathbin"
-        path_bin.mkdir()
-        copied = path_bin / "worktree-gate.sh"
-        copied.write_text(self._stamped_launcher())
-        copied.chmod(0o755)
-        cwd = self.install / "pwd-decoy"
-        decoy = cwd / "ai-specs" / "recipes" / "worktree-flow" / "bin"
-        decoy.mkdir(parents=True)
-        self._write_marker(decoy / "worktree-gate", "MARKER:decoy")
-        env = self._gate_env(PATH=str(path_bin) + os.pathsep + os.environ["PATH"])
-        r = subprocess.run(
-            ["bash", "worktree-gate.sh"], input="{}", capture_output=True,
-            text=True, cwd=str(cwd), env=env,
-        )
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("MARKER:decoy", r.stderr,
-                         "$PWD must never become a project-local asset root")
-        self.assertIn("no usable gate", r.stderr)
-
-    def _host_platform(self) -> str:
-        uname_s = os.uname().sysname
-        uname_m = os.uname().machine
-        goos = {"Darwin": "darwin", "Linux": "linux"}.get(uname_s)
-        if uname_m in ("arm64", "aarch64"):
-            goarch = "arm64"
-        elif uname_m in ("x86_64", "amd64"):
-            goarch = "amd64"
-        else:
-            goarch = None
-        if not goos or not goarch:
-            self.skipTest(f"unsupported launcher platform {uname_s}/{uname_m}")
-        return f"{goos}-{goarch}"
 
 
 if __name__ == "__main__":

@@ -11,13 +11,14 @@ verdict, and assert:
 - every Tracker verdict is advisory: the host reports a Go ``block``/``ask`` on
   stderr and still exits 0, and fails open on a missing binary or bad input;
 - ``openspec/**`` and non-production writes never reach the ledger;
-- the shell tokenizer detects only `gh pr create`; the `pre-merge` and
-  `archive-close` checkpoints are graded by this same script's direct host mode
-  (`--root <root> --checkpoint <name>`), so archive shell actions are not gated
-  here;
+- the shell tokenizer detects only `gh pr create`; the `pre-merge` checkpoint is
+  graded by this same script's direct host mode
+  (`--root <root> --checkpoint pre-merge`), while the retired `archive-close`
+  spelling is a usage error naming `ai-specs worktree-cleanup`, so archive shell
+  actions are not gated here;
 - the script still parses and runs under bash 3.2.
 
-Effective mode resolution (env -> witness recipe config -> raw hint -> warn, with
+Effective mode resolution (env -> witness recipe config -> raw hint -> ask, with
 `off` disabling the checkpoint) is Go-owned (``ledger_mode.go`` /
 ``ledger_cmd.go``) and pinned by ``ledger_mode_test.go`` and
 ``TestLedgerEffectiveModeResolutionViaCLI``; this suite asserts the transport
@@ -614,16 +615,19 @@ class TrackerCardGateHookTests(unittest.TestCase):
         text = GATE.read_text(encoding="utf-8")
         self.assertNotIn("pre-merge guardian", text)
         self.assertNotIn("premerge_guardian", text)
-        self.assertIn("--checkpoint pre-merge|archive-close", text)
+        self.assertIn("--checkpoint pre-merge", text)
+        self.assertIn("--checkpoint archive-close is retired", text)
+        self.assertIn("ai-specs worktree-cleanup", text)
 
-    def test_graded_argv_carries_the_bridge_evidence_file(self):
+    def test_graded_argv_carries_no_markdown_evidence(self):
         self._change("demo-change")
         r = self._run(self._event("Edit", str(self.repo / "lib" / "foo.py")),
                       gate=self._stamped_gate_bridged())
         self.assertEqual(r.returncode, 0, r.stderr)
         grades = self._grade_lines()
         self.assertEqual(len(grades), 1, self.stub_log.read_text())
-        self.assertIn("--evidence", grades[0], "the host must pass bridge-built evidence")
+        self.assertNotIn("--evidence", grades[0],
+                         "the change-to-item link is the ledger row, never a document (T10)")
         self.assertEqual(self._write_lines(), [], "no exemption means no write")
 
     def test_tracker_none_never_becomes_a_host_owned_write(self):
@@ -637,7 +641,8 @@ class TrackerCardGateHookTests(unittest.TestCase):
         )
         grades = self._grade_lines()
         self.assertEqual(len(grades), 1, self.stub_log.read_text())
-        self.assertIn("--evidence", grades[0], "the host still grades the checkpoint")
+        self.assertNotIn("--evidence", grades[0],
+                         "tracker.none is presentation, never an evidence side")
         self.assertTrue((change / "tracker.none").is_file(),
                         "the host never creates or deletes the human-authored file")
 

@@ -98,13 +98,19 @@ odd path is the canonical tree `odd/specs/`, written by promotion and refused to
 a hand write unless the paired change carries a delta under
 `odd/changes/<slug>/specs/`, active or archived.
 There is no `odd/config.yml`: the mode lives in the project manifest.
-- **`openspec`** is the OpenSpec-centered flow described below. Its hook still
-  requires the plan of the paired change, with one local escape hatch:
-  `ai-specs changes start --none --root <root>` writes the per-branch git config
-  entry `branch.<branch>.aiSpecsCeremony=none`, which is never an artifact,
-  never travels and is never committed. It relaxes only that plan requirement:
-  the ledger `work-start` checkpoint still runs and the pre-merge refutations
-  still grade the diff.
+- **`openspec`** is the OpenSpec-centered flow described below. Its hook infers
+  the tier from the artifacts the change carries — no plan and no delta is
+  `none`, a plan alone is `light`, a plan plus a delta is `standard` — so a
+  production write needs no plan, no declaration and no authorization. The
+  ledger `work-start` checkpoint still runs and the pre-merge refutations still
+  grade the diff. A worktree that is not a change at all (an audit, an
+  exploration, a spike) owes nothing: `ai-specs changes workstream` reports the
+  facts, and `--reason <text>` records the decision when they cannot separate an
+  audit from unfinished product work. A `product_exclude` the predicate cannot
+  read is named once on stderr as `changes workstream: note: …`, the way
+  `changes status` names it. `ai-specs sync` renders `.ai-specs/` into the
+  managed root `.gitignore` block, so the plan ledger's predecessor file and its
+  one-shot copies never show up as untracked in a consumer project.
 
 ## Project config (`config.yaml`) — optional and ungraded
 
@@ -195,12 +201,13 @@ requires `## Log` with `L1`; light keeps it optional.
   is a name that is not a single path segment (`..`, `../../../offtree`, `a/b`):
   the guardian exits `2` with `ERROR: invalid change name: <name> (expected a
   single path segment)` instead of grading a folder outside the change tree.
-- **Tracker `archive-close` is not this archive.** Tracker item closure is a
-  separate Tracker-domain checkpoint
-  (`ai-specs tracker-card-gate --root <root>
-  --checkpoint archive-close [slug]`). It
+- **Tracker item closure is not this archive.** The Tracker-domain checkpoint is
+  `pre-merge` (`ai-specs tracker-card-gate --root <root>
+  --checkpoint pre-merge [slug]`); it
   never moves the change folder, never infers closure from OpenSpec archive
-  state, and writes nothing. Plan Build's artifact guardian is tracker-free.
+  state, and writes nothing. Tracker item closure itself is recorded by
+  `ai-specs worktree-cleanup` after the merge. Plan Build's artifact guardian is
+  tracker-free.
 - **Verification commands resolve:** every command a standard change records in
   `## Verification` must resolve on disk (see above). `config.yaml` is neither
   required nor graded.
@@ -235,6 +242,35 @@ requires `## Log` with `L1`; light keeps it optional.
   migration message. `--base <ref>` pins the diff the refutations grade; without
   it the guardian uses the project's `[recipes.git-pr-flow.config] base_branch`,
   tried as `origin/<base>`, `<base>`, then `main` or `master`.
+- **Posture is `advise` unless the project requires it:** `ai-specs changes next
+  --root <repo-root>` prints the one next step, the `target:` the answer was
+  graded against, the `checkpoint:` it heads to with its posture (or
+  `posture: none` where no checkpoint applies) and every `blocked:` / `advice:` /
+  `unknown:` line behind it; `ai-specs changes status` reports the same facts and
+  the same exit. The merge-time rules are R3 (the product diff over the size or
+  module threshold), R4 (a deleted path the project declares in
+  `high_risk_paths`) and R5 (a plan whose `S#` rows carry no `## Verification`
+  evidence): by default they are advice and never change the exit. A project
+  declares `require = ["merge"]` in `[recipes.plan-build-flow.config]` of
+  `ai-specs/ai-specs.toml` to turn them into blockers (exit `2`), and
+  `risk_thresholds = { lines = 1000, modules = 5 }` overrides the CLI defaults —
+  either key may be omitted, and a malformed value is reported as a note and not
+  applied, so a declaration that could not be read never looks like one that was.
+  Both are written by hand like `high_risk_paths`, because the recipe
+  schema models scalars only. The exit is `0` when the next step is available,
+  `2` when the facts refuse it, `3` when a fact it needs is unknown; a workstream
+  has no checkpoint, so no posture applies to it.
+- **Product scope is one predicate, not a folder list:** product work is any
+  graded path — so never agent configuration and never the planning artifacts —
+  outside the planning trees `odd/` and `openspec/`. The write gate's
+  `work-start` checkpoint, the workstream discriminator, the divergence list and
+  `ai-specs changes status` all read it, so a change that only touches
+  `internal/` or `cmd/` is a change like any other. A project that generates,
+  vendors or otherwise does not own a tree names it in `[recipes.plan-build-flow.
+  config] product_exclude` of `ai-specs/ai-specs.toml` — an array of path globs
+  where `**` covers any number of segments and `*` stays inside one, written by
+  hand like `high_risk_paths`. A malformed value is reported as a note and never
+  applied, so the scope never changes silently.
 
 ## Third assurance layer: pull-request CI
 
@@ -324,6 +360,14 @@ runtime's session behavior.
 Implementation defers to `worktree-flow` when enabled. The recipe syncs
 standalone without a hard dependency.
 
+`ai-specs changes target --root <repo-root>` records the branch this worktree
+integrates into: it is inferred from the branch the worktree was cut from — a
+branch cut from `epic/x` integrates into `epic/x` — and `--set <branch> --reason
+<text>` records an explicit override. The project's `integration_branch` stays
+the default for every branch with no record and is never rewritten; `changes
+status`/`next`, the local merge proof and `ai-specs worktree-cleanup` read the
+per-worktree target when one is recorded.
+
 ## Cross-repository planning boundaries
 
 When a recognized submodule code worktree is used, repository topology identifies
@@ -334,3 +378,9 @@ to use its own nearest planning root. If the topology cannot be proven, resoluti
 is **fail-safe** and retains nearest-repository behavior. The recipe has **no
 duplication** and **no orchestration** boundary: it does not copy, synchronize, or
 create per-repository plans or change worktrees and branches.
+
+With `[project].artifact_scope = "subrepo"` the planning root is the repository
+the session runs in instead: `--root` is the submodule, the central
+`ai-specs.toml` is still discovered from the superproject, and the superproject
+owes no plan or change of its own. See
+[`docs/artifact-scope.md`](../../../docs/artifact-scope.md).

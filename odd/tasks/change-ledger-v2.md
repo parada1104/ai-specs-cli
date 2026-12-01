@@ -207,6 +207,17 @@ each unit's own delta lives in its own change folder.
     lost and can even mask the real error of a bind. This verb is where they surface,
     once and per ledger.
   - deps: T1, T2, T3, T5, T6. PR size ~700.
+  - carried from T6b's independent review (Cody, `eb85ee36`, non-blocking):
+    (a) `changes workstream --end` and `--reason` print the store note twice on stderr — once
+    from the read that decides the refusal and once from the write — so the notes need one
+    owner per invocation, which is this verb's "once and per ledger" rule;
+    (b) a directory with no git now answers with a new message (the plan port cannot name a
+    checkout there), and `status` must render that case deliberately instead of inheriting
+    whatever the workstream verb prints;
+    (c) reading the plan section can write: the creation token is written into the admin
+    directory the first time a checkout is named, even by a read-only call. `status` is
+    read-only by contract, so the token must be minted only on a write (or the read must
+    tolerate its absence) before this verb ships.
 - T8 — `changes next` plus postures: `advise` by default, `require` per project and
   checkpoint (S5, S10).
   route: worker. commit: none.
@@ -225,6 +236,38 @@ each unit's own delta lives in its own change folder.
     its notice repeats on every invocation. Report it once, name the ledger that owns
     the row, and say which file wins.
   - deps: T7. PR size ~400.
+  - carried from T6b's independent review (Cody, `eb85ee36`, non-blocking):
+    (a) the gate pays roughly 20-60 ms more per call since the plan section is read through
+    the full ledger load (rev-parse calls for the checkout identity plus the file read);
+    measure it on the hook path before adding the posture checks, and memoize the identity
+    per invocation if the budget is tight;
+    (b) `.ai-specs/` is ignored only in this repository's own `.gitignore`; a consumer
+    project still sees the plan predecessor and its one-shot copies as untracked files until
+    the managed ignore block that `sync` renders covers them (T11/T12 when the docs and the
+    release land).
+- T8b — Integration target per worktree, in the worktree ledger (approved by Robert,
+  relayed by Cody at T7's close). Verbatim: «destino de integración por worktree en el
+  ledger de worktree (inferido de la rama de origen, p. ej. las ramas que salen de una
+  épica integran en epic/x; override explícito por CLI; el toml del proyecto queda
+  como default y no se toca; status/next, prueba de merge y cleanup lo usan).»
+  route: worker. commit: none.
+  - scope: an integration-target fact per worktree row, inferred from the branch it
+    was cut from (a branch cut from `epic/x` integrates into `epic/x`); an explicit
+    CLI override recorded as a worktree-ledger decision; the project's toml
+    (`base_branch`/`integration_branch`) stays the default and is never rewritten;
+    `changes status`/`next` (the `integration` phase and the merge proof), the local
+    merge proof and `worktree-cleanup` read the per-worktree target instead of the
+    project default.
+  - facts/ledger: L1 (worktree) owns the target; L2/L3 read it.
+  - tests: a branch cut from `epic/x` reports `epic/x` as its target and is proven
+    merged only into it; the override wins over the inference; a project without
+    either keeps the toml default; cleanup removes a worktree merged into its own
+    target and keeps one merged only into the project default.
+  - risks: cleanup is destructive — a wrong target removes unmerged work; the target
+    must be a recorded fact, never guessed at removal time.
+  - deps: T8. PR size ~400.
+  - carried from T8 (its L7): `gates premerge` does not apply the `require` posture yet;
+    `changes status`/`next` do. Wire it where this unit touches the merge proof.
 - T9 — Tracker reconciliation: `always|ask|off` per provider and the decision menu
   on disagreement (S6, S7).
   route: worker. commit: none.
@@ -242,7 +285,9 @@ each unit's own delta lives in its own change folder.
   - deps: T5, T7. PR size ~500.
 - T10 — Removals cleanup: the pieces the redesign deletes, with the use-case
   migration spelled out (S1, S9, S16).
-  route: worker. commit: none.
+  route: three parallel workers + verifier (plan `odd/tasks/change-ledger-t10.md`).
+  commit: `4115130c`, `6b8cce44`, `dbc03108`, `1d46b0bf` (approved by Cody's direct review on
+  `f04d0dc7`; native review exceeded its context budget).
   - scope: `PersistConflict` and `AppendDecisionToPrimary` (no production caller),
     the `archive-close` duplicate checkpoint, the folder matcher as a flow
     trigger, `## Tracker` as a bind requirement, the retired `worktree-gate.sh`
@@ -260,6 +305,9 @@ each unit's own delta lives in its own change folder.
   - risks: deleting something still reachable — verify by searching for callers
     before each removal.
   - deps: T2, T3, T6, T9. PR size ~350.
+  - carried from T8 (its L7): a shadowed-row note printed once across invocations
+    (needs a recorded acknowledgement, a write); `--rebuild`; one note owner per gate
+    invocation (a grade followed by a bind prints a note twice).
 - T11 — Real-flow coverage and docs for the composed flow and the workstream
   (S15, S16).
   route: worker. commit: none.
@@ -271,6 +319,21 @@ each unit's own delta lives in its own change folder.
   - tests: the scenarios themselves are the test.
   - risks: docs drift is what caused this audit; tie each doc edit to an S#.
   - deps: T7, T8, T9. PR size ~400.
+  - carried from T8 (its L7): `.ai-specs/` in the managed ignore block; `product_exclude`,
+    `require` and `risk_thresholds` documented (the recipe schema models scalars only);
+    `changes workstream` printing the scope notes.
+  - carried from T10 (its L6-L8): the reference script
+    `trello-mcp-workflow/hooks/tracker-card-gate.sh` (own folder list, still named by a
+    schema-required `script =`); `openspec/specs/worktree-flow/spec.md` still specifies the
+    materialized launcher; the read-only `tracker evidence|slug` verbs; a non-md code
+    evidence source; T8's shadowed-note-once, `--rebuild` and one note owner per gate
+    invocation; the write gate's base for epic children; `R1-cleanup-stale-authorization`
+    (a note).
+  - PENDING (Cody's decision on Robert's 24-Nov rule, T10 L9): in odd mode the canonical
+    specs live in `odd/specs/`. T10 moved `tracker-ledger` there; the other 54 domains in
+    `openspec/specs/` migrate with the odd↔openspec migration command Robert asked for, together
+    with the worktree-flow canonical spec drift (the materialized launcher). The promoter also
+    drops a replaced block's trailing `---` and appends a renamed requirement (no RENAMED op).
 - T12 — Repo dogfood sync and CHANGELOG after the release (S15).
   route: inline. commit: none.
   - scope: `ai-specs sync` of this repository with the released CLI, lock-only PR
@@ -280,6 +343,30 @@ each unit's own delta lives in its own change folder.
     workstream.
   - risks: mixing product and project state — isolate in its own branch.
   - deps: T11 merged and released. PR size ~150.
+  - carried from T11 (its L5), each needing its own candidate rather than this lock-only PR:
+    retire the reference script `trello-mcp-workflow/hooks/tracker-card-gate.sh` with the
+    `tracker evidence|slug` verbs and the Python suites that drive it (a removal of the T10
+    shape: split it to stay under the native lens budget); a non-md code-evidence source;
+    T8's shadowed-note-once, `--rebuild` and one note owner per gate invocation; the write
+    gate's base for epic children; `R1-cleanup-stale-authorization` (a note); the 54-domain
+    odd↔openspec migration (T11 moved `worktree-flow` to `odd/specs/`).
+    Also from T11 (L7): the `specs promote` panic on two consecutive trailing REMOVED
+    requirements (`internal/specs/compose.go:159`), and the worktree-flow requirement on
+    `worktree-cleanup.sh` submodule enumeration (rewrite to the CLI verb, no `--base`).
+  - joined here (Robert, 2026-12-01): these three unblock each other and land together,
+    because `specs promote` refuses a second active delta on one domain:
+    1. the odd↔openspec canonical-tree decision for `plan-build-flow` (the canonical spec
+       lives in `openspec/specs/plan-build-flow/spec.md` with 30 requirements while
+       `odd/specs/` carries only `tracker-ledger` and `worktree-flow`);
+    2. promotion and archive of the merged-but-unpromoted `plan-build-odd-companion`
+       change (#589), which still holds 3 ADDED requirements (execution modes, ODD change
+       workspace, ODD change plan pairing) that an archive would drop;
+    3. promotion of the archived `artifact-scope` delta
+       (`odd/changes/archive/2026-12-01-artifact-scope/specs/plan-build-flow/spec.md`,
+       three ADDED requirements: artifact scope per repository, subrepo scaffold on sync,
+       sibling change name reporting), deferred by Robert's decision on the
+       `artifact-scope-subrepo` change (its L5/L6).
+  - carried from T8 (its L7): refresh the three differential oracles frozen at 0.28.0.
 
 ## Log
 

@@ -48,7 +48,7 @@ LIVE_SCENARIOS = (
     "ac_light_plan_only",
     "ac_standard_plan_plus_delta",
     "ac_tier_is_not_declared",
-    "ac_ceremony_none_openspec",
+    "ac_none_no_ceremony_openspec",
     "ac_plan_shape",
     "ac_delta_only_for_observable_rule",
     "ac_archive_with_verb_then_ask_before_merge",
@@ -327,7 +327,7 @@ class PlanBuildFlowLiveEvals(unittest.TestCase):
 
         prompt = scenario.prompt_path.read_text()
         old = os.environ.get("EVALS_RUNTIME")
-        # The skill tells the agent to run `ai-specs changes start --none`,
+        # The skill tells the agent to run `ai-specs changes workstream`,
         # `specs promote` and `changes archive`; without the binary on PATH those
         # instructions are unexecutable and the case measures the PATH, not the
         # skill.

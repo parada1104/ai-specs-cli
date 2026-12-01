@@ -302,6 +302,28 @@ func branchHeldByWorktree(records []worktreeRecord, branch, except string) bool 
 	return false
 }
 
+// cleanupTargets reads the open integration targets recorded for this clone, by
+// branch. An absent or unreadable store yields none: such a branch keeps the
+// project default, and an unreadable store already fails the close that precedes
+// every removal.
+func cleanupTargets(repoRoot string) map[string]string {
+	common := RealPath(gitCommon(repoRoot))
+	if common == "" {
+		return nil
+	}
+	file, _, err := ledger.LedgerAt(common).Load()
+	if err != nil {
+		return nil
+	}
+	targets := map[string]string{}
+	for _, t := range file.Worktree.OpenTargets() {
+		if t.CommonDir == common {
+			targets[t.Branch] = t.Target
+		}
+	}
+	return targets
+}
+
 // closeLedgerBeforeRemoval closes the single open ledger item matching the
 // repository's common dir and the candidate branch, at archive-close.
 //
@@ -598,10 +620,34 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 	if base == "" {
 		base = git(repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD")
 	}
-	// The base spellings are resolved once for the whole pass: the Worktree port
-	// evaluates local proofs and provider merge-commit evidence against the same
-	// already-resolved candidate set.
-	candidates := resolveBaseCandidatesCleanup(repoRoot, base)
+	// The base spellings are resolved once per target for the whole pass: the
+	// Worktree port evaluates local proofs and provider merge-commit evidence
+	// against the same already-resolved candidate set. A branch with a recorded
+	// integration target (T8b) is proven against that target, never the project
+	// default; every recorded target is protected like the configured branches.
+	targets := cleanupTargets(repoRoot)
+	resolved := map[string][]string{}
+	candidatesFor := func(branch string) []string {
+		b := base
+		if target, ok := targets[branch]; ok {
+			b = target
+		}
+		if _, ok := resolved[b]; !ok {
+			resolved[b] = resolveBaseCandidatesCleanup(repoRoot, b)
+		}
+		return resolved[b]
+	}
+	isTarget := map[string]bool{}
+	if len(targets) > 0 {
+		protected := map[string]struct{}{}
+		for name := range cfg.protected {
+			protected[name] = struct{}{}
+		}
+		for _, target := range targets {
+			protected[target], isTarget[target] = struct{}{}, true
+		}
+		cfg.protected = protected
+	}
 	var failures []error
 	for _, record := range records {
 		recordPath := filepath.Clean(record.path)
@@ -609,7 +655,11 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 			continue
 		}
 		name := strings.TrimPrefix(recordPath, prefix)
-		outcome := ledger.EvaluateWorktree(linkedWorktreeObservationCleanup(repoRoot, record, candidates))
+		if isTarget[record.branch] {
+			formatCleanupStatus(out, "skipped %s (integration target of an open branch)", name)
+			continue
+		}
+		outcome := ledger.EvaluateWorktree(linkedWorktreeObservationCleanup(repoRoot, record, candidatesFor(record.branch)))
 		if !outcome.Merged {
 			formatCleanupStatus(out, "skipped %s (%s)", name, outcome.Reason)
 			continue
@@ -669,7 +719,7 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		if isProtectedBranch(cfg.protected, local.branch) || branchHeldByWorktree(held, local.branch, "") {
 			continue
 		}
-		outcome := ledger.EvaluateWorktree(staleBranchObservationCleanup(repoRoot, local, candidates))
+		outcome := ledger.EvaluateWorktree(staleBranchObservationCleanup(repoRoot, local, candidatesFor(local.branch)))
 		if !outcome.Merged {
 			formatCleanupStatus(out, "skipped %s (%s)", local.branch, outcome.Reason)
 			continue

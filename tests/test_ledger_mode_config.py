@@ -3,20 +3,21 @@
 Covers three things at once:
 
 1. ``catalog/recipes/trello-mcp-workflow/recipe.toml`` declares the project
-   ``ledger_mode`` (``always|ask|warn``, default ``warn``).
+   ``ledger_mode`` (``always|ask|off``, default ``ask``, ``warn`` deprecated).
 2. The host boundary: the shell hosts forward the raw stamped legacy gate hint
    (``--ledger-gate-mode``) and never resolve a mode, never read the manifest,
    and never skip ``off`` themselves. Effective mode resolution
    (``TRACKER_LEDGER_MODE`` → witness-bound recipe ``ledger_mode`` → recipe
-   ``gate_mode`` → ``TRACKER_CARD_GATE_MODE`` → raw stamped hint → ``warn``,
+   ``gate_mode`` → ``TRACKER_CARD_GATE_MODE`` → a stamped off/always hint → ``ask``,
    with ``off`` disabling the checkpoint before grading) is owned by Go in
    ``ledger_mode.go`` / ``ledger_cmd.go`` and pinned by ``ledger_mode_test.go``
    and ``TestLedgerEffectiveModeResolutionViaCLI``.
-3. The five checkpoint hosts all reach the one Go predicate. The four Tracker
+3. Every checkpoint host reaches the one Go predicate. The four Tracker
    checkpoints are advisory: a ``block``/``ask``/``needs-item`` verdict is
    reported on stderr and the host still exits 0. The Plan Build ``work-start``
-   host keeps its own blocking authority (spec "All five checkpoints reach one
-   predicate").
+   checkpoint is graded in process by ``ai-specs plan-build-gate`` — no shell
+   host and no catalog script since T10 — and keeps its own blocking authority
+   (spec "All five checkpoints reach one predicate").
 
 The hosts are CLI/JSON bridges, so every test installs a stub CLI at
 ``AI_SPECS_HOME/dist/ai-specs`` that records gate argv. No host may
@@ -37,12 +38,12 @@ from tests.gate_cli import gate_binary
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE_DIR = ROOT / "catalog" / "recipes" / "trello-mcp-workflow"
 RECIPE_TOML = RECIPE_DIR / "recipe.toml"
+# Retired path: the planning gate is CLI-served, so the catalog ships no script.
 PLAN_BUILD_GATE = ROOT / "catalog" / "recipes" / "plan-build-flow" / "hooks" / "plan-build-gate.sh"
 TRACKER_GATE = RECIPE_DIR / "hooks" / "tracker-card-gate.sh"
 
 GUARDIAN = ROOT / "internal" / "gates" / "gates.go"  # native port of the deleted premerge_guardian.py
 DOCTOR_TRACKER = ROOT / "internal" / "doctor" / "checks_tracker.go"  # native port of doctor.py's ledger check
-LEGACY_RECIPE = "trello-mcp-workflow"
 
 STUB_BINARY = """#!/usr/bin/env bash
 if [ "$1" != worktree-gate ]; then
@@ -116,9 +117,9 @@ class LedgerModeConfigTests(unittest.TestCase):
 
     def test_tracker_host_forwards_the_raw_stamped_hint(self):
         self._manifest(gate_mode="off")
-        r = self._tracker_host("archive-close", env=self._env())
+        r = self._tracker_host("pre-merge", env=self._env())
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["archive-close"], r.stderr)
+        self.assertEqual(self._logged_checkpoints(), ["pre-merge"], r.stderr)
         self.assertIn("--ledger-gate-mode warn", self.stub_log.read_text())
         self.assertEqual(self._ledger_modes(), [],
                          "the host must not resolve an explicit --ledger-mode; Go does")
@@ -131,15 +132,6 @@ class LedgerModeConfigTests(unittest.TestCase):
         self.assertIn("--ledger-gate-mode off", self.stub_log.read_text(),
                       "the raw stamped off hint is forwarded, not interpreted")
 
-    def test_plan_build_forwards_no_mode_flags(self):
-        self._manifest(ledger_mode="always", gate_mode="off")
-        r = self._plan_build(env=self._env())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["work-start"], r.stderr)
-        self.assertEqual(self._ledger_modes(), [])
-        self.assertNotIn("--ledger-gate-mode", self.stub_log.read_text(),
-                         "plan-build has no legacy tracker gate hint to forward")
-
     def test_env_override_is_not_interpreted_by_the_host(self):
         self._manifest(ledger_mode="always")
         r = self._tracker_path("warn", env=self._env(TRACKER_LEDGER_MODE="always"))
@@ -148,45 +140,39 @@ class LedgerModeConfigTests(unittest.TestCase):
         self.assertEqual(self._ledger_modes(), [],
                          "TRACKER_LEDGER_MODE is Go's input; the host stays blind")
 
-    def test_hosts_carry_no_shell_mode_policy(self):
-        for label, path in (("tracker-gate", TRACKER_GATE),
-                            ("plan-build-gate", PLAN_BUILD_GATE)):
-            text = path.read_text(encoding="utf-8")
-            for needle in ("_ledger_mode", "_resolve_gate_mode", "_ledger_recipe_id"):
-                with self.subTest(site=label, needle=needle):
-                    self.assertNotIn(needle, text,
-                                     "shell mode policy must live in Go, not the host")
-            with self.subTest(site=label, needle="tomllib"):
-                self.assertNotIn("tomllib", text,
-                                 "the host must not read the manifest; Go owns the "
-                                 "witness-bound recipe config lookup")
+    def test_tracker_host_carries_no_shell_mode_policy(self):
+        text = TRACKER_GATE.read_text(encoding="utf-8")
+        for needle in ("_ledger_mode", "_resolve_gate_mode", "_ledger_recipe_id"):
+            with self.subTest(needle=needle):
+                self.assertNotIn(needle, text,
+                                 "shell mode policy must live in Go, not the host")
+        self.assertNotIn("tomllib", text,
+                         "the host must not read the manifest; Go owns the "
+                         "witness-bound recipe config lookup")
 
     # --- 3.4 / W6: no host resolves its config from a hardcoded recipe id ---
 
     def test_no_hardcoded_recipe_lookup_remains_at_any_host_site(self):
-        for label, path in (("tracker-gate", TRACKER_GATE),
-                            ("plan-build-gate", PLAN_BUILD_GATE)):
-            with self.subTest(site=label):
-                text = path.read_text(encoding="utf-8")
-                self.assertNotIn(
-                    'get("trello-mcp-workflow")', text,
-                    f"{path.name} still looks config up by the hardcoded recipe id; the "
-                    "witness binding belongs to Go",
-                )
-                self.assertIn("_ledger_grade", text, f"{path.name} must still grade")
+        text = TRACKER_GATE.read_text(encoding="utf-8")
+        self.assertNotIn(
+            'get("trello-mcp-workflow")', text,
+            "the host still looks config up by the hardcoded recipe id; the "
+            "witness binding belongs to Go",
+        )
+        self.assertIn("_ledger_grade", text, "the host must still grade")
         # doctor.py's ledger check is native now; the witness binding it reads is
         # recipe_id in internal/doctor/checks_tracker.go.
         self.assertIn("recipe_id", DOCTOR_TRACKER.read_text(encoding="utf-8"))
 
-    def test_plan_build_gate_drops_the_dead_bridge_seam(self):
-        plan_build = PLAN_BUILD_GATE.read_text(encoding="utf-8")
-        self.assertNotIn(LEGACY_RECIPE, plan_build,
-                         "the final provider literal must be gone from plan-build-gate.sh")
-        # With the shell resolver gone the hook never looks up a recipe id, so the
-        # stamped lib/_internal bridge seam had no remaining consumer here. Go
-        # reads the witness binding itself (ledger_cmd.go resolveLedgerMode).
-        self.assertNotIn("__TRACKER_LIB_INTERNAL__", plan_build)
-        self.assertNotIn("ledger_bridge", plan_build)
+    def test_plan_build_gate_ships_no_catalog_script(self):
+        """T10: the planning gate is CLI-served, so its retired shell host is gone.
+
+        The dead-bridge seam it carried (the provider literal, the stamped
+        lib/_internal bridge) cannot come back: the file does not exist, and Go
+        reads the witness binding itself (ledger_cmd.go resolveLedgerMode).
+        """
+        self.assertFalse(PLAN_BUILD_GATE.exists(),
+                         "the CLI-served planning gate must ship no catalog script")
         docs = (ROOT / "docs" / "capabilities.md").read_text(encoding="utf-8")
         self.assertIn("plan-build", docs)
         self.assertIn("work-start", docs)
@@ -197,7 +183,7 @@ class LedgerModeConfigTests(unittest.TestCase):
 
     # --- 5.2: the recipe declares the field ---
     #
-    # The declared default (`warn`) and enum (`always | ask | warn`) are pinned
+    # The declared default (`ask`) and enum (`always | ask | off | warn`) are pinned
     # natively by internal/sync mergeconfig_test.go
     # TestNativeMergeConfigRealCatalogSchema, which merges the real catalog
     # recipe and surfaces the enum in the rejection message.
@@ -245,8 +231,7 @@ class LedgerModeConfigTests(unittest.TestCase):
 
     # --- helpers ---
 
-    def _manifest(self, *, ledger_mode: str | None = None, gate_mode: str | None = None,
-                  worktree_gate_mode: str | None = None) -> None:
+    def _manifest(self, *, ledger_mode: str | None = None, gate_mode: str | None = None) -> None:
         text = (
             "[project]\nname = 'mode'\n\n[agents]\nenabled = ['claude']\n\n"
             "[recipes.trello-mcp-workflow]\nenabled = true\n"
@@ -257,19 +242,9 @@ class LedgerModeConfigTests(unittest.TestCase):
             text += f'ledger_mode = "{ledger_mode}"\n'
         if gate_mode is not None:
             text += f'gate_mode = "{gate_mode}"\n'
-        if worktree_gate_mode is not None:
-            text += (
-                "\n[recipes.worktree-flow]\nenabled = true\n"
-                f'[recipes.worktree-flow.config]\ngate_mode = "{worktree_gate_mode}"\n'
-            )
         ai_specs = self.repo / "ai-specs"
         ai_specs.mkdir(exist_ok=True)
         (ai_specs / "ai-specs.toml").write_text(text)
-
-    def _seed_change(self, slug: str = "demo-change") -> None:
-        d = self.repo / "openspec" / "changes" / slug
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "tasks.md").write_text("# tasks\n")
 
     def _stamped_tracker_gate(self, gate_mode: str) -> Path:
         path = Path(self.tmp.name) / f"tracker-gate-{gate_mode}.sh"
@@ -279,13 +254,6 @@ class LedgerModeConfigTests(unittest.TestCase):
             .replace("__TRACKER_CLI_HOME__", str(self.cli_home))
         )
         path.write_text(text)
-        path.chmod(0o755)
-        return path
-
-    def _stamped_plan_build_gate(self) -> Path:
-        """The materialized hook: it carries no per-project stamp."""
-        path = Path(self.tmp.name) / "plan-build-gate.sh"
-        path.write_text(PLAN_BUILD_GATE.read_text())
         path.chmod(0o755)
         return path
 
@@ -300,19 +268,6 @@ class LedgerModeConfigTests(unittest.TestCase):
         env["REAL_CLI"] = str(gate_binary())
         env.update(extra)
         return env
-
-    def _plan_build(self, *, env: dict) -> subprocess.CompletedProcess:
-        self._seed_change()
-        event = {
-            "event": "pre-tool-use",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(self.repo / "src" / "app.py")},
-            "cwd": str(self.repo),
-        }
-        return subprocess.run(
-            ["bash", str(self._stamped_plan_build_gate())],
-            input=json.dumps(event), capture_output=True, text=True, env=env,
-        )
 
     def _tracker_path(self, gate_mode: str, *, env: dict) -> subprocess.CompletedProcess:
         event = {
@@ -361,27 +316,11 @@ class LedgerModeConfigTests(unittest.TestCase):
         self.assertIn("--ledger-gate-mode off", self.stub_log.read_text())
         self.assertEqual(self._ledger_modes(), [])
 
-    def test_shell_does_not_skip_off_before_go(self):
-        # `off` skipping is Go's short-circuit (ledger_cmd.go returns before
-        # grading). The host always invokes the predicate, so the raw off hint
-        # reaches it and TestLedgerEffectiveModeResolutionViaCLI step 2 pins the
-        # skip.
-        self._manifest(gate_mode="off")
-        r = self._plan_build(env=self._env())
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["work-start"], r.stderr)
-
-    def test_worktree_gate_mode_is_never_read(self):
-        self._manifest(gate_mode="warn", worktree_gate_mode="always")
-        self._plan_build(env=self._env())
-        self.assertEqual(self._ledger_modes(), [])
-        self.assertNotIn("--ledger-gate-mode", self.stub_log.read_text())
-
     def test_tracker_host_forwards_the_same_raw_hint_as_the_path_host(self):
         self._manifest(ledger_mode="always", gate_mode="off")
-        r = self._tracker_host("archive-close", env=self._env())
+        r = self._tracker_host("pre-merge", env=self._env())
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self._logged_checkpoints(), ["archive-close"], r.stderr)
+        self.assertEqual(self._logged_checkpoints(), ["pre-merge"], r.stderr)
         self.assertIn("--ledger-gate-mode warn", self.stub_log.read_text())
         self.assertEqual(self._ledger_modes(), [])
 
@@ -396,26 +335,20 @@ class LedgerModeConfigTests(unittest.TestCase):
             capture_output=True, text=True, env=env,
         )
 
-    # --- 5.6: all five checkpoints reach one predicate ---
+    # --- 5.6: every checkpoint host reaches one predicate ---
 
-    def _five_host_commands(self) -> list[tuple[str, list[str], str, Path]]:
+    def _tracker_host_commands(self) -> list[tuple[str, list[str], str, Path]]:
         active = self.repo / "openspec" / "changes" / "demo-change"
         (active / "specs").mkdir(parents=True, exist_ok=True)
         (active / "proposal.md").write_text("# proposal\n")
         (active / "tasks.md").write_text("Depth: light\n")
         # pre-merge needs a conforming archive; the active folder stays for the
-        # path/plan hosts, so pre-merge grades a different, already-archived slug.
+        # path hosts, so pre-merge grades a different, already-archived slug.
         archived = self.repo / "openspec" / "changes" / "archive" / "2026-09-13-done-change"
         archived.mkdir(parents=True, exist_ok=True)
         (archived / "proposal.md").write_text("# proposal\n")
         (archived / "tasks.md").write_text("Depth: light\n")
         gate = self._stamped_tracker_gate("warn")
-        plan_event = json.dumps({
-            "event": "pre-tool-use",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(self.repo / "src" / "app.py")},
-            "cwd": str(self.repo),
-        })
         path_event = json.dumps({
             "event": "pre-tool-use",
             "tool_name": "Edit",
@@ -429,16 +362,11 @@ class LedgerModeConfigTests(unittest.TestCase):
             "cwd": str(self.repo),
         })
         return [
-            ("work-start", ["bash", str(self._stamped_plan_build_gate())], plan_event, active),
+            # No work-start host here: `ai-specs plan-build-gate` grades that
+            # checkpoint in process (internal/cli/planbuildgate*_test.go).
             ("apply-start", ["bash", str(gate)], path_event, active),
             ("pr-review", ["bash", str(gate)], shell_event, active),
-            (
-                "archive-close",
-                ["bash", str(gate), "--root", str(self.repo),
-                 "--checkpoint", "archive-close", "demo-change"],
-                "",
-                active,
-            ),
+            # No archive-close host: item closure is recorded by worktree-cleanup.
             (
                 "pre-merge",
                 ["bash", str(gate), "--root", str(self.repo),
@@ -448,32 +376,29 @@ class LedgerModeConfigTests(unittest.TestCase):
             ),
         ]
 
-    def test_work_start_blocks_while_tracker_hosts_report_advisory(self):
+    def test_tracker_hosts_report_advisory_verdicts(self):
         self._manifest(gate_mode="warn")
         env = self._env(STUB_DECISION="block", STUB_REASON="needs-item")
-        for checkpoint, cmd, payload, _ in self._five_host_commands():
+        for checkpoint, cmd, payload, _ in self._tracker_host_commands():
             with self.subTest(checkpoint=checkpoint):
                 r = subprocess.run(cmd, input=payload, capture_output=True, text=True, env=env)
-                if checkpoint == "work-start":
-                    self.assertNotEqual(r.returncode, 0, f"{checkpoint}: {r.stderr}")
-                else:
-                    self.assertEqual(
-                        r.returncode, 0,
-                        f"{checkpoint} is a Tracker checkpoint and must stay advisory: {r.stderr}",
-                    )
-                    self.assertIn(checkpoint, r.stderr,
-                                  "the advisory host still reports the verdict")
-                    self.assertIn("advisory", r.stderr.lower())
+                self.assertEqual(
+                    r.returncode, 0,
+                    f"{checkpoint} is a Tracker checkpoint and must stay advisory: {r.stderr}",
+                )
+                self.assertIn(checkpoint, r.stderr,
+                              "the advisory host still reports the verdict")
+                self.assertIn("advisory", r.stderr.lower())
         self.assertEqual(
             sorted(self._logged_checkpoints()),
-            ["apply-start", "archive-close", "pr-review", "pre-merge", "work-start"],
+            ["apply-start", "pr-review", "pre-merge"],
             self.stub_log.read_text(),
         )
 
-    def test_all_five_hosts_allow_on_the_same_verdict(self):
+    def test_all_tracker_hosts_allow_on_the_same_verdict(self):
         self._manifest(gate_mode="warn")
         env = self._env(STUB_DECISION="allow")
-        for checkpoint, cmd, payload, _ in self._five_host_commands():
+        for checkpoint, cmd, payload, _ in self._tracker_host_commands():
             with self.subTest(checkpoint=checkpoint):
                 r = subprocess.run(cmd, input=payload, capture_output=True, text=True, env=env)
                 self.assertEqual(r.returncode, 0, f"{checkpoint}: {r.stderr}")
@@ -482,7 +407,7 @@ class LedgerModeConfigTests(unittest.TestCase):
 
     def test_hosts_add_no_tracker_predicate(self):
         forbidden = ("is_valid_link", "RECOGNIZED", "card_id", "## Tracker")
-        for path in (PLAN_BUILD_GATE, TRACKER_GATE, GUARDIAN):
+        for path in (TRACKER_GATE, GUARDIAN):
             text = path.read_text()
             for token in forbidden:
                 with self.subTest(host=path.name, token=token):

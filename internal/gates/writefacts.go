@@ -17,7 +17,6 @@ package gates
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,8 +45,12 @@ type WriteFacts struct {
 	// against, so an absent base is not a fact the gate failed to observe.
 	Base   string
 	Unborn bool
-	// Production reports whether Target is inside the graded production scope.
+	// Production reports whether Target is product work: the one product predicate,
+	// loaded once for this collection and shared with the workstream fact and the
+	// divergence list.
 	Production bool
+	// Scope is that predicate: the planning trees and the project's own exclusions.
+	Scope ProductScope
 	// HasPlan and HasDelta are the change's artifacts: they make the tier and they
 	// are the exits R1 and R2 name.
 	HasPlan  bool
@@ -64,28 +67,42 @@ type WriteFacts struct {
 	// RiskTrailer reports a `Risk: item N` trailer in Base..HEAD (odd mode only,
 	// and only when a high-risk pattern is declared).
 	RiskTrailer bool
-	// Declared reports the standing `changes workstream` decision recorded in the
-	// plan ledger, and DeclaredReason is the reason that decision carries.
+	// Declared reports the standing `changes workstream` decision recorded in the plan
+	// ledger, and DeclaredReason is the reason that decision carries. DeclaredErr is set
+	// when the ledger could not be read at all: the grade then rests on the facts it
+	// could observe, and the verdict says so instead of silently reading "no
+	// declaration" out of a file nobody could open.
 	Declared       bool
 	DeclaredReason string
+	DeclaredErr    error
 	// Untracked is the product-path divergence the diff cannot see: a file the
 	// branch never added. It is collected only when nothing else already says
-	// "change", so a graded worktree pays no extra git call.
-	Untracked []string
+	// "change", so a graded worktree pays no extra git call. UntrackedKnown reports
+	// whether git answered that listing at all: an index nobody could read is not an
+	// empty one, so the worktree stays graded instead of passing for a workstream.
+	Untracked      []string
+	UntrackedKnown bool
 	// Workstream reports that this worktree is not a change (S16).
 	Workstream bool
 }
 
-// WriteFactsFor collects every fact of one pending write, once.
-func WriteFactsFor(repoRoot, mode, change, target string) WriteFacts {
+// WriteFactsFor collects every fact of one pending write, once. The optional base is
+// the ref the diff is graded against: the write gate omits it and keeps the project's
+// base, while a reader that knows the worktree's integration target passes it here so
+// every fact of the collection — the diff, the merge proof, the size of the change — is
+// read against the one base.
+func WriteFactsFor(repoRoot, mode, change, target string, base ...*string) WriteFacts {
 	facts := WriteFacts{
-		Mode:       mode,
-		Change:     change,
-		Target:     target,
-		Production: ProductPath(target),
-		Base:       BaseRef(repoRoot, nil),
-		Unborn:     !planbuild.RefExists(repoRoot, "HEAD"),
+		Mode:   mode,
+		Change: change,
+		Target: target,
+		Base:   BaseRef(repoRoot, baseOption(base)),
+		Unborn: !planbuild.RefExists(repoRoot, "HEAD"),
 	}
+	// One product predicate per root: the target, the workstream fact and every
+	// consumer of the collected facts read the same scope.
+	facts.Scope = LoadProductScope(repoRoot)
+	facts.Production = facts.Scope.Path(target)
 	if change != "" {
 		facts.HasPlan = planbuild.PlanIsValidForMode(repoRoot, mode, change)
 		facts.HasDelta = planbuild.HasDelta(repoRoot, mode, change)
@@ -172,30 +189,41 @@ func (f WriteFacts) Verdict() Verdict {
 // notes names the facts the collection could not observe, so a rule that could not
 // run is never indistinguishable from a rule that found nothing.
 func (f WriteFacts) notes() []string {
+	// A declaration the scope could not read is a note like any other: the product
+	// scope it would have changed is reported, never silently applied.
+	notes := append([]string(nil), f.Scope.Notes...)
+	if f.DeclaredErr != nil {
+		// The declaration is a fact this collection could not observe. Naming the file
+		// is what separates "this worktree is a change" from "the ledger the decision
+		// lives in could not be read".
+		notes = append(notes, fmt.Sprintf("the workstream declaration was not read: the plan "+
+			"ledger could not be loaded (%v), so this worktree is graded on its artifacts alone. "+
+			"Run `ai-specs changes workstream` to see the ledger's own error.", f.DeclaredErr))
+	}
 	switch {
 	case f.Base == "" && f.Unborn:
 		// A branch with no commit has nothing to compare against: silence is the
 		// honest answer, not a note about a base the project never had.
-		return nil
+		return notes
 	case f.Base == "":
-		return []string{"the diff was not graded: no base ref resolves in this root (no declared " +
-			"base_branch and none of the integration branch names exists), so there is no diff to grade " +
-			"and no declared high-risk pattern could be read. Fetch the base branch or declare " +
-			"[recipes.git-pr-flow.config] base_branch; the pending target is still graded."}
+		return append(notes, "the diff was not graded: no base ref resolves in this root (no declared "+
+			"base_branch and none of the integration branch names exists), so there is no diff to grade "+
+			"and no declared high-risk pattern could be read. Fetch the base branch or declare "+
+			"[recipes.git-pr-flow.config] base_branch; the pending target is still graded.")
 	case !f.DiffKnown:
-		return []string{fmt.Sprintf("the diff was not graded: `git diff` against `%s` produced no "+
+		return append(notes, fmt.Sprintf("the diff was not graded: `git diff` against `%s` produced no "+
 			"usable answer (a shallow clone, or no such history in this root). The pending target is "+
-			"still graded.", f.Base)}
+			"still graded.", f.Base))
 	}
-	return nil
+	return notes
 }
 
 // GradedPath reports whether the write gate grades a repository-relative path.
 // Agent configuration and planning artifacts are not graded — the gitignored
 // `.claude` files, the change trees and the plan documents — and everything else is,
 // including the canonical spec tree, which promotion writes and a hand write may not.
-// It is the one scope predicate: the pending target and the diff are both read
-// through it, while the work-start checkpoint keys off ProductPath alone.
+// It is the rule half of the scope: the pending target and the diff are both read
+// through it, and ProductScope is the product half the work-start checkpoint keys off.
 func GradedPath(rel string) bool {
 	if AgentConfigPath(rel) {
 		return false
@@ -230,38 +258,28 @@ func AgentConfigPath(rel string) bool {
 	return false
 }
 
-// ProductPath reports whether a repository-relative path is inside the graded
-// production scope, which PLAN_BUILD_GATE_PATHS overrides.
-func ProductPath(rel string) bool {
-	dirs := os.Getenv(ProductDirsEnv)
-	if strings.ReplaceAll(dirs, " ", "") == "" {
-		dirs = ProductDirs
-	}
-	first, _, _ := strings.Cut(rel, "/")
-	for _, dir := range strings.Fields(dirs) {
-		if first == dir {
-			return true
-		}
-	}
-	return false
-}
-
 // observeWorkstream reads the two facts a diff cannot answer: the standing
 // declaration in the plan ledger, and the product paths the branch never added.
 // The untracked call is paid only when no other fact already says "change" (T3
 // L4), and an unreadable index is not an empty one: silence keeps the worktree
 // graded.
 func (f *WriteFacts) observeWorkstream(repoRoot string) {
-	f.Declared, f.DeclaredReason = planledger.Workstream(repoRoot)
+	f.Declared, f.DeclaredReason, f.DeclaredErr = planledger.Workstream(repoRoot)
+	if f.DeclaredErr != nil {
+		// An unreadable ledger declares nothing: the worktree stays graded, and the
+		// verdict carries the reason (see notes).
+		f.Declared, f.DeclaredReason = false, ""
+	}
 	if f.Change == "" || f.HasPlan || f.HasDelta || f.Declared || !f.DiffKnown {
 		return
 	}
 	untracked, ok := planbuild.UntrackedPaths(repoRoot)
+	f.UntrackedKnown = ok
 	if !ok {
 		return
 	}
 	for _, path := range untracked {
-		if ProductPath(path) {
+		if f.Scope.Path(path) {
 			f.Untracked = append(f.Untracked, path)
 		}
 	}
@@ -269,9 +287,9 @@ func (f *WriteFacts) observeWorkstream(repoRoot string) {
 
 // isWorkstream is the S16 fact: a worktree with no artifact, no product-path
 // divergence and no standing declaration is not a change at all. It is
-// conservative — an unpaired branch, an unanswerable diff, any product divergence
-// keeps the worktree graded — and an artifact outranks the declaration, so no
-// recorded decision can hide a plan or a delta.
+// conservative — an unpaired branch, an unanswerable diff, an unanswerable untracked
+// listing, any product divergence keeps the worktree graded — and an artifact outranks
+// the declaration, so no recorded decision can hide a plan or a delta.
 func (f WriteFacts) isWorkstream() bool {
 	if f.Change == "" || f.HasPlan || f.HasDelta {
 		return false
@@ -279,11 +297,11 @@ func (f WriteFacts) isWorkstream() bool {
 	if f.Declared {
 		return true
 	}
-	if !f.DiffKnown {
+	if !f.DiffKnown || !f.UntrackedKnown {
 		return false
 	}
 	for _, entry := range f.Diff {
-		if ProductPath(entry.Path) {
+		if f.Scope.Path(entry.Path) {
 			return false
 		}
 	}
