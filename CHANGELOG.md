@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.3] — 2026-12-01
+
+### Fixed
+- The worktree gate's ledger store lock waits on a 2 s wall-clock budget instead of five 20 ms
+  attempts. A contended writer could exhaust the old ~100 ms budget while another holder was inside
+  the critical section (two loads, a backup pass, an `fsync` and a `rename`), which failed the
+  `v0.30.2` release CI with `ledger: store lock timeout` and left that tag without assets. The wait
+  is still bounded and still fails closed with the same error; only the budget changed. DW3's
+  "writes are rare" premise no longer held: the store now also carries decisions, tracker state,
+  targets and cleanup, and several worktrees share one git common directory.
+
 ## [0.30.2] — 2026-12-01
 
 ### Changed
