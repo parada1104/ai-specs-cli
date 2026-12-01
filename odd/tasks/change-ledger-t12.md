@@ -31,34 +31,19 @@ it is the immediate predecessor and it re-carried its leftovers here.
 
 ## Allowed edit surfaces
 
-To be confirmed when T12 starts (expected: `VERSION`, `CHANGELOG.md`, `bin/SHA256SUMS`, the
-version-pinning goldens, `ai-specs/.ai-specs.lock` and synced targets, `odd/tasks/change-ledger-t12.md`).
+- `odd/tasks/change-ledger-t12.md`
+- `odd/specs/plan-build-flow/spec.md`
+- `odd/changes/change-ledger-t12/**`
+- `odd/changes/archive/2026-12-01-{artifact-scope,plan-build-odd-companion}/**`
+- `openspec/specs/plan-build-flow/**` (removed by the T12.5 rename)
+- `internal/gates/docs_contract_test.go`
+- `ai-specs/.ai-specs.lock`, `CHANGELOG.md` and the root `.gitignore` (the lock-only PR)
+
+Not T12's: `VERSION`, `bin/SHA256SUMS` and the three version-pinning goldens, which shipped with
+the 0.30.x releases (T12.1).
 
 ## Log
 
-- **L5** — Robert, 2026-12-01, verbatim: «Robert decidió la Opción A: mover
-  openspec/specs/plan-build-flow a odd/specs/plan-build-flow (git mv en un commit propio, sin
-  editar contenido), luego promover+archivar artifact-scope y después plan-build-odd-companion.»
-  And on the three open questions: «(1) odd/changes/artifact-scope/ y
-  odd/changes/archive/2026-12-01-artifact-scope/ tienen el spec idéntico (diff vacío): deja una
-  sola fuente, promueve una vez y retira la copia activa en la misma unidad. (2) Los 2 MODIFIED
-  de odd-companion (Pre-tool-use artifact gate hook; Promotion and archive ownership) ya existen
-  con ese nombre en el canónico: son ediciones en sitio, no renombres; el total esperado es
-  31+3+3 = 37 requisitos sin duplicados; si el conteo no da 37, detente y repórtame.
-  (3) compose.go:55 como follow-up, de acuerdo.»
-- **L6** — Execution evidence. The collision rule refused `specs promote artifact-scope` while
-  `plan-build-odd-companion` was still active, so the odd-companion delta was moved aside for
-  the duration of one command and restored before committing; the working tree never committed
-  the intermediate state. Counts observed: 31 (after the rename) → 34 (artifact-scope, +113
-  lines, 0 deletions, no duplicate headings) → 37 (odd-companion: 3 ADDED, 2 MODIFIED replaced
-  in place, 219 insertions / 36 deletions); the new requirements land before the
-  `## Acceptance Criteria (test map)` section, which survives. The archived bootleg
-  `artifact-scope` copy was kept and the active folder removed with `git rm`, because
-  `changes archive` refuses a change that already has a dated archive.
-- **L7** — Delivery shape. Past the ~400-line slice (570 authored lines in 4 commits), the
-  boundary is recorded here: PR 1 carries this plan, the rename and both promotions, because a
-  canonical spec split across PRs would be a fork; its size is composed spec text, not
-  hand-written logic. PR 2 carries the lock-only sync (S15), PR 3 the 0.28.0 oracle refresh.
 - **L1** — Mandate, verbatim (Robert, for T11; same shape per unit): «implementar → GREEN →
   commit → validar con flujo real y RED → revisión nativa; si se traba (paso de validación,
   presupuesto de diff, etc.) no insistas: avísame con la línea LISTO REVISAR-T11 y reviso yo.
@@ -114,3 +99,37 @@ version-pinning goldens, `ai-specs/.ai-specs.lock` and synced targets, `odd/task
   `tests/parity/goldens/**`; a release branches from the ref that CONTAINS the bump and moves
   `bin/SHA256SUMS` plus the three version-pinning goldens; the installed binary syncs with its
   own embedded catalog, so check a post-release sync diff does not revert unit text.
+- **L5** — Robert, 2026-12-01, verbatim: «Robert decidió la Opción A: mover
+  openspec/specs/plan-build-flow a odd/specs/plan-build-flow (git mv en un commit propio, sin
+  editar contenido), luego promover+archivar artifact-scope y después plan-build-odd-companion.»
+  And on the three open questions: «(1) odd/changes/artifact-scope/ y
+  odd/changes/archive/2026-12-01-artifact-scope/ tienen el spec idéntico (diff vacío): deja una
+  sola fuente, promueve una vez y retira la copia activa en la misma unidad. (2) Los 2 MODIFIED
+  de odd-companion (Pre-tool-use artifact gate hook; Promotion and archive ownership) ya existen
+  con ese nombre en el canónico: son ediciones en sitio, no renombres; el total esperado es
+  31+3+3 = 37 requisitos sin duplicados; si el conteo no da 37, detente y repórtame.
+  (3) compose.go:55 como follow-up, de acuerdo.»
+- **L6** — Execution evidence. The collision rule refused `specs promote artifact-scope` while
+  `plan-build-odd-companion` was still active, so the odd-companion delta was moved aside for
+  the duration of one command and restored before committing; the working tree never committed
+  the intermediate state. Counts observed: 31 (after the rename) → 34 (artifact-scope, +113
+  lines, 0 deletions, no duplicate headings) → 37 (odd-companion: 3 ADDED, 2 MODIFIED replaced
+  in place, 219 insertions / 36 deletions); the new requirements land before the
+  `## Acceptance Criteria (test map)` section, which survives. The archived bootleg
+  `artifact-scope` copy was kept and the active folder removed with `git rm`, because
+  `changes archive` refuses a change that already has a dated archive.
+- **L7** — Delivery shape. Past the ~400-line slice (570 authored lines in 4 commits), the
+  boundary is recorded here: PR 1 carries this plan, the rename and both promotions, because a
+  canonical spec split across PRs would be a fork; its size is composed spec text, not
+  hand-written logic. PR 2 carries the lock-only sync (S15), PR 3 the 0.28.0 oracle refresh.
+- **L8** — Two independent verifications rejected the candidate before delivery. First: a live
+  consumer still pinned the old tree, `internal/gates/docs_contract_test.go:84` building
+  `openspec/specs/plan-build-flow/spec.md` by parts, so four `TestDocsContractPlanBuild*` tests
+  failed. Second: the plan-build gate and the pre-merge guardian refused the branch with R1/R-a
+  ("the branch modifies the canonical spec … but the change change-ledger-t12 carries no delta"),
+  because the promotions came from two archived deltas that the guardian does not credit to this
+  change. Both are fixed the way the gate itself prescribes: this change now carries its own delta
+  under `odd/changes/change-ledger-t12/specs/plan-build-flow/spec.md` (the union of the two promoted
+  deltas, verbatim), and the docs contract test reads `odd/specs/plan-build-flow/spec.md`. Promotion
+  idempotency was verified independently before this: rerunning `specs promote` reports "already
+  canonical" for all eight requirements and changes 0 bytes.
