@@ -116,3 +116,9 @@ plans `odd/tasks/artifact-scope-t<N>.md`. Delta: `odd/changes/artifact-scope/spe
   `odd/tasks/change-ledger-v2.md` T12 (T10 L9) — not this change's to make. T5 therefore
   delivers the docs, the runbook, the SKILL/README rule and the CHANGELOG entry, and the
   promotion is carried as one unit after that decision.
+- **L6** — Robert's decision on L5 (2026-12-01): keep the promotion deferred («Dejarlo
+  diferido (estado actual)»). The delta stays in `odd/changes/artifact-scope/`, the
+  companion change is not touched, and no second canonical `plan-build-flow` tree is
+  created. The promotion is one unit to run after the odd↔openspec canonical decision
+  (change-ledger-v2 T12 / T10 L9); until then the change carries its delta as evidence and
+  `ai-specs gates premerge` reports `OK (light, change artifact-scope-t5)`.
