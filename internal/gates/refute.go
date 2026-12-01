@@ -36,7 +36,7 @@ const WorktreeFlowRecipeID = "worktree-flow"
 // when it declares none. The base ref resolution below is the other name the repo
 // already has, so a caller that wants "the branch changes merge into" reads both.
 func IntegrationBranch(root string) string {
-	manifest, err := config.LoadManifest(planbuild.ManifestPath(root))
+	manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root))
 	if err != nil {
 		return ""
 	}
@@ -95,7 +95,7 @@ func BaseRef(root string, flag *string) string {
 		return *flag
 	}
 	base := "development"
-	if manifest, err := config.LoadManifest(planbuild.ManifestPath(root)); err == nil {
+	if manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root)); err == nil {
 		if _, _, cfg := config.RecipeConfigState(manifest, GitPRRecipeID); cfg != nil {
 			if value, ok := config.LookupNestedConfig(cfg, "base_branch"); ok {
 				if declared, isString := value.(string); isString && declared != "" {

@@ -44,7 +44,7 @@ type ProductScope struct {
 // manifest or key declares nothing, which is an answer: the product scope is then
 // every graded path outside the planning trees.
 func LoadProductScope(root string) ProductScope {
-	manifest, err := config.LoadManifest(planbuild.ManifestPath(root))
+	manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root))
 	if err != nil {
 		return ProductScope{}
 	}

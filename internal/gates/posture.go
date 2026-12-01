@@ -70,7 +70,7 @@ func (p Posture) Requires(checkpoint string) bool {
 // key declares nothing, which is an answer: advise everywhere and the CLI thresholds.
 func LoadPosture(root string) Posture {
 	posture := Posture{Thresholds: DefaultThresholds}
-	manifest, err := config.LoadManifest(planbuild.ManifestPath(root))
+	manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root))
 	if err != nil {
 		// A project that never wrote the manifest declares nothing, which is an answer.
 		// One whose manifest exists but cannot be read may well have opted into
