@@ -907,8 +907,8 @@ func TestApplyWriteHeldLockTimesOutFailsClosed(t *testing.T) {
 	if !errors.Is(err, ErrLockTimeout) {
 		t.Fatalf("held-lock error = %v, want ErrLockTimeout", err)
 	}
-	if elapsed < 20*time.Millisecond || elapsed > time.Second {
-		t.Fatalf("lock timeout took %v, want a bounded ~100 ms wait", elapsed)
+	if elapsed < lockBudget || elapsed > lockBudget+time.Second {
+		t.Fatalf("lock timeout took %v, want the %v budget", elapsed, lockBudget)
 	}
 	t.Logf("lock timeout elapsed %v", elapsed)
 	if before != pairBytes(t, path) {

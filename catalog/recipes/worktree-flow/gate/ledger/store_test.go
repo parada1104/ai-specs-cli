@@ -605,12 +605,11 @@ func TestAdvisoryCeilingDoesNotCompact(t *testing.T) {
 }
 
 // TestConcurrentAppendDoesNotLoseDecisions pins the atomic replace + lock
-// contract for two concurrent appenders. A bounded lock may time out under load
-// (fail closed, DW3), so the test asserts the contract, not machine speed: the
-// only allowed failure is ErrLockTimeout, the file is always a complete parseable
-// store, no decision is silently lost (each is present or its appender reported
-// the timeout), no temp residue remains, and a failed-closed decision succeeds on
-// retry, proving the store is not wedged.
+// contract for two concurrent appenders: with the DW3-revised budget both land
+// their decision, and the file is always a complete, parseable store with no temp
+// residue. A budget that a loaded runner can exhaust would make this flaky again;
+// the fail-closed path is pinned separately by
+// TestApplyWriteHeldLockTimesOutFailsClosed.
 func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 	path := StorePath(filepath.Join(t.TempDir(), ".git"))
 	id := ident("slug")
@@ -648,32 +647,16 @@ func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 	}
 	landed := 1 // the open decision
 	for i, checkpoint := range checkpoints {
-		if errs[i] != nil && !errors.Is(errs[i], ErrLockTimeout) {
-			t.Fatalf("append %s: %v, want nil or ErrLockTimeout", checkpoint, errs[i])
+		if errs[i] != nil {
+			t.Fatalf("append %s: %v (the %v budget must absorb a concurrent writer)", checkpoint, errs[i], lockBudget)
 		}
-		has := view.HasOptOut(id.Key(), checkpoint)
-		if errs[i] == nil && !has {
+		if !view.HasOptOut(id.Key(), checkpoint) {
 			t.Fatalf("lost decision for checkpoint %s: %+v", checkpoint, primary.Decisions)
 		}
-		if has {
-			landed++
-		}
+		landed++
 	}
 	if len(primary.Decisions) != landed {
 		t.Fatalf("decisions = %d, want %d (no torn or duplicate row): %+v", len(primary.Decisions), landed, primary.Decisions)
-	}
-
-	// A fail-closed appender retries once the lock is free and the decision lands.
-	for i, checkpoint := range checkpoints {
-		if errs[i] == nil {
-			continue
-		}
-		if err := persist(i, checkpoint); err != nil {
-			t.Fatalf("retry %s after lock timeout: %v", checkpoint, err)
-		}
-		if !loadFile(t, StoreAt(path)).View().HasOptOut(id.Key(), checkpoint) {
-			t.Fatalf("retried decision for %s did not land", checkpoint)
-		}
 	}
 
 	residue, err := filepath.Glob(filepath.Join(filepath.Dir(path), "state.json.tmp.*"))

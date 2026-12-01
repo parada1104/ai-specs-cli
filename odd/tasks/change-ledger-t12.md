@@ -133,3 +133,19 @@ the 0.30.x releases (T12.1).
   deltas, verbatim), and the docs contract test reads `odd/specs/plan-build-flow/spec.md`. Promotion
   idempotency was verified independently before this: rerunning `specs promote` reports "already
   canonical" for all eight requirements and changes 0 bytes.
+
+- **L9** — Robert, on #653, verbatim: «El diff deja el mismo presupuesto de 100 ms (solo cambia el
+  sondeo a 5 ms) y relaja el test para aceptar ErrLockTimeout. Eso arregla el CI, pero en uso real
+  sigue fallando cerrado ante cualquier contención de más de 100 ms: hoy el store lo escriben más
+  caminos que cuando se fijó DW3 (decisiones, tracker, checkpoints, cleanup) y varios worktrees en
+  paralelo comparten el mismo git common dir, y el propio CI demostró que la sección crítica con
+  fsync supera 100 ms bajo carga. La premisa de DW3 («writes are rare») ya no se cumple. Decisión
+  técnica mía: sube el presupuesto de reloj a 2 s con sondeo de 10 ms, manteniendo el fallo cerrado y
+  el ErrLockTimeout.» DW3 is therefore **revised by this evidence**: `lockBudget` is 2 s, `lockPoll`
+  10 ms, `ErrLockTimeout` unchanged. Evidence that it breaks nothing: every `withStoreLock` holder is
+  a ledger write (`PersistDecision`, `ApplyWrite`, `RecordTarget`, `RecordPlanDecision`,
+  `CloseBranchItem`), the pre-tool-use grade path reads without the lock, no canonical spec states
+  the old budget, and the only test pinning the cap was
+  `catalog/recipes/worktree-flow/gate/ledger/write_test.go:910`. With the new budget
+  `TestConcurrentAppendDoesNotLoseDecisions` requires both concurrent appends to land again (stable at
+  `-race -count=50`), so the release flake is fixed at the budget, not by relaxing the assertion.

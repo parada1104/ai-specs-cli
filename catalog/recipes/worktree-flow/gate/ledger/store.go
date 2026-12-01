@@ -55,10 +55,17 @@ const (
 	// ScopeLifecycle is the scope of every opt-out this build writes.
 	ScopeLifecycle = "lifecycle"
 
-	// lockBudget/lockPoll bound every lock acquisition (DW3): a ~100 ms wall-clock
-	// deadline polled every 5 ms.
-	lockBudget = 100 * time.Millisecond
-	lockPoll   = 5 * time.Millisecond
+	// lockBudget/lockPoll bound every lock acquisition (DW3, revised): a 2 s
+	// wall-clock deadline polled every 10 ms, still failing closed with
+	// ErrLockTimeout. DW3 sized this at ~100 ms when the store was written only by
+	// rare checkpoints. It now also carries decisions, tracker state, targets and
+	// cleanup, several worktrees share one git common dir, and CI showed the
+	// critical section (two Loads, backup, fsync, rename) outlasting 100 ms under
+	// load. The grade path still fails open and never takes this lock, and every
+	// caller of it is a ledger write, so the longer budget costs only a contended
+	// writer's wait.
+	lockBudget = 2 * time.Second
+	lockPoll   = 10 * time.Millisecond
 )
 
 // Ledger errors.
@@ -612,9 +619,10 @@ func (s Store) OverCeiling() bool {
 }
 
 // withStoreLock serializes read-modify-write access to the ledger file with a
-// BOUNDED non-blocking acquisition: a 100 ms wall-clock deadline measured from the
-// first attempt, polled every 5 ms (so a holder releasing early is noticed within
-// one poll, not one 20 ms step), then ErrLockTimeout (~100 ms cap, DW3). The lock is "<store>.lock", the name 0.28.0
+// BOUNDED non-blocking acquisition: a 2 s wall-clock deadline measured from the
+// first attempt, polled every 10 ms (so a holder releasing early is noticed within
+// one poll, not one 20 ms step), then ErrLockTimeout (DW3, revised: see the
+// lockBudget comment). The lock is "<store>.lock", the name 0.28.0
 // already takes for the same file, so an installed 0.28.0 and this build exclude each
 // other. T5 needs no exclusion: it writes ledgers/tracker.json, never this file.
 func withStoreLock(path string, fn func() error) error {
