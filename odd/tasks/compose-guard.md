@@ -9,10 +9,10 @@
 
 | ID | Spec | Tarea | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1 | Normalize the canonical text once so the parsed offsets and the edited text are the same string | internal/specs/compose.go | pending |
-| T2 | S2 | Thread the canonical tree label from the promoter into the blockers | internal/specs/compose.go | pending |
-| T3 | S2 | Pass the mode's canonical label from the promote path | internal/specs/promote.go | pending |
-| T4 | S1, S2 | Pin the regression and the odd-label message | internal/specs/compose_test.go | pending |
+| T1 | S1 | Normalize the canonical text once so the parsed offsets and the edited text are the same string | internal/specs/compose.go | fddd4ec7 |
+| T2 | S2 | Thread the canonical tree label from the promoter into the blockers | internal/specs/compose.go | fddd4ec7 |
+| T3 | S2 | Pass the mode's canonical label from the promote path | internal/specs/promote.go | fddd4ec7 |
+| T4 | S1, S2 | Pin the regression and the odd-label message | internal/specs/compose_test.go | fddd4ec7 |
 
 ## Verification
 
