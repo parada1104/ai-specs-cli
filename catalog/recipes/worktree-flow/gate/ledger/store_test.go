@@ -605,8 +605,12 @@ func TestAdvisoryCeilingDoesNotCompact(t *testing.T) {
 }
 
 // TestConcurrentAppendDoesNotLoseDecisions pins the atomic replace + lock
-// contract: two concurrent appenders both land their decision, and the file is
-// always a complete, parseable store with no temp residue.
+// contract for two concurrent appenders. A bounded lock may time out under load
+// (fail closed, DW3), so the test asserts the contract, not machine speed: the
+// only allowed failure is ErrLockTimeout, the file is always a complete parseable
+// store, no decision is silently lost (each is present or its appender reported
+// the timeout), no temp residue remains, and a failed-closed decision succeeds on
+// retry, proving the store is not wedged.
 func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 	path := StorePath(filepath.Join(t.TempDir(), ".git"))
 	id := ident("slug")
@@ -617,34 +621,58 @@ func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	persist := func(i int, checkpoint string) error {
+		_, err := PersistDecision(StoreAt(path), id.Key(), DecisionRequest{
+			Checkpoint: checkpoint, Kind: DecisionOptOut, Choice: "continue",
+		}, t0.Add(time.Duration(i)*time.Minute))
+		return err
+	}
+
 	checkpoints := []string{"apply-start", "pre-merge"}
+	errs := make([]error, len(checkpoints))
 	var wg sync.WaitGroup
 	for i, checkpoint := range checkpoints {
 		wg.Add(1)
 		go func(i int, checkpoint string) {
 			defer wg.Done()
-			if _, err := PersistDecision(StoreAt(path), id.Key(), DecisionRequest{
-				Checkpoint: checkpoint, Kind: DecisionOptOut, Choice: "continue",
-			}, t0.Add(time.Duration(i)*time.Minute)); err != nil {
-				t.Errorf("append %s: %v", checkpoint, err)
-			}
+			errs[i] = persist(i, checkpoint)
 		}(i, checkpoint)
 	}
 	wg.Wait()
 
-	loaded := loadFile(t, StoreAt(path))
-	view := loaded.View()
+	// The store is complete and parseable after any outcome.
+	view := loadFile(t, StoreAt(path)).View()
 	primary, err := view.Primary(id.Key())
 	if err != nil {
 		t.Fatalf("primary after concurrent appends: %v", err)
 	}
-	// One open decision + two concurrent opt-outs, none lost.
-	if len(primary.Decisions) != len(checkpoints)+1 {
-		t.Fatalf("decisions = %d, want %d: %+v", len(primary.Decisions), len(checkpoints)+1, primary.Decisions)
-	}
-	for _, checkpoint := range checkpoints {
-		if !view.HasOptOut(id.Key(), checkpoint) {
+	landed := 1 // the open decision
+	for i, checkpoint := range checkpoints {
+		if errs[i] != nil && !errors.Is(errs[i], ErrLockTimeout) {
+			t.Fatalf("append %s: %v, want nil or ErrLockTimeout", checkpoint, errs[i])
+		}
+		has := view.HasOptOut(id.Key(), checkpoint)
+		if errs[i] == nil && !has {
 			t.Fatalf("lost decision for checkpoint %s: %+v", checkpoint, primary.Decisions)
+		}
+		if has {
+			landed++
+		}
+	}
+	if len(primary.Decisions) != landed {
+		t.Fatalf("decisions = %d, want %d (no torn or duplicate row): %+v", len(primary.Decisions), landed, primary.Decisions)
+	}
+
+	// A fail-closed appender retries once the lock is free and the decision lands.
+	for i, checkpoint := range checkpoints {
+		if errs[i] == nil {
+			continue
+		}
+		if err := persist(i, checkpoint); err != nil {
+			t.Fatalf("retry %s after lock timeout: %v", checkpoint, err)
+		}
+		if !loadFile(t, StoreAt(path)).View().HasOptOut(id.Key(), checkpoint) {
+			t.Fatalf("retried decision for %s did not land", checkpoint)
 		}
 	}
 

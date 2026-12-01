@@ -910,6 +910,7 @@ func TestApplyWriteHeldLockTimesOutFailsClosed(t *testing.T) {
 	if elapsed < 20*time.Millisecond || elapsed > time.Second {
 		t.Fatalf("lock timeout took %v, want a bounded ~100 ms wait", elapsed)
 	}
+	t.Logf("lock timeout elapsed %v", elapsed)
 	if before != pairBytes(t, path) {
 		t.Fatal("a lock-timeout write must leave the store byte-identical")
 	}

@@ -55,9 +55,10 @@ const (
 	// ScopeLifecycle is the scope of every opt-out this build writes.
 	ScopeLifecycle = "lifecycle"
 
-	// lockAttempts/lockBackoff bound every lock acquisition (DW3): ~100 ms total.
-	lockAttempts = 5
-	lockBackoff  = 20 * time.Millisecond
+	// lockBudget/lockPoll bound every lock acquisition (DW3): a ~100 ms wall-clock
+	// deadline polled every 5 ms.
+	lockBudget = 100 * time.Millisecond
+	lockPoll   = 5 * time.Millisecond
 )
 
 // Ledger errors.
@@ -611,8 +612,9 @@ func (s Store) OverCeiling() bool {
 }
 
 // withStoreLock serializes read-modify-write access to the ledger file with a
-// BOUNDED non-blocking acquisition: 5 attempts with a 20 ms backoff, then
-// ErrLockTimeout (~100 ms cap, DW3). The lock is "<store>.lock", the name 0.28.0
+// BOUNDED non-blocking acquisition: a 100 ms wall-clock deadline measured from the
+// first attempt, polled every 5 ms (so a holder releasing early is noticed within
+// one poll, not one 20 ms step), then ErrLockTimeout (~100 ms cap, DW3). The lock is "<store>.lock", the name 0.28.0
 // already takes for the same file, so an installed 0.28.0 and this build exclude each
 // other. T5 needs no exclusion: it writes ledgers/tracker.json, never this file.
 func withStoreLock(path string, fn func() error) error {
@@ -626,20 +628,19 @@ func withStoreLock(path string, fn func() error) error {
 	}
 	defer lock.Close()
 
-	acquired := false
-	for attempt := 0; attempt < lockAttempts; attempt++ {
+	deadline := time.Now().Add(lockBudget)
+	for {
 		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
-			acquired = true
 			break
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
 			return err
 		}
-		time.Sleep(lockBackoff)
-	}
-	if !acquired {
-		return ErrLockTimeout
+		if !time.Now().Before(deadline) {
+			return ErrLockTimeout
+		}
+		time.Sleep(lockPoll)
 	}
 	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	return fn()
