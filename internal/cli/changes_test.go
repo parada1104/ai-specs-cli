@@ -47,11 +47,13 @@ func changesWrite(t *testing.T, path, content string) {
 }
 
 // changesOddRepo is a real git repository in odd mode: the Gentle AI state
-// directory under the common dir is what ResolveRepo probes.
+// directory under the common dir is what ResolveRepo probes. The initial branch is
+// pinned: the fixture asserts on `main`, and a runner whose `init.defaultBranch` is
+// `master` would otherwise build a repository the assertions cannot read.
 func changesOddRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "-C", root, "init", "-q", "-b", "main").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v (%s)", err, out)
 	}
 	if err := os.MkdirAll(filepath.Join(root, ".git", "gentle-ai"), 0o755); err != nil {
