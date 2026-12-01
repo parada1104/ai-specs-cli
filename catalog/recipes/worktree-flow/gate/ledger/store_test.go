@@ -605,8 +605,11 @@ func TestAdvisoryCeilingDoesNotCompact(t *testing.T) {
 }
 
 // TestConcurrentAppendDoesNotLoseDecisions pins the atomic replace + lock
-// contract: two concurrent appenders both land their decision, and the file is
-// always a complete, parseable store with no temp residue.
+// contract for two concurrent appenders: with the DW3-revised budget both land
+// their decision, and the file is always a complete, parseable store with no temp
+// residue. A budget that a loaded runner can exhaust would make this flaky again;
+// the fail-closed path is pinned separately by
+// TestApplyWriteHeldLockTimesOutFailsClosed.
 func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 	path := StorePath(filepath.Join(t.TempDir(), ".git"))
 	id := ident("slug")
@@ -617,35 +620,43 @@ func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	persist := func(i int, checkpoint string) error {
+		_, err := PersistDecision(StoreAt(path), id.Key(), DecisionRequest{
+			Checkpoint: checkpoint, Kind: DecisionOptOut, Choice: "continue",
+		}, t0.Add(time.Duration(i)*time.Minute))
+		return err
+	}
+
 	checkpoints := []string{"apply-start", "pre-merge"}
+	errs := make([]error, len(checkpoints))
 	var wg sync.WaitGroup
 	for i, checkpoint := range checkpoints {
 		wg.Add(1)
 		go func(i int, checkpoint string) {
 			defer wg.Done()
-			if _, err := PersistDecision(StoreAt(path), id.Key(), DecisionRequest{
-				Checkpoint: checkpoint, Kind: DecisionOptOut, Choice: "continue",
-			}, t0.Add(time.Duration(i)*time.Minute)); err != nil {
-				t.Errorf("append %s: %v", checkpoint, err)
-			}
+			errs[i] = persist(i, checkpoint)
 		}(i, checkpoint)
 	}
 	wg.Wait()
 
-	loaded := loadFile(t, StoreAt(path))
-	view := loaded.View()
+	// The store is complete and parseable after any outcome.
+	view := loadFile(t, StoreAt(path)).View()
 	primary, err := view.Primary(id.Key())
 	if err != nil {
 		t.Fatalf("primary after concurrent appends: %v", err)
 	}
-	// One open decision + two concurrent opt-outs, none lost.
-	if len(primary.Decisions) != len(checkpoints)+1 {
-		t.Fatalf("decisions = %d, want %d: %+v", len(primary.Decisions), len(checkpoints)+1, primary.Decisions)
-	}
-	for _, checkpoint := range checkpoints {
+	landed := 1 // the open decision
+	for i, checkpoint := range checkpoints {
+		if errs[i] != nil {
+			t.Fatalf("append %s: %v (the %v budget must absorb a concurrent writer)", checkpoint, errs[i], lockBudget)
+		}
 		if !view.HasOptOut(id.Key(), checkpoint) {
 			t.Fatalf("lost decision for checkpoint %s: %+v", checkpoint, primary.Decisions)
 		}
+		landed++
+	}
+	if len(primary.Decisions) != landed {
+		t.Fatalf("decisions = %d, want %d (no torn or duplicate row): %+v", len(primary.Decisions), landed, primary.Decisions)
 	}
 
 	residue, err := filepath.Glob(filepath.Join(filepath.Dir(path), "state.json.tmp.*"))
