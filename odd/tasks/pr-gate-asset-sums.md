@@ -12,10 +12,10 @@
 
 | ID | Spec | Tarea | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1, S2, S4 | Add the manifest-declared asset-sums refutation that reads the diff | internal/gates/assetsums.go | pending |
-| T2 | S1 | Wire the refutation into the shared diff refutations of both modes | internal/gates/refute.go | pending |
-| T3 | S2 | Declare asset_roots and asset_sums for this project | ai-specs/ai-specs.toml | pending |
-| T4 | S1, S3, S5 | Pin the block, the pass and the undeclared-project cases with tests | internal/gates/assetsums_test.go | pending |
+| T1 | S1, S2, S4 | Add the manifest-declared asset-sums refutation that reads the diff | internal/gates/assetsums.go | 3474c97d |
+| T2 | S1 | Wire the refutation into the shared diff refutations of both modes | internal/gates/refute.go | 3474c97d |
+| T3 | S2 | Declare asset_roots and asset_sums for this project | ai-specs/ai-specs.toml | 3474c97d |
+| T4 | S1, S3, S5 | Pin the block, the pass and the undeclared-project cases with tests | internal/gates/assetsums_test.go | 3474c97d |
 
 ## Verification
 
