@@ -50,7 +50,7 @@ Options:
                       positional <slug> wins over it. Without either, the change
                       is the folder paired by the branch, or the only active one.
   --base <ref>        Ref the branch is diffed against by the objective
-                      refutations (R-a, R-b) of a none change. Default: the
+                      refutations (R-a, R-b, R-c) of a change. Default: the
                       project's [recipes.git-pr-flow.config] base_branch, tried
                       as origin/<base>, <base>, then main or master. CI passes
                       the pull request's base sha here.
