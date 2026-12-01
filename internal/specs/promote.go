@@ -90,8 +90,9 @@ func activeDomainCollisions(changesBase, slug string, domains map[string]bool) [
 }
 
 // planDomains composes every delta of one change folder without writing. The
-// canonical tree is the caller's, so the same composer serves both modes.
-func planDomains(folder, specsBase string, allowRemoved bool) ([]DomainPlan, []string) {
+// canonical tree is the caller's, so the same composer serves both modes;
+// canonicalTree is that tree's label, used in the blockers.
+func planDomains(folder, specsBase, canonicalTree string, allowRemoved bool) ([]DomainPlan, []string) {
 	deltas, blockers := deltaSpecs(folder)
 	if len(deltas) == 0 {
 		return nil, blockers
@@ -124,7 +125,7 @@ func planDomains(folder, specsBase string, allowRemoved bool) ([]DomainPlan, []s
 				pair.domain, readErr))
 			continue
 		}
-		composition := Compose(canonicalText, deltaText, pair.domain, allowRemoved)
+		composition := Compose(canonicalText, deltaText, pair.domain, canonicalTree, allowRemoved)
 		for _, blocker := range composition.Blockers {
 			blockers = append(blockers, "specs/"+pair.domain+"/spec.md: "+blocker)
 		}
@@ -180,7 +181,7 @@ func PromoteChangeForMode(root, slug, mode string, allowRemoved bool) PromotionR
 		return report
 	}
 
-	plans, blockers := planDomains(folder, planbuild.SpecsBase(planning, mode), allowRemoved)
+	plans, blockers := planDomains(folder, planbuild.SpecsBase(planning, mode), canonicalLabel(mode), allowRemoved)
 	report.Plans = plans
 	domains := make(map[string]bool, len(plans))
 	for _, plan := range plans {
@@ -293,7 +294,7 @@ func CheckFolderParity(root, folder string) []string {
 // resolved, so a caller that knows the mode (the pre-merge gate) reads one tree
 // instead of resolving again.
 func CheckFolderParityForMode(root, folder, mode string) []string {
-	plans, blockers := planDomains(folder, planbuild.SpecsBase(root, mode), false)
+	plans, blockers := planDomains(folder, planbuild.SpecsBase(root, mode), canonicalLabel(mode), false)
 	for _, plan := range plans {
 		if len(plan.Composition.Pending) == 0 {
 			continue
