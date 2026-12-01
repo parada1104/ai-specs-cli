@@ -217,6 +217,9 @@ type statusReport struct {
 	Blockers     []string     `json:"blockers"`
 	Advice       []string     `json:"advice"`
 	Unknown      []string     `json:"unknown"`
+	// Siblings are the other subrepos holding the same change name (S8); absent when
+	// none does, so the report stays byte-identical for every other project.
+	Siblings []statusSibling `json:"siblings,omitempty"`
 	// needed are the unknown facts the phase depends on: they decide exit 3 and are
 	// reported in Unknown, never hidden behind a resolved-looking phase.
 	needed []statusFact
@@ -453,6 +456,10 @@ func collectStatus(root, narrow string) statusReport {
 	report.Checkpoint = statusCheckpoint(report.Phase)
 	report.Posture = statusPosture(posture, report.Checkpoint)
 	report.postureNotes = append(report.postureNotes, posture.Notes...)
+	report.Siblings = statusSiblings(root, change)
+	for _, sibling := range report.Siblings {
+		report.postureNotes = append(report.postureNotes, statusSiblingNote(change, sibling))
+	}
 	if report.Checkpoint != "" {
 		merge := gates.MergeFactsFor(root, facts)
 		report.postureNotes = append(report.postureNotes, facts.MergeNotes(merge)...)
