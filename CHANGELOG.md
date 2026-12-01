@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] — 2026-12-01
+
 ### Added
 - `[project].artifact_scope = "root" | "subrepo"` (default `"root"`, unchanged
   behavior): under `monorepo-submodules`, `"subrepo"` makes the ODD artifacts
