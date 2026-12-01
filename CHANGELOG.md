@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.1] — 2026-12-01
+
+### Fixed
+- The `changes status` test fixture pinned its repository's initial branch, so the
+  suite no longer depends on the machine's `init.defaultBranch`. It passed where that
+  value is `main` and failed where it is `master`, which is why the `0.30.0` release
+  build produced no assets: this release carries the same changes plus that fix.
+
 ## [0.30.0] — 2026-12-01
 
 ### Added
