@@ -79,9 +79,10 @@ func docsPath(t *testing.T, root string, parts ...string) string {
 	return filepath.Join(append([]string{root}, parts...)...)
 }
 
+// The domain lives in odd/specs since T12 (promoted out of openspec/specs).
 func docsPlanBuildSpec(t *testing.T) string {
 	t.Helper()
-	return docsPath(t, docsRepoRoot(t), "openspec", "specs", "plan-build-flow", "spec.md")
+	return docsPath(t, docsRepoRoot(t), "odd", "specs", "plan-build-flow", "spec.md")
 }
 
 // The domain lives in odd/specs since T10 (odd-mode canonical tree, Cody's decision on
