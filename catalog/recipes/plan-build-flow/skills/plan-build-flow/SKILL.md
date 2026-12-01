@@ -397,7 +397,8 @@ ai-specs specs promote <slug> --root <planning-root>
 5. In `openspec` mode, before moving the change folder, run the executable
 pre-archive gate and stop if it exits nonzero. `--root` is the resolved planning
 root from the request context — required, never the process cwd; a subrepo
-request passes the proven superproject root:
+request passes the proven superproject root (with `artifact_scope = "subrepo"`
+the rule is the opposite, see Section 10):
 
 ```bash
 ai-specs gates premerge <slug> --root <planning-root> --stage pre-archive
@@ -459,7 +460,8 @@ Before `gh pr merge` / `glab mr merge` / Bitbucket merge (or equivalent), verify
 the archive is complete. Prefer the shared helper when available. `--root` is
 the propagated planning root from the request context (required, never the
 process cwd): for a subrepo-context change whose planning root is the proven
-superproject, pass `<super>/openspec`'s parent — the superproject root — so the
+superproject (and `artifact_scope` is not `"subrepo"`; under `"subrepo"` pass the
+repository the session runs in), pass `<super>/openspec`'s parent — the superproject root — so the
 guardian inspects the canonical tree and never a subrepo-local change folder.
 
 ```bash
@@ -676,6 +678,16 @@ merged base branch as the archive boundary.
 - **Standalone** repositories and non-submodule worktrees retain nearest-root
   behavior. If the relationship cannot be established, resolution is **fail-safe**
   and falls back to that nearest repository rather than guessing a parent.
+- **`artifact_scope = "subrepo"`** (`[project]`, default `"root"`) inverts the two
+  rules above: the ODD artifacts of a change live in the repository the session
+  runs in, so `--root` is that repository (the submodule), never the
+  superproject, and the CLI discovers the central `ai-specs.toml` itself. The
+  superproject then owes no plan and no change for its own transversal docs and
+  config work. A change that spans two repositories is two changes with the same
+  name, one per repository, coordinated by you; `ai-specs changes status` only
+  reports the same name in a sibling subrepo and never blocks. Moving a project
+  that still holds its artifacts in the superproject is the runbook in
+  `docs/artifact-scope.md`. Without the key, the paragraphs above apply as written.
 - Keep one canonical plan: no duplication, synchronization, or orchestration
   across subrepositories, and no worktree, branch, or pull-request side effects.
 

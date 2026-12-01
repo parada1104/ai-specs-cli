@@ -378,3 +378,9 @@ to use its own nearest planning root. If the topology cannot be proven, resoluti
 is **fail-safe** and retains nearest-repository behavior. The recipe has **no
 duplication** and **no orchestration** boundary: it does not copy, synchronize, or
 create per-repository plans or change worktrees and branches.
+
+With `[project].artifact_scope = "subrepo"` the planning root is the repository
+the session runs in instead: `--root` is the submodule, the central
+`ai-specs.toml` is still discovered from the superproject, and the superproject
+owes no plan or change of its own. See
+[`docs/artifact-scope.md`](../../../docs/artifact-scope.md).

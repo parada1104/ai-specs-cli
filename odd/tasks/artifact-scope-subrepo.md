@@ -69,7 +69,7 @@ plans `odd/tasks/artifact-scope-t<N>.md`. Delta: `odd/changes/artifact-scope/spe
   `doctor` validates the key and reports root-held artifacts. Specs: S6, S9. route: inline.
   commit: pending-this-unit.
 - T4 — `changes status` reports the same change name in sibling subrepos (text note + JSON),
-  never blocking; `changes next` inherits it. Specs: S8. route: inline. commit: pending.
+  never blocking; `changes next` inherits it. Specs: S8. route: inline. commit: 898e1a95.
 - T5 — Docs (`docs/ai-specs-toml.md`, migration runbook, SKILL/README anchors), CHANGELOG,
   delta promotion into `odd/specs/plan-build-flow/spec.md` and archive. Specs: S9, S10.
   route: inline. commit: pending.
@@ -103,3 +103,16 @@ plans `odd/tasks/artifact-scope-t<N>.md`. Delta: `odd/changes/artifact-scope/spe
   so an automated mover would be destructive and untestable across real topologies; the
   report names exactly the files to move and the runbook orders the steps. Recorded here as
   the justification S9 asks for.
+- **L5** — Promotion deferred, with reason (S10 satisfied for docs and CHANGELOG; the delta
+  stays in `odd/changes/artifact-scope/`). `ai-specs specs promote artifact-scope` refuses
+  because the merged-but-never-promoted change `odd/changes/plan-build-odd-companion/` also
+  declares a delta on the same domain, and because the canonical `plan-build-flow` spec
+  lives in `openspec/specs/plan-build-flow/spec.md` (30 requirements) while `odd/specs/`
+  carries only `tracker-ledger` and `worktree-flow`. Promoting into `odd/specs/` now would
+  fork the domain with a 3-requirement canonical file instead of composing it. The
+  companion change still holds 3 unpromoted ADDED requirements (execution modes, ODD
+  workspace, plan pairing), so archiving it as delivered would drop them. Which tree is
+  canonical for `plan-build-flow` is the open decision recorded in
+  `odd/tasks/change-ledger-v2.md` T12 (T10 L9) — not this change's to make. T5 therefore
+  delivers the docs, the runbook, the SKILL/README rule and the CHANGELOG entry, and the
+  promotion is carried as one unit after that decision.

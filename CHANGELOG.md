@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `[project].artifact_scope = "root" | "subrepo"` (default `"root"`, unchanged
+  behavior): under `monorepo-submodules`, `"subrepo"` makes the ODD artifacts
+  (`odd/tasks`, `odd/changes`, `odd/specs`) live in the repository the session runs
+  in while `ai-specs.toml` stays central and is discovered from the superproject.
+  The superproject then owes no plan or change for its own docs and config work,
+  `ai-specs sync` scaffolds an empty `odd/` in each subrepo target without copying
+  any spec, and `ai-specs changes status` notes (and reports in `--json`) the same
+  change name in a sibling subrepo without ever blocking. `ai-specs doctor` reports
+  an unknown value (`artifact-scope`, ERROR, resolved to `root`), subrepos without
+  `odd/` (`artifact-scope-scaffold`) and change artifacts a superproject still holds
+  (`artifact-scope-migration`); there is no mover command, so
+  [`docs/artifact-scope.md`](docs/artifact-scope.md) is the step-by-step runbook.
 - `ai-specs changes status --root <repo> [--json] [--explain] [--ledger
   worktree|plan|tracker]`: a read-only view of what the worktree is, what it owes and
   what it can do next, composed from the worktree, plan and tracker ledgers without

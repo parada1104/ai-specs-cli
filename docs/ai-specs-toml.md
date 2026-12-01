@@ -42,6 +42,7 @@ Conservative compatibility rules in V1:
 | `[project]` | `name` | optional, default `""` |
 | `[project]` | `subrepos` | optional, default `[]`, validated as root-relative target paths |
 | `[project]` | `repo_topology` | optional, default `auto`; `auto` / `standalone` / `monorepo-apps` / `monorepo-submodules` |
+| `[project]` | `artifact_scope` | optional, default `"root"`; `root` / `subrepo`; an unknown value resolves to `root` and is reported by `doctor` |
 | `[agents]` | `enabled` | optional, default `[]` |
 | `[[deps]]` | `id`, `source` | only required minimum fields |
 | `[[deps]]` | `path`, `scope`, `auto_invoke`, `license`, `vendor_attribution`, `version` | optional passthrough fields consumed by vendoring/rendering |
@@ -85,6 +86,7 @@ Project metadata owned by the repo.
 name = "my-project"
 subrepos = ["packages/app", "packages/docs"]
 repo_topology = "auto"   # auto | standalone | monorepo-apps | monorepo-submodules
+artifact_scope = "root"  # root | subrepo
 ```
 
 `repo_topology` is CLI-owned: planning, materialization/stamping, brief
@@ -100,6 +102,37 @@ that recipe is disabled.
 compatibility alias for one migration window — the project field wins when both
 are present, and a recipe-only value is reported with a deprecation marker
 (`doctor` WARN). New flows write the project field only.
+
+`artifact_scope` decides which repository holds the ODD artifacts (`odd/specs`,
+`odd/tasks/<change>.md`, `odd/changes/<change>/`). It is optional and
+retrocompatible: the default `"root"` keeps the artifact root at the repository
+root a command was given, exactly as before.
+
+- `"subrepo"` makes the artifact root the repository the session runs in. Only a
+  session inside a subrepo of a `monorepo-submodules` project (declared in
+  `[project].subrepos`, registered as a Git submodule, or both) splits the roots;
+  a standalone repository, a `monorepo-apps` project and the superproject itself
+  keep manifest and artifacts together.
+- The manifest stays central. A session inside a submodule discovers
+  `ai-specs/ai-specs.toml` from the superproject, so mode, posture, tracker and
+  recipes keep one source; discovering it never moves the artifacts back to the
+  superproject.
+- With the key active the superproject owes no ODD artifact: a transversal docs or
+  config session there needs no plan and no change, and no artifact is synthesized
+  for it. Its own planning tree, if it holds one, is still graded when you run the
+  gates against it.
+- `ai-specs sync` keeps fanning derived configuration out of the superproject and
+  also scaffolds an empty `odd/{specs,tasks,changes}` in each subrepo target that
+  lacks one. It never copies the superproject's specs and never rewrites an existing
+  `odd/` tree.
+- An unknown value (for example `"workspace"`) resolves to `root` and is reported as
+  an `ERROR` by `ai-specs doctor` (`artifact-scope`), never silently applied.
+- A change spanning two repositories is two changes with the same name, one per
+  repository. `ai-specs changes status` reports the same name found in a sibling
+  subrepo as a note (and in its JSON report) without changing the exit code.
+
+To move a project whose artifacts still live in the superproject root, follow
+[`artifact-scope.md`](artifact-scope.md).
 
 ### `[tool]`
 
