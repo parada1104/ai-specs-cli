@@ -303,6 +303,9 @@ is tracker-free.
   scalars only: `require = ["merge"]` turns the merge-time rules R3/R4/R5 from
   advice into blockers, and `risk_thresholds = { lines = 1000, modules = 5 }`
   overrides the CLI defaults (a malformed value is a note and is not applied).
+  With `[project].artifact_scope = "subrepo"` the ODD artifacts live in the
+  repository the session runs in (`--root` is that submodule, the manifest stays
+  central); see [`artifact-scope.md`](artifact-scope.md).
 
 - **Full README:** [`catalog/recipes/plan-build-flow/README.md`](../catalog/recipes/plan-build-flow/README.md)
 

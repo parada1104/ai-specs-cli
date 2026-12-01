@@ -67,14 +67,15 @@ plans `odd/tasks/artifact-scope-t<N>.md`. Delta: `odd/changes/artifact-scope/spe
   commit: 4a790a40.
 - T3 — `sync` scaffolds `odd/{specs,tasks,changes}` in each subrepo target when active, and
   `doctor` validates the key and reports root-held artifacts. Specs: S6, S9. route: inline.
-  commit: pending-this-unit.
+  commit: e33c8637.
 - T4 — `changes status` reports the same change name in sibling subrepos (text note + JSON),
-  never blocking; `changes next` inherits it. Specs: S8. route: inline. commit: pending.
-- T5 — Docs (`docs/ai-specs-toml.md`, migration runbook, SKILL/README anchors), CHANGELOG,
-  delta promotion into `odd/specs/plan-build-flow/spec.md` and archive. Specs: S9, S10.
-  route: inline. commit: pending.
-- T6 — Validation: both Go modules, full Python suite, real-flow scenario with a fake
-  superrepo plus submodule. Specs: S5-S10. route: inline. commit: pending.
+  never blocking; `changes next` inherits it. Specs: S8. route: inline. commit: 898e1a95.
+- T5 — Docs (`docs/ai-specs-toml.md`, migration runbook, SKILL/README anchors), CHANGELOG.
+  Delta promotion and archive deferred by Robert's decision (L5, L6). Specs: S9, S10.
+  route: worker. commit: b7b5f2f4 + 05763203.
+- T6 — Validation: `./tests/validate.sh` (gofmt, `py_compile`, `bash -n`, gate module, root
+  module, parity, Python suite) plus the real-flow scenarios of T2 and T4 against the built
+  binary. Specs: S5-S10. route: inline. commit: none (evidence only).
 
 ## Allowed edit surfaces
 
@@ -103,3 +104,48 @@ plans `odd/tasks/artifact-scope-t<N>.md`. Delta: `odd/changes/artifact-scope/spe
   so an automated mover would be destructive and untestable across real topologies; the
   report names exactly the files to move and the runbook orders the steps. Recorded here as
   the justification S9 asks for.
+- **L5** — Promotion deferred, with reason (S10 satisfied for docs and CHANGELOG; the delta
+  stays in `odd/changes/artifact-scope/`). `ai-specs specs promote artifact-scope` refuses
+  because the merged-but-never-promoted change `odd/changes/plan-build-odd-companion/` also
+  declares a delta on the same domain, and because the canonical `plan-build-flow` spec
+  lives in `openspec/specs/plan-build-flow/spec.md` (30 requirements) while `odd/specs/`
+  carries only `tracker-ledger` and `worktree-flow`. Promoting into `odd/specs/` now would
+  fork the domain with a 3-requirement canonical file instead of composing it. The
+  companion change still holds 3 unpromoted ADDED requirements (execution modes, ODD
+  workspace, plan pairing), so archiving it as delivered would drop them. Which tree is
+  canonical for `plan-build-flow` is the open decision recorded in
+  `odd/tasks/change-ledger-v2.md` T12 (T10 L9) — not this change's to make. T5 therefore
+  delivers the docs, the runbook, the SKILL/README rule and the CHANGELOG entry, and the
+  promotion is carried as one unit after that decision.
+- **L6** — Robert's decision on L5 (2026-12-01): keep the promotion deferred («Dejarlo
+  diferido (estado actual)»). The delta stays in `odd/changes/artifact-scope/`, the
+  companion change is not touched, and no second canonical `plan-build-flow` tree is
+  created. The promotion is one unit to run after the odd↔openspec canonical decision
+  (change-ledger-v2 T12 / T10 L9); until then the change carries its delta as evidence and
+  `ai-specs gates premerge` reports `OK (light, change artifact-scope-t5)`.
+
+## PRs
+
+- T1 `#635` → `development`; T2 `#636`; T3 `#637`; T4 `#638`; T5 `#639`, each chained on the
+  previous branch. `pr-gate` passes on `#635` (the only PR whose base is `development`).
+- Tracker: card `6b0ed640a59dd782e3ac547e`, link recorded with
+  `ai-specs changes tracker --root <worktree> --link 6b0ed640a59dd782e3ac547e`.
+
+## Validation evidence (T6)
+
+- `./tests/validate.sh` → `EXIT=1`. Stage by stage: `gofmt -l` clean, `py_compile` clean,
+  `bash -n` clean, worktree-gate module `ok`, `parity/run.py` and the Python suite clean.
+  The root module fails in `internal/cli` on exactly three frozen oracles:
+  `TestDifferentialSmoke/version`, `TestRecipeConfigureDifferentialAgainstScript`,
+  `TestSkillsAddDifferentialAgainstShell`, all of them the same cause — the oracles pin CLI
+  `0.28.0` and `VERSION` reads `0.29.0`.
+- Pre-existing proof: the same three tests fail identically on `development` at `c0769e76`
+  in the main checkout, and `git diff --name-only development..HEAD | grep testdata` is
+  empty (this branch touches no testdata, no oracle, no `VERSION`).
+- Packages exercised green on this branch: `internal/planbuild`, `internal/gates`,
+  `internal/sync`, `internal/doctor`, `internal/cli` (`TestArtifactScope`,
+  `TestChangesStatus`, `TestChangesNext`).
+- RED/GREEN observed: `TestArtifactScopeGateFlow/the_superproject_owes_no_artifact`
+  (explain line absent → present) and
+  `TestArtifactScopeStatusFlow/the_same_change_name_in_two_subrepos_is_reported`
+  (stderr empty → the sibling note).

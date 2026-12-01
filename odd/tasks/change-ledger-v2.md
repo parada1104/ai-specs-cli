@@ -353,6 +353,19 @@ each unit's own delta lives in its own change folder.
     Also from T11 (L7): the `specs promote` panic on two consecutive trailing REMOVED
     requirements (`internal/specs/compose.go:159`), and the worktree-flow requirement on
     `worktree-cleanup.sh` submodule enumeration (rewrite to the CLI verb, no `--base`).
+  - joined here (Robert, 2026-12-01): these three unblock each other and land together,
+    because `specs promote` refuses a second active delta on one domain:
+    1. the odd↔openspec canonical-tree decision for `plan-build-flow` (the canonical spec
+       lives in `openspec/specs/plan-build-flow/spec.md` with 30 requirements while
+       `odd/specs/` carries only `tracker-ledger` and `worktree-flow`);
+    2. promotion and archive of the merged-but-unpromoted `plan-build-odd-companion`
+       change (#589), which still holds 3 ADDED requirements (execution modes, ODD change
+       workspace, ODD change plan pairing) that an archive would drop;
+    3. promotion of the archived `artifact-scope` delta
+       (`odd/changes/archive/2026-12-01-artifact-scope/specs/plan-build-flow/spec.md`,
+       three ADDED requirements: artifact scope per repository, subrepo scaffold on sync,
+       sibling change name reporting), deferred by Robert's decision on the
+       `artifact-scope-subrepo` change (its L5/L6).
   - carried from T8 (its L7): refresh the three differential oracles frozen at 0.28.0.
 
 ## Log
