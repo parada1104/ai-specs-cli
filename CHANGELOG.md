@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- This repository's own `ai-specs/` project is synced with `0.30.1`: the lock records the
+  released CLI instead of `0.29.0`, and the regenerated managed `.gitignore` block now
+  carries `.ai-specs/`.
+
+### Upgrade notes
+- A project synced from `0.29.0` inherits the `0.30.0` note below: `PLAN_BUILD_GATE_PATHS`
+  is retired, so move the paths that must stay out of scope to `product_exclude`.
+- The hand-written `.ai-specs/` entry this repository kept outside its managed block is
+  gone; the block owns it now, so an anchored form (`/.ai-specs/`) lands in one place.
+
 ## [0.30.1] — 2026-12-01
 
 ### Fixed
