@@ -17,12 +17,12 @@
 
 | ID | Spec | Tarea | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S2, S8 | Author the recipe: config fields, README and skill | catalog/recipes/mcp-gateway | pending |
-| T2 | S1, S3, S4, S5 | Provider table and the entry it materializes into the existing MCP plan | internal/sync/mcpgateway.go | pending |
-| T3 | S3 | Wire the entry into the one materialize call site | internal/sync/materialize.go | pending |
-| T4 | S6 | Doctor check for the declared auth variable | internal/doctor | pending |
-| T5 | S9 | Record the recipe in the schema oracle and the catalog-surface tests | internal/schema/testdata/schema_golden.json | pending |
-| T6 | S10 | Rebuild the four assets and regenerate the trust root | bin/SHA256SUMS | pending |
+| T1 | S2, S8 | Author the recipe: config fields, README and skill | catalog/recipes/mcp-gateway | 682165e5 |
+| T2 | S1, S3, S4, S5 | Provider table and the entry it materializes into the existing MCP plan | internal/sync/mcpgateway.go | 682165e5 |
+| T3 | S3 | Wire the entry into the one materialize call site | internal/sync/materialize.go | 682165e5 |
+| T4 | S6 | Doctor check for the declared auth variable | internal/doctor | 682165e5 |
+| T5 | S9 | Record the recipe in the schema oracle and the catalog-surface tests | internal/schema/testdata/schema_golden.json | 682165e5 |
+| T6 | S10 | Rebuild the four assets and regenerate the trust root | bin/SHA256SUMS | 682165e5 |
 
 ## Verification
 
