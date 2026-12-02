@@ -31,3 +31,5 @@ L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar
 Cierra con el marcador LISTO conciliar-specs-codigo.»
 L2: batch 3, split out because the five env/target domains carried no drift beyond stale Python paths
 and one H1; T1 lands in its own PR (`feat/specs-env-targets`).
+
+L3 (evidence): PR holds this change; `ai-specs gates premerge specs-env-targets --root .` reads `premerge-guardian: OK`. One review slice, no merge.
