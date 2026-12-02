@@ -161,16 +161,21 @@ class TrelloMcpWorkflowRecipeTests(_CliFixtureMixin, unittest.TestCase):
         )
         self.assertIn("deprecated", (raw["config"]["gate_mode"].get("help_text") or "").lower())
 
-    def test_tracking_declaration_matches_recipe_config(self):
+    def test_tracking_declaration_names_the_installed_tracker(self):
         # The declaration moved out of the retired openspec/config.yaml: the
-        # manifest names the tracker, whose recipe config owns board_id and
-        # gate_mode, so there is exactly one source per fact.
+        # manifest names the tracker and its recipe config owns board_id and
+        # gate_mode, so there is exactly one source per fact and no second
+        # declaration is cross-checked here.
         manifest = tomllib.loads((ROOT / "ai-specs" / "ai-specs.toml").read_text())
+        recipe = tomllib.loads((RECIPE_DIR / "recipe.toml").read_text())
         declared = manifest["tracking"]["tracker"]
         configured = manifest["recipes"][RECIPE_ID]["config"]
         self.assertEqual(declared, "trello")
         self.assertTrue(configured["board_id"])
-        self.assertIn(configured["gate_mode"], {"off", "ask", "warn", "block"})
+        # The allowed values come from the recipe's own enum, so the test cannot
+        # drift away from the schema it is checking.
+        gate_modes = recipe["config"]["gate_mode"]["enum"]
+        self.assertIn(configured["gate_mode"], gate_modes)
 
     def test_recipe_declares_first_class_reconcile_table(self):
         """The declared reconcile block is a first-class table whose exact shape

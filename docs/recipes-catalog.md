@@ -349,7 +349,7 @@ explicit accept, adjust, or stop. Automatic mode blocks unresolved product
 decisions.
 
 In `openspec` mode it is the sole ceremony/depth classification source (`Light` /
-`Standard` / `Full`), replacing the retired ceremony contract; `odd` mode has no
+`Standard`), replacing the retired ceremony contract (`Full` was removed); `odd` mode has no
 depth or tier — ODD owns the plan, and ai-specs grades only the spec artifacts and
 the objective refutations.
 
@@ -363,7 +363,7 @@ requirement, a MODIFIED target that does not exist, an unsupported RENAMED delta
 and a destructive REMOVED delta without explicit approval all block without
 writing. Only the promoter writes canonical specs; the guardian only validates
 and never mutates them. In `odd` mode any unpromoted delta blocks the pre-merge check, whatever the
-change's size; in `openspec` an unpromoted or unresolved Standard/Full delta blocks
+change's size; in `openspec` an unpromoted or unresolved Standard delta blocks
 the pre-archive and pre-merge checks, and Light and changes without deltas are
 unaffected.
 
