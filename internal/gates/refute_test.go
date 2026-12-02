@@ -106,12 +106,13 @@ func TestRefuteRaPassesWhenTheChangeCarriesADelta(t *testing.T) {
 	}
 }
 
-// R-a reads the diff, not the tree: a delta left by an earlier change proves nothing.
+// R-a reads the diff, not the tree: a delta left by an earlier change proves
+// nothing, because that delta belongs to that change's own decision.
 func TestRefuteRaIgnoresADeltaThatIsNotPartOfTheDiff(t *testing.T) {
 	for _, mode := range []string{planbuild.ModeOdd, planbuild.ModeOpenspec} {
 		root, _ := refuteRepo(t)
 		archive := filepath.ToSlash(planbuild.ArchiveBase(root, mode)[len(root)+1:])
-		commitPath(t, root, archive+"/2026-01-02-thing/specs/cap/spec.md", "chore: earlier archive")
+		commitPath(t, root, archive+"/2026-01-02-other-change/specs/cap/spec.md", "chore: earlier archive")
 		base := strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
 		commitPath(t, root, filepath.ToSlash(planbuild.SpecsBase(root, mode)[len(root)+1:])+"/cap/spec.md", "docs: edit")
 		if blockers := refutations(root, mode, "thing", &base); len(blockers) == 0 {
@@ -524,5 +525,24 @@ func TestWriteRefutationsGradeAHighRiskTargetInAWorkstream(t *testing.T) {
 	blockers := facts.Verdict().Blockers
 	if len(blockers) != 1 || blockers[0].Rule != "R2" {
 		t.Fatalf("Blockers = %q, want one R2 blocker for the workstream target", blockers)
+	}
+}
+
+// The archive happens before the pull request, inside the local verb that
+// promotes and verifies the delta while it still exists: an archived change is
+// closed, so R-a has nothing left to prove on its branch. Only the archive
+// entry's presence is read; the manifest is never parsed for a decision.
+func TestRefuteRaPassesForAnArchivedChange(t *testing.T) {
+	for _, mode := range []string{planbuild.ModeOdd, planbuild.ModeOpenspec} {
+		t.Run(mode, func(t *testing.T) {
+			root, base := refuteRepo(t)
+			archive := filepath.ToSlash(planbuild.ArchiveBase(root, mode)[len(root)+1:])
+			commitPath(t, root, archive+"/2026-01-02-thing/archived.md", "docs: archive before the PR")
+			commitPath(t, root, filepath.ToSlash(planbuild.SpecsBase(root, mode)[len(root)+1:])+"/cap/spec.md", "docs: promoted edit")
+
+			if blockers := refutations(root, mode, "thing", &base); len(blockers) != 0 {
+				t.Fatalf("Refutations = %q, want none for an archived change", blockers)
+			}
+		})
 	}
 }

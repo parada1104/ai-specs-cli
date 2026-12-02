@@ -40,6 +40,10 @@ const changesUsage = `Usage: ai-specs changes <subcommand> [args]
 Subcommands:
   archive [<change>] --root <planning-root> [--date YYYY-MM-DD] [--change <name>]
                              Move the change folder into the dated archive
+  finish [<change>] --root <planning-root> [--date YYYY-MM-DD]
+                             Promote, verify and archive one change, then grade the branch (pre-PR)
+  prepush --root <repo-root> [--strict] [--json]
+                             Report what the branch still owes before a push (advisory)
   workstream --root <repo-root> [--reason <text>] [--end] [--json]
                              Report whether this worktree is a change, or declare it a workstream
   status --root <repo-root> [--json] [--explain] [--ledger worktree|plan|tracker]
@@ -52,6 +56,8 @@ Subcommands:
           [--skip] [--decide <choice>] [--json]
                              Record the tracker answer once, or report the checkpoint
 Run 'ai-specs changes archive --help' for full options.
+Run 'ai-specs changes finish --help' for full options.
+Run 'ai-specs changes prepush --help' for full options.
 Run 'ai-specs changes workstream --help' for full options.
 Run 'ai-specs changes status --help' for full options.
 Run 'ai-specs changes next --help' for full options.
@@ -70,10 +76,14 @@ folder and moves with it.
 
 The verb refuses while the promotion is pending (run 'ai-specs specs promote'
 first), refuses when a dated archive for the change already exists, refuses a
-destination that resolves through a symlink or outside the repository, and never
-deletes anything. A change with no delta folder is still archived: the dated
-folder is created holding a two-line archived.md marker (change name, ISO date),
-and the original plan stays where it is.
+destination that resolves through a symlink or outside the repository. In odd
+mode the archive is a manifest: archived.md records the slug, the date, every
+promoted domain with the requirement names it touched, and the promotion commit,
+and the change's specs/ tree is retired after it is recorded (git keeps the
+bytes). OpenSpec mode still moves the whole folder, because its tier derivation
+reads the archived plan and delta. A change with no delta folder is still
+archived: the dated folder is created holding a two-line archived.md marker
+(change name, ISO date), and the original plan stays where it is.
 
 Arguments:
   <change>            Change override; wins over --change and the branch pairing
@@ -600,9 +610,50 @@ func runChangesArchive(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "changes archive: cannot create %s: %s\n", archiveBase, err)
 		return 1
 	}
+	// In odd mode the archive is a manifest: the promoted delta is recorded, not
+	// copied, so the delta bytes stay in git history and the archive stops
+	// answering for a rule nobody maintains any more. OpenSpec keeps the folder
+	// whole because its tier derivation reads the archived plan and delta.
+	var manifest planbuild.ArchiveManifest
+	manifestMode := mode == planbuild.ModeOdd && hasDeltaFolder(src)
+	if manifestMode {
+		built, blockers := specs.ArchiveManifestFor(root, src, mode, change, date)
+		if len(blockers) > 0 {
+			fmt.Fprintln(stderr, "changes archive: BLOCKED")
+			for _, blocker := range blockers {
+				fmt.Fprintf(stderr, "  - %s\n", blocker)
+			}
+			return 1
+		}
+		manifest = built
+	}
+
 	if err := os.Rename(src, dst); err != nil {
 		fmt.Fprintf(stderr, "changes archive: cannot move %s to %s: %s\n", src, dst, err)
 		return 1
+	}
+	if manifestMode {
+		if err := planbuild.WriteArchiveManifest(dst, manifest); err != nil {
+			fmt.Fprintf(stderr, "changes archive: cannot write %s: %s\n",
+				filepath.Join(dst, planbuild.ArchiveManifestName), err)
+			return 1
+		}
+		deltaDir := filepath.Join(dst, "specs")
+		if !specs.PathContained(root, deltaDir) {
+			fmt.Fprintf(stderr, "changes archive: refusing to retire %s: it resolves through a "+
+				"symlink or outside the repository\n", repoRelative(root, deltaDir))
+			return 1
+		}
+		if err := os.RemoveAll(deltaDir); err != nil {
+			fmt.Fprintf(stderr, "changes archive: cannot retire %s: %s\n",
+				repoRelative(root, deltaDir), err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "changes archive: moved %s to %s\n", src, dst)
+		fmt.Fprintf(stdout, "changes archive: recorded the promoted delta of %d domain(s) in %s and "+
+			"retired the copied specs/ tree\n", len(manifest.Domains),
+			repoRelative(root, filepath.Join(dst, planbuild.ArchiveManifestName)))
+		return 0
 	}
 	// A folder that held only notes renames into an archive the guardian rejects
 	// as empty (C1): give it the same marker a delta-less change gets.
@@ -616,6 +667,12 @@ func runChangesArchive(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "changes archive: moved %s to %s\n", src, dst)
 	return 0
+}
+
+// hasDeltaFolder reports whether a change folder carries a specs/ delta tree.
+func hasDeltaFolder(folder string) bool {
+	info, err := os.Stat(filepath.Join(folder, "specs"))
+	return err == nil && info.IsDir()
 }
 
 // writeArchiveMarker writes the three-line marker a folder without a plan or a

@@ -114,6 +114,7 @@ func (d *Doctor) Run() int {
 	d.checkOpenspecResidual()
 	d.checkStaleTemplateOverrides()
 	d.checkGateProvenance()
+	d.checkPendingArchive()
 
 	return d.exitCode()
 }

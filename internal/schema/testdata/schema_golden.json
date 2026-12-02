@@ -575,7 +575,7 @@
      },
      {
       "key": null,
-      "text": "In openspec mode, before merge on the review branch: run the evidence the plan's `## Verification` records as one row per declared `S#`, graded from `standard` up and advisory for `light` (a `standard` plan with no `## Verification` section still blocks asking for a dedicated `verify-report.md`, while `proposal.md` and `design.md` stay optional; ODD never needs `verify-report.md`), then promote canonical specs so every delta under specs/<domain>/spec.md is composed into openspec/specs/<domain>/spec.md (the promoter is the only writer and the guardian only validates), then pass the pre-archive guardian, then archive the change folder at openspec/changes/archive/YYYY-MM-DD-<slug>/ using a valid ISO calendar date, then run the pre-merge guardian again; an unpromoted or unresolved delta blocks a `standard` change, exact undated archive/<slug>/ is legacy fallback only, ambiguity and malformed or near-match candidates block, and archive is never deferred until after merge. In odd mode, before merge promote each delta into `odd/specs/` and archive the change folder at `odd/changes/archive/YYYY-MM-DD-<slug>/`, then run the pre-merge guardian."
+      "text": "In openspec mode, before merge on the review branch: run the evidence the plan's `## Verification` records as one row per declared `S#`, graded from `standard` up and advisory for `light` (a `standard` plan with no `## Verification` section still blocks asking for a dedicated `verify-report.md`, while `proposal.md` and `design.md` stay optional; ODD never needs `verify-report.md`), then promote canonical specs so every delta under specs/<domain>/spec.md is composed into openspec/specs/<domain>/spec.md (the promoter is the only writer and the guardian only validates), then pass the pre-archive guardian, then archive the change folder at openspec/changes/archive/YYYY-MM-DD-<slug>/ using a valid ISO calendar date, then run the pre-merge guardian again; an unpromoted or unresolved delta blocks a `standard` change, exact undated archive/<slug>/ is legacy fallback only, ambiguity and malformed or near-match candidates block, and archive is never deferred until after merge. In odd mode, archive before the pull request: `ai-specs changes finish --root .` promotes each delta into `odd/specs/`, verifies its parity while the delta still exists, archives the change folder at `odd/changes/archive/YYYY-MM-DD-<slug>/` and grades the branch, so the merge owes no later step and no rule reads the archive manifest."
      },
      {
       "key": null,
@@ -1685,6 +1685,12 @@
      "condition": "not_exists",
      "source": "templates/post-merge.sh",
      "target": ".git/hooks/post-merge",
+     "update_policy": "auto"
+    },
+    {
+     "condition": "not_exists",
+     "source": "templates/pre-push.sh",
+     "target": ".git/hooks/pre-push",
      "update_policy": "auto"
     },
     {

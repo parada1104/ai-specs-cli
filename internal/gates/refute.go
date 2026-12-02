@@ -20,6 +20,7 @@ package gates
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -188,7 +189,7 @@ func canonicalSpecRefutation(repoRoot, mode, change string, diff []planbuild.Dif
 	first, count := firstMatch(diff, func(entry planbuild.DiffEntry) bool {
 		return isCanonicalSpec(entry.Path)
 	})
-	if first == "" || deltaInDiff(mode, change, diff) {
+	if first == "" || deltaInDiff(mode, change, diff) || changeArchived(repoRoot, mode, change) {
 		return nil
 	}
 	delta := repoRelative(repoRoot, filepath.Join(planbuild.ChangeFolder(repoRoot, mode, change), "specs"))
@@ -252,6 +253,21 @@ func highRiskRefutation(repoRoot, mode, change, base string, diff []planbuild.Di
 // of either mode.
 func isCanonicalSpec(rel string) bool {
 	return strings.HasPrefix(rel, "odd/specs/") || strings.HasPrefix(rel, "openspec/specs/")
+}
+
+// changeArchived reports whether the change already has an archive entry. The
+// archive happens before the pull request, inside `ai-specs changes finish`,
+// which promotes and verifies the delta while it still exists; an archived
+// change is closed, so its canonical edits were verified by that step and R-a
+// has nothing left to prove. Only the entry's presence is read — never the
+// manifest's content, which stays a human record.
+func changeArchived(repoRoot, mode, change string) bool {
+	entry := planbuild.ArchiveEntry(repoRoot, mode, change)
+	if entry == "" {
+		return false
+	}
+	info, err := os.Lstat(entry)
+	return err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0
 }
 
 // deltaInDiff reports whether the diff contributes a delta of the change: a path
