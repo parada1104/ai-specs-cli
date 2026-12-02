@@ -52,7 +52,6 @@ var packageMap = map[string][2]string{
 	"jq":     {"jq", "jq"},
 	"direnv": {"direnv", "direnv"},
 	"git":    {"git", "git"},
-	"bb":     {"bb-cli", ""},
 }
 
 // guidanceOnly is dep_install._GUIDANCE_ONLY: never a blind package install.

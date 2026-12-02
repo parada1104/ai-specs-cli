@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/schema"
 )
 
@@ -159,4 +160,62 @@ func TestResultFieldsAreTheLegacyOnes(t *testing.T) {
 	if empty != "" || r.Found || r.OK || r.Required || r.RecipeID != "" {
 		t.Errorf("zero Result is not zero: %+v", r)
 	}
+}
+
+func providerDepFor(minVersion string) *schema.CliDep {
+	dep := depFor("jinna")
+	dep.Installer = KindGitHubRelease
+	dep.Repository = provider.Repository
+	dep.ReleasePolicy = "latest-stable"
+	dep.MinVersion = minVersion
+	return dep
+}
+
+// fakeJinna puts a `jinna` that answers `version` with body alone on PATH.
+func fakeJinna(t *testing.T, body string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\n" + body + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "jinna"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+// TestResolveProviderDepReportsIncompatiblePath pins that a jinna on PATH below
+// the required version is reported as found-but-incompatible, not as missing.
+func TestResolveProviderDepReportsIncompatiblePath(t *testing.T) {
+	goos, goarch := provider.DetectPlatform(nil, nil)
+	target := goos + "/" + goarch
+
+	t.Run("old version", func(t *testing.T) {
+		fakeJinna(t, "echo 'jinna 0.3.0'")
+		got := resolveProviderDep(providerDepFor("0.4.0"), "r", t.TempDir())
+		want := "found jinna 0.3.0 on PATH, incompatible: requires >= 0.4.0; no compatible provider for " + target
+		if got.OK || got.Found || got.Source != "unresolved" || got.Detail != want {
+			t.Errorf("got ok=%v found=%v source=%q detail=%q, want detail %q", got.OK, got.Found, got.Source, got.Detail, want)
+		}
+	})
+	t.Run("unusable version output", func(t *testing.T) {
+		fakeJinna(t, "echo 'no digits'")
+		got := resolveProviderDep(providerDepFor("0.4.0"), "r", t.TempDir())
+		want := "found jinna on PATH, incompatible: version could not be determined (requires >= 0.4.0); no compatible provider for " + target
+		if got.OK || got.Detail != want {
+			t.Errorf("got ok=%v detail=%q, want detail %q", got.OK, got.Detail, want)
+		}
+	})
+	t.Run("not on PATH stays not found", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		got := resolveProviderDep(providerDepFor("0.4.0"), "r", t.TempDir())
+		if got.OK || got.Detail != "not found for "+target {
+			t.Errorf("got ok=%v detail=%q", got.OK, got.Detail)
+		}
+	})
+	t.Run("compatible version is used", func(t *testing.T) {
+		fakeJinna(t, "echo 'jinna 0.5.1'")
+		got := resolveProviderDep(providerDepFor("0.4.0"), "r", t.TempDir())
+		if !got.OK || got.Version != "0.5.1" || got.Source != "path" || got.Detail != "using path provider" {
+			t.Errorf("got ok=%v version=%q source=%q detail=%q", got.OK, got.Version, got.Source, got.Detail)
+		}
+	})
 }

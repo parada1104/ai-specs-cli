@@ -2588,7 +2588,7 @@
      "runtime_flow": [
       {
        "key": "k2",
-       "text": 5
+       "text": "t2"
       }
      ],
      "workflow_rules": [

@@ -48,8 +48,7 @@ running any installer command. Resolvers are tried in this order:
   host is Linux, and a package mapping exists; run only after confirm
 - Otherwise: guidance-only using `install_url` (no command execution)
 
-`npx` SHALL be guidance-only (no blind Node package install). `bb` is not
-guidance-only: it maps to the Homebrew formula `bb-cli` and has no apt mapping.
+`npx` and `bb` SHALL be guidance-only: the CLI prints the install command and never runs a package manager for them, so no blind Node or Bitbucket package install happens. Only the packages named in the static install map keep a plan.
 
 #### Scenario: User declines install
 

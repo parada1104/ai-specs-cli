@@ -67,6 +67,10 @@ type Resolution struct {
 	ReleaseTag string
 	Target     [2]string
 	Verified   bool
+	// PathIncompatible is set when a binary on PATH was rejected (too old or no
+	// usable version); PathVersion is its version, empty when undetermined.
+	PathIncompatible bool
+	PathVersion      string
 }
 
 var providerSystems = map[string]string{
@@ -486,14 +490,18 @@ func Resolve(dep *schema.CliDep, aiSpecsHome *string) (Resolution, error) {
 	}
 
 	if pathCandidate, err := exec.LookPath(dep.Binary); err == nil {
-		if version, verr := runVersion(pathCandidate, versionTimeout); verr == nil &&
-			versionAtLeast(version, dep.MinVersion) {
+		version, verr := runVersion(pathCandidate, versionTimeout)
+		if verr == nil && versionAtLeast(version, dep.MinVersion) {
 			candidate := pathCandidate
 			base.Version = version
 			base.Source = SourcePath
 			base.Path = &candidate
 			base.Verified = true
 			return base, nil
+		}
+		base.PathIncompatible = true
+		if verr == nil {
+			base.PathVersion = version
 		}
 	}
 

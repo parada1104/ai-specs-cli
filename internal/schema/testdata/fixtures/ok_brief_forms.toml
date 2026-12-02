@@ -13,4 +13,4 @@ text = "t1"
 
 [[provides.brief.runtime_flow]]
 key = "k2"
-text = 5
+text = "t2"
