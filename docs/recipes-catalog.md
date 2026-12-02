@@ -68,6 +68,7 @@ never touches the foundational layer.
 | [`tdd-flow`](#tdd-flow) | Foundational | Red-green-refactor with a configurable test command | `test-runner` | — | `test_command` |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface | `ui-browser-testing` | — | `ui_test_command`, `ui_smoke_command`, `playwright_config` |
 | [`playwright-mcp`](#playwright-mcp) | Specific | Exploratory browser automation via `@playwright/mcp` (add-on) | — (augments base) | `playwright` | — (override via `[mcp.playwright]`) |
+| [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
 | [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Install and configure the local OpenProject provider | — | `jinna` | OpenProject env references |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
@@ -198,6 +199,109 @@ enabled = true
 enabled = true
 ```
 
+## mcp-gateway
+
+**Opt-in MCP gateway entry for Executor or Composio.** Materializes exactly one
+standard `[mcp.<server_name>]` http entry, computed by the CLI from the recipe
+config and rendered by the normal per-agent MCP renderer. **Nothing is enabled by
+default**: a project that does not enable `[recipes.mcp-gateway]` gets unchanged
+generated files.
+
+- **Provides:** skill `mcp-gateway`; the MCP entry is computed, not a preset.
+- **Config:**
+
+| Key | Required | Default | Meaning |
+|-----|----------|---------|---------|
+| `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
+| `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
+| `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
+| `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
+| `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
+| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email |
+| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password |
+
+- **Providers:**
+
+| Provider | Default URL | Header |
+|----------|-------------|--------|
+| `executor` (local) | `http://127.0.0.1:4312/mcp` | `Authorization: Bearer ${<auth_env>}` (optional) |
+| `executor-cloud` | `https://mcp.executor.sh/mcp` | `Authorization: Bearer ${<auth_env>}` (required) |
+| `composio` | `https://connect.composio.dev/mcp` | `x-consumer-api-key: ${<auth_env>}` (required) |
+| `metamcp` | `http://127.0.0.1:12010` (managed only) | `x-api-key: ${<auth_env>}` (required) |
+| `custom` | none (set `url`) | `Authorization: Bearer ${<auth_env>}` (optional) |
+
+- **Credentials (by name only):** Executor — personal access token (Cloud or
+  self-host) or the Local server key; self-host endpoint is `<host>/mcp` (use
+  `custom`). Composio — consumer key `ck_...` from Dashboard → For You → AI
+  Clients (browser OAuth is also possible).
+- **Behavior:** a hand-written `[mcp.<server_name>]` in the manifest wins and the
+  skip is reported; disabling the recipe removes only the entry sync manages;
+  `ai-specs doctor` warns when `auth_env` is missing or empty in `ai-specs.env`.
+- **Manual equivalent (no recipe):**
+
+```toml
+[mcp.gateway]
+type = "http"
+url = "https://connect.composio.dev/mcp"
+headers = { "x-consumer-api-key" = "${COMPOSIO_CONSUMER_KEY}" }
+```
+
+### Managed mode (MetaMCP)
+
+With `mode = "managed"` (and `provider = "metamcp"`) the sync registers the
+project's MCP servers in a MetaMCP gateway and leaves the agents with a single
+connection:
+
+- every `[mcp.<name>]` is reconciled in the gateway as `<project>-<name>`, STDIO
+  with command/args/env or HTTP with url/headers;
+- `env` placeholders (`${VAR}`) are **resolved to their values** and stored in
+  the gateway's database, so the MCPs run inside the gateway with the right
+  environment even when the agent UI loads no env;
+- the namespace `<project>` and the endpoint `<project>` are reconciled; the
+  agents receive only `http://<gateway>/metamcp/<project>/mcp` with
+  `x-api-key: ${<auth_env>}` and the individual `[mcp.*]` servers stop being
+  rendered;
+- reconciliation is complete: deleting an `[mcp.*]` from the manifest removes it
+  from the namespace and **deletes** the server, so no orphans accumulate;
+- servers the operator registered by hand (globals) are untouched: add them to
+  the project namespace once in the gateway UI and every later sync keeps them,
+  because reconciliation only owns `<project>-*` servers and always carries
+  foreign members back.
+
+Administration needs a real MetaMCP session: the CLI signs in with the email and
+password whose **variable names** the recipe declares (`admin_email_env`,
+`admin_password_env`), and the values live in `ai-specs.env`. An `sk_mt_...` API
+key authenticates MCP endpoints, not the management API. The endpoint API key is
+created in the MetaMCP UI and its value goes into the variable named by
+`auth_env`.
+
+```bash
+ai-specs gateway up            # asks before installing; --yes for unattended
+```
+
+`gateway up` installs and starts a CLI-managed MetaMCP when the configured local
+URL answers nothing (own compose file under `<AI_SPECS_HOME>/metamcp/`, pinned
+image, generated credentials), creates the administrator and the endpoint API key
+through the API, writes the values into `ai-specs.env` without overwriting what is
+already set, and offers the first sync. A gateway that already answers is left
+alone, and a remote URL is never installed over. The recipe wizard offers the same
+command, and the doctor names it when the gateway is unreachable.
+
+There is **no reverse import**: a change made in the gateway UI does not flow back
+into `ai-specs.toml`; the manifest stays the only source of truth for this
+project's servers.
+
+- **Full README:** [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md)
+
+```toml
+[recipes.mcp-gateway]
+enabled = true
+
+[recipes.mcp-gateway.config]
+provider = "composio"
+auth_env = "COMPOSIO_CONSUMER_KEY"
+```
+
 ## jinna-mcp-recipe
 
 **Install and configure the local OpenProject provider.** Detects the provider
@@ -259,6 +363,13 @@ writing. Only the promoter writes canonical specs; the guardian only validates
 and never mutates them. An unpromoted or unresolved Standard/Full delta blocks
 the pre-archive and pre-merge checks; Light and changes without deltas are
 unaffected.
+
+`ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]` moves canonical
+domains from `openspec/specs/<domain>` to `odd/specs/<domain>` as a pure rename (`spec.md` bytes are
+never edited). It requires `[recipes.plan-build-flow.config] mode = "odd"`, is idempotent (a domain
+already under `odd/specs` is reported as already-migrated), refuses with exit 1 and moves nothing
+when a domain exists in both trees, and after a real run lists the remaining references to
+`openspec/specs` so the operator can finish the sweep.
 
 OpenSpec archive-tail uses the canonical dated destination
 `openspec/changes/archive/YYYY-MM-DD-<slug>/` with a valid ISO calendar date.

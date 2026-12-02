@@ -36,8 +36,10 @@ func appendAdded(markdown string, added []RequirementBlock) string {
 }
 
 // Compose composes one delta into canonical text, reporting blockers or a no-op.
-// A nil canonical means the domain has no canonical spec yet.
-func Compose(canonical *string, deltaText, domain string, allowRemoved bool) Composition {
+// A nil canonical means the domain has no canonical spec yet. canonicalTree is
+// the repository-relative canonical tree of the active mode, named in the
+// blockers so they point at the tree the reader actually has.
+func Compose(canonical *string, deltaText, domain, canonicalTree string, allowRemoved bool) Composition {
 	delta, err := ParseDeltaSpec(deltaText)
 	if err != nil {
 		content := ""
@@ -52,7 +54,7 @@ func Compose(canonical *string, deltaText, domain string, allowRemoved bool) Com
 		if len(delta.Modified) > 0 {
 			blockers = append(blockers, "MODIFIED requirement "+quotedNames(delta.Modified)+
 				" has no canonical spec to modify; MODIFIED requires an existing "+
-				"openspec/specs/<domain>/spec.md")
+				canonicalTree+"/"+domain+"/spec.md")
 		}
 		if len(delta.Removed) > 0 {
 			blockers = append(blockers, "REMOVED requirement "+quotedNames(delta.Removed)+
@@ -75,7 +77,10 @@ func Compose(canonical *string, deltaText, domain string, allowRemoved bool) Com
 		}
 	}
 
-	canonicalText := *canonical
+	// The requirement offsets index the normalized text, so the text they are
+	// applied to must be the same one: normalize once instead of trusting the
+	// caller.
+	canonicalText := normalize(*canonical)
 	canonicalMap := map[string]RequirementBlock{}
 	var duplicateBlockers []string
 	for _, block := range ParseRequirementBlocks(canonicalText) {

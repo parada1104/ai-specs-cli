@@ -106,6 +106,8 @@ func (d *Doctor) Run() int {
 	d.checkRegisteredDeps()
 	d.checkTrackerLedger()
 	d.checkHarnessEnvLayout()
+	d.checkGatewayAuthEnv()
+	d.checkGatewayManaged()
 	d.checkWorktreeGate()
 	d.checkRepoTopology()
 	d.checkArtifactScope()

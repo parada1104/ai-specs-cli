@@ -445,6 +445,114 @@
    "templates": [],
    "version": "1.0.0"
   },
+  "catalog/recipes/mcp-gateway/recipe.toml": {
+   "author": "ai-specs",
+   "brief": null,
+   "capabilities": [],
+   "cli_deps": [],
+   "commands": [],
+   "config": {
+    "extra": {},
+    "fields": {
+     "admin_email_env": {
+      "default": "METAMCP_ADMIN_EMAIL",
+      "enum": null,
+      "help_text": "Managed mode only. NAME of the environment variable holding the MetaMCP administrator email; the value lives in ai-specs.env.",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Za-z_][A-Za-z0-9_]*$"
+      }
+     },
+     "admin_password_env": {
+      "default": "METAMCP_ADMIN_PASSWORD",
+      "enum": null,
+      "help_text": "Managed mode only. NAME of the environment variable holding the MetaMCP administrator password; the value lives in ai-specs.env.",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Za-z_][A-Za-z0-9_]*$"
+      }
+     },
+     "auth_env": {
+      "default": null,
+      "enum": null,
+      "help_text": "NAME of the environment variable holding the credential. The value lives in ai-specs.env, never in the manifest.",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Za-z_][A-Za-z0-9_]*$"
+      }
+     },
+     "mode": {
+      "default": "endpoint",
+      "enum": [
+       "endpoint",
+       "managed"
+      ],
+      "help_text": "endpoint: the agent entry points at the provider. managed: sync registers every [mcp.*] in a MetaMCP gateway and the agent entry points at the project endpoint (provider must be metamcp).",
+      "type": "string",
+      "validation": {}
+     },
+     "provider": {
+      "default": "executor",
+      "enum": [
+       "executor",
+       "executor-cloud",
+       "composio",
+       "metamcp",
+       "custom"
+      ],
+      "help_text": "Gateway provider: executor (local), executor-cloud, composio, metamcp (managed mode only), or custom (requires url).",
+      "type": "string",
+      "validation": {}
+     },
+     "server_name": {
+      "default": "gateway",
+      "enum": null,
+      "help_text": "Name of the generated [mcp.<server_name>] entry.",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      }
+     },
+     "url": {
+      "default": null,
+      "enum": null,
+      "help_text": "MCP endpoint URL (in managed mode, the MetaMCP base URL). Optional: the provider supplies a default; mandatory for custom.",
+      "type": "string",
+      "validation": {}
+     }
+    },
+    "tables": {}
+   },
+   "conflicts_with": [],
+   "description": "Opt-in MCP gateway: one standard [mcp.<server_name>] http entry, or managed mode that registers every [mcp.*] in a MetaMCP gateway at sync",
+   "docs": [
+    {
+     "source": "README.md",
+     "target": "ai-specs/recipes/mcp-gateway/README.md"
+    }
+   ],
+   "hooks": [],
+   "id": "mcp-gateway",
+   "init": null,
+   "license": "MIT",
+   "mcp": [],
+   "name": "MCP Gateway",
+   "runtime_hooks": [],
+   "skills": [
+    {
+     "id": "mcp-gateway",
+     "path": "",
+     "source": "bundled",
+     "url": ""
+    }
+   ],
+   "tags": [
+    "mcp",
+    "gateway"
+   ],
+   "templates": [],
+   "version": "1.0.0"
+  },
   "catalog/recipes/plan-build-flow/recipe.toml": {
    "author": "ai-specs",
    "brief": {

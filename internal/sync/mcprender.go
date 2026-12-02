@@ -913,7 +913,17 @@ func mcpNormalizeEnv(raw any) *mcpObj {
 // MCP JSON file (when present) merged with recipe values taking precedence and
 // new keys appended.
 func mcpLoadServers(root *toml.Table, recipeMCPPath string) (*mcpObj, error) {
-	mcp := mcpReadServers(root)
+	return mcpLoadServersExcluding(root, recipeMCPPath, false)
+}
+
+// mcpLoadServersExcluding drops the manifest's own servers when excludeManifest
+// is set: the managed gateway reconciles them into the gateway and the agents
+// must reach them through its single endpoint instead.
+func mcpLoadServersExcluding(root *toml.Table, recipeMCPPath string, excludeManifest bool) (*mcpObj, error) {
+	mcp := newMCPObj()
+	if !excludeManifest {
+		mcp = mcpReadServers(root)
+	}
 	if recipeMCPPath == "" || !mcpIsFile(recipeMCPPath) {
 		return mcp, nil
 	}
@@ -1836,6 +1846,9 @@ type RenderMCPOptions struct {
 	// the whole target (a removed agent, T7), so the manifest's servers must not
 	// be re-added there.
 	PruneOnly bool
+	// ExcludeManifestServers renders only the recipe's contribution: managed
+	// mode already registered the manifest servers in the gateway.
+	ExcludeManifestServers bool
 }
 
 // MCPResult is one target render's ownership outcome: the server names
@@ -1915,7 +1928,7 @@ func RenderMCPFile(tomlPath, agent, targetPath, mcpKey string, opts RenderMCPOpt
 
 	servers := newMCPObj()
 	if !opts.PruneOnly {
-		servers, err = mcpLoadServers(root, opts.RecipeMCPPath)
+		servers, err = mcpLoadServersExcluding(root, opts.RecipeMCPPath, opts.ExcludeManifestServers)
 		if err != nil {
 			fmt.Fprintf(stderr, "error: %s\n", err)
 			return 1

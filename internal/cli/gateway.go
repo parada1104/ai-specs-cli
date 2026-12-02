@@ -1,0 +1,227 @@
+package cli
+
+// `ai-specs gateway up` — the guided MetaMCP install (odd/tasks/metamcp-guided-install.md
+// T3). The wizard and the doctor point at this one verb, so the offer, the command
+// and the fix a warning names can never drift apart.
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"ai-specs.dev/ai-specs/internal/gateway"
+	"ai-specs.dev/ai-specs/internal/tui"
+)
+
+const gatewayUsage = `Usage: ai-specs gateway <subcommand> [args]
+
+Subcommands:
+  up [--root <dir>] [--yes] [--no-sync]
+                             Install and start the MetaMCP gateway the mcp-gateway
+                             recipe talks to, when it is not running yet
+Run 'ai-specs gateway up --help' for full options.
+`
+
+const gatewayUpUsage = `Usage: ai-specs gateway up [--root <dir>] [--yes] [--no-sync]
+
+Bring the MetaMCP gateway of the managed mcp-gateway recipe into a working state.
+When nothing answers at the configured local URL, install and start a CLI-managed
+MetaMCP (pinned image, its own compose file under <AI_SPECS_HOME>/metamcp/), create
+the administrator and the endpoint API key, and write the values the recipe reads
+into ai-specs.env. A gateway that already answers is left untouched.
+
+Options:
+  --root <dir>   Project root (default: the current directory)
+  --yes          Install and run the first sync without asking
+  --no-sync      Do not offer the first sync
+  --help, -h     Show this help
+`
+
+// runGatewayDispatch serves the gateway family.
+func runGatewayDispatch(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) int {
+	subcmd := ""
+	if len(args) > 0 {
+		subcmd = args[0]
+	}
+	switch subcmd {
+	case "up":
+		return runGatewayUp(args[1:], home, stdin, stdout, stderr)
+	case "--help", "-h", "help":
+		fmt.Fprint(stdout, gatewayUsage)
+		return 0
+	case "":
+		fmt.Fprint(stderr, gatewayUsage)
+		return 2
+	default:
+		fmt.Fprintf(stderr, "ai-specs gateway: unknown subcommand '%s'\n", subcmd)
+		fmt.Fprintln(stderr, "Run 'ai-specs gateway --help' for usage.")
+		return 2
+	}
+}
+
+// runGatewayUp installs the gateway when it is missing and offers the first sync.
+func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) int {
+	root := ""
+	assumeYes := false
+	noSync := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--help" || arg == "-h":
+			fmt.Fprint(stdout, gatewayUpUsage)
+			return 0
+		case arg == "--yes":
+			assumeYes = true
+		case arg == "--no-sync":
+			noSync = true
+		case arg == "--root":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "ERROR: --root requires a value")
+				return 2
+			}
+			i++
+			root = args[i]
+		case strings.HasPrefix(arg, "--root="):
+			root = strings.TrimPrefix(arg, "--root=")
+		case strings.HasPrefix(arg, "-"):
+			fmt.Fprintf(stderr, "ERROR: unknown flag: %s\n", arg)
+			fmt.Fprintln(stderr, "Run 'ai-specs gateway up --help' for usage.")
+			return 2
+		default:
+			fmt.Fprintf(stderr, "ERROR: unexpected positional argument: %s\n", arg)
+			fmt.Fprintln(stderr, "Run 'ai-specs gateway up --help' for usage.")
+			return 2
+		}
+	}
+	if root == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintln(stderr, "ERROR: "+err.Error())
+			return 1
+		}
+		root = wd
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		fmt.Fprintln(stderr, "ERROR: "+err.Error())
+		return 1
+	}
+
+	info := gateway.Inspect(root)
+	if !info.Active {
+		fmt.Fprintf(stderr, "ai-specs gateway: %s does not enable the managed gateway.\n", root)
+		fmt.Fprintln(stderr, "Enable [recipes.mcp-gateway] with mode = \"managed\" and provider = \"metamcp\", then run this again.")
+		return 1
+	}
+	if info.Reachable {
+		fmt.Fprintf(stdout, "gateway: already running at %s (nothing to do)\n", info.Base)
+		return 0
+	}
+	if !info.Local {
+		fmt.Fprintf(stderr, "ai-specs gateway: %s does not answer and it is not a local URL.\n", info.Base)
+		fmt.Fprintln(stderr, "Start it where it runs, or set [recipes.mcp-gateway.config] url to a local gateway so ai-specs can install one.")
+		return 1
+	}
+
+	terminal := openGatewayTerminal(stdin)
+	if terminal != nil {
+		defer terminal.Close()
+	}
+	if !assumeYes {
+		if terminal == nil {
+			fmt.Fprintf(stderr, "ai-specs gateway: nothing answers at %s.\n", info.Base)
+			fmt.Fprintln(stderr, "Run `ai-specs gateway up --yes` to install and start a local MetaMCP there.")
+			return 1
+		}
+		answer, answered := tui.Confirm(stdout, terminal, fmt.Sprintf("install and start a local MetaMCP gateway at %s?", info.Base), true)
+		if !answered || !answer {
+			fmt.Fprintln(stdout, "gateway: left as is.")
+			return 1
+		}
+	}
+
+	result, err := gateway.Up(context.Background(), root, info, gateway.Options{Home: home, Out: stdout})
+	if err != nil {
+		fmt.Fprintln(stderr, "ERROR: "+err.Error())
+		return 1
+	}
+	if result.Installed {
+		fmt.Fprintf(stdout, "gateway: installed and started (%s)\n", result.ComposePath)
+	}
+	if result.Bootstrapped {
+		fmt.Fprintln(stdout, "gateway: administrator session ready")
+	}
+	if result.EnvWrote {
+		fmt.Fprintf(stdout, "gateway: wrote the gateway variables to %s\n", result.EnvPath)
+	} else {
+		fmt.Fprintf(stdout, "gateway: the gateway variables are already set in %s (kept)\n", result.EnvPath)
+	}
+	fmt.Fprintf(stdout, "gateway: endpoint %s\n", result.EndpointURL)
+
+	return offerFirstSync(root, home, assumeYes, noSync, terminal, stdin, stdout, stderr)
+}
+
+// offerFirstSync closes the guided flow: it runs the sync when the operator says
+// so (or --yes), and otherwise prints the exact command. A project without a TTY
+// always gets the printed command.
+func offerFirstSync(root, home string, assumeYes, noSync bool, terminal *tui.Terminal,
+	stdin io.Reader, stdout, stderr io.Writer) int {
+	if noSync || (terminal == nil && !assumeYes) {
+		fmt.Fprintf(stdout, "next: ai-specs sync %s\n", root)
+		return 0
+	}
+	runSync := assumeYes
+	if terminal != nil && !assumeYes {
+		answer, answered := tui.Confirm(stdout, terminal, "run the first sync now?", true)
+		runSync = answered && answer
+	}
+	if !runSync {
+		fmt.Fprintf(stdout, "next: ai-specs sync %s\n", root)
+		return 0
+	}
+	return Run([]string{"sync", root}, home, stdin, stdout, stderr)
+}
+
+// openGatewayTerminal returns the raw-mode terminal the prompts need, or nil when
+// there is no terminal to ask.
+func openGatewayTerminal(stdin io.Reader) *tui.Terminal {
+	file, ok := stdin.(*os.File)
+	if !ok || !isTTY(stdin, os.Stdout) {
+		return nil
+	}
+	terminal, err := tui.NewTerminal(file)
+	if err != nil {
+		return nil
+	}
+	return terminal
+}
+
+// offerGatewayUp is the wizard's tail: after a recipe is configured, a project
+// that just enabled the managed gateway is offered the same verb. Without a TTY,
+// only the suggested command is printed.
+func offerGatewayUp(root, home string, stdin io.Reader, stdout, stderr io.Writer) {
+	info := gateway.Inspect(root)
+	if !info.Active {
+		return
+	}
+	if info.Reachable {
+		fmt.Fprintf(stdout, "  gateway already running at %s\n", info.Base)
+		return
+	}
+	if !info.Local {
+		fmt.Fprintln(stdout, "  note: the configured gateway is remote; start it where it runs")
+		return
+	}
+	fmt.Fprintf(stdout, "  the managed gateway is not running at %s\n", info.Base)
+	if openGatewayTerminal(stdin) == nil {
+		fmt.Fprintf(stdout, "  next: ai-specs gateway up --root %s\n", root)
+		return
+	}
+	rc := runGatewayUp([]string{"--root", root}, home, stdin, stdout, stderr)
+	if rc != 0 {
+		fmt.Fprintf(stdout, "  next: ai-specs gateway up --root %s\n", root)
+	}
+}

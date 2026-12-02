@@ -84,6 +84,10 @@ vault_scope = "nnodes/proyectos/ai-specs"
 enabled = true
 [recipes.plan-build-flow.config]
 mode = "odd"
+# R-c: these trees are embedded in the binary, and bin/SHA256SUMS holds the
+# release trust-root digests, so a PR that changes one must regenerate the other.
+asset_roots = ["catalog", "templates", "bundled-skills", "bundled-commands"]
+asset_sums = "bin/SHA256SUMS"
 
 # -----------------------------------------------------------------------------
 # Vendored skill dependencies — each [[deps]] entry is cloned by

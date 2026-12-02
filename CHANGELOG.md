@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.5] — 2026-12-02
+
+### Added
+- The opt-in `mcp-gateway` catalog recipe: one standard `[mcp.<server_name>]` http entry for an MCP
+  gateway, computed from the recipe config and rendered by the normal per-agent renderer. Providers
+  live in one table — Executor (local, cloud, self-hosted through `custom`), Composio and MetaMCP —
+  and each row carries its own auth header, because Executor wants `Authorization: Bearer` while
+  Composio wants `x-consumer-api-key`. Nothing is enabled by default and no credential value ever
+  reaches the manifest or a generated file.
+- `mode = "managed"` for that recipe: at sync the CLI registers the project's `[mcp.*]` servers in a
+  MetaMCP gateway as `<project>-<name>`, resolves `${VAR}` env references to their values so the MCPs
+  run inside the gateway with the harness environment, reconciles the project namespace and endpoint,
+  deletes the servers the manifest no longer declares, and leaves every agent with only the project
+  endpoint. Servers an operator registered by hand are never created, modified or deleted.
+- `ai-specs gateway up`: when managed mode's local URL answers nothing, install and start a MetaMCP
+  the CLI owns (pinned image, own compose file under `<AI_SPECS_HOME>/metamcp/`, generated
+  credentials), create the administrator and the endpoint API key through the API, write the values
+  into `ai-specs.env` without overwriting what is already set, and offer the first sync. A gateway
+  that answers is left alone, a remote URL is never installed over, and the recipe wizard offers the
+  same command while `doctor` names it when the gateway is unreachable.
+- `ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]` renames canonical
+  spec domains from `openspec/specs/` to `odd/specs/` as a pure rename. It requires plan-build-flow
+  `mode = "odd"`, is idempotent, refuses on a domain present in both trees without moving anything,
+  and reports the remaining live references to `openspec/specs`.
+
+### Changed
+- The canonical specs of this repository live in `odd/specs/`: 52 domains moved out of
+  `openspec/specs/` as a pure rename, so promotion, parity and the refutations read one tree.
+- The pre-merge guardian gained `R-c`: a branch that changes a project-declared embedded asset tree
+  without regenerating the declared checksum file is blocked at pull-request time, with the fix in
+  the message. That is the failure which left three tags earlier in December without assets.
+
+### Fixed
+- `specs promote`'s composer split requirement offsets out of the normalized canonical text and then
+  sliced the raw text with them: text whose normalization lengthens (invalid UTF-8) panicked, and text
+  it shortens was edited in the wrong place. It now normalizes once.
+- The `MODIFIED … has no canonical spec to modify` blocker names the canonical tree of the active
+  mode instead of always claiming `openspec/specs`.
+
 ## [0.30.4] — 2026-12-01
 
 ### Fixed

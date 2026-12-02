@@ -1,0 +1,95 @@
+---
+name: mcp-gateway
+description: >
+  Use and troubleshoot the opt-in MCP gateway entry (Executor or Composio)
+  that the mcp-gateway recipe materializes.
+license: MIT
+metadata:
+  author: ai-specs
+  version: "1.0"
+  scope: runtime
+  auto_invoke:
+    - "Configuring or debugging the MCP gateway (Executor, Composio)"
+---
+
+# MCP Gateway
+
+The `mcp-gateway` recipe generates one `[mcp.<server_name>]` http entry
+(default name `gateway`) from `[recipes.mcp-gateway.config]`. Nothing is enabled
+by default.
+
+## Config
+
+- `provider`: `executor` (local), `executor-cloud`, `composio` or `custom`.
+- `url`: optional endpoint; mandatory for `custom`.
+- `auth_env`: the **name** of the env variable holding the credential. The value
+  lives in `ai-specs.env`, never in `ai-specs.toml`.
+- `server_name`: entry name, default `gateway`.
+
+## Credentials (names only, never values)
+
+- Executor Cloud / self-host: personal access token (PAT). Local: the Local
+  server key. Endpoints: `https://mcp.executor.sh/mcp` (cloud),
+  `http://127.0.0.1:4312/mcp` (local default), `<host>/mcp` (self-host, use
+  `custom`). Header: `Authorization: Bearer`.
+- Composio: consumer key `ck_...` from Dashboard → For You → AI Clients.
+  Endpoint `https://connect.composio.dev/mcp`, header `x-consumer-api-key`.
+  Browser OAuth is also possible.
+
+## Troubleshooting
+
+- `ai-specs doctor` WARN on `auth_env`: add the variable to `ai-specs.env`, then
+  run `ai-specs configure-recipes`.
+- The entry is missing: a hand-written `[mcp.<server_name>]` in the manifest
+  wins; sync reports the skip.
+- Never paste a credential into the manifest, chat, or generated files.
+
+## Manual equivalent
+
+```toml
+[mcp.gateway]
+type = "http"
+url = "https://mcp.executor.sh/mcp"
+headers = { Authorization = "Bearer ${EXECUTOR_TOKEN}" }
+```
+
+## Managed mode (MetaMCP)
+
+`mode = "managed"` + `provider = "metamcp"` makes sync reconcile this project's
+MCP servers into a MetaMCP gateway and hand every agent one endpoint.
+
+- Run `ai-specs sync` with `ai-specs.env` loaded: the `${VAR}` values in each
+  server's `env` are resolved and **stored in the gateway**, so the MCP runs with
+  the right environment regardless of the agent UI.
+- The agent files then contain only `{url}/metamcp/<project>/mcp` with
+  `x-api-key: ${<auth_env>}`; the individual `[mcp.*]` entries disappear from
+  them.
+- Removing an `[mcp.<name>]` from the manifest removes it from the namespace and
+  deletes the server on the next sync. Never delete a project server by hand in
+  the UI: the next sync will recreate it.
+- Global servers are registered in the gateway and added to the project
+  namespace **by hand, once**. Reconciliation owns only `<project>-<name>`
+  servers: it never creates, modifies or deletes any other member, and a foreign
+  member survives every re-sync and every project-server deletion.
+- The management API needs a session, not an API key: set the variables named by
+  `admin_email_env` / `admin_password_env` in `ai-specs.env`. An `sk_mt_...` key
+  is only good for MCP endpoints.
+- Troubleshooting: `ai-specs doctor` reports an unreachable gateway, missing
+  administrator credentials or a missing project endpoint. There is no reverse
+  import — the gateway UI never edits the manifest.
+
+## Guided install
+
+- `ai-specs gateway up` is the one command: it installs and starts a local MetaMCP
+  when nothing answers (pinned image, CLI-managed compose), creates the
+  administrator and the endpoint API key, writes the values into `ai-specs.env`
+  and offers the first sync. `--yes` for unattended, `--no-sync` to stop after the
+  install, `--root <dir>` for another project.
+- It is idempotent: a gateway that answers is left untouched, and re-running keeps
+  the generated compose credentials so the database survives.
+- It never installs over a remote URL. For a shared gateway, start it where it runs
+  and set `[recipes.mcp-gateway.config] url` accordingly; the command then reports
+  it as already running.
+- The values it writes are the recipe's variable names (`admin_email_env`,
+  `admin_password_env`, `auth_env`). It fills only what is missing, so an operator
+  value always wins.

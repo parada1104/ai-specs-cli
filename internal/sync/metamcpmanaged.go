@@ -1,0 +1,588 @@
+package sync
+
+// Managed mode of the mcp-gateway recipe: at sync time the CLI reconciles this
+// project's MCP servers into a MetaMCP gateway and leaves every agent with one
+// connection, the project endpoint.
+//
+// Ownership is narrow on purpose: sync owns only `<project_slug>-<name>` servers
+// (marked in their description) and their membership. Any other namespace member
+// an operator added by hand is untouchable: reconciliation never removes or
+// modifies it, and namespaces.update always carries the foreign members back.
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"ai-specs.dev/ai-specs/internal/config"
+	"ai-specs.dev/ai-specs/internal/toml"
+)
+
+const (
+	gatewayModeEndpoint = "endpoint"
+	gatewayModeManaged  = "managed"
+
+	gatewayDefaultAdminEmailEnv    = "METAMCP_ADMIN_EMAIL"
+	gatewayDefaultAdminPasswordEnv = "METAMCP_ADMIN_PASSWORD"
+
+	gatewayOwnerPrefix = "ai-specs mcp-gateway: scope=project project="
+)
+
+var gatewayNonNameRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+
+// gatewayModeState resolves the recipe's mode and provider once, applying the
+// pair rules both entry points share. The returned config table is nil when the
+// recipe is not enabled.
+func gatewayModeState(manifest *toml.Table) (mode, provider string, enabled bool, cfg *toml.Table, err error) {
+	_, enabled, cfg = config.RecipeConfigState(manifest, gatewayRecipeID)
+	if !enabled {
+		return "", "", false, cfg, nil
+	}
+	mode = gatewayConfigString(cfg, "mode")
+	if mode == "" {
+		mode = gatewayModeEndpoint
+	}
+	if mode != gatewayModeEndpoint && mode != gatewayModeManaged {
+		return mode, "", true, cfg, fmt.Errorf("mcp-gateway: unknown mode %q (valid: %s, %s)",
+			mode, gatewayModeEndpoint, gatewayModeManaged)
+	}
+	provider = gatewayConfigString(cfg, "provider")
+	if mode == gatewayModeManaged && provider != gatewayMetaMCPProvider {
+		return mode, provider, true, cfg, fmt.Errorf(
+			"mcp-gateway: mode %q requires provider %q", gatewayModeManaged, gatewayMetaMCPProvider)
+	}
+	if mode == gatewayModeEndpoint && provider == gatewayMetaMCPProvider {
+		return mode, provider, true, cfg, fmt.Errorf(
+			"mcp-gateway: provider %q requires mode %q", gatewayMetaMCPProvider, gatewayModeManaged)
+	}
+	return mode, provider, true, cfg, nil
+}
+
+// gatewayManagedActive reports whether the managed reconciler owns this project.
+// A hand-edited manifest that says managed without metamcp stays inactive: the
+// sync then fails with the pair error instead of half-registering anything.
+func gatewayManagedActive(manifest *toml.Table) bool {
+	mode, provider, enabled, _, err := gatewayModeState(manifest)
+	return err == nil && enabled && mode == gatewayModeManaged && provider == gatewayMetaMCPProvider
+}
+
+// gatewayManagedManifestFile reports the same answer from the manifest file the
+// render path already has.
+func gatewayManagedManifestFile(manifestPath string) bool {
+	manifest, err := loadMaterializeManifest(manifestPath)
+	if err != nil {
+		return false
+	}
+	return gatewayManagedActive(manifest)
+}
+
+// applyGatewayManaged reconciles the manifest's servers into the gateway and
+// replaces the rendered set with the project endpoint. handled is false whenever
+// the recipe is absent or in endpoint mode: the caller then takes the endpoint
+// path and nothing here runs.
+func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root string,
+	stdout, stderr io.Writer) (handled bool, err error) {
+	mode, _, enabled, cfg, err := gatewayModeState(manifest)
+	if err != nil {
+		return false, err
+	}
+	if !enabled || mode != gatewayModeManaged {
+		return false, nil
+	}
+	base := gatewayConfigString(cfg, "url")
+	if base == "" {
+		base = gatewayDefaultMetaMCPURL
+	}
+	authEnv := gatewayConfigString(cfg, "auth_env")
+	emailEnv := gatewayConfigStringOr(cfg, "admin_email_env", gatewayDefaultAdminEmailEnv)
+	passwordEnv := gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv)
+	email, password := gatewayEnvValue(root, emailEnv), gatewayEnvValue(root, passwordEnv)
+	if email == "" || password == "" {
+		return true, fmt.Errorf(
+			"mcp-gateway: managed mode needs %s and %s in ai-specs.env (or the process environment)",
+			emailEnv, passwordEnv)
+	}
+
+	slug := gatewayProjectSlug(manifest)
+	client := newMetaMCPClient(base)
+	if err := client.signIn(email, password); err != nil {
+		return true, err
+	}
+	changes, err := reconcileGateway(client, merged, root, slug, stderr)
+	if err != nil {
+		return true, err
+	}
+
+	// One connection per agent: the project endpoint, and only it.
+	for _, key := range append([]string(nil), merged.keys...) {
+		merged.del(key)
+	}
+	serverName := gatewayConfigString(cfg, "server_name")
+	if serverName == "" {
+		serverName = gatewayDefaultServerName
+	}
+	entry := newMCPObj()
+	entry.set("type", "http")
+	entry.set("url", mcpEndpointURL(base, slug))
+	if authEnv != "" {
+		headers := newMCPObj()
+		headers.set(gatewayProviderAuthHeader(gatewayMetaMCPProvider), "${"+authEnv+"}")
+		entry.set("headers", headers)
+	} else {
+		warnf(stderr, "mcp-gateway: managed mode renders the endpoint without a credential; declare auth_env (the NAME of the variable holding the endpoint API key)")
+	}
+	merged.set(serverName, entry)
+	fmt.Fprintf(stdout, "mcp-gateway managed: %d change(s)\n", changes)
+	return true, nil
+}
+
+// reconcileGateway brings the gateway to the desired state and reports how many
+// objects it created, updated or deleted.
+func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug string, stderr io.Writer) (int, error) {
+	desired := gatewayDesiredServers(merged, root, slug, stderr, map[string]bool{})
+	existing, err := client.listServers()
+	if err != nil {
+		return 0, err
+	}
+	byName := make(map[string]metamcpServer, len(existing))
+	for _, server := range existing {
+		byName[server.Name] = server
+	}
+
+	changes := 0
+	desiredUUIDs := make([]string, 0, len(desired))
+	report := func(format string, args ...any) {
+		warnf(stderr, "mcp-gateway: "+format, args...)
+	}
+	for _, want := range desired {
+		have, present := byName[want.Name]
+		switch {
+		case !present:
+			uuid, createErr := client.createServer(want)
+			if createErr != nil {
+				return changes, createErr
+			}
+			changes++
+			report("created server %s", want.Name)
+			desiredUUIDs = append(desiredUUIDs, uuid)
+		case gatewayServerDiffers(have, want):
+			want.UUID = have.UUID
+			if updateErr := client.updateServer(want); updateErr != nil {
+				return changes, updateErr
+			}
+			changes++
+			report("updated server %s", want.Name)
+			desiredUUIDs = append(desiredUUIDs, have.UUID)
+		default:
+			desiredUUIDs = append(desiredUUIDs, have.UUID)
+		}
+	}
+
+	owned := make(map[string]bool, len(existing))
+	for _, server := range existing {
+		if server.Description == gatewayOwnerMarker(slug) {
+			owned[server.UUID] = true
+		}
+	}
+
+	namespaceChanges, err := reconcileGatewayNamespace(client, slug, desiredUUIDs, owned, stderr)
+	if err != nil {
+		return changes, err
+	}
+	changes += namespaceChanges
+
+	for _, server := range existing {
+		if !owned[server.UUID] || gatewayContainsUUID(desiredUUIDs, server.UUID) {
+			continue
+		}
+		if err := client.deleteServer(server.UUID); err != nil {
+			return changes, err
+		}
+		changes++
+	}
+	endpointChanges, err := reconcileGatewayEndpoint(client, slug, "", stderr)
+	if err != nil {
+		return changes, err
+	}
+	return changes + endpointChanges, nil
+}
+
+// reconcileGatewayNamespace keeps the project namespace in step without ever
+// dropping a member this project does not own.
+func reconcileGatewayNamespace(client *metamcpClient, slug string, desired []string, owned map[string]bool, stderr io.Writer) (int, error) {
+	namespaces, err := client.listNamespaces()
+	if err != nil {
+		return 0, err
+	}
+	for _, ns := range namespaces {
+		if ns.Name != slug {
+			continue
+		}
+		full, getErr := client.getNamespace(ns.UUID)
+		if getErr != nil {
+			return 0, getErr
+		}
+		members := make([]string, 0, len(desired)+len(full.Servers))
+		members = append(members, desired...)
+		for _, member := range full.Servers {
+			if owned[member.UUID] || gatewayContainsUUID(desired, member.UUID) {
+				continue
+			}
+			members = append(members, member.UUID)
+		}
+		if gatewaySameUUIDSet(members, memberUUIDs(full.Servers)) {
+			return 0, nil
+		}
+		if err := client.updateNamespace(ns.UUID, slug, members); err != nil {
+			return 0, err
+		}
+		warnf(stderr, "mcp-gateway: updated namespace %s", slug)
+		return 1, nil
+	}
+	if _, err := client.createNamespace(slug, desired); err != nil {
+		return 0, err
+	}
+	warnf(stderr, "mcp-gateway: created namespace %s", slug)
+	return 1, nil
+}
+
+// reconcileGatewayEndpoint guarantees the project endpoint exists and points at
+// the project namespace.
+func reconcileGatewayEndpoint(client *metamcpClient, slug, namespaceUUID string, stderr io.Writer) (int, error) {
+	if namespaceUUID == "" {
+		namespaces, err := client.listNamespaces()
+		if err != nil {
+			return 0, err
+		}
+		for _, ns := range namespaces {
+			if ns.Name == slug {
+				namespaceUUID = ns.UUID
+			}
+		}
+	}
+	if namespaceUUID == "" {
+		return 0, fmt.Errorf("mcp-gateway: namespace %q not found after reconciliation", slug)
+	}
+	endpoints, err := client.listEndpoints()
+	if err != nil {
+		return 0, err
+	}
+	for _, endpoint := range endpoints {
+		if endpoint.Name != slug {
+			continue
+		}
+		if endpoint.namespaceUUID() == namespaceUUID {
+			return 0, nil
+		}
+		warnf(stderr, "mcp-gateway: updated endpoint %s", slug)
+		return 1, client.updateEndpoint(endpoint.UUID, slug, namespaceUUID)
+	}
+	warnf(stderr, "mcp-gateway: created endpoint %s", slug)
+	return 1, client.createEndpoint(slug, namespaceUUID)
+}
+
+// gatewayDesiredServers turns the rendered server set into gateway rows.
+func gatewayDesiredServers(merged *mcpObj, root, slug string, stderr io.Writer, warned map[string]bool) []metamcpServer {
+	out := make([]metamcpServer, 0, len(merged.keys))
+	for _, name := range merged.keys {
+		cfg, ok := merged.vals[name].(*mcpObj)
+		if !ok {
+			continue
+		}
+		server := metamcpServer{
+			Name:        gatewayServerName(slug, name),
+			Description: gatewayOwnerMarker(slug),
+		}
+		url, command := gatewayObjString(cfg, "url"), gatewayObjString(cfg, "command")
+		if url != "" && (command == "" || mcpIsHTTPType(gatewayObjString(cfg, "type"))) {
+			server.Type = metamcpServerHTTP
+			server.URL = url
+			server.Headers = gatewayStringMap(gatewayObjValue(cfg, "headers"))
+			out = append(out, server)
+			continue
+		}
+		server.Type = metamcpServerSTDIO
+		server.Command = gatewayObjString(cfg, "command")
+		server.Args = gatewayStringList(gatewayObjValue(cfg, "args"))
+		server.Env = gatewayResolvedEnv(gatewayObjValue(cfg, "env"), root, stderr, warned)
+		out = append(out, server)
+	}
+	return out
+}
+
+// gatewayResolvedEnv resolves whole-value ${VAR} references to their values, so
+// the MCP runs inside the gateway with the environment the harness declared.
+// One warning per variable, however many servers reference it.
+func gatewayResolvedEnv(raw any, root string, stderr io.Writer, warned map[string]bool) map[string]string {
+	env := gatewayStringMap(raw)
+	if len(env) == 0 {
+		return map[string]string{}
+	}
+	out := make(map[string]string, len(env))
+	names := make([]string, 0, len(env))
+	for key := range env {
+		names = append(names, key)
+	}
+	sort.Strings(names)
+	for _, key := range names {
+		value := env[key]
+		varEnv, _, isReference := mcpEnvVarRefName(value)
+		if !isReference {
+			out[key] = value
+			continue
+		}
+		if resolved := gatewayEnvValue(root, varEnv); resolved != "" {
+			out[key] = resolved
+			continue
+		}
+		out[key] = value
+		if !warned[varEnv] {
+			warned[varEnv] = true
+			warnf(stderr, "mcp-gateway: env %s references %s, which is neither in ai-specs.env nor in the environment; the gateway keeps the literal placeholder", key, varEnv)
+		}
+	}
+	return out
+}
+
+// gatewayObjString reads one string field of a rendered server entry.
+func gatewayObjString(cfg *mcpObj, key string) string {
+	raw, ok := cfg.get(key)
+	if !ok {
+		return ""
+	}
+	text, _ := raw.(string)
+	return text
+}
+
+// gatewayObjValue reads one field of a rendered server entry in its raw shape.
+func gatewayObjValue(cfg *mcpObj, key string) any {
+	raw, _ := cfg.get(key)
+	return raw
+}
+
+// gatewayServerDiffers compares only the fields this CLI writes.
+func gatewayServerDiffers(have, want metamcpServer) bool {
+	if have.Type != want.Type || have.Description != want.Description {
+		return true
+	}
+	if want.Type == metamcpServerSTDIO {
+		return have.Command != want.Command ||
+			!gatewaySameStrings(have.Args, want.Args) ||
+			!gatewaySameStringMap(have.Env, want.Env)
+	}
+	return have.URL != want.URL || !gatewaySameStringMap(have.Headers, want.Headers)
+}
+
+// gatewayOwnerMarker is the description this CLI stamps on the servers it owns;
+// anything else in the gateway belongs to the operator.
+func gatewayOwnerMarker(slug string) string { return gatewayOwnerPrefix + slug }
+
+// gatewayServerName is the gateway name of one project server.
+func gatewayServerName(slug, name string) string {
+	return gatewayNonNameRe.ReplaceAllString(slug+"-"+name, "-")
+}
+
+// gatewayProjectSlug derives the project slug every gateway object is named
+// after.
+func gatewayProjectSlug(manifest *toml.Table) string {
+	name := ""
+	if project, ok := manifest.Table("project"); ok && project != nil {
+		if raw, ok := project.Get("name"); ok {
+			name, _ = raw.(string)
+		}
+	}
+	slug := strings.Trim(gatewayNonNameRe.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if slug == "" {
+		return "project"
+	}
+	return slug
+}
+
+// gatewayEnvValue reads a variable from ai-specs.env first and the process
+// environment second.
+func gatewayEnvValue(root, name string) string {
+	if name == "" {
+		return ""
+	}
+	if value := strings.TrimSpace(LoadHarnessEnv(root)[name]); value != "" {
+		return value
+	}
+	return strings.TrimSpace(os.Getenv(name))
+}
+
+func gatewayConfigStringOr(cfg *toml.Table, key, fallback string) string {
+	if value := gatewayConfigString(cfg, key); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func gatewayStringMap(raw any) map[string]string {
+	out := map[string]string{}
+	switch v := raw.(type) {
+	case *mcpObj:
+		for _, key := range v.keys {
+			if text, ok := v.vals[key].(string); ok {
+				out[key] = text
+			}
+		}
+	case map[string]any:
+		for key, value := range v {
+			if text, ok := value.(string); ok {
+				out[key] = text
+			}
+		}
+	}
+	return out
+}
+
+func gatewayStringList(raw any) []string {
+	out := []string{}
+	switch v := raw.(type) {
+	case []any:
+		for _, item := range v {
+			if text, ok := item.(string); ok {
+				out = append(out, text)
+			}
+		}
+	case []string:
+		out = append(out, v...)
+	}
+	return out
+}
+
+func gatewaySameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func gatewaySameStringMap(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for key, value := range a {
+		if b[key] != value {
+			return false
+		}
+	}
+	return true
+}
+
+func gatewayContainsUUID(uuids []string, uuid string) bool {
+	for _, candidate := range uuids {
+		if candidate == uuid {
+			return true
+		}
+	}
+	return false
+}
+
+func gatewaySameUUIDSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[string]bool, len(a))
+	for _, uuid := range a {
+		seen[uuid] = true
+	}
+	for _, uuid := range b {
+		if !seen[uuid] {
+			return false
+		}
+	}
+	return true
+}
+
+func memberUUIDs(servers []struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+}) []string {
+	out := make([]string, 0, len(servers))
+	for _, server := range servers {
+		out = append(out, server.UUID)
+	}
+	return out
+}
+
+// GatewayManagedConfig is what a host (doctor) needs to report on managed mode
+// without duplicating the recipe defaults.
+type GatewayManagedConfig struct {
+	Active      bool
+	Base        string
+	EmailEnv    string
+	PasswordEnv string
+	Slug        string
+	AuthEnv     string
+}
+
+// GatewayManagedConfigFor resolves managed mode for one project root.
+func GatewayManagedConfigFor(root string) GatewayManagedConfig {
+	manifest, err := loadMaterializeManifest(materializeManifestPath(root))
+	if err != nil || !gatewayManagedActive(manifest) {
+		return GatewayManagedConfig{}
+	}
+	_, _, _, cfg, err := gatewayModeState(manifest)
+	if err != nil {
+		return GatewayManagedConfig{}
+	}
+	base := gatewayConfigString(cfg, "url")
+	if base == "" {
+		base = gatewayDefaultMetaMCPURL
+	}
+	return GatewayManagedConfig{
+		Active:      true,
+		Base:        base,
+		EmailEnv:    gatewayConfigStringOr(cfg, "admin_email_env", gatewayDefaultAdminEmailEnv),
+		PasswordEnv: gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv),
+		Slug:        gatewayProjectSlug(manifest),
+		AuthEnv:     gatewayConfigString(cfg, "auth_env"),
+	}
+}
+
+// GatewayEnvValue reads one variable from ai-specs.env first and the process
+// environment second.
+func GatewayEnvValue(root, name string) string { return gatewayEnvValue(root, name) }
+
+// GatewayReachable reports whether the gateway answers at all, without needing a
+// session.
+func GatewayReachable(base string) bool {
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(strings.TrimRight(base, "/") + metamcpTRPCPrefix + metamcpServerProc + ".list?input=%7B%7D")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode < 500
+}
+
+// GatewayManagedEndpointExists signs in and reports whether the project endpoint
+// is registered. signInError is non-nil when the credential was rejected.
+func GatewayManagedEndpointExists(base, email, password, slug string) (exists bool, signInError, callError error) {
+	client := newMetaMCPClient(base)
+	if err := client.signIn(email, password); err != nil {
+		return false, err, nil
+	}
+	endpoints, err := client.listEndpoints()
+	if err != nil {
+		return false, nil, err
+	}
+	for _, endpoint := range endpoints {
+		if endpoint.Name == slug {
+			return true, nil, nil
+		}
+	}
+	return false, nil, nil
+}
