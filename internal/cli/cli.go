@@ -62,6 +62,7 @@ const (
 	routeChangesTracker                     // native: `changes tracker`, the recorded tracker answer (change-ledger-v2 T9)
 	routeGates                              // native: the `gates` family remainder — usage/help/unknown (GO-20 U2e U-B)
 	routeGatesPremerge                      // native: `gates premerge`, port of lib/_internal/premerge_guardian.py (GO-20 U2e U-B)
+	routeGateway                            // native: the `gateway` family — guided MetaMCP install (metamcp-guided-install T3)
 	routeTracker                            // native: the `tracker` family remainder — usage/help/unknown (GO-20 U2e U-C)
 	routeTrackerSlug                        // native: `tracker slug`, port of ledger_bridge.change_slug (GO-20 U2e U-C)
 	routeTrackerEvidence                    // native: `tracker evidence`, port of ledger_bridge.evidence_payload (GO-20 U2e U-C)
@@ -263,6 +264,11 @@ func Route(args []string) route {
 		}
 		return route{kind: routeHook}
 	}
+	// `gateway up` is the family's only verb; every remaining arm (bare
+	// `gateway`, help, unknown subcommands) is the native family remainder.
+	if args[0] == "gateway" {
+		return route{kind: routeGateway}
+	}
 	if args[0] == "tracker" {
 		if len(args) > 1 {
 			switch args[1] {
@@ -436,6 +442,9 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		// It records the answer through the in-process ledger runner and never
 		// calls a provider.
 		return runChangesTracker(home, args[2:], stdout, stderr)
+	case routeGateway:
+		// args[0]=gateway: the family remainder sees the subcommand slot.
+		return runGatewayDispatch(args[1:], home, stdin, stdout, stderr)
 	case routeGates:
 		// args[0]=gates: the family remainder sees the subcommand slot.
 		return runGatesDispatch(args[1:], stdout, stderr)

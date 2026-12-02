@@ -276,14 +276,16 @@ created in the MetaMCP UI and its value goes into the variable named by
 `auth_env`.
 
 ```bash
-# disposable local gateway
-docker run -d --name metamcp-pg -e POSTGRES_USER=metamcp_user \
-  -e POSTGRES_PASSWORD=metamcp_pw -e POSTGRES_DB=metamcp_db postgres:16-alpine
-docker run -d --name metamcp --link metamcp-pg:postgres -p 12010:12008 \
-  -e DATABASE_URL=postgresql://metamcp_user:metamcp_pw@postgres:5432/metamcp_db \
-  -e APP_URL=http://localhost:12010 -e BETTER_AUTH_SECRET=change-me \
-  ghcr.io/metatool-ai/metamcp:latest
+ai-specs gateway up            # asks before installing; --yes for unattended
 ```
+
+`gateway up` installs and starts a CLI-managed MetaMCP when the configured local
+URL answers nothing (own compose file under `<AI_SPECS_HOME>/metamcp/`, pinned
+image, generated credentials), creates the administrator and the endpoint API key
+through the API, writes the values into `ai-specs.env` without overwriting what is
+already set, and offers the first sync. A gateway that already answers is left
+alone, and a remote URL is never installed over. The recipe wizard offers the same
+command, and the doctor names it when the gateway is unreachable.
 
 There is **no reverse import**: a change made in the gateway UI does not flow back
 into `ai-specs.toml`; the manifest stays the only source of truth for this

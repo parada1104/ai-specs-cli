@@ -63,6 +63,29 @@ func newMetaMCPClient(base string) *metamcpClient {
 	}
 }
 
+// signUp creates the account the guided bootstrap needs. MetaMCP's own env
+// bootstrap is unreliable, so the CLI creates the administrator through the same
+// better-auth route the UI uses.
+func (c *metamcpClient) signUp(email, password, name string) error {
+	body, err := json.Marshal(map[string]string{"email": email, "password": password, "name": name})
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Post(c.base+"/api/auth/sign-up/email", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("mcp-gateway: sign-up on %s failed: %w", c.base, err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("mcp-gateway: sign-up on %s refused (status %d): %s", c.base, resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	for _, cookie := range resp.Cookies() {
+		c.cookie = cookie.Name + "=" + cookie.Value
+	}
+	return nil
+}
+
 // signIn opens the better-auth session every management call rides on.
 func (c *metamcpClient) signIn(email, password string) error {
 	body, err := json.Marshal(map[string]string{"email": email, "password": password})
@@ -82,6 +105,67 @@ func (c *metamcpClient) signIn(email, password string) error {
 		c.cookie = cookie.Name + "=" + cookie.Value
 	}
 	return nil
+}
+
+// callRaw runs one procedure and returns the raw result payload: the apiKeys
+// procedures answer the object itself, without the success/data envelope.
+func (c *metamcpClient) callRaw(method, path string, body []byte) (json.RawMessage, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequest(method, path, reader)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("content-type", "application/json")
+	}
+	if c.cookie != "" {
+		req.Header.Set("cookie", c.cookie)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var env metamcpEnvelope
+	if err := json.Unmarshal(raw, &env); err == nil && env.Result.Data.Success && len(env.Result.Data.Data) > 0 {
+		return env.Result.Data.Data, nil
+	}
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &probe); err == nil {
+		if inner, ok := probe["result"]; ok {
+			var wrapped map[string]json.RawMessage
+			if json.Unmarshal(inner, &wrapped) == nil {
+				if data, ok := wrapped["data"]; ok {
+					return data, nil
+				}
+			}
+		}
+	}
+	return raw, nil
+}
+
+// unwrapPayload accepts both answer shapes: the bare object and the
+// success/data envelope.
+func unwrapPayload(raw json.RawMessage, payload any) error {
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &probe); err == nil {
+		if inner, ok := probe["data"]; ok {
+			if _, wrapped := probe["success"]; wrapped {
+				return json.Unmarshal(inner, payload)
+			}
+		}
+	}
+	return json.Unmarshal(raw, payload)
 }
 
 // envelope is the tRPC reply the API always wraps its business answer in.
@@ -346,4 +430,75 @@ func mcpEndpointURL(base, endpointName string) string {
 		return base + "/metamcp/" + endpointName + "/mcp"
 	}
 	return strings.TrimRight(u.String(), "/") + "/metamcp/" + url.PathEscape(endpointName) + "/mcp"
+}
+
+type metamcpAPIKeyRow struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+	Key  string `json:"key"`
+}
+
+type metamcpAPIKeyList struct {
+	APIKeys []metamcpAPIKeyRow `json:"apiKeys"`
+}
+
+// ensureAPIKey returns the value of the key called name, creating it when the
+// account has none. The value is a secret: it never leaves this call's result.
+func (c *metamcpClient) ensureAPIKey(name string) (string, bool, error) {
+	raw, err := c.callRaw(http.MethodGet, c.base+metamcpTRPCPrefix+"apiKeys.list?input=%7B%7D", nil)
+	if err != nil {
+		return "", false, fmt.Errorf("mcp-gateway: apiKeys.list failed: %w", err)
+	}
+	var list metamcpAPIKeyList
+	if err := unwrapPayload(raw, &list); err != nil {
+		return "", false, fmt.Errorf("mcp-gateway: apiKeys.list returned an unexpected shape: %w", err)
+	}
+	for _, row := range list.APIKeys {
+		if row.Name != name || row.Key == "" {
+			continue
+		}
+		return row.Key, false, nil
+	}
+	body, marshalErr := json.Marshal(map[string]any{"name": name})
+	if marshalErr != nil {
+		return "", false, marshalErr
+	}
+	createdRaw, err := c.callRaw(http.MethodPost, c.base+metamcpTRPCPrefix+"apiKeys.create", body)
+	if err != nil {
+		return "", false, fmt.Errorf("mcp-gateway: apiKeys.create failed: %w", err)
+	}
+	var created metamcpAPIKeyRow
+	if err := unwrapPayload(createdRaw, &created); err != nil {
+		return "", false, fmt.Errorf("mcp-gateway: apiKeys.create returned an unexpected shape: %w", err)
+	}
+	if created.Key == "" {
+		return "", false, fmt.Errorf("mcp-gateway: the gateway created %q without returning its value", name)
+	}
+	return created.Key, true, nil
+}
+
+// GatewayBootstrap is the outcome of the guided first boot.
+type GatewayBootstrap struct {
+	APIKey       string
+	CreatedAdmin bool
+	CreatedKey   bool
+}
+
+// EnsureGatewayAdmin signs in (creating the account when needed) and returns an
+// endpoint API key, creating it under keyName when absent.
+func EnsureGatewayAdmin(base, email, password, name, keyName string) (GatewayBootstrap, error) {
+	var out GatewayBootstrap
+	client := newMetaMCPClient(base)
+	if err := client.signIn(email, password); err != nil {
+		if signUpErr := client.signUp(email, password, name); signUpErr != nil {
+			return out, fmt.Errorf("mcp-gateway: no session on %s: %v; and %w", base, err, signUpErr)
+		}
+		out.CreatedAdmin = true
+	}
+	key, created, err := client.ensureAPIKey(keyName)
+	if err != nil {
+		return out, err
+	}
+	out.APIKey, out.CreatedKey = key, created
+	return out, nil
 }
