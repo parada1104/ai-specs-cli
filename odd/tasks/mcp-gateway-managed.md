@@ -19,13 +19,13 @@
 
 | ID | Spec | Tarea | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1, S2, S10 | Add mode, the metamcp provider row and the administration/endpoint config keys | catalog/recipes/mcp-gateway | pending |
-| T2 | S3, S4, S8 | Gateway client: session auth, server reconciliation, env resolution | internal/sync/metamcp.go | pending |
-| T3 | S5, S6 | Namespace and endpoint reconciliation, complete deletion | internal/sync/metamcpsync.go | pending |
-| T4 | S1, S7 | Render only the project endpoint in managed mode, inert otherwise | internal/sync/mcpgateway.go | pending |
-| T5 | S9 | Doctor checks for reachability, credentials and the project endpoint | internal/doctor | pending |
-| T6 | S11 | Run the real validation against a disposable MetaMCP and record it | odd/tasks/mcp-gateway-managed.md | pending |
-| T7 | S12 | Rebuild the four assets and regenerate the trust root | bin/SHA256SUMS | pending |
+| T1 | S1, S2, S10 | Add mode, the metamcp provider row and the administration/endpoint config keys | catalog/recipes/mcp-gateway | 103edec1 |
+| T2 | S3, S4, S8 | Gateway client: session auth, server reconciliation, env resolution | internal/sync/metamcp.go | 103edec1 |
+| T3 | S5, S6 | Namespace and endpoint reconciliation, complete deletion | internal/sync/metamcpsync.go | 103edec1 |
+| T4 | S1, S7 | Render only the project endpoint in managed mode, inert otherwise | internal/sync/mcpgateway.go | 103edec1 |
+| T5 | S9 | Doctor checks for reachability, credentials and the project endpoint | internal/doctor | 103edec1 |
+| T6 | S11 | Run the real validation against a disposable MetaMCP and record it | odd/tasks/mcp-gateway-managed.md | 103edec1 |
+| T7 | S12 | Rebuild the four assets and regenerate the trust root | bin/SHA256SUMS | 103edec1 |
 
 ## Verification
 
