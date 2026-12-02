@@ -53,3 +53,5 @@ L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar
 Cierra con el marcador LISTO conciliar-specs-codigo.»
 L2: this is the largest batch and the one that carries the #669 hygiene (surviving tier language, dead
 `[sdd]` domain). T1-T3 land in one PR (`feat/specs-planbuild-odd`).
+
+L3 (evidence): PR #674 holds this change; `ai-specs gates premerge specs-planbuild-odd --root .` reads `premerge-guardian: OK`. One review slice, no merge.
