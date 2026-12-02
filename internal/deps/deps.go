@@ -272,7 +272,8 @@ func intTupleCompare(a, b []int) int {
 // dep_check._check_one's github-release branch: an error becomes
 // "provider check failed: <exc>" with source "unresolved"; a verified
 // resolution carries its source and resolved path; otherwise it stays
-// unresolved with the "not found for goos/goarch" detail.
+// unresolved with the "not found for goos/goarch" detail, or a "found ... on PATH,
+// incompatible" detail when a PATH binary was rejected.
 func resolveProviderDep(dep *schema.CliDep, recipeID, home string) Result {
 	res := Result{
 		Binary:     dep.Binary,
@@ -298,7 +299,21 @@ func resolveProviderDep(dep *schema.CliDep, recipeID, home string) Result {
 	}
 	res.Version = resolution.Version
 	res.Source = "unresolved"
-	res.Detail = "not found for " + orQuestion(resolution.Target[0]) + "/" + orQuestion(resolution.Target[1])
+	target := orQuestion(resolution.Target[0]) + "/" + orQuestion(resolution.Target[1])
+	switch {
+	case resolution.PathIncompatible && resolution.PathVersion != "":
+		res.Detail = "found " + dep.Binary + " " + resolution.PathVersion + " on PATH, incompatible: requires >= " +
+			dep.MinVersion + "; no compatible provider for " + target
+	case resolution.PathIncompatible:
+		need := ""
+		if dep.MinVersion != "" {
+			need = " (requires >= " + dep.MinVersion + ")"
+		}
+		res.Detail = "found " + dep.Binary + " on PATH, incompatible: version could not be determined" +
+			need + "; no compatible provider for " + target
+	default:
+		res.Detail = "not found for " + target
+	}
 	return res
 }
 

@@ -8,7 +8,7 @@ Define how recipes declare semantic capabilities via the `[[capabilities]]` tabl
 
 ### Requirement: Capability table syntax
 
-A recipe MAY declare zero or more capabilities using `[[capabilities]]` tables. Each table SHALL contain an `id` field whose value is a non-empty string; surrounding whitespace is trimmed. Kebab-case is not enforced.
+A recipe MAY declare zero or more capabilities using `[[capabilities]]` tables. Each table SHALL contain an `id` field whose value is a non-empty kebab-case string (`^[a-z0-9]+(-[a-z0-9]+)*$`: lowercase letters and digits, single hyphens between segments, no leading, trailing or repeated hyphen); surrounding whitespace is trimmed before the shape is checked, so `id = "  tracker  "` is accepted as `tracker`.
 
 #### Scenario: Valid single capability declaration
 - **GIVEN** a `recipe.toml` with `[[capabilities]]` and `id = "tracker"`
@@ -37,6 +37,11 @@ A recipe MAY declare zero or more capabilities using `[[capabilities]]` tables. 
 - **GIVEN** a `recipe.toml` with `[[capabilities]]` and `id = ""` (or an `id` of only whitespace)
 - **WHEN** the recipe is parsed
 - **THEN** validation SHALL fail with the error `missing or invalid required field 'id'`
+
+#### Scenario: Non-kebab capability id
+- **GIVEN** a `recipe.toml` with `[[capabilities]]` and `id = "Tracker_Ledger"` (or `id = "tracker-"`)
+- **WHEN** the recipe is parsed
+- **THEN** validation SHALL fail with `capability id 'Tracker_Ledger' must be kebab-case`
 
 #### Scenario: Recipe with no capabilities
 - **GIVEN** a `recipe.toml` that contains no `[[capabilities]]` tables

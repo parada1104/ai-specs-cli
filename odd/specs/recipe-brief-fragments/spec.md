@@ -68,6 +68,13 @@ text = "Trello is the source of truth for work state and dependencies."
 A single section MAY NOT mix both forms in the same recipe declaration. Mixed-form
 declarations SHALL cause a validation error.
 
+#### Scenario: Non-string fragment text or key is rejected
+
+- **GIVEN** a `recipe.toml` whose `[[provides.brief.<section>]]` entry has `text = 5` or `key = 5`
+- **WHEN** the recipe is parsed
+- **THEN** validation SHALL fail with `field 'text' must be a string, got int` (or the `key` equivalent)
+- **AND** the recipe SHALL NOT reach the renderer, so no empty bullet is ever produced
+
 #### Scenario: Simple array form parsed and normalized
 
 - **GIVEN** a `recipe.toml` where `[provides.brief].workflow_rules` is a TOML string array

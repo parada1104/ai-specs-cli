@@ -106,7 +106,7 @@ func TestResolvePlanDifferential(t *testing.T) {
 		{Binary: "gh", InstallURL: "https://cli.github.com/", Which: []string{"brew", "apt-get"}, System: "Linux"},
 		{Binary: "jq", InstallURL: "https://jqlang.github.io/jq/", Which: []string{"apt-get"}, System: "Darwin"},
 		{Binary: "gh", InstallURL: "https://cli.github.com/", Which: []string{}, System: "Darwin"},
-		// A mapped binary whose apt side is empty ("bb-cli", "").
+		// bb is no longer in the install map: guidance on any host.
 		{Binary: "bb", InstallURL: "https://bitbucket.org/product/features/bb-cli", Which: []string{"apt-get"}, System: "Linux"},
 		// Guidance: guidance-only npx, a binary outside the map, and an
 		// installer hint that is not the provider's (the branch order pin:

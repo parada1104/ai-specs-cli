@@ -69,6 +69,11 @@ func TestResolvePlanPackageKinds(t *testing.T) {
 			want: "https://example.com/jq", kind: KindGuidance,
 		},
 		{
+			// bb is guidance-only like npx: no brew formula, no apt package.
+			name: "bb is guidance-only even with brew", binary: "bb", which: []string{"brew", "apt-get"}, system: "darwin",
+			want: "https://example.com/bb", kind: KindGuidance,
+		},
+		{
 			name: "a mapped binary with no package manager is guidance", binary: "gh", which: nil, system: "darwin",
 			want: "https://example.com/gh", kind: KindGuidance,
 		},

@@ -14,6 +14,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -958,6 +959,8 @@ func parseRuntimeHooks(raw any, context, recipeDir string) ([]*RuntimeHook, erro
 	return out, nil
 }
 
+var kebabCaseRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
 func parseCapabilities(raw any, context string) ([]*Capability, error) {
 	rawList, ok := asList(raw)
 	if !ok {
@@ -974,6 +977,9 @@ func parseCapabilities(raw any, context string) ([]*Capability, error) {
 		capID, err := requireString(tbl, "id", itemCtx)
 		if err != nil {
 			return nil, err
+		}
+		if !kebabCaseRe.MatchString(capID) {
+			return nil, ve("%s: capability id '%s' must be kebab-case", itemCtx, capID)
 		}
 		if seen[capID] {
 			return nil, ve("%s: duplicate capability id '%s'", itemCtx, capID)
@@ -1182,6 +1188,16 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 				for _, vk := range keys(valTbl) {
 					if vk != "regex" {
 						return nil, ve("%s.config.%s.validation: unknown key '%s'", context, key, vk)
+					}
+				}
+				if rx, has := get(valTbl, "regex"); has {
+					pattern, isStr := rx.(string)
+					if !isStr {
+						return nil, ve("%s.config.%s.validation.regex: expected string, got %s", context, key, pyTypeName(rx))
+					}
+					// RE2, the engine the sync validate-config hook runs.
+					if _, err := regexp.Compile(pattern); err != nil {
+						return nil, ve("%s.config.%s.validation.regex: invalid regular expression: %s", context, key, err)
 					}
 				}
 				validation = rawTableMap(valTbl)
@@ -1419,6 +1435,12 @@ func parseBriefFragments(raw any, context string) (*BriefFragments, error) {
 				}
 				textVal, _ := get(x, "text")
 				keyVal, _ := get(x, "key")
+				if _, isStr := textVal.(string); !isStr {
+					return nil, ve("%s: field 'text' must be a string, got %s", ctxItem, pyTypeName(textVal))
+				}
+				if _, isStr := keyVal.(string); !isStr {
+					return nil, ve("%s: field 'key' must be a string, got %s", ctxItem, pyTypeName(keyVal))
+				}
 				fragments = append(fragments, BriefFragment{Text: textVal, Key: keyVal})
 			default:
 				return nil, ve("%s: expected string or inline-table, got %s", ctxItem, pyTypeName(item))

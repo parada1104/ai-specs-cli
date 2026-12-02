@@ -969,43 +969,30 @@ var (
 	mcpCursorEnvHeaderRe   = regexp.MustCompile(`\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}`)
 )
 
-// mcpEnvVarRefName implements _ENV_VAR_RE = ^\$\{?([A-Z_][A-Z0-9_]*)\}?$.
-//
-// Python's `$` also matches just before one trailing newline, so "$VAR\n"
-// matches; re.sub replaces only the matched portion, so the newline survives
-// (returned here as suffix). The optional braces are independent: $VAR,
-// ${VAR, $VAR} and ${VAR} all match.
-func mcpEnvVarRefName(s string) (name, suffix string, ok bool) {
-	body := s
-	if strings.HasSuffix(body, "\n") {
-		body = body[:len(body)-1]
-		suffix = "\n"
+// mcpEnvVarRefName reports whether s is, as a whole, a well-formed env
+// reference: $NAME or ${NAME} with matching braces and NAME matching
+// [A-Z_][A-Z0-9_]*. Anything else (unbalanced braces, a trailing newline,
+// surrounding text) is a literal value.
+func mcpEnvVarRefName(s string) (name string, ok bool) {
+	body, found := strings.CutPrefix(s, "$")
+	if !found {
+		return "", false
 	}
-	if !strings.HasPrefix(body, "$") {
-		return "", "", false
-	}
-	body = body[1:]
-	if strings.HasPrefix(body, "{") {
-		body = body[1:]
-	}
-	if strings.HasSuffix(body, "}") {
-		body = body[:len(body)-1]
+	if inner, braced := strings.CutPrefix(body, "{"); braced {
+		body, found = strings.CutSuffix(inner, "}")
+		if !found {
+			return "", false
+		}
 	}
 	if body == "" {
-		return "", "", false
+		return "", false
 	}
 	for i, r := range body {
-		if i == 0 {
-			if !(r >= 'A' && r <= 'Z' || r == '_') {
-				return "", "", false
-			}
-			continue
-		}
-		if !(r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
-			return "", "", false
+		if !(r >= 'A' && r <= 'Z' || r == '_' || i > 0 && r >= '0' && r <= '9') {
+			return "", false
 		}
 	}
-	return body, suffix, true
+	return body, true
 }
 
 // mcpEnvRefsForOpencode mirrors _env_refs_for_opencode.
@@ -1047,8 +1034,8 @@ func mcpTranslateGeneric(servers *mcpObj) *mcpObj {
 				for _, k := range eo.keys {
 					v := eo.vals[k]
 					if s, isStr := v.(string); isStr {
-						if ref, suffix, isRef := mcpEnvVarRefName(s); isRef {
-							v = "${" + ref + "}" + suffix
+						if ref, isRef := mcpEnvVarRefName(s); isRef {
+							v = "${" + ref + "}"
 						}
 					}
 					newEnv.set(k, v)
@@ -1118,8 +1105,8 @@ func mcpTranslateOpencode(servers *mcpObj) *mcpObj {
 				for _, k := range eo.keys {
 					v := eo.vals[k]
 					if s, isStr := v.(string); isStr {
-						if ref, suffix, isRef := mcpEnvVarRefName(s); isRef {
-							v = "{env:" + ref + "}" + suffix
+						if ref, isRef := mcpEnvVarRefName(s); isRef {
+							v = "{env:" + ref + "}"
 						}
 					}
 					newEnv.set(k, v)
