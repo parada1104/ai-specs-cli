@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // --- fixture vocabulary (the Python module's _requirement/_canonical/_delta) ---
@@ -143,9 +144,25 @@ func TestModifiedWithoutCanonicalSpecIsRejected(t *testing.T) {
 
 	wantOneBlocker(t, report,
 		`specs/capability/spec.md: MODIFIED requirement "Absent requirement" has no canonical `+
-			"spec to modify; MODIFIED requires an existing openspec/specs/<domain>/spec.md")
+			"spec to modify; MODIFIED requires an existing openspec/specs/capability/spec.md")
 	if _, err := os.Stat(canonicalPath(root, "capability")); !os.IsNotExist(err) {
 		t.Errorf("canonical spec was created despite the blocker (err = %v)", err)
+	}
+}
+
+// TestMissingModifiedTargetNamesTheActiveCanonicalTree pins the tree the blocker
+// names: the composer is mode-agnostic, so it must name the tree its caller
+// declared instead of assuming the openspec one.
+func TestMissingModifiedTargetNamesTheActiveCanonicalTree(t *testing.T) {
+	delta := deltaDoc(modifiedSection(requirement("Absent requirement", "body")))
+
+	got := Compose(nil, delta, "capability", "odd/specs", false)
+
+	if len(got.Blockers) != 1 {
+		t.Fatalf("Blockers = %q, want exactly one", got.Blockers)
+	}
+	if !strings.Contains(got.Blockers[0], "odd/specs/capability/spec.md") {
+		t.Errorf("Blocker = %q, want it to name odd/specs/capability/spec.md", got.Blockers[0])
 	}
 }
 
@@ -156,7 +173,7 @@ func TestCompositionKeepsCanonicalBytesForCRLFInput(t *testing.T) {
 	crlf := strings.ReplaceAll(deltaDoc(addedSection(addedBlock)), "\n", "\r\n")
 	canonical := canonicalDoc(existingBlock)
 
-	got := Compose(&canonical, crlf, "capability", false)
+	got := Compose(&canonical, crlf, "capability", "openspec/specs", false)
 
 	if len(got.Blockers) != 0 {
 		t.Fatalf("Blockers = %q, want none", got.Blockers)
@@ -167,13 +184,39 @@ func TestCompositionKeepsCanonicalBytesForCRLFInput(t *testing.T) {
 	}
 }
 
+// TestComposeSurvivesCanonicalTextThatNormalizationLengthens pins the bounds of
+// the replacement offsets: they index the normalized text, so composing a
+// canonical text that normalization lengthens (an invalid UTF-8 byte becomes a
+// three-byte replacement rune) must not slice past the end of that text.
+func TestComposeSurvivesCanonicalTextThatNormalizationLengthens(t *testing.T) {
+	canonical := canonicalDoc(
+		requirement("Corrupt requirement", "Corrupt \xff\xff one \xff\xff two \xff\xff three \xff\xff four."),
+		existingBlock,
+	)
+	delta := deltaDoc(modifiedSection(requirement("Existing requirement", "New body.")))
+
+	got := Compose(&canonical, delta, "capability", "openspec/specs", false)
+
+	if len(got.Blockers) != 0 {
+		t.Fatalf("Blockers = %q, want none", got.Blockers)
+	}
+	if !utf8.ValidString(got.Content) {
+		t.Errorf("Content is not valid UTF-8: %q", got.Content)
+	}
+	for _, want := range []string{"Corrupt \uFFFD one", "New body."} {
+		if !strings.Contains(got.Content, want) {
+			t.Errorf("Content = %q, want it to contain %q", got.Content, want)
+		}
+	}
+}
+
 // TestAppendCreatesAMissingRequirementsSection covers the canonical spec that
 // has no `## Requirements` heading at all: the delta's ADDED blocks are appended
 // under a new heading instead of being dropped.
 func TestAppendCreatesAMissingRequirementsSection(t *testing.T) {
 	canonical := "# capability Specification\n\n## Purpose\n\nExisting purpose.\n"
 
-	got := Compose(&canonical, deltaDoc(addedSection(addedBlock)), "capability", false)
+	got := Compose(&canonical, deltaDoc(addedSection(addedBlock)), "capability", "openspec/specs", false)
 
 	if len(got.Blockers) != 0 {
 		t.Fatalf("Blockers = %q, want none", got.Blockers)
