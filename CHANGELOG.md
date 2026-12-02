@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The canonical specs of this repository live in `odd/specs/`: 52 domains moved out of
   `openspec/specs/` as a pure rename, so promotion, parity and the refutations read one tree.
-- The pre-merge guardian gained `R-c`: a branch that changes a project-declared embedded asset tree
+- The pre-merge gate gained `R-c`: a branch that changes a project-declared embedded asset tree
   without regenerating the declared checksum file is blocked at pull-request time, with the fix in
   the message. That is the failure which left three tags earlier in December without assets.
 
