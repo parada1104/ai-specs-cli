@@ -8,7 +8,7 @@ Define the behavior of `ai-specs upgrade`, a first-class CLI command that detect
 
 ### Requirement: Command availability and help
 
-The system SHALL expose `ai-specs upgrade [--dry-run]` as a top-level subcommand dispatched from `bin/ai-specs`.
+The system SHALL expose `ai-specs upgrade [--dry-run] [--force] [-v|--verbose]` as a top-level subcommand implemented by `internal/upgrade`. An unknown argument MUST print `Unknown argument: <arg>` and the usage on stderr and exit 2.
 
 #### Scenario: Help lists upgrade
 - **GIVEN** the CLI is installed
@@ -24,15 +24,27 @@ The system SHALL expose `ai-specs upgrade [--dry-run]` as a top-level subcommand
 
 ### Requirement: Detection of a valid global install
 
-The system SHALL detect a valid global installation by verifying, in order: the resolved path of the running `ai-specs` binary, the presence of `AI_SPECS_HOME`, the existence of `~/.ai-specs/.git`, and the validity of the symlink at `~/.local/bin/ai-specs` pointing into `~/.ai-specs/bin/ai-specs`.
+The system SHALL classify the installation, in order: `AI_SPECS_HOME` is set; the entry `~/.local/bin/ai-specs` is a regular executable file (not a symlink) that is the running binary, which is a binary install; otherwise the resolved path of the running `ai-specs` binary lies inside `~/.ai-specs`, `AI_SPECS_HOME` equals `~/.ai-specs`, `~/.ai-specs/.git` exists, and `~/.local/bin/ai-specs` is a symlink resolving into `~/.ai-specs`, which is a legacy install.
 
-#### Scenario: Valid global install detected
+#### Scenario: Valid legacy install detected
 - **GIVEN** `AI_SPECS_HOME` is set to `~/.ai-specs`
 - **AND** `~/.ai-specs/.git` exists
-- **AND** `~/.local/bin/ai-specs` is a symlink resolving to `~/.ai-specs/bin/ai-specs`
+- **AND** `~/.local/bin/ai-specs` is a symlink resolving into `~/.ai-specs`
 - **WHEN** `ai-specs upgrade` runs
 - **THEN** the command MUST identify the installation as the stable global channel
 - **AND** the command MUST proceed to pre-flight checks
+
+#### Scenario: Binary install detected
+- **GIVEN** `AI_SPECS_HOME` is set to `~/.ai-specs`
+- **AND** `~/.local/bin/ai-specs` is a regular executable file that is the running binary
+- **WHEN** `ai-specs upgrade` runs
+- **THEN** the command MUST identify the installation as a binary install
+- **AND** it MUST NOT require `~/.ai-specs/.git` or the symlink checks
+
+#### Scenario: Binary install with a mismatched home aborts
+- **GIVEN** a binary install and `AI_SPECS_HOME` not equal to `~/.ai-specs`
+- **WHEN** `ai-specs upgrade` runs
+- **THEN** the command MUST abort with exit code 1 naming both paths and recommending `install.sh`
 
 #### Scenario: Missing or broken install detected
 - **GIVEN** `AI_SPECS_HOME` is unset or empty
@@ -57,7 +69,7 @@ The system MUST refuse to upgrade installations that live outside the standard g
 
 ### Requirement: Pre-flight checks
 
-The system SHALL verify that the target repository is on a branch that can fast-forward to `origin/main`, that `origin/main` is reachable, and that the working tree is clean. A dirty working tree MUST block the upgrade unless `--force` is passed.
+For a legacy install, the system SHALL verify that the target repository is on a branch that can fast-forward to `origin/main`, that `origin/main` is reachable, and that the working tree is clean. A dirty working tree MUST block the upgrade unless `--force` is passed. A tree whose only changes are file-mode differences MUST NOT block: the command restores the modes with `git checkout -- .`, except under `--dry-run`, which writes nothing. A binary install does not run the working-tree check.
 
 #### Scenario: Dirty working tree blocks upgrade
 - **GIVEN** a valid global installation
@@ -80,13 +92,13 @@ The system SHALL verify that the target repository is on a branch that can fast-
 
 ### Requirement: Fast-forward upgrade
 
-The system SHALL perform the upgrade by fetching `origin/main` and merging it with `--ff-only`. If a fast-forward is not possible, the command MUST abort with actionable guidance.
+The system SHALL perform the upgrade by fetching `main` from `origin` into `origin/main` and merging it with `--ff-only`. If a fast-forward is not possible, the command MUST abort with actionable guidance.
 
 #### Scenario: Successful fast-forward upgrade
 - **GIVEN** a valid global installation on a branch behind `origin/main`
 - **AND** the working tree is clean
 - **WHEN** `ai-specs upgrade` runs
-- **THEN** the command MUST execute `git fetch origin main`
+- **THEN** the command MUST fetch `main` from `origin` into `origin/main`
 - **AND** the command MUST execute `git merge --ff-only origin/main`
 - **AND** on success the command MUST print a summary of the upgrade
 - **AND** the exit code MUST be 0
@@ -102,15 +114,21 @@ The system SHALL perform the upgrade by fetching `origin/main` and merging it wi
 
 ### Requirement: Dry-run mode behavior
 
-The system SHALL support `--dry-run` to preview the upgrade without modifying the repository. In dry-run mode, the command MUST perform all read-only detection and pre-flight checks and print the expected version change, but MUST NOT fetch, merge, or otherwise mutate the target repository.
+The system SHALL support `--dry-run` to preview the upgrade without modifying the working tree or installed files. In dry-run mode, the command MUST perform all read-only detection and pre-flight checks and print the expected change, but MUST NOT merge or otherwise mutate the working tree. For a legacy install the command MAY fetch `origin/main`, which only moves `refs/remotes/origin/main`, so the preview reports the real target version; a failed fetch MUST abort with exit code 4.
 
 #### Scenario: Dry-run previews the upgrade
-- **GIVEN** a valid global installation that is behind `origin/main`
+- **GIVEN** a valid legacy installation that is behind `origin/main`
 - **WHEN** `ai-specs upgrade --dry-run` runs
 - **THEN** the command MUST perform detection and pre-flight checks
-- **AND** the command MUST print the current version and the version that would be installed
-- **AND** the command MUST explicitly state that no changes were made
-- **AND** the command MUST NOT fetch, merge, or write to the repository
+- **AND** the command MUST print `Dry-run: no changes will be made.`, `Current version: <A>` and `Target version:  <B>`
+- **AND** the command MUST NOT merge or write to the working tree
+- **AND** the exit code MUST be 0
+
+#### Scenario: Binary dry-run installs nothing
+- **GIVEN** a binary install
+- **WHEN** `ai-specs upgrade --dry-run` runs
+- **THEN** the command MUST NOT fetch, merge, download or replace anything
+- **AND** it MUST print `Dry-run: no changes will be made.` and the current version
 - **AND** the exit code MUST be 0
 
 ### Requirement: Post-upgrade version verification
@@ -127,7 +145,7 @@ After a successful pull, the system SHALL verify that the upgraded checkout repo
 
 ### Requirement: Symlink integrity check
 
-After a successful pull, the system SHALL verify that the symlink at `~/.local/bin/ai-specs` still resolves to `bin/ai-specs` inside the upgraded checkout. If the symlink is broken or points elsewhere, the command MUST warn the user and recommend running `install.sh`.
+For a legacy install, after a successful pull, the system SHALL verify that the symlink at `~/.local/bin/ai-specs` still resolves to `bin/ai-specs` inside the upgraded checkout. If the symlink is broken or points elsewhere, the command MUST warn the user and recommend running `install.sh`.
 
 #### Scenario: Symlink remains valid after upgrade
 - **GIVEN** a successful fast-forward upgrade
@@ -150,7 +168,8 @@ After a successful pull, the system SHALL verify that the symlink at `~/.local/b
 default mode. Each mutating step SHALL print exactly one labelled progress line.
 
 Output discipline SHALL match the established `run_step` contract already used
-by `ai-specs sync` (`lib/sync.sh:119`).
+by `ai-specs sync` (`runStep` in `internal/sync/step.go`), implemented for upgrade by `runStep` in
+`internal/upgrade/upgrade.go`.
 
 #### Scenario: Successful upgrade prints no git transfer log
 - **WHEN** `ai-specs upgrade` fast-forwards from one version to another
@@ -256,11 +275,10 @@ guard.
   working tree
 - **AND** every path the CLI reads at runtime is present
 
-#### Scenario: Existing full install narrows on upgrade
+#### Scenario: Upgrade does not narrow
 - **WHEN** `ai-specs upgrade` runs against an installation that was cloned in
   full
-- **THEN** the checkout is narrowed as part of the upgrade
-- **AND** re-running the upgrade performs no further narrowing work
+- **THEN** the checkout is left as it is
 
 #### Scenario: Full commit history is preserved
 - **WHEN** an installation has been narrowed
@@ -272,9 +290,32 @@ guard.
 - **WHEN** the available Git does not support `--filter=blob:none` or cone-mode
   sparse checkout
 - **THEN** the installation is provisioned as a full checkout
-- **AND** install and upgrade both succeed
+- **AND** install succeeds
 
-#### Scenario: Narrowing failure never blocks an upgrade
+#### Scenario: Narrowing failure never blocks an install
 - **WHEN** narrowing fails for any reason
 - **THEN** a warning is emitted
-- **AND** the upgrade completes successfully with the checkout left usable
+- **AND** the install completes successfully with the checkout left usable
+
+### Requirement: Binary install upgrade
+
+For a binary install, `ai-specs upgrade` SHALL refresh the checkout when `~/.ai-specs/.git` exists, then install the release asset for the platform (`ai-specs-<os>-<arch>`) as the regular executable `~/.local/bin/ai-specs`. The asset's SHA-256 MUST match the digest committed in `~/.ai-specs/bin/SHA256SUMS` before anything is replaced, and the replacement MUST be atomic. When the checkout has `origin/main` and `HEAD` is not an ancestor of it, the command MUST abort with exit code 3. In a real upgrade the checkout is fetched (`fetching origin/main`) and fast-forwarded with `--ff-only`; a failed fetch or merge MUST abort with exit code 4. A missing digest for the asset MUST abort with exit code 1 without touching the installed binary. A failed download or verification MUST abort with exit code 4 leaving the installed binary intact. After a successful install the launcher copy `$AI_SPECS_HOME/dist/ai-specs` MUST be refreshed; a failure there MUST exit with code 5.
+
+#### Scenario: Verified asset replaces the binary
+- **GIVEN** a binary install and a release asset whose digest matches `bin/SHA256SUMS`
+- **WHEN** `ai-specs upgrade` runs
+- **THEN** `~/.local/bin/ai-specs` MUST be replaced by the asset
+- **AND** the command MUST print `Upgraded: <old> -> <new>`, or `Already up to date (version <v>).` when the version is unchanged
+- **AND** the exit code MUST be 0
+
+#### Scenario: Unverifiable asset is never installed
+- **GIVEN** a binary install and a downloaded asset whose digest does not match
+- **WHEN** `ai-specs upgrade` runs
+- **THEN** the installed binary MUST be left unchanged
+- **AND** the exit code MUST be 4
+
+#### Scenario: No committed digest means no install
+- **GIVEN** a binary install and a `bin/SHA256SUMS` without a digest for the platform asset
+- **WHEN** `ai-specs upgrade` runs
+- **THEN** the command MUST abort with exit code 1 naming the asset
+- **AND** the installed binary MUST be left unchanged
