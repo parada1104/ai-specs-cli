@@ -251,10 +251,15 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
-	if err := applyGatewayRecipeMCP(recipeMCP, manifest, stderr); err != nil {
+	managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, stdout, stderr)
+	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
-
+	if !managed {
+		if err := applyGatewayRecipeMCP(recipeMCP, manifest, stderr); err != nil {
+			return result, materializeFatal(stderr, err.Error())
+		}
+	}
 	commandSources, depSkillIDs, err := recipeCommandSources(catalogDir, enabled)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
