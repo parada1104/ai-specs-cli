@@ -28,24 +28,35 @@ vendored. Leftover `.recipe/` cleanup is handled during sync migration.
 CLI-bundled skills (recipe-independent skills shipped under
 `$AI_SPECS_HOME/bundled-skills/`) SHALL be flattened into the cache at
 `{cache}/.bundled/skills/{id}/` and MUST NOT be written into `ai-specs/skills/`
-or committed to the project. Sync SHALL delete leftover in-project copies of
-CLI-bundled skills, except where a locally-authored skill of the same id is
-declared by the project.
+or committed to the project. Sync SHALL delete a leftover in-project copy
+(`RemoveBundledSkillLeftovers`) only when the copy's `SKILL.md` equals the bundled
+source's `SKILL.md` or matches the hash recorded for that skill in the lock (both
+compared with CRLF normalized to LF). A copy equal to neither is customized: sync
+SHALL keep it and print a warning to stderr. An `ai-specs/skills/{id}/` with no
+bundled counterpart is never touched.
 
 #### Scenario: Leftover bundled skills removed on sync
 
 - **GIVEN** `ai-specs/skills/{harness-lifecycle,harness-recipes,harness-skills-deps}`
-  materialized by a prior CLI version
-- **AND** none of those ids is a locally-authored project skill
+  materialized by a prior CLI version and equal to the bundled source
 - **WHEN** sync runs
 - **THEN** those directories are deleted from the project
 - **AND** the skills resolve from `{cache}/.bundled/skills/`
 
-#### Scenario: Locally-authored copy is preserved
+#### Scenario: Untouched copy from an older CLI is removed via the lock hash
 
-- **GIVEN** `ai-specs/skills/skill-creator/` is declared as a local project skill
+- **GIVEN** `ai-specs/skills/skill-creator/SKILL.md` differs from the current bundled
+  source but matches the hash the lock records for `skill-creator`
 - **WHEN** sync runs
-- **THEN** the local copy is NOT deleted
+- **THEN** that directory is deleted from the project
+
+#### Scenario: Customized copy is preserved with a warning
+
+- **GIVEN** `ai-specs/skills/skill-creator/SKILL.md` differs from the bundled source
+  and from the lock hash
+- **WHEN** sync runs
+- **THEN** the copy is NOT deleted
+- **AND** stderr contains `keeping customized ai-specs/skills/skill-creator/ (differs from CLI-bundled source and lock; resolve manually)`
 
 ### Requirement: Recipe skill layout
 
@@ -141,12 +152,17 @@ are ignored via the nested `ai-specs/.gitignore`).
 The `.gitignore` contract for `ai-specs/recipes/` ignores everything under
 `recipes/**` except the `recipes/*/overrides/` subtree. Any
 `[[provides.templates]]` entry with `condition = "not_exists"` that targets a
-path outside `ai-specs/recipes/{recipe-id}/overrides/` produces a file that
+path under `ai-specs/recipes/{recipe-id}/` but outside
+`ai-specs/recipes/{recipe-id}/overrides/` produces a file that
 is silently gitignored and un-committable. Recipe manifests MUST declare
-conditional template targets under the `overrides/` subtree to produce
+such conditional template targets under the `overrides/` subtree to produce
 committable project surface. This applies to all conditional sub-kinds:
 card templates (`overrides/templates/`), scripts
 (`overrides/bin/`), and any future conditional target kind.
+
+The rule is scoped to targets under `ai-specs/recipes/`. A conditional entry whose
+target lies elsewhere (for example the git hook `.git/hooks/post-merge`) is outside
+it.
 
 #### Scenario: Gitignore allows overrides templates but not bare recipes paths
 
@@ -167,6 +183,13 @@ card templates (`overrides/templates/`), scripts
 - **WHEN** sync materializes all entries
 - **THEN** every materialized file is committable
 - **AND** no materialized file falls outside the `overrides/` subtree
+
+#### Scenario: Targets outside `ai-specs/recipes/` are not subject to the rule
+
+- **GIVEN** a `[[provides.templates]]` entry with `condition = "not_exists"` whose
+  target is `.git/hooks/post-merge`
+- **WHEN** the recipe manifest is declared
+- **THEN** the `overrides/` requirement does not apply to that target
 
 #### Scenario: Non-conditional template targets are unaffected
 
