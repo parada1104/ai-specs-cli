@@ -156,7 +156,7 @@ The `ConfigField` struct in `internal/schema/recipe.go` SHALL carry a `Validatio
 - **WHEN** `schema.LoadRecipeToml` parses the recipe
 - **THEN** validation SHALL fail with an explicit error naming the unsupported validation key
 
-## Requirement: [provides.brief] optional slot in recipe.toml
+### Requirement: [provides.brief] optional slot in recipe.toml
 
 The `[provides]` table in `recipe.toml` SHALL support an optional `[provides.brief]` table.
 When present, it declares per-section brief fragments that the AGENTS.md renderer
