@@ -60,3 +60,22 @@ func TestMigrateArchives(t *testing.T) {
 	}
 	t.Logf("archives: migrated %d, left untouched %d", migrated, skipped)
 }
+
+// A migrated archive no longer carries the delta copy, so parity has nothing to
+// re-grade: the manifest is the record and history is never re-judged.
+func TestMigratedManifestArchiveProducesNoParityBlockers(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(planbuild.ArchiveBase(root, planbuild.ModeOdd), "2026-01-02-thing")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := planbuild.WriteArchiveManifest(folder, planbuild.ArchiveManifest{
+		Slug: "thing", Date: "2026-01-02",
+		Domains: []planbuild.ArchiveDomain{{Domain: "cap", Modified: []string{"A retired rule"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if blockers := CheckFolderParityForMode(root, folder, planbuild.ModeOdd); len(blockers) != 0 {
+		t.Fatalf("blockers = %q, want none for a manifest archive", blockers)
+	}
+}
