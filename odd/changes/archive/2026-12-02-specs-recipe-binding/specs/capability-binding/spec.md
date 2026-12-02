@@ -1,0 +1,36 @@
+# Delta for capability-binding
+
+## MODIFIED Requirements
+
+### Requirement: Binding table syntax
+
+A project MAY declare capability bindings using top-level `[[bindings]]` tables. Each binding SHALL contain a `capability` field and a `recipe` field.
+
+#### Scenario: Valid explicit binding
+- **GIVEN** an `ai-specs.toml` with `[[bindings]]` where `capability = "tracker"` and `recipe = "trello-pm"`
+- **AND** the recipe `"trello-pm"` is enabled and declares the `"tracker"` capability
+- **WHEN** sync resolves bindings
+- **THEN** the binding SHALL be accepted as valid
+
+#### Scenario: Binding references disabled or unknown recipe
+- **GIVEN** an `ai-specs.toml` with `[[bindings]]` where `capability = "tracker"` and `recipe = "trello-pm"`
+- **AND** the recipe `"trello-pm"` is not among the enabled recipes, either because it is declared with `enabled = false` or because it is not declared or does not exist in the catalog
+- **WHEN** sync resolves bindings
+- **THEN** sync SHALL fail with the error `explicit binding for capability 'tracker' references disabled/unknown recipe 'trello-pm'`
+
+#### Scenario: Binding references recipe without capability
+- **GIVEN** an `ai-specs.toml` with `[[bindings]]` where `capability = "tracker"` and `recipe = "trello-pm"`
+- **AND** the recipe `"trello-pm"` is enabled but does NOT declare the `"tracker"` capability
+- **WHEN** sync resolves bindings
+- **THEN** sync SHALL fail with an explicit error stating the recipe does not provide the capability
+
+#### Scenario: Multiple bindings for same capability
+- **GIVEN** an `ai-specs.toml` with two `[[bindings]]` tables both having `capability = "tracker"` but different `recipe` values
+- **WHEN** sync resolves bindings
+- **THEN** sync SHALL fail with an explicit error stating duplicate capability bindings are not allowed
+
+#### Scenario: No bindings declared
+- **GIVEN** an `ai-specs.toml` with no `[[bindings]]` tables
+- **WHEN** sync resolves bindings
+- **THEN** sync SHALL proceed without error
+- **AND** auto-binding SHALL be evaluated for unbound capabilities
