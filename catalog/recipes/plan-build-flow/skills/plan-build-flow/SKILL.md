@@ -533,7 +533,8 @@ odd/specs/..." wording. It never grades `odd/tasks/<change>.md`: ODD owns that
 document's shape and its evidence. The archive is owed only by a change that
 carries a folder, in both
 modes; in `openspec` a change with no folder and no archive is `none` and passes with
-`OK (none, change <change>)`, and in `odd` it passes with `OK` (no tier is derived). Because `odd/tasks/<change>.md`
+`OK (none, change <change>)`, and in `odd` it passes with `OK`, or `OK (change <change>)` when a
+name was supplied, and never a tier. Because `odd/tasks/<change>.md`
 survives the archive, the branch still pairs the change after archiving; in
 `openspec` pass the slug or `--change`, since the plan moved into the archive
 with the change folder.

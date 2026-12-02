@@ -56,7 +56,7 @@ event = "pre-tool-use"
 script = "hooks/plan-build-gate.sh"
 matcher = "Edit|Write|MultiEdit|NotebookEdit"
 blocking = true
-description = "Grade a production edit by the tier the change's artifacts infer: a missing plan never blocks, and only a proven refutation does; `odd` mode requires no plan and protects only `odd/specs/`. Served by `ai-specs plan-build-gate` (no materialized script)"
+description = "In `openspec` mode, grade a production edit by the tier the change's artifacts infer: a missing plan never blocks, and only a proven refutation does. In `odd` mode no tier is inferred: the gate requires no plan and protects only `odd/specs/`. Served by `ai-specs plan-build-gate` (no materialized script)"
 
 [[provides.docs]]
 source = "README.md"
