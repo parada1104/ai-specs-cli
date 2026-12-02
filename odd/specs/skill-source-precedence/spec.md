@@ -10,17 +10,21 @@ dependency, and CLI-bundled sources.
 
 ### Requirement: Four-tier skill source scanning
 
-`sync-agent` SHALL scan exactly four sources for skills, in this order:
+`sync-agent` SHALL scan exactly four tiers for skills, each candidate being a
+directory that contains a `SKILL.md`, with the precedence local > recipe > dep >
+bundled:
 
 1. `ai-specs/skills/{id}/` — local project skills (highest precedence)
 2. `{cache}/.recipe/{recipe-id}/skills/{id}/` — recipe-bundled skills
-3. `{cache}/.deps/{dep-id}/skills/{id}/` — vendored dependency skills
+3. dep skills, scanned in this order: `ai-specs/.deps/{dep-id}/skills/{id}/`,
+   then `{cache}/.deps/{dep-id}/skills/{id}/` — vendored dependency skills
 4. `{cache}/.bundled/skills/{id}/` — CLI-bundled skills, flattened from
    `$AI_SPECS_HOME/bundled-skills/` (lowest precedence)
 
-CLI-bundled skills are recipe-independent and shipped by the CLI. They SHALL NOT
-be materialized into `ai-specs/skills/` and SHALL NOT be committed to the
-project. Fan-out targets remain unchanged.
+The winning copy of each skill id SHALL be flattened into the cache's
+`resolved-skills` directory. CLI-bundled skills are recipe-independent and
+shipped by the CLI. They SHALL NOT be materialized into `ai-specs/skills/` and
+SHALL NOT be committed to the project. Fan-out targets remain unchanged.
 
 #### Scenario: All higher-tier sources present
 
@@ -41,6 +45,14 @@ project. Fan-out targets remain unchanged.
 - **GIVEN** a skill exists only in cache `.deps/my-dep/skills/test-skill/`
 - **WHEN** `sync-agent` resolves the skill path
 - **THEN** it SHALL select the copy from cache `.deps/my-dep/skills/test-skill/`
+
+#### Scenario: In-project dep root is scanned before the cache dep root
+
+- **GIVEN** a skill exists in `ai-specs/.deps/dep-a/skills/test-skill/` and in
+  cache `.deps/dep-b/skills/test-skill/`
+- **AND** no local or recipe copy exists
+- **WHEN** `sync-agent` resolves the skill path
+- **THEN** it SHALL select the copy from `ai-specs/.deps/dep-a/skills/test-skill/`
 
 #### Scenario: Bundled skill resolves from cache, not project
 
@@ -85,7 +97,7 @@ unchanged.
 
 - **GIVEN** a CLI-bundled command `rules-audit` and no local or recipe-managed
   command of that name
-- **WHEN** `sync` (or `refresh-bundled`) runs
+- **WHEN** `sync` runs
 - **THEN** it SHALL flatten `rules-audit.md` into `{cache}/.bundled/commands/`
 - **AND** `ai-specs/commands/rules-audit.md` MUST NOT exist afterward
 - **AND** the merged command set used for fan-out MUST still include
@@ -128,25 +140,34 @@ across sources.
 
 ### Requirement: Missing skill in all sources is an error
 
-If a skill ID is referenced by the manifest or by a recipe but does not exist in
-any of the four sources, `sync-agent` SHALL fail with an explicit error.
+If a recipe declares a bundled skill whose source directory
+`<recipe-dir>/skills/{id}/` does not exist, recipe materialization SHALL fail
+with the error `bundled skill not found: <src path>`, where `<src path>` is that
+missing directory. The skill resolver of `sync-agent` SHALL NOT fail for an id
+that is absent from all four tiers; the id is simply not resolved.
 
-#### Scenario: Skill not found in any source
+#### Scenario: Recipe bundled skill source is missing
 
-- **WHEN** a skill `id = "missing-skill"` is required but absent from all sources
-- **THEN** `sync-agent` SHALL fail
-- **AND** the error SHALL name the missing skill ID
+- **GIVEN** a recipe that declares a bundled skill `id = "missing-skill"`
+- **AND** `<recipe-dir>/skills/missing-skill/` does not exist
+- **WHEN** recipe materialization runs
+- **THEN** it SHALL fail
+- **AND** the error SHALL be `bundled skill not found: <recipe-dir>/skills/missing-skill`
 
 ### Requirement: Multiple recipes or deps with the same skill ID
 
 When the same skill ID exists in multiple recipes or multiple dependencies, the
-system SHALL apply first-seen ordering within the same precedence tier and emit
-a warning.
+system SHALL apply first-seen ordering within the same precedence tier, ordered
+by recipe or dependency directory name, and emit a warning to stderr naming the
+skill ID and the recipe or dependency whose copy is used:
+`skill '<id>' found in multiple recipes; using first-seen from '<recipe>'` or
+`skill '<id>' found in multiple deps; using first-seen from '<dep>'`.
 
 #### Scenario: Same skill in two recipes
 
 - **GIVEN** `.recipe/recipe-a/skills/shared-skill/` exists
 - **AND** `.recipe/recipe-b/skills/shared-skill/` exists
 - **WHEN** `sync-agent` resolves the skill
-- **THEN** it SHALL select the copy from `recipe-a` (first in declaration order)
-- **AND** it SHALL emit a warning naming both recipes and the skill ID
+- **THEN** it SHALL select the copy from `recipe-a` (first in directory-name order)
+- **AND** it SHALL emit the warning
+  `skill 'shared-skill' found in multiple recipes; using first-seen from 'recipe-a'`
