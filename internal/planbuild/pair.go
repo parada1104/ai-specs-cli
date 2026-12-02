@@ -125,7 +125,9 @@ func HasDelta(root, mode, change string) bool {
 	if info, err := os.Lstat(entry); entry == "" || err != nil || !info.IsDir() {
 		return false
 	}
-	return HasDeltaDir(entry)
+	// An ODD archive records the promoted delta in its manifest instead of
+	// keeping a copy, so the change still carries a delta after archiving.
+	return HasDeltaDir(entry) || HasArchiveManifest(entry)
 }
 
 // ArchiveEntry is the archive entry of one change, matched exactly as the

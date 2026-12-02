@@ -20,6 +20,7 @@ package gates
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -188,7 +189,7 @@ func canonicalSpecRefutation(repoRoot, mode, change string, diff []planbuild.Dif
 	first, count := firstMatch(diff, func(entry planbuild.DiffEntry) bool {
 		return isCanonicalSpec(entry.Path)
 	})
-	if first == "" || deltaInDiff(mode, change, diff) {
+	if first == "" || deltaInDiff(repoRoot, mode, change, diff) {
 		return nil
 	}
 	delta := repoRelative(repoRoot, filepath.Join(planbuild.ChangeFolder(repoRoot, mode, change), "specs"))
@@ -258,16 +259,60 @@ func isCanonicalSpec(rel string) bool {
 // under its specs/ folder, active or archived, that this diff adds or modifies.
 // A deleted or renamed-away delta proves nothing, and neither does one that
 // merely sits in the tree.
-func deltaInDiff(mode, change string, diff []planbuild.DiffEntry) bool {
+func deltaInDiff(repoRoot, mode, change string, diff []planbuild.DiffEntry) bool {
+	manifest := ""
 	for _, entry := range diff {
 		if !entry.Adds() || !strings.HasSuffix(entry.Path, ".md") {
 			continue
 		}
-		if rest := changeRelative(mode, change, entry.Path); len(rest) >= 2 && rest[0] == "specs" {
+		rest := changeRelative(mode, change, entry.Path)
+		if len(rest) >= 2 && rest[0] == "specs" {
 			return true
 		}
+		// An ODD archive records the promoted delta as a manifest instead of
+		// keeping a copy, so the added manifest is the evidence. It counts only
+		// when it names every canonical domain this diff changes, which is what
+		// keeps a hand-written manifest from silencing R-a.
+		if len(rest) == 1 && rest[0] == planbuild.ArchiveManifestName {
+			manifest = entry.Path
+		}
 	}
-	return false
+	if manifest == "" {
+		return false
+	}
+	recorded, ok := planbuild.ParseArchiveManifest(readRepoFile(repoRoot, manifest))
+	if !ok {
+		return false
+	}
+	for _, entry := range diff {
+		if domain, ok := canonicalSpecDomain(entry.Path); ok && !recorded.Covers(domain) {
+			return false
+		}
+	}
+	return true
+}
+
+// canonicalSpecDomain reads the domain out of a canonical spec path of either mode.
+func canonicalSpecDomain(rel string) (string, bool) {
+	for _, base := range []string{"odd/specs/", "openspec/specs/"} {
+		if rest, ok := strings.CutPrefix(rel, base); ok {
+			domain, _, found := strings.Cut(rest, "/")
+			if !found || domain == "" {
+				return "", false
+			}
+			return domain, true
+		}
+	}
+	return "", false
+}
+
+// readRepoFile reads a repository-relative file, returning "" when it is absent.
+func readRepoFile(repoRoot, rel string) string {
+	raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 // planInDiff reports whether the diff contributes the plan of the change, active
