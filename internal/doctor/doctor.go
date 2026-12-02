@@ -111,6 +111,7 @@ func (d *Doctor) Run() int {
 	d.checkWorktreeGate()
 	d.checkRepoTopology()
 	d.checkArtifactScope()
+	d.checkOpenspecResidual()
 	d.checkStaleTemplateOverrides()
 	d.checkGateProvenance()
 

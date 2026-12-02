@@ -1,6 +1,9 @@
 package shared
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -30,5 +33,78 @@ func TestWitnessWrittenAtIsUTCSecondPrecision(t *testing.T) {
 				t.Fatalf("WitnessWrittenAt(%v) = %q, want %q", tc.now, got, tc.want)
 			}
 		})
+	}
+}
+
+const (
+	witnessManifestHead = "[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\n"
+	witnessTrackingYAML = "schema: spec-driven\ntracking:\n  tracker: trello\n"
+	witnessTrackingToml = "\n[tracking]\ntracker = \"trello\"\n"
+)
+
+func witnessWrite(t *testing.T, root, rel, body string) {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// S11: the tracking declaration is read where the mode keeps it — the manifest's
+// [tracking] table in odd, openspec/config.yaml in openspec — so the witness keeps
+// reporting a declared tracker once openspec/config.yaml leaves an odd repo.
+func TestTrackingDeclaredFollowsTheMode(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest string // "" writes no manifest
+		yaml     bool
+		want     bool
+	}{
+		{"odd reads the manifest table", witnessManifestHead + "mode = \"odd\"\n" + witnessTrackingToml, false, true},
+		{"odd ignores openspec/config.yaml", witnessManifestHead + "mode = \"odd\"\n", true, false},
+		{"openspec reads openspec/config.yaml", witnessManifestHead + "mode = \"openspec\"\n", true, true},
+		{"openspec ignores the manifest table", witnessManifestHead + "mode = \"openspec\"\n" + witnessTrackingToml, false, false},
+		{"no manifest falls back to openspec", "", true, true},
+		{"no declaration anywhere", witnessManifestHead + "mode = \"odd\"\n", false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tc.manifest != "" {
+				witnessWrite(t, root, "ai-specs/ai-specs.toml", tc.manifest)
+			}
+			if tc.yaml {
+				witnessWrite(t, root, "openspec/config.yaml", witnessTrackingYAML)
+			}
+			if got := TrackingDeclared(root); got != tc.want {
+				t.Fatalf("TrackingDeclared = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// An auto mode follows the Gentle AI state directory of the git common dir, exactly
+// as the CLI's mode resolver does.
+func TestTrackingDeclaredAutoModeFollowsTheGentleAIState(t *testing.T) {
+	root := t.TempDir()
+	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git unavailable: %v %s", err, out)
+	}
+	witnessWrite(t, root, "ai-specs/ai-specs.toml", witnessManifestHead+"mode = \"auto\"\n"+witnessTrackingToml)
+	witnessWrite(t, root, "openspec/config.yaml", witnessTrackingYAML)
+	if !TrackingDeclared(root) {
+		t.Fatal("auto without Gentle AI state is openspec: want the openspec/config.yaml declaration")
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".git", "gentle-ai"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "openspec", "config.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if !TrackingDeclared(root) {
+		t.Fatal("auto with Gentle AI state is odd: want the manifest declaration")
 	}
 }
