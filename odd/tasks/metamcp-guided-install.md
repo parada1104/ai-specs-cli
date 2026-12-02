@@ -17,12 +17,12 @@
 
 | ID | Spec | Tarea | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1, S2, S4 | The gateway installer: reachability, pinned compose, docker up, health wait | internal/gateway | pending |
-| T2 | S3 | First-boot bootstrap: admin via better-auth, endpoint key, ai-specs.env write | internal/gateway | pending |
-| T3 | S1, S5 | The `gateway up` verb, its flags and the first-sync offer | internal/cli | pending |
-| T4 | S6 | Wizard offer reusing the verb | internal/cli | pending |
-| T5 | S7, S8 | Doctor hint and docs | internal/doctor, catalog/recipes/mcp-gateway, docs/recipes-catalog.md | pending |
-| T6 | S9, S10 | Regenerate the trust root and run the real validation | bin/SHA256SUMS | pending |
+| T1 | S1, S2, S4 | The gateway installer: reachability, pinned compose, docker up, health wait | internal/gateway | 7a4b75bf |
+| T2 | S3 | First-boot bootstrap: admin via better-auth, endpoint key, ai-specs.env write | internal/gateway | 7a4b75bf |
+| T3 | S1, S5 | The `gateway up` verb, its flags and the first-sync offer | internal/cli | 7a4b75bf |
+| T4 | S6 | Wizard offer reusing the verb | internal/cli | 7a4b75bf |
+| T5 | S7, S8 | Doctor hint and docs | internal/doctor, catalog/recipes/mcp-gateway, docs/recipes-catalog.md | 7a4b75bf |
+| T6 | S9, S10 | Regenerate the trust root and run the real validation | bin/SHA256SUMS | 7a4b75bf |
 
 ## Verification
 
