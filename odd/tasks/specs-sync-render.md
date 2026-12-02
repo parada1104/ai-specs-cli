@@ -52,3 +52,5 @@ L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar
 Cierra con el marcador LISTO conciliar-specs-codigo.»
 L2: this file is the per-change derivation of the batch-1 half of the audit; T1-T3 land in one PR
 (`feat/specs-sync-render`).
+
+L3 (evidence): PR #673 holds this change; `ai-specs gates premerge specs-sync-render --root .` reads `premerge-guardian: OK`. One review slice, no merge.
