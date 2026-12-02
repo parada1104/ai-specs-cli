@@ -177,6 +177,9 @@ func runInitFlow(args []string, home string, stdin io.Reader, stdout, stderr io.
 		return rc
 	}
 	writeInitNextSteps(target, aiSpecsDir, stdout)
+	// A project that just enabled the managed gateway is offered the same verb
+	// the doctor names, so the wizard never leaves it half-configured.
+	offerGatewayUp(target, home, stdin, stdout, stderr)
 	return 0
 }
 

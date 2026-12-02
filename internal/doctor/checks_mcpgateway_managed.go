@@ -20,13 +20,13 @@ func (d *Doctor) checkGatewayManaged() {
 	if email == "" || password == "" {
 		d.add(WARN, "gateway-managed",
 			"mcp-gateway managed mode needs "+cfg.EmailEnv+" and "+cfg.PasswordEnv+" in ai-specs.env",
-			"add both variable values to ai-specs.env (they are the MetaMCP administrator session; never the manifest)")
+			"run ai-specs gateway up to create the session and store it in ai-specs.env (never the manifest)")
 		return
 	}
 	if !sync.GatewayReachable(cfg.Base) {
 		d.add(WARN, "gateway-managed",
 			"mcp-gateway managed mode cannot reach the MetaMCP gateway at "+cfg.Base,
-			"start the gateway (docker compose up -d) or fix [recipes.mcp-gateway.config] url, then run ai-specs sync")
+			"run ai-specs gateway up (or start it where it runs and fix [recipes.mcp-gateway.config] url), then ai-specs sync")
 		return
 	}
 	exists, signInErr, callErr := sync.GatewayManagedEndpointExists(cfg.Base, email, password, cfg.Slug)

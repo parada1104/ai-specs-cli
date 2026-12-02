@@ -77,3 +77,19 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
 - Troubleshooting: `ai-specs doctor` reports an unreachable gateway, missing
   administrator credentials or a missing project endpoint. There is no reverse
   import — the gateway UI never edits the manifest.
+
+## Guided install
+
+- `ai-specs gateway up` is the one command: it installs and starts a local MetaMCP
+  when nothing answers (pinned image, CLI-managed compose), creates the
+  administrator and the endpoint API key, writes the values into `ai-specs.env`
+  and offers the first sync. `--yes` for unattended, `--no-sync` to stop after the
+  install, `--root <dir>` for another project.
+- It is idempotent: a gateway that answers is left untouched, and re-running keeps
+  the generated compose credentials so the database survives.
+- It never installs over a remote URL. For a shared gateway, start it where it runs
+  and set `[recipes.mcp-gateway.config] url` accordingly; the command then reports
+  it as already running.
+- The values it writes are the recipe's variable names (`admin_email_env`,
+  `admin_password_env`, `auth_env`). It fills only what is missing, so an operator
+  value always wins.
