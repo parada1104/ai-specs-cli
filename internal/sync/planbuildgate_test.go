@@ -142,6 +142,11 @@ func TestSyncRetiresPlanBuildGateScript(t *testing.T) {
 			if noticed := strings.Contains(stderr, notice); noticed != tc.wantNotice {
 				t.Fatalf("notice = %v, want %v; stderr=%q", noticed, tc.wantNotice, stderr)
 			}
+			current := body
+			if tc.edit != "" {
+				current = tc.edit
+			}
+			assertLauncherBackup(t, project, home, planBuildGateScriptPath, current, tc.wantNotice)
 		})
 	}
 }

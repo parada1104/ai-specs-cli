@@ -148,7 +148,7 @@ For runtime hook scripts that sync materializes (for example the hook scripts of
 
 An explicit refresh or replacement of a customized gate hook MUST first save the exact pre-refresh bytes to a cache-only immutable backup in the per-project CLI cache, keyed deterministically by project cache key and project-relative target, with a content-hash suffix or equivalent so repeated refreshes cannot overwrite the original snapshot. Backup and baseline/lock updates MUST be atomic (all-or-nothing) and collision-safe; on any failure the gate MUST remain unchanged. Gate provenance, refresh, and backup MUST NOT depend on any external provider and MUST behave identically when external orchestration is absent or disabled.
 
-The worktree-flow `worktree-gate`, the trello-mcp-workflow `tracker-card-gate`, and the plan-build-flow `plan-build-gate` are served by the CLI and SHALL NOT be materialized: sync SHALL wire the CLI verb into the agent hook configuration instead of a launcher script. When a launcher script for one of them is left over and recorded in the lock as a managed gate, sync SHALL remove it, and when its bytes differ from the recorded baseline sync SHALL print a notice `removed user-modified <name> launcher <path> (ai-specs now serves it from the CLI)` instead of preserving it.
+The worktree-flow `worktree-gate`, the trello-mcp-workflow `tracker-card-gate`, and the plan-build-flow `plan-build-gate` are served by the CLI and SHALL NOT be materialized: sync SHALL wire the CLI verb into the agent hook configuration instead of a launcher script. When a launcher script for one of them is left over and recorded in the lock as a managed gate, sync SHALL remove it. Before removing a launcher whose bytes differ from the recorded baseline, or whose baseline cannot be established (the file is unreadable), sync MUST save its exact current bytes to the same cache-only immutable backup used for an explicit refresh, and MUST print a notice `removed user-modified <name> launcher <path> (ai-specs now serves it from the CLI)` naming the file and the backup location instead of preserving it. If that backup cannot be written, sync MUST keep the launcher and its lock record and warn naming the file. A launcher whose bytes match the baseline loses nothing: sync removes it silently and takes no backup. A launcher with no recorded baseline is not a managed record (the lock keeps no managed record without `sha256`), so sync cannot prove it wrote it and MUST leave it untouched.
 
 #### Scenario: Baseline match refreshes the generated gate
 
@@ -208,13 +208,22 @@ The worktree-flow `worktree-gate`, the trello-mcp-workflow `tracker-card-gate`, 
 - THEN no `ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh` is materialized
 - AND the agent hook configuration invokes the CLI verb `worktree-gate --hook <id>`
 
-#### Scenario: Leftover launcher modified by the user is removed with a notice
+#### Scenario: Leftover launcher modified by the user is backed up and removed with a notice
 
 - GIVEN `ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh` is recorded in the lock as a managed gate
 - AND its current bytes differ from the recorded baseline
 - WHEN ordinary sync runs
-- THEN the launcher is removed
-- AND sync prints `removed user-modified worktree-gate launcher ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh (ai-specs now serves it from the CLI)`
+- THEN the exact current bytes are saved to the cache-only immutable backup before the launcher is removed
+- AND the launcher is removed
+- AND sync prints `removed user-modified worktree-gate launcher ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh (ai-specs now serves it from the CLI)` and the backup location
+
+#### Scenario: Failed launcher backup keeps the launcher
+
+- GIVEN a leftover CLI-served launcher whose bytes differ from the recorded baseline
+- AND the cache-only backup cannot be written
+- WHEN ordinary sync runs
+- THEN the launcher and its lock record remain unchanged
+- AND sync warns naming the launcher
 
 #### Scenario: Unmodified leftover launcher is removed silently
 
@@ -223,3 +232,10 @@ The worktree-flow `worktree-gate`, the trello-mcp-workflow `tracker-card-gate`, 
 - WHEN ordinary sync runs
 - THEN the launcher is removed
 - AND sync prints no user-modified notice
+- AND no backup is taken
+
+#### Scenario: Launcher with no recorded baseline is left untouched
+
+- GIVEN a leftover CLI-served launcher whose lock record has no `sha256`
+- WHEN ordinary sync runs
+- THEN the launcher is neither removed nor backed up
