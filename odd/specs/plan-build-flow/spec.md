@@ -1,4 +1,4 @@
-# Plan-Build-Flow Specification
+# plan-build-flow Specification
 
 ## Purpose
 
@@ -9,15 +9,6 @@ enforces PR artifact and pre-merge archive gates. Additive, opt-in, coexists
 with classic flows.
 
 ## Requirements
-
-### Requirement: Full phase compatibility
-
-Full planning SHALL run the logical phases `explore`, `proposal`, `spec/design`,
-and `tasks` in dependency order. A host-advertised executor MAY implement the
-current phase, but the recipe SHALL remain provider-neutral. If execution is
-unavailable, the current phase SHALL run inline. Malformed, partial, or blocked
-executor results SHALL stop and preserve existing state rather than rerunning,
-skipping, or accepting an incomplete artifact.
 
 ### Requirement: Single preflight authority
 
@@ -54,220 +45,21 @@ user-facing identifier.
 - WHEN validated against the current manifest schema
 - THEN it requires zero new fields, on-sync actions, or materializer branches
 
-### Requirement: Change depth classifier
-
-The bundled skill SHALL classify each substantial request into exactly one
-planning depth before production edits, **in `openspec` mode only**. This
-requirement governs the OpenSpec/SDD planning chain; ODD mode has no depth and no
-tier, because ODD owns its own plan and its own small/large judgment.
-
-- **Full** — explore → proposal → spec → design → tasks
-- **Standard** — conditional explore → proposal → spec → tasks
-- **Light** — proposal → tasks
-
-Minimum artifacts per depth are normative in *Depth artifact minima*; this
-requirement names the chain order only and MUST NOT restate the minima.
-Classification SHALL compute a **signal** tier from size/scope heuristics AND
-separately detect an **explicit user depth request** when the user names a tier
-or clearly equivalent planning depth (including common English and Spanish
-phrasings such as "full SDD", "flujo completo", "solo tasks", "tasks only").
-
-The **decided** depth MUST be recorded in `tasks.md` as a standalone lowercase
-line of the exact form `Depth: <light|standard|full>`, with no trailing text on
-that line, so existing tier-inference consumers keep matching it. Direct
-implementation verbs on a request with no existing change folder MUST NOT skip
-planning.
-
-In ODD mode no depth is classified, no `Depth:` line is written into
-`odd/tasks/<change>.md`, and no consumer reads one: the agent decides the size of
-the change and that judgment decides whether the change carries spec deltas.
-
-#### Scenario: Full depth for ambiguous scope
-
-- **GIVEN** a request for a new cross-cutting capability with unclear boundaries
-- **AND** the user did not state a conflicting explicit depth
-- **WHEN** planning starts
-- **THEN** the full planning chain runs
-- **AND** tier minimum artifacts exist before build
-
-#### Scenario: Light depth for scoped fix
-
-- **GIVEN** a one-file bug fix with an explicit file and expected edit
-- **AND** the user did not state a conflicting explicit depth
-- **WHEN** planning starts
-- **THEN** `proposal.md` and `tasks.md` are required, and nothing else
-- **AND** no production code is modified during planning
-
-#### Scenario: Direct implement still plans first
-
-- **GIVEN** the user says "implement X" with no `openspec/changes/<slug>/` folder
-- **WHEN** the skill evaluates the request
-- **THEN** it classifies depth and runs the plan phase before build
-- **AND** stops for authorization unless the tier is trivially light and inline build is allowed
-
-#### Scenario: ODD mode classifies no depth
-
-- **GIVEN** a project whose manifest resolves `mode = "odd"`
-- **WHEN** a substantial request is planned
-- **THEN** no depth is classified and no `Depth:` line is required
-- **AND** the change carries a plan at `odd/tasks/<change>.md` and spec deltas only if the agent judged that it has them
-
-### Requirement: Adversarial depth conflict detection
-
-When an explicit user depth request is present, the skill MUST compare it to the
-signal tier. If they differ, the skill MUST treat the situation as a **depth
-conflict** and MUST NOT silently adopt either value as decided.
-
-Matching request and signal is not a conflict; the skill MAY proceed with that
-shared tier.
-
-Absence of an explicit user depth request MUST preserve today's signal-only
-classification behavior.
-
-#### Scenario: Explicit request conflicts with signal
-
-- **GIVEN** the user asks for full planning ("flujo completo SDD" or equivalent)
-- **AND** size/scope signals indicate Standard
-- **WHEN** the classifier runs
-- **THEN** a depth conflict is detected
-- **AND** neither Full nor Standard is silently recorded as decided without resolution
-
-#### Scenario: Explicit request matches signal
-
-- **GIVEN** the user asks for Light / "solo tasks"
-- **AND** size/scope signals also indicate Light
-- **WHEN** the classifier runs
-- **THEN** no conflict ask is required
-- **AND** planning proceeds at Light
-
-#### Scenario: No explicit request
-
-- **GIVEN** the user describes work without naming a depth tier
-- **WHEN** the classifier runs
-- **THEN** the signal tier is used as decided
-- **AND** adversarial conflict handling does not block planning
-
-### Requirement: Conflict ask before planning chain
-
-On a depth conflict, the skill MUST ask the user which depth to use (requested
-vs signal) before writing the planning artifacts for the decided tier.
-
-The ask is REQUIRED unless the same user turn that produced the conflict also
-states which side wins. A turn resolves the conflict only when it names the
-winning depth or expresses an unambiguous preference over the mismatch (for
-example "use full even if it looks standard"); merely restating the requested
-depth, or adding scope detail, does NOT resolve it and the ask still fires.
-
-The ask SHOULD briefly state both values and MAY recommend one, but the user
-choice (or an explicit same-turn resolution) decides. The ask fires in both
-directions — requested deeper than signal and requested shallower than signal
-are equally conflicts. Until resolution, the skill MUST NOT implement production
-code and MUST NOT pretend the conflict is settled.
-
-#### Scenario: Ask fires on conflict
-
-- **GIVEN** a depth conflict is detected
-- **AND** the user has not yet chosen requested vs signal
-- **WHEN** planning would otherwise start writing tier artifacts
-- **THEN** the agent asks which depth to use
-- **AND** stops until the user answers
-
-#### Scenario: Same-turn resolution skips repeat ask
-
-- **GIVEN** the user says both the work description and which depth wins
-  (e.g. "use full even if it looks standard")
-- **WHEN** the classifier detects requested ≠ signal
-- **THEN** it adopts the stated resolution without a second ask
-- **AND** records annotation as decided by user
-
-#### Scenario: Same-turn restatement does not count as resolution
-
-- **GIVEN** the user asks for full planning and adds more scope detail in the same
-  turn, without addressing the mismatch
-- **WHEN** the classifier detects requested ≠ signal
-- **THEN** the ask still fires
-- **AND** no tier artifacts are written until the user answers
-
-#### Scenario: Requested shallower than signal still asks
-
-- **GIVEN** the user asks for "solo tasks" / Light
-- **AND** size/scope signals indicate Full
-- **WHEN** the classifier runs
-- **THEN** a depth conflict is detected and the ask fires
-- **AND** the agent MAY recommend the deeper tier in the ask text
-
-### Requirement: Depth resolution annotation
-
-Whenever a depth conflict was detected (including same-turn resolution),
-`tasks.md` MUST annotate the resolution using these four labels, each on its own
-line, separate from the `Depth:` line:
-
-- `Requested depth: <tier>`
-- `Signal depth: <tier>`
-- `Decided depth: <tier>`
-- `Decision source: <user|signal>` — `user` whenever a human chose, including
-  same-turn resolution
-
-Tier values MUST be lowercase `light`, `standard`, or `full`. `Decided depth`
-MUST equal the tier on the `Depth:` line.
-
-The decided depth MUST also appear in the ordinary standalone `Depth: <tier>`
-line used by existing plan-build consumers. Annotation MUST NOT be appended to
-that line as a suffix or parenthetical, because trailing text prevents existing
-tier inference from matching it.
-
-When there was no conflict, existing `Depth: <tier>` recording remains
-sufficient; optional confirmation annotation is allowed but not required.
-
-#### Scenario: Conflict annotated after user chooses requested
-
-- **GIVEN** requested=full, signal=standard, user chooses full
-- **WHEN** `tasks.md` is written
-- **THEN** it contains a standalone line `Depth: full`
-- **AND** it contains `Requested depth: full`, `Signal depth: standard`,
-  `Decided depth: full`, and `Decision source: user` on separate lines
-
-#### Scenario: Conflict annotated after user chooses signal
-
-- **GIVEN** requested=full, signal=standard, user chooses standard
-- **WHEN** `tasks.md` is written
-- **THEN** it contains a standalone line `Depth: standard`
-- **AND** it contains `Requested depth: full`, `Signal depth: standard`,
-  `Decided depth: standard`, and `Decision source: user` on separate lines
-
-#### Scenario: Annotation never suffixes the Depth line
-
-- **GIVEN** any conflict resolution
-- **WHEN** `tasks.md` is written
-- **THEN** the `Depth:` line carries only the decided tier
-- **AND** requested/signal/decided/source appear as separate lines
-
-### Requirement: Higher decided tier completes its chain
-
-If conflict resolution selects a deeper tier than the signal, the skill MUST
-complete the entire planning chain required by the decided tier before build
-authorization is considered satisfied for that change. Artifacts already written
-for the shallower tier MUST NOT be relabelled as satisfying the deeper tier; the
-missing phases MUST actually run.
-
-#### Scenario: Upgrade from Standard signal to Full decision
-
-- **GIVEN** signal was Standard but decided depth is Full
-- **WHEN** planning continues after resolution
-- **THEN** Full-tier minimum artifacts are produced before build
-- **AND** production code remains unmodified during planning
-
 ### Requirement: Ambient planning trigger
 
-The bundled skill SHALL auto-invoke on substantial change requests, run the
-classified planning chain, and stop for human authorization. Planning MUST NOT
-require slash commands or a dedicated worktree.
+In `openspec` mode the bundled skill SHALL auto-invoke on substantial change
+requests, derive the artifacts the change needs (a plan, and a delta when the change
+adds, modifies or removes an observable rule), write them during planning, and stop
+for human authorization. Planning MUST NOT require slash commands or a dedicated
+worktree. In `odd` mode ODD owns planning and approval, so the skill SHALL NOT write
+a second plan or ask for another go-ahead.
 
 #### Scenario: Plan stops before implementation
 
-- GIVEN a developer requests a substantial change
-- WHEN the planning phase chain for the classified depth completes
-- THEN `tasks.md` exists and no production code files were modified
+- GIVEN a developer requests a substantial change in `openspec` mode
+- WHEN planning completes
+- THEN the plan `openspec/changes/<slug>/tasks.md` exists, with a delta when the change alters an observable rule
+- AND no production code files were modified
 
 ### Requirement: Ambient build trigger
 
@@ -282,29 +74,47 @@ archive-tail (pre-merge) without exposing slash commands.
 
 ### Requirement: PR artifact gate
 
-The skill and generated brief fragments SHALL block PR/MR creation until the
-matching `openspec/changes/<slug>/` folder on the review branch contains the
-tier minimum planning files defined by *Depth artifact minima* and those files
-are committed.
+In `openspec` mode the skill and generated brief fragments SHALL block PR/MR
+creation until the change's plan parses (`openspec/changes/<slug>/tasks.md` with
+`## Specs` and `## Tasks`, plus `## Log` with `L1` from `standard` up) or, for a
+change that carries only a delta, until that delta exists, and until the plan and
+the delta are committed on the review branch and contributed by the change's own
+diff. `proposal.md`, `design.md` and `verify-report.md` are accepted and honoured
+when present and are never required. A change that derives `none` creates no folder
+and owes no artifact here. In `odd` mode the gate SHALL NOT require a plan: a PR
+waits only until the change's deltas are promoted and archived and the objective
+refutations pass.
 
-#### Scenario: PR blocked without change folder
+#### Scenario: PR blocked when the plan does not parse
 
-- GIVEN implementation is complete but no change folder exists on the branch
+- GIVEN implementation is complete and the change's `tasks.md` has no `## Tasks` table
 - WHEN an agent attempts to open a PR
-- THEN the skill stops with a blocker to complete planning first
+- THEN the skill stops with a blocker to complete the plan first
 
-#### Scenario: PR allowed with tier minimum files
+#### Scenario: PR blocked while the plan is uncommitted
 
-- GIVEN a standard-tier change with `proposal.md`, `tasks.md`, and spec deltas
-  under `specs/`
+- GIVEN a change whose plan and delta exist only in the working tree
+- WHEN an agent attempts to open a PR
+- THEN the skill stops with a blocker to commit the planning files first
+
+#### Scenario: PR allowed with a plan that parses
+
+- GIVEN a `light` change whose committed folder holds only a `tasks.md` that parses
+- WHEN the artifact gate is evaluated before PR creation
+- THEN PR creation may proceed
+- AND no blocker names `proposal.md`
+
+#### Scenario: PR allowed for a standard change with plan and delta
+
+- GIVEN a `standard` change whose committed `tasks.md` carries `## Specs`, `## Tasks` and a `## Log` with `L1`, and a delta under `specs/`
 - WHEN the artifact gate is evaluated before PR creation
 - THEN PR creation may proceed
 
-#### Scenario: PR blocked for Light without proposal
+#### Scenario: ODD mode requires no plan for the PR
 
-- GIVEN a light-tier change whose committed folder holds only `tasks.md`
+- GIVEN the resolved mode is `odd` and the change's deltas are promoted and archived
 - WHEN the artifact gate is evaluated before PR creation
-- THEN the skill stops with a blocker naming `proposal.md`
+- THEN PR creation may proceed without any `odd/tasks/<change>.md`
 
 ### Requirement: Pre-merge archive gate
 
@@ -376,13 +186,15 @@ introduce a new provider prerequisite.
 
 ### Requirement: Artifact store degradation and default
 
-The recipe SHALL separate persistence from readiness. Plan-build readiness
-SHALL be proven exclusively by file-backed artifacts under the canonical
-`openspec/changes/<slug>/` tree — `tasks.md`, committed tier-minimum planning
-files, and `verify-report.md` where the staged verify gate requires it. The
-preflight-resolved store (`openspec|engram|both`) MUST NOT be consulted for
-readiness and MUST NOT alter any classifier, PR/archive gate, staged verify
-gate, or pre-merge guardian decision.
+The recipe SHALL separate persistence from readiness. Plan-build readiness SHALL be
+proven exclusively by file-backed artifacts under the canonical change-folder tree
+of the resolved mode: in `openspec` mode `openspec/changes/<slug>/`, holding the
+plan `tasks.md` with its `## Specs` and `## Tasks` sections and, from `standard`
+up, its `## Log` and `## Verification` rows, committed together with any delta;
+`verify-report.md` counts only as the legacy evidence file the staged verify gate
+reads when the plan has no `## Verification` section. The preflight-resolved store
+(`openspec|engram|both`) MUST NOT be consulted for readiness and MUST NOT alter any
+PR/archive gate, staged verify gate, or pre-merge guardian decision.
 
 The store SHALL act only as an external-session persistence preference. When
 Engram is unavailable, the skill SHALL fall back to file artifacts. When Engram
@@ -410,22 +222,22 @@ NOT replace them; a memory-only presence MUST NOT satisfy any readiness check.
 - THEN artifacts are written under `openspec/changes/<slug>/`
 - AND gate decisions follow the file-backed readiness invariant
 
-#### Scenario: Engram memory-only cannot satisfy tier minima
+#### Scenario: Engram memory-only cannot satisfy the plan
 
 - GIVEN the store resolves to `engram`
-- AND `openspec/changes/<slug>/` lacks the tier minimum files while an Engram
-  mirror holds them
+- AND `openspec/changes/<slug>/` lacks the plan `tasks.md` while an Engram
+  mirror holds it
 - WHEN the PR artifact gate or pre-merge guardian runs
-- THEN it blocks on the missing repository artifacts
+- THEN it blocks on the missing repository artifact
 - AND the Engram mirror does not change the decision
 
 #### Scenario: Engram mirror cannot satisfy verify evidence
 
 - GIVEN the store resolves to `engram`
-- AND `verify-report.md` exists only in Engram, not in the change folder
-- WHEN the staged verify gate or pre-merge guardian runs for a Standard or Full change
+- AND the `standard` change's plan has no `## Verification` rows and no `verify-report.md` exists in the change folder, while Engram holds the evidence
+- WHEN the staged verify gate or pre-merge guardian runs
 - THEN the verify evidence is treated as missing
-- AND the change is blocked until the file exists
+- AND the change is blocked until the file evidence exists
 
 #### Scenario: Both store mirrors but never replaces canonical files
 
@@ -443,15 +255,17 @@ NOT replace them; a memory-only presence MUST NOT satisfy any readiness check.
 
 ### Requirement: Vocabulary hygiene in generated output
 
-Generated `[provides.brief]` fragments and the recipe README MUST NOT contain
-the strings "SDD", "OpenSpec", or "spec-driven", and MUST NOT reference
-`/plan` or `/build`.
+Generated `[provides.brief]` fragments MUST NOT contain the strings "SDD" or
+"spec-driven" and MUST NOT reference `/plan` or `/build`; the recipe README MUST NOT
+contain "SDD" or "spec-driven". `openspec` and `odd` are execution-mode names, not
+forbidden vocabulary.
 
 #### Scenario: Brief and README are vocabulary-clean
 
 - GIVEN the recipe is synced
 - WHEN brief fragments and README are scanned
-- THEN forbidden vocabulary and slash-command names are absent
+- THEN "SDD" and "spec-driven" are absent from both
+- AND slash-command names are absent from the brief fragments
 
 ### Requirement: Worktree-flow cross-reference
 
@@ -465,258 +279,13 @@ when `worktree-flow` is enabled, without a hard `requires` dependency.
 - THEN it references worktree usage for implementation
 - AND the recipe syncs standalone without `worktree-flow` enabled
 
-### Requirement: Topology-aware planning artifact root
-
-The plan-build gate MUST derive its planning-artifact root from the existing
-repository topology and worktree facts at runtime. For a target in an initialized
-submodule linked worktree under the supported shared superproject worktree layout,
-the artifact root MUST be the containing superproject root. For standalone
-repositories and non-submodule worktrees, the artifact root MUST remain the
-nearest repository root used by the existing gate. The resolver MUST use the
-recognized submodule relationship and path layout, not a user-configured root.
-
-The resolved planning root MUST be propagated as explicit request context to
-artifact writers, renderers, and the pre-merge guardian. Artifact phases MUST
-resolve `openspec/changes/<slug>/` against that propagated root; they MUST NOT
-resolve it relative to the process cwd or a subrepo primary checkout (no relative
-subrepo plan leakage). When the planning root cannot be resolved — missing,
-ambiguous, detached, or uninitialized topology — the system MUST fail safe to
-nearest-root behavior and MUST NOT grant production access on the strength of a
-possible parent directory.
-
-#### Scenario: Linked submodule worktree uses the central superproject root
-
-- GIVEN a superproject has an initialized submodule
-- AND the submodule owns a linked worktree under the shared superproject worktree directory
-- AND the superproject contains `openspec/changes/demo/tasks.md`
-- WHEN the gate evaluates a production write in that linked submodule worktree
-- THEN it MUST look for active plans beneath the superproject's `openspec/changes/`
-- AND it MUST allow the production write under the existing any-active-plan semantics
-
-#### Scenario: Standalone repository keeps its repository root
-
-- GIVEN a standalone repository has no initialized submodules
-- AND its repository root contains `openspec/changes/demo/tasks.md`
-- WHEN the gate evaluates a production write in that repository
-- THEN it MUST use that repository root for the active-plan lookup
-- AND its decision MUST be unchanged from the existing standalone contract
-
-#### Scenario: Non-submodule worktree keeps nearest-root behavior
-
-- GIVEN a worktree is not owned by an initialized submodule of a recognized superproject
-- AND the worktree repository has its own `openspec/changes/demo/tasks.md`
-- WHEN the gate evaluates a production write
-- THEN it MUST use the worktree repository root
-- AND it MUST NOT redirect the lookup to an unrelated parent directory
-
-#### Scenario: Central root is not user-configured
-
-- GIVEN a manifest enables the plan-build recipe without a planning-root setting
-- AND the manifest has no `[sdd]` section or artifact-root field
-- WHEN the gate resolves the artifact root
-- THEN it MUST derive the root from repository topology
-- AND it MUST NOT require, create, or read a new `[sdd]` configuration, decision matrix, or `artifact_root` setting
-
-#### Scenario: Subrepo-context artifact write lands on the canonical superrepo path
-
-- GIVEN a subrepo request whose planning root is the proven superrepo
-- AND an artifact phase writes `openspec/changes/<slug>/tasks.md`
-- WHEN the write resolves the artifact path
-- THEN the artifact exists only under `<super>/openspec/changes/<slug>/`
-- AND no relative `openspec/changes/...` artifact appears inside the subrepo checkout
-
-#### Scenario: Unresolvable planning root fails safe
-
-- GIVEN a detached or uninitialized target state
-- AND the request context cannot establish owner or planning root
-- WHEN an artifact write or gate evaluation occurs
-- THEN it falls back to the safe nearest-root behavior
-- AND it MUST NOT grant production access merely because a possible parent directory contains a plan
-
-### Requirement: Robust submodule root discovery
-
-The resolver MUST identify the Git repository owning the target using the existing
-`rev-parse --show-toplevel` behavior as its first repository fact, then associate a
-recognized submodule worktree with the correct superproject using the existing
-`worktree-flow` topology and shared-layout facts. It MUST NOT rely solely on
-`git rev-parse --show-superproject-working-tree`, because that value may be empty
-from a linked submodule worktree. A submodule match MUST be initialized and tied to
-the actual containing superproject; similarly named submodules or unrelated parent
-repositories MUST NOT be accepted as the match.
-
-#### Scenario: Linked worktree resolves when superproject probe is empty
-
-- GIVEN a linked submodule worktree where `git rev-parse --show-superproject-working-tree` returns empty output
-- AND the worktree path matches an initialized submodule and the supported shared superproject layout
-- WHEN the gate resolves the planning root
-- THEN it MUST still resolve the owning superproject
-- AND it MUST use that superproject for active-plan lookup and central artifact writes
-
-#### Scenario: Similar submodule names do not select the wrong parent
-
-- GIVEN two repositories contain initialized submodules with similar names
-- AND only one submodule owns the target linked worktree
-- WHEN the gate resolves the planning root
-- THEN it MUST select the superproject that actually registers and contains the target submodule
-- AND it MUST NOT use the similarly named repository's `openspec/changes/` directory
-
-#### Scenario: Unresolved topology does not grant production access
-
-- GIVEN a target appears to be in a submodule worktree
-- AND the resolver cannot establish an initialized submodule-to-superproject relationship
-- WHEN the gate evaluates a production write
-- THEN it MUST fall back to the safe nearest-repository gate behavior
-- AND it MUST NOT allow the write merely because a possible parent directory contains a plan
-
-### Requirement: Canonical path normalization and symlink boundaries
-
-Before comparing repository, worktree, and artifact paths, the resolver MUST
-normalize the event target and working directory, including paths for files that do
-not yet exist. Artifact-root checks MUST compare canonical path components with a
-repository-boundary-aware prefix rather than a textual string prefix. A path reached
-through a symlink MUST qualify only when its resolved target remains beneath the
-resolved repository or central artifact root; symlink escapes and unrelated
-outside-repository paths MUST NOT receive the central allowance.
-
-#### Scenario: Non-existent plan file uses the central boundary
-
-- GIVEN a recognized submodule linked worktree
-- AND the superproject's `openspec/changes/demo/` directory exists but `tasks.md` does not yet exist
-- WHEN a write targets the not-yet-created `tasks.md` path
-- THEN normalization MUST preserve the intended central `openspec/changes/demo/` location
-- AND the gate MUST apply the nearest-root artifact allowance without requiring the file to pre-exist
-
-#### Scenario: Symlinked central path cannot escape the artifact root
-
-- GIVEN a central `openspec/changes/` path contains a symlink that resolves outside the superproject
-- AND a write is addressed through that symlink from a submodule worktree
-- WHEN the gate evaluates the write
-- THEN it MUST reject the additional nearest-root artifact allowance
-- AND it MUST apply the ordinary production/non-production decision to the resolved destination
-
-#### Scenario: Prefix lookalikes are outside the central artifact root
-
-- GIVEN the resolved central artifact root is `/repo/openspec/changes`
-- AND a target normalizes to `/repo/openspec/changes-archive/demo/tasks.md`
-- WHEN the gate evaluates the target
-- THEN it MUST NOT treat the target as a descendant of `openspec/changes/`
-- AND it MUST NOT grant the nearest-root artifact allowance
-
-#### Scenario: Unrelated outside-repository path is not broadened
-
-- GIVEN a hook event has a target outside both the submodule repository and its resolved superproject
-- WHEN the gate evaluates the event
-- THEN it MUST NOT reinterpret that path as a central artifact write
-- AND it MUST retain the existing safe handling for unrelated out-of-repository paths
-
-### Requirement: Centralized artifact convention
-
-For a recognized `monorepo-submodules` project, the superproject's
-`openspec/changes/<slug>/` tree MUST be the single canonical planning-artifact
-location for this gate. The gate MAY continue to observe a subrepository-local
-change folder according to its safe nearest-root fallback, but this change MUST
-NOT create, synchronize, migrate, or delete duplicate subrepository plans.
-
-#### Scenario: Central active plan gates subrepository production work
-
-- GIVEN an initialized submodule owns the target linked worktree
-- AND the superproject contains an active `openspec/changes/demo/tasks.md`
-- AND no central plan is present in the submodule worktree's own repository root
-- WHEN a production write is evaluated
-- THEN the write MUST be allowed using the central active plan
-- AND the gate MUST NOT require a duplicate subrepository plan
-
-#### Scenario: Central absence blocks production work
-
-- GIVEN an initialized submodule owns the target linked worktree
-- AND the superproject has no active `openspec/changes/*/tasks.md`
-- WHEN a production write is evaluated
-- THEN the gate MUST block the write
-- AND its diagnostic MUST identify the central planning location as the missing prerequisite
-
-#### Scenario: Archived-only central plans do not satisfy the gate
-
-- GIVEN an initialized submodule owns the target linked worktree
-- AND the superproject contains only `openspec/changes/archive/demo/tasks.md`
-- WHEN a production write is evaluated
-- THEN the gate MUST block the write
-- AND an archived plan MUST NOT count as an active plan
-
-### Requirement: Central artifact writes are narrowly allowed
-
-For a recognized submodule worktree, the gate MUST allow writes whose normalized
-destination is beneath the resolved superproject `openspec/changes/` path,
-including active change folders and the existing archive subtree, because that
-target resolves to the superproject as the nearest repository root and is
-covered by the existing nearest-root artifact allowance before production
-classification. No separate central-write branch is required. This allowance
-MUST NOT authorize arbitrary writes to the superproject, its production
-directories, or other repository roots. Existing production-directory scope and
-non-production handling remain otherwise unchanged.
-
-#### Scenario: Central plan creation is allowed before an active plan exists
-
-- GIVEN a recognized submodule linked worktree has no active central plan
-- AND a write targets the superproject's `openspec/changes/demo/tasks.md`
-- WHEN the hook evaluates the write
-- THEN it MUST exit 0
-- AND the agent MUST be able to create the central planning artifact
-
-#### Scenario: Central artifact updates remain allowed
-
-- GIVEN a recognized submodule linked worktree
-- AND a write targets an existing file beneath the superproject's `openspec/changes/demo/`
-- WHEN the hook evaluates the write
-- THEN it MUST exit 0 regardless of whether the change is already active
-- AND the allowance MUST remain limited to the canonical artifact subtree
-
-#### Scenario: Central production path remains gated
-
-- GIVEN a recognized submodule linked worktree has no active central plan
-- AND a write targets a superproject production path such as `src/app.py`
-- WHEN the hook evaluates the write
-- THEN it MUST block the write
-- AND the nearest-root artifact allowance MUST NOT be used as a superproject-wide bypass
-
-#### Scenario: Central archive preparation retains artifact allowance
-
-- GIVEN a recognized submodule linked worktree
-- AND a write targets a path beneath the superproject's `openspec/changes/archive/`
-- WHEN the hook evaluates the write
-- THEN it MUST apply the existing nearest-root planning-artifact allowance
-- AND it MUST not infer that the archive path authorizes production writes
-
-### Requirement: Cross-repository planning has no orchestration side effects
-
-Evaluating the plan-build gate or resolving a planning-artifact root MUST NOT create
-or remove worktrees, branches, plans, pull requests, or archive entries; coordinate
-multiple repositories; or introduce per-subrepository stores or synchronization.
-The existing `worktree-flow` topology and layout contract remains the source of
-repository facts, while `plan-build-flow` only consumes those facts for gate
-resolution.
-
-#### Scenario: Gate evaluation is read-only with respect to repository topology
-
-- GIVEN a recognized submodule worktree and a hook event
-- WHEN the gate resolves the artifact root and evaluates the event
-- THEN it MUST only inspect the existing repository and path state
-- AND it MUST NOT create or delete a worktree, branch, or repository artifact as a side effect
-
-#### Scenario: One central plan remains canonical
-
-- GIVEN a cross-repository change affects multiple initialized submodules
-- WHEN the gate evaluates production writes in those submodule worktrees
-- THEN all eligible worktrees MUST consult the same superproject change tree
-- AND the gate MUST NOT create one plan store or synchronization protocol per submodule
-
 ### Requirement: Coexistence with classic SDD
 
 Enabling `plan-build-flow` MUST NOT modify, remove, or rename any existing classic
 SDD command, skill, or recipe outside this recipe's own surface. This change MUST
-also leave removed `[sdd]` configuration and artifact-store concepts removed: it
-MUST NOT reintroduce a `[sdd]` section, a planning decision matrix, an
-`artifact_root` selector, or a per-subrepository artifact store as part of root
-discovery.
+also leave removed `[sdd]` configuration concepts removed: it MUST NOT reintroduce a
+`[sdd]` section, a planning decision matrix, or an `artifact_root` selector. Where
+ODD artifacts live is configured only by `[project].artifact_scope`.
 
 #### Scenario: Classic flow and removed configuration remain unaffected
 
@@ -724,74 +293,12 @@ discovery.
 - AND the project does not declare `[sdd]` or `artifact_root`
 - WHEN `plan-build-flow` is enabled and synced
 - THEN all pre-existing non-plan-build-flow commands and skills remain unchanged
-- AND the gate still resolves standalone or central roots from topology without new configuration
-
-### Requirement: Depth artifact minima
-
-The bundled skill SHALL require these minimum planning artifacts before build
-**in `openspec` mode**, and the OpenSpec pre-merge guardian SHALL enforce the
-same sets against the archived folder before merge:
-
-- **Light** — `proposal.md` and `tasks.md`. A short proposal (Why / What /
-  Non-goals) satisfies Light; `design.md` is not required.
-- **Standard** — `proposal.md`, `tasks.md`, and at least one spec delta under
-  `specs/`. `explore.md` is additionally required at plan time when the Standard
-  explore criteria match.
-- **Full** — `tasks.md`, plus `proposal.md` or `design.md`, plus at least one
-  spec delta under `specs/`. `explore.md` is expected as the first chain
-  artifact and is enforced by the skill, not by the guardian.
-
-These minima define the "tier minimum planning files" referenced by the PR
-artifact gate and the pre-merge merge guardian. They do not change how a depth
-is decided, and they do not alter adversarial depth conflict handling.
-
-ODD mode has no minima: a small change owes no spec artifact at all, and a
-change that carries deltas owes their promotion parity against `odd/specs`. The
-odd guardian never grades the ODD plan, so no minimum can be expressed over
-`odd/tasks/<change>.md`.
-
-#### Scenario: Light requires proposal and tasks
-
-- GIVEN a one-file bug fix classified as Light
-- WHEN planning completes
-- THEN both `proposal.md` and `tasks.md` exist under the change folder
-- AND no production code was modified during planning
-
-#### Scenario: Standard requires proposal, tasks, and spec
-
-- GIVEN a scoped multi-file feature classified as Standard
-- WHEN planning completes
-- THEN `proposal.md`, `tasks.md`, and at least one `specs/**/*.md` exist
-- AND either `explore.md` exists or `tasks.md` contains `Explore: skipped —`
-
-#### Scenario: Full minima unchanged by this contract
-
-- GIVEN a change classified as Full
-- WHEN planning completes
-- THEN `tasks.md`, `proposal.md` or `design.md`, and at least one
-  `specs/**/*.md` exist
-- AND the guardian does not require `explore.md` on disk
-
-#### Scenario: Decided deeper tier uses the deeper minima
-
-- GIVEN a depth conflict resolved in favour of a deeper tier
-- WHEN planning continues
-- THEN the minima of the decided tier apply
-- AND artifacts already written for the shallower tier are not relabelled as
-  satisfying the deeper tier
-
-#### Scenario: ODD mode owes no depth minimum
-
-- GIVEN a project whose manifest resolves `mode = "odd"`
-- AND a change the agent judged small, with a plan and no delta
-- WHEN the pre-merge guardian grades it
-- THEN no depth minimum is applied and the change passes on its objective refutations
-- AND a change that carries deltas is graded only on their promotion parity
+- AND the artifact root still follows `[project].artifact_scope`, with no new configuration
 
 ### Requirement: Standard explore enforcement criteria
 
-For Standard depth, the skill SHALL require `explore.md` when any of the
-following hold at plan start:
+For a `standard` change (a plan with a delta) in `openspec` mode, the skill SHALL
+require `explore.md` when any of the following hold at plan start:
 
 1. Two or more plausible approaches with material trade-offs.
 2. Concrete files to edit cannot yet be named.
@@ -808,115 +315,118 @@ The skill SHALL skip `explore.md` only when all of the following hold:
 When explore is skipped, `tasks.md` MUST include a one-line
 `Explore: skipped — <reason>` record before authorization.
 
-Explore enforcement — at Standard and at Full — is a plan-phase skill
-responsibility. No machine gate SHALL block PR creation, archive-tail, or merge
-for a missing `explore.md`. These criteria decide whether explore runs; they do
-not decide which depth wins when an explicit request conflicts with the signal
-tier.
+Explore enforcement is a plan-phase skill responsibility. No machine gate SHALL
+block PR creation, archive-tail, or merge for a missing `explore.md`.
 
-#### Scenario: Explore required for multi-approach Standard change
+#### Scenario: Explore required for multi-approach standard change
 
-- GIVEN Standard depth and two plausible approaches
+- GIVEN a `standard` change and two plausible approaches
 - WHEN planning runs
 - THEN `explore.md` is written before authorization
 - AND the plan does not rely on an Explore skipped line alone
 
 #### Scenario: Explore skipped with recorded reason
 
-- GIVEN Standard depth, named files, and a single obvious approach
+- GIVEN a `standard` change, named files, and a single obvious approach
 - WHEN planning runs
 - THEN `explore.md` MAY be omitted
 - AND `tasks.md` contains `Explore: skipped —` with a short reason
 
-#### Scenario: Explore stays skill-enforced at Full
+#### Scenario: Missing explore never blocks a gate
 
-- GIVEN Full depth and no `explore.md`
-- WHEN the skill runs the plan phase
-- THEN it treats the missing explore as a plan-phase gap to fix
-- AND no machine gate blocks PR, archive, or merge for it
+- GIVEN a `standard` change with no `explore.md`
+- WHEN the PR artifact gate, archive-tail and the pre-merge guardian run
+- THEN no machine gate blocks for the missing `explore.md`
 
 ### Requirement: Staged verify gate
 
-After apply and before archive-tail, and again before merge, the verification
-evidence for a change SHALL be evaluated according to its decided depth:
+In `openspec` mode, after apply and before archive-tail, and again before merge,
+the verification evidence of a change SHALL be graded by the tier its artifacts
+derive:
 
-- **Light — advisory**: warn when verify evidence is missing; MUST NOT block
-  archive-tail or merge solely for missing verify evidence.
-- **Standard — enforcement**: a dedicated `verify-report.md` MUST exist in the
-  change folder and MUST satisfy the Standard evidence shape below.
-- **Full — required**: a dedicated `verify-report.md` MUST exist and MUST
-  satisfy the Full evidence shape below.
+- **`none` and `light` — advisory**: a change without both a plan and a delta
+  carries no verification duty; the gates MUST NOT block archive-tail or merge for
+  missing verification evidence, and the skill MAY warn.
+- **`standard` — enforcement**: every `S#` declared under the plan's `## Specs`
+  MUST have exactly one row in the plan's `## Verification` section.
 
-**Standard evidence shape.** `verify-report.md` MUST record auditable evidence:
-the verify command that was run, its exit status, a valid calendar date in
-`YYYY-MM-DD` form, and the commit SHA it was run against; and its overall
-verdict MUST NOT be a failing verdict. Recording the evidence as a section
-inside `tasks.md`, or in any file other than `verify-report.md`, does NOT
-satisfy Standard.
+**Plan evidence.** A row has the form ``- **S1: PASS** — `<command>`, exit 0``; a row
+labelled `Criterion 1` is read as the same ordinal. The staged verify gate MUST block when:
 
-**Full evidence shape.** `verify-report.md` MUST state a strict global `PASS`
-verdict, MUST carry an explicit `ready_for_archive: true` marker, and MUST
-contain a `## Success-criteria mapping` block. The authoritative source is
-`proposal.md` when present, otherwise `design.md`. An existing proposal with a
-missing or empty `## Success Criteria` section MUST block rather than fall back
-to design. The authoritative source MUST contain exactly one non-empty heading;
-duplicate `## Success Criteria` headings MUST be rejected. Each top-level bullet
-is assigned a 1-based ordinal, and the report MUST contain exactly one
-`- Criterion N: PASS` row for every ordinal. Duplicate, missing, unknown, or
-non-PASS mapping rows fail Full.
+- a declared `S#` has no row, or has more than one row, or a row names an
+  undeclared id;
+- a `PASS` or `FAIL` row does not record exactly one command in backticks that
+  opens the evidence, with no prose before it and no bare second backticked
+  value, because a verdict without a command records no run;
+- a row records a failing run (a non-zero `exit N`, or the word `fail` or
+  `failed`), or its verdict is `FAIL`;
+- the first word of a recorded command does not resolve: a path starting with `./`
+  or `/` MUST be a regular file, and a bare word MUST be found on `PATH`.
 
-Enforcement applies at two points: the skill MUST NOT complete archive-tail for
-a Standard or Full change whose evidence does not satisfy its shape, and the
-pre-merge guardian MUST re-check the archived folder and block the merge on the
-same rule. Light MUST NOT be blocked at either point for missing evidence.
-There is no bypass flag.
+An `N/A` row MUST carry its reason and is exempt from the command and failure rules.
 
-#### Scenario: Light archive without verify evidence is allowed
+**Legacy evidence.** `verify-report.md` is the legacy evidence file: it is read
+only when the plan has no `## Verification` section at all, and a present but
+unparseable section is a blocker, never a fallback. A legacy report MUST exist in
+the change folder and record, in one `## Verify evidence` block, a verdict that is
+not failing, a command, exit `0`, a valid calendar date in `YYYY-MM-DD` form, and a
+commit SHA of 7 to 40 hex characters.
 
-- GIVEN Depth light and minima (`proposal.md`, `tasks.md`) are present
+Enforcement applies at two points: the skill MUST NOT complete archive-tail for a
+`standard` change whose evidence does not satisfy this gate, and the pre-archive
+gate and the pre-merge guardian MUST block on the same rule. `none` and `light`
+MUST NOT be blocked at either point for missing evidence. There is no bypass flag.
+In `odd` mode the guardian never reads the plan, so no verification row is graded
+there: ODD owns that evidence.
+
+#### Scenario: Light archive without verification is allowed
+
+- GIVEN a `light` change whose plan carries no `## Verification` section
 - AND no `verify-report.md` exists
 - WHEN archive-tail runs and the pre-merge guardian runs
 - THEN neither step adds a verify-evidence blocker
 - AND the skill may still warn that evidence is missing
 
-#### Scenario: Standard archive-tail blocked without a verify report
+#### Scenario: Standard blocked without a row for every declared spec
 
-- GIVEN Depth standard, tier minima present, and no `verify-report.md`
-- WHEN the agent attempts archive-tail on the review branch
-- THEN it stops with a plain-language verify-evidence blocker before archiving
+- GIVEN a `standard` change whose plan declares `S1` and `S2` and whose `## Verification` has a row for `S1` only
+- WHEN the pre-archive gate or the pre-merge guardian runs
+- THEN it fails with the blocker `verification is missing a row for S2: add "- **S2: PASS** — <evidence>"`
 
-#### Scenario: Standard merge blocked without a verify report
+#### Scenario: A verdict without a command records no run
 
-- GIVEN Depth standard and archived tier minima are present
-- AND no `verify-report.md` is archived, or its verdict is failing
-- WHEN the pre-merge guardian runs
-- THEN it fails with a plain-language verify-evidence blocker
-
-#### Scenario: Standard evidence in tasks.md is rejected
-
-- GIVEN Depth standard and a verify evidence section written inside `tasks.md`
-- AND no `verify-report.md` exists
+- GIVEN a `standard` change whose row reads `- **S1: PASS** — nothing executed`
 - WHEN the staged verify gate is evaluated
-- THEN the change is treated as missing verify evidence
+- THEN it fails with a blocker stating that the row must name the command it ran in backticks
 
-#### Scenario: Standard report needs command, exit, date, and SHA
+#### Scenario: A failing run or an unresolvable command blocks
 
-- GIVEN Depth standard and a `verify-report.md` that claims success without
-  naming a command, exit status, date, and commit SHA
+- GIVEN a `standard` change whose row records `exit 1`, or names a command that does not resolve
 - WHEN the staged verify gate is evaluated
-- THEN it fails with a blocker naming the missing auditable fields
+- THEN it fails with a blocker naming the row and the failing run or the command
 
-#### Scenario: Full merge requires strict PASS, ready marker, and complete mapping
+#### Scenario: An N/A row with a reason is exempt
 
-- GIVEN Depth full and archived tier minima are present
-- AND `verify-report.md` is missing, or its global verdict is not `PASS`, or it
-  lacks `ready_for_archive: true`, or omits any success-criteria mapping row
-- WHEN the pre-merge guardian runs
-- THEN it fails until a conforming `verify-report.md` is archived
+- GIVEN a `standard` change whose row reads `- **S2: N/A** — the CLI cannot judge this requirement`
+- WHEN the staged verify gate is evaluated
+- THEN the row adds no blocker
+
+#### Scenario: Legacy report needs command, exit, date, and SHA
+
+- GIVEN a `standard` change whose plan has no `## Verification` section
+- AND a `verify-report.md` that claims success without naming a command, exit status, date, and commit SHA
+- WHEN the staged verify gate is evaluated
+- THEN it fails with a blocker naming each missing field
+
+#### Scenario: No evidence at all blocks a standard change
+
+- GIVEN a `standard` change whose plan has no `## Verification` section and no `verify-report.md`
+- WHEN the staged verify gate is evaluated
+- THEN it fails with the blocker `standard verify evidence requires dedicated verify-report.md`
 
 #### Scenario: Build sequence keeps verify before archive
 
-- GIVEN an authorized Standard or Full change
+- GIVEN an authorized `standard` change
 - WHEN build runs
 - THEN verify evidence is produced before archive-tail on the review branch
 - AND the pre-merge guardian re-checks the same evidence after archive
@@ -937,25 +447,32 @@ and writes `openspec/specs/<domain>/spec.md`. In `odd` mode it reads
 `odd/changes/<slug>/specs/<domain>/spec.md` and writes
 `odd/specs/<domain>/spec.md`, and it SHALL NOT read or write `openspec/specs/`.
 
-In `odd` mode the pre-merge guardian SHALL discover the change from the branch pairing
-and validate only the paired plan and the promotion parity of its deltas; the archive
-step and the tier artifact minima belong to `openspec` mode.
+The pre-archive guardian (`ai-specs gates premerge --stage pre-archive`) grades
+`openspec/changes/<slug>/` and is an `openspec` stage: in `odd` mode it is refused as
+a usage error, the change folder is archived with `ai-specs changes archive`, and
+the archived result is graded by the pre-merge guardian.
 
-The artifact guardian validates **promotion parity** — every archived
-Standard/Full delta requirement is present in its canonical spec and no
-destructive or unresolved delta remains. Promotion parity is a read-only check:
-the guardian MUST NOT write, rewrite, promote, or repair canonical specs, change
-folders, or tracker state. The parity root is the canonical root of the resolved
-mode.
+In `odd` mode the pre-merge guardian SHALL pair the change from the branch, or from
+`--change`, and grade only the spec artifacts: the promotion parity of the change's
+deltas, the archive rules and the objective refutations. It SHALL NOT read the plan
+at `odd/tasks/<change>.md` and applies no tier and no tier minimum.
 
-Light changes, and ODD task-only work that keeps no spec delta, carry no spec
-deltas: promotion and promotion-parity validation apply only to Standard and Full
-changes in `openspec` mode and to ODD changes that carry a delta, and neither a
-canonical spec nor a promotion blocker is invented for them.
+The artifact guardian validates **promotion parity** — every delta requirement of a
+change that carries a delta, active or archived, is present in its canonical spec
+and no destructive or unresolved delta remains. Promotion parity is a read-only
+check: the guardian MUST NOT write, rewrite, promote, or repair canonical specs,
+change folders, or tracker state. The parity root is the canonical root of the
+resolved mode.
+
+A change that carries no delta has nothing to promote: a Light change that is a
+plan alone, and ODD task-only work, carry no spec deltas, so promotion and
+promotion-parity validation apply only to a change that carries a delta, in either
+mode, and neither a canonical spec nor a promotion blocker is invented for the
+others.
 
 #### Scenario: Ordered tail promotes before the guardian
 
-- GIVEN an authorized Standard or Full change with at least one delta
+- GIVEN an authorized `openspec` change with at least one delta
 - WHEN the review-branch tail runs
 - THEN verify evidence is produced first
 - AND the deltas are composed into canonical specs before the pre-archive guardian
@@ -963,15 +480,14 @@ canonical spec nor a promotion blocker is invented for them.
 
 #### Scenario: Guardian validates parity without writing
 
-- GIVEN an archived Standard or Full change whose delta requirement is absent
-  from the matching canonical spec
+- GIVEN an archived change whose delta requirement is absent from the matching canonical spec
 - WHEN the pre-archive or pre-merge guardian runs
 - THEN it blocks with a promotion-parity blocker
 - AND the canonical specs of the resolved mode are byte-identical afterward
 
 #### Scenario: Light and ODD task-only work have no promotion step
 
-- GIVEN a Light change, or an ODD change that carries no delta
+- GIVEN a Light change that is a plan alone, or an ODD change that carries no delta
 - WHEN the tail runs
 - THEN no canonical promotion is required
 - AND no promotion-parity blocker is raised
@@ -984,29 +500,26 @@ canonical spec nor a promotion blocker is invented for them.
 - THEN the requirement is composed into `odd/specs/<domain>/spec.md`
 - AND `openspec/specs/<domain>/spec.md` is byte-identical afterward
 
-#### Scenario: ODD pre-merge validates the paired plan and delta parity
+#### Scenario: ODD mode refuses the pre-archive stage
 
-- GIVEN the resolved mode is `odd` and the branch pairs with `odd/tasks/<change>.md`
-- WHEN the pre-merge guardian runs
-- THEN it blocks when that plan is missing or is not a regular file of the repository
-- AND it blocks when a delta under `odd/changes/<change>/specs/` is not promoted into `odd/specs/`
-- AND it requires neither an archive nor a tier artifact minimum
-- AND a change with no delta passes with its plan alone
+- GIVEN the resolved mode is `odd`
+- WHEN `ai-specs gates premerge --stage pre-archive --root <root>` runs
+- THEN the command exits with the usage failure
+- AND stderr states that `--stage pre-archive` is an openspec stage and names `ai-specs changes archive`
 
 ### Requirement: Pre-merge merge guardian
 
-Before merge, missing tier artifacts, a still-active change folder, an
-unresolvable archive, a failing promotion-parity check, or (for Standard and
-Full) missing verify evidence per the staged verify gate is a hard stop. Agents
-MUST invoke `ai-specs gates premerge` with the propagated planning
-root as defined by this requirement. Sync MUST NOT materialize a per-project
-copy under `ai-specs/bin/`.
+Before merge, a still-active change folder, an unresolvable or empty archive, a plan
+that does not parse, a failing promotion-parity check, incomplete `standard`
+verification, a contradicted tier declaration, or a proven refutation of the diff is
+a hard stop. Agents MUST invoke `ai-specs gates premerge` with the propagated
+planning root as defined by this requirement. Sync MUST NOT materialize a
+per-project copy under `ai-specs/bin/`.
 
-The guardian MUST accept the resolved planning root from the propagated request
-context (an explicit root argument or equivalent context) and MUST NOT depend on
-the process cwd to locate the canonical change tree. When the planning root
-cannot be resolved, the guardian MUST fail safe: it MUST NOT skip tier-minima or
-verify checks.
+The guardian MUST take the resolved planning root only from the explicit `--root`
+argument and MUST NOT depend on the process cwd to locate the canonical change tree.
+`--root` is required: a request without it is refused with a usage error (exit `2`)
+before any change is graded.
 
 For the slug under check, the guardian MUST resolve the archive using only
 direct child directories of `openspec/changes/archive/` and these exact forms:
@@ -1018,44 +531,66 @@ direct child directories of `openspec/changes/archive/` and these exact forms:
 
 The guardian MUST fail closed when two or more dated candidates exist, when a
 dated and undated candidate both exist, when a candidate-shaped directory has an
-invalid calendar-date prefix, or when a near-match name would otherwise be
-accepted by substring, wildcard, or directory-order matching. It MUST report a
-missing-archive blocker when no valid candidate exists. Unrelated archive
-directories that are not candidate-shaped for the requested slug remain out of
-scope.
+invalid calendar-date prefix, when a near-match name would otherwise be
+accepted by substring, wildcard, or directory-order matching, or when the archive
+root or a candidate is a symlink. It MUST report a missing-archive blocker when no
+valid candidate exists, except for a change with no active folder and no archive
+entry of any kind: that is a valid `none` declaration, which passes unless the diff
+is refuted or a tier declaration contradicts it. Unrelated archive directories that
+are not candidate-shaped for the requested slug remain out of scope.
 
 Candidate inspection is limited to direct child directories of
 `openspec/changes/archive/`. Candidate names and blockers MUST be reported
 explicitly when resolution fails; the guardian MUST NOT inspect an archive
 through a recursive search or infer a candidate from a partial slug match.
 
-After resolution, the guardian MUST apply the existing tier-minimum and
-verification checks without changing their rules. A valid archive MUST NOT
-override the active-folder (still-active change folder) blocker.
+After resolution, the guardian MUST grade the archive with the plan, tier,
+verification and promotion-parity rules below. A valid archive MUST NOT override the
+active-folder (still-active change folder) blocker.
 
-Hard blockers (do **not** merge):
+Hard blockers (do **not** merge), in `openspec` mode:
 
 1. `openspec/changes/<slug>/` still exists (active, not archived).
 2. The archive cannot be resolved: no valid dated
    `openspec/changes/archive/YYYY-MM-DD-<slug>/` nor an exact legacy
-   `openspec/changes/archive/<slug>/` candidate exists.
-3. Archived folder lacks the tier minimum files from *Depth artifact minima*:
-   - Light: `tasks.md` and `proposal.md`
-   - Standard: `tasks.md`, `proposal.md`, and at least one `specs/**/*.md`
-   - Full: `tasks.md`, `proposal.md` or `design.md`, and at least one
-     `specs/**/*.md`
-4. Standard: archived folder lacks a `verify-report.md` that satisfies the
-   Standard evidence shape in *Staged verify gate*.
-5. Full: archived folder lacks a `verify-report.md` that satisfies the Full
-   evidence shape in *Staged verify gate*.
-6. Standard or Full: the promotion parity check in *Promotion and archive
-   ownership* fails — an archived delta requirement is absent from or unresolved
-   in its canonical `openspec/specs/<domain>/spec.md`.
+   `openspec/changes/archive/<slug>/` candidate exists, or the resolved archive
+   holds nothing of the change — none of its plan (`tasks.md`), its delta
+   (`specs/**/*.md`) or the `archived.md` marker.
+3. The archived `tasks.md` does not parse as the plan (`## Specs` ids ascending
+   from `S1` without gaps, a `## Tasks` table whose rows each cite declared `S#`, and
+   a `## Log` that starts at `L1` when present), or a `standard` change has no
+   `## Log` with `L1`. Every archive is graded by the same grammar, whatever its
+   folder is called.
+4. A `## Tasks` row cites in its `Commit` cell a commit that is not an ancestor of
+   `HEAD`; `pending` or an empty cell records "not committed yet" and passes.
+5. `standard` verification is incomplete per *Staged verify gate*, including a
+   recorded command that does not resolve.
+6. A `Depth:` line or `--tier` contradicts the tier the artifacts derive; the
+   removed `full` tier blocks with the migration message that names
+   `Depth: standard`.
+7. The promotion parity check in *Promotion and archive ownership* fails: a delta
+   under `specs/<domain>/spec.md` is absent from, or unresolved in, its canonical
+   `openspec/specs/<domain>/spec.md`. The check is scoped by the delta, not by a
+   tier label.
+8. An objective refutation of the diff is proven: **R-a** a canonical spec changed
+   without a delta in the same diff, **R-b** a project-declared high-risk path
+   changed without the evidence the mode requires, **R-c** a project-declared asset
+   root changed without its checksum file. When no diff can be computed, each
+   refutation that could not be applied is reported as a note on stderr and never
+   as a blocker.
 
-The guardian MUST NOT add a blocker for a missing `explore.md` at any depth, and
-MUST NOT add a verify blocker at Light. The guardian SHALL evaluate only the
-slug under check; it MUST NOT inspect or require changes to other archived
-changes.
+The guardian MUST NOT add a blocker for a missing `explore.md`, `proposal.md` or
+`design.md`, and MUST NOT add a verification blocker for a `none` or `light` change.
+The guardian SHALL evaluate only the slug under check; it MUST NOT inspect or require
+changes to other archived changes.
+
+In `odd` mode the guardian pairs the change from the branch and grades the ODD tree
+instead: an active `odd/changes/<change>/` folder MUST be gone, an existing archive
+MUST be a dated `odd/changes/archive/YYYY-MM-DD-<change>/` that holds the change (an
+undated `archive/<change>/` blocks), every delta MUST be promoted into `odd/specs/`
+(read from the archived folder once archived), and the objective refutations apply.
+It reads neither the plan nor a tier; see *ODD mode carries no change tier* and *ODD
+mode refutes only spec artifacts*.
 
 #### Scenario: Single dated archive passes the path gate
 
@@ -1064,7 +599,7 @@ changes.
   directory exists with the required artifacts and evidence
 - **WHEN** the pre-merge guardian runs
 - **THEN** it evaluates that dated directory
-- **AND** it reports OK when the existing artifact and verification gates pass
+- **AND** it reports OK when the plan, verification and promotion-parity gates pass
 
 #### Scenario: Exact undated archive uses legacy fallback
 
@@ -1105,12 +640,20 @@ changes.
 - **THEN** it reports the existing active-folder blocker
 - **AND** archive resolution does not bypass the requirement to run archive-tail
 
-#### Scenario: Existing artifact and verification gates remain unchanged
+#### Scenario: The resolved archive is graded by the plan and verification rules
 
 - **GIVEN** a single archive path is resolved successfully
 - **WHEN** the guardian inspects the archive
-- **THEN** the existing tier minima and Standard/Full verification checks apply
+- **THEN** the plan grammar, the staged verification gate and the promotion parity check apply to it
 - **AND** unrelated archived changes are not inspected
+
+#### Scenario: A change with no folder and no archive passes
+
+- **GIVEN** a change with no active folder, no archive entry and no plan
+- **AND** a diff that no refutation contradicts
+- **WHEN** the pre-merge guardian runs
+- **THEN** it reports OK with the derived tier `none`
+- **AND** no missing-archive blocker is raised
 
 #### Scenario: Merge blocked when change folder still active
 
@@ -1120,8 +663,8 @@ changes.
 
 #### Scenario: Unpromoted archived delta blocks the merge
 
-- GIVEN a Standard or Full change is archived with a delta requirement that is
-  absent from the canonical spec
+- GIVEN a change is archived with a delta requirement that is absent from the
+  canonical spec
 - WHEN the pre-merge guardian runs
 - THEN it fails with a promotion-parity blocker
 - AND it does not write, promote, or repair the canonical spec itself
@@ -1133,22 +676,22 @@ changes.
 - THEN it uses `ai-specs gates premerge`
 - AND the recipe does not target `ai-specs/bin/premerge_guardian.py`
 
-#### Scenario: Light archive requires proposal
+#### Scenario: An empty archive blocks
 
-- GIVEN Depth light and the archive contains `tasks.md` but not `proposal.md`
+- GIVEN the archive folder holds no `tasks.md`, no `archived.md` and no `specs/**/*.md`
 - WHEN the pre-merge guardian runs
-- THEN it fails with a tier-minima blocker naming `proposal.md`
+- THEN it fails with a blocker stating that the archive candidate is empty and must hold the change's plan or its delta
 
-#### Scenario: Standard archive requires proposal and spec
+#### Scenario: A standard archive without a Log blocks
 
-- GIVEN Depth standard and the archive lacks `proposal.md` or any `specs/**/*.md`
+- GIVEN the archived plan and a delta make a `standard` change
+- AND the plan has no `## Log` section
 - WHEN the pre-merge guardian runs
-- THEN it fails with a tier-minima blocker
+- THEN it fails with a blocker stating that the `## Log` section is missing and that the tier requires `L1`
 
 #### Scenario: Missing explore is never a guardian blocker
 
-- GIVEN Depth full and an archive with tier minima and a passing `verify-report.md`
-- AND no `explore.md` in the archived folder
+- GIVEN a `standard` archive with a passing `## Verification` and no `explore.md`, `proposal.md` or `design.md`
 - WHEN the pre-merge guardian runs
 - THEN it reports OK
 - AND explore enforcement remains a plan-phase skill responsibility
@@ -1156,7 +699,7 @@ changes.
 #### Scenario: Guardian ignores unrelated archived changes
 
 - GIVEN other folders under `openspec/changes/archive/` predate this contract and
-  lack `proposal.md` or verify evidence
+  lack a parsable plan or verify evidence
 - WHEN the pre-merge guardian runs for the slug under merge
 - THEN only that slug is evaluated
 - AND no blocker mentions the older archived changes
@@ -1164,16 +707,17 @@ changes.
 #### Scenario: Guardian consumes the propagated planning root
 
 - GIVEN a subrepo-context change whose planning root is the proven superrepo
-- AND the guardian runs with the propagated planning root context
+- AND the guardian runs with `--root <super>`
 - WHEN the archive and verify checks evaluate
 - THEN it inspects `<super>/openspec/changes/archive/<slug>/`
-- AND it MUST NOT consult a subrepo-local change folder in place of the canonical tree
+- AND it does not consult a subrepo-local change folder in place of that tree
 
-#### Scenario: Guardian without a resolvable planning root fails safe
+#### Scenario: Guardian without --root is refused
 
-- GIVEN the planning root context is missing or ambiguous
+- GIVEN the request carries no `--root`
 - WHEN the pre-merge guardian runs
-- THEN it fails safe and MUST NOT skip tier-minima or verify blockers
+- THEN it exits `2` with `ERROR: missing required option: --root`
+- AND no change is graded
 
 ### Requirement: Pre-tool-use artifact gate hook
 
@@ -1181,113 +725,124 @@ The `plan-build-flow` recipe SHALL distribute a `pre-tool-use` runtime hook
 (recipe key `hooks/plan-build-gate.sh`, served in process by the
 `ai-specs plan-build-gate` verb with no script materialized,
 `matcher = Edit|Write|MultiEdit|NotebookEdit`, `blocking = true`) that
-machine-enforces the plan-before-build artifact precondition. The hook SHALL
-follow the normalized hook contract: read stdin JSON
+machine-enforces the objective refutations of a pending write and requires no plan
+in any mode. The hook SHALL follow the normalized hook contract: read stdin JSON
 `{event, tool_name, tool_input, cwd}`, exit `0` to allow, exit `2` to block, and
-fail open (exit `0`) on malformed input or an event that cannot be associated with
-a repository target. For a valid target in a recognized submodule worktree,
-inability to discover the central root MUST NOT grant production-write access; the
-hook MUST use the safe nearest-repository behavior instead.
+fail open (exit `0`) on malformed input, on an event that cannot be associated with
+a repository target, and on a target outside that repository.
 
-The hook SHALL derive the nearest repository root from the normalized target
-before performing active-plan lookup or the nearest-root planning-write
-allowance. For a production target in a recognized submodule worktree with no
-nearest-root plan, it SHALL lazily resolve the central superproject root for the
-active-plan lookup. It SHALL use the central superproject root for that lookup in
-an initialized submodule linked worktree in the supported shared layout, and the
-current repository root for standalone and other non-submodule worktrees. The
-hook MUST normalize target and working paths, including non-existent
-destinations, and enforce repository-boundary-aware path comparisons.
+The hook SHALL derive the repository root of the target (`git rev-parse
+--show-toplevel` of the target's directory) and compare paths component-aware, so a
+lookalike sibling path never matches.
 
-The hook SHALL block a matched edit only when BOTH hold: (a) the target path is
-under a production directory (default top-level `src`, `lib`, `catalog`,
-overridable via `PLAN_BUILD_GATE_PATHS` — scope configuration only), AND (b) the
-resolved execution mode finds no active plan. In `openspec` mode that means no
-`openspec/changes/*/tasks.md` outside `archive/` beneath the resolved artifact
-root; in `odd` mode it means no `odd/tasks/<change>.md` regular file at the
-resolved repository root, `<change>` being the last path segment of the current
-branch name. It SHALL allow edits under the resolved artifact root's
-`openspec/changes/**` path, under `odd/**` in `odd` mode, non-production paths,
-and gitignored agent config (`.claude/settings*.json`, `.claude/hooks/*`)
-unconditionally, subject to the canonical-path and symlink-boundary rules above.
-The nearest-root artifact allowance MUST NOT authorize arbitrary superproject or
-outside-repository writes.
+The hook SHALL refuse a graded write only when a refutation is proven, and every
+refusal MUST name the rule, the fact that proves it and the exits that resolve it:
+
+- **R1** — the write targets the canonical spec tree (`odd/specs/` or
+  `openspec/specs/`, in either mode) and the paired change carries no delta, active
+  or archived, under its `specs/` folder. Promotion is the only writer of that tree.
+- **R2** — the write targets, or the branch's diff against its base already
+  contains, a path matching `high_risk_paths` declared by the project in
+  `[recipes.plan-build-flow.config]` of `ai-specs/ai-specs.toml`, without the
+  evidence the mode requires: in `odd` mode a commit of `<base>..HEAD` carrying a
+  `Risk: item N (<reason>)` trailer, in `openspec` mode a plan the diff contributes.
+
+No plan, declaration or authorization is required for a production write in any
+mode. Product work — a graded path outside the planning trees `odd/` and
+`openspec/`, minus the project's `product_exclude` globs — is first graded at the
+`work-start` ledger checkpoint, whose block takes precedence over the refutations and
+is owned by the tracker-ledger domain. The hook SHALL NOT grade agent configuration
+(gitignored `.claude/settings*.json` and `.claude/hooks/*`) or planning artifacts
+(`odd/changes/**`, `odd/tasks/**`, `openspec/changes/**`), so writing them is never
+blocked. A fact the hook cannot observe, such as an unresolvable base ref, is
+reported as a note on stderr and never blocks.
 
 The gate SHALL be non-bypassable: it exposes no environment on/off switch, and
-`PLAN_BUILD_GATE_MODE` SHALL have no effect. The repository-declared mode selects
-which plan tree the precondition reads and never waives it: `openspec` mode still
-requires the change folder, and `odd` mode requires the paired ODD plan.
+`PLAN_BUILD_GATE_MODE` SHALL have no effect. The repository-declared mode only
+selects which planning tree and which form of evidence R1 and R2 read; it never
+waives a refutation.
 
 Because the hook pipeline exposes no pre-file-write event for `cursor`, this hook
 enforces on `claude`, `opencode`, `pi`, and `omp` only; `cursor` retains the
 advisory skill + workflow-rules layer.
 
-#### Scenario: Production edit blocked without a central change folder
+#### Scenario: A production edit without a plan is allowed
 
-- GIVEN no `openspec/changes/*/tasks.md` exists beneath the resolved central superproject root outside `archive/`
-- AND a `Write` targets a production file under a linked submodule worktree
-- WHEN the hook receives the normalized event
-- THEN it MUST exit 2 and surface a plain-language reason to provide the central plan
-
-#### Scenario: Production edit allowed with a central active plan
-
-- GIVEN `openspec/changes/<slug>/tasks.md` exists beneath the resolved central root outside `archive/`
-- AND a `Write` targets a production file under a linked submodule worktree
+- GIVEN no plan, change folder or delta exists for the branch, in either mode
+- AND a `Write` targets a production file that no declared high-risk pattern matches
 - WHEN the hook receives the event
 - THEN it MUST exit 0
+- AND no output asks for a plan
 
-#### Scenario: Standalone production behavior remains unchanged
+#### Scenario: A hand write to a canonical spec without a delta is refused
 
-- GIVEN a standalone repository has no active `openspec/changes/*/tasks.md`
-- AND a `Write` targets a production file under that repository
+- GIVEN the paired change carries no delta under its `specs/` folder
+- AND a `Write` targets `odd/specs/<domain>/spec.md`
 - WHEN the hook receives the event
-- THEN it MUST exit 2 as before
-- AND when an active plan is added at that repository root, the same production write MUST exit 0
-
-#### Scenario: Writing the central plan is never blocked
-
-- GIVEN no active change folder exists at the resolved central root
-- AND a `Write` targets the resolved superproject `openspec/changes/<slug>/tasks.md`
-- WHEN the hook receives the event from a recognized submodule worktree
-- THEN it MUST exit 0
-
-#### Scenario: Non-artifact superproject production write is not allowed by central scope
-
-- GIVEN no active central change folder exists
-- AND a `Write` targets a production file in the superproject outside `openspec/changes/**`
-- WHEN the hook receives the event from a recognized submodule worktree
 - THEN it MUST exit 2
-- AND the nearest-root artifact allowance MUST NOT broaden the write scope
+- AND the refusal names R1, the missing delta and `ai-specs specs promote`
+
+#### Scenario: A canonical spec write with a delta is allowed
+
+- GIVEN the paired change carries a delta under `odd/changes/<change>/specs/`, active or archived
+- AND a `Write` targets `odd/specs/<domain>/spec.md`
+- WHEN the hook receives the event
+- THEN it MUST exit 0
+
+#### Scenario: A high-risk path without evidence is refused in odd mode
+
+- GIVEN the project declares `high_risk_paths = ["internal/gates/**"]` and the mode is `odd`
+- AND no commit of `<base>..HEAD` carries a `Risk: item N (<reason>)` trailer
+- AND a `Write` targets `internal/gates/gates.go`
+- WHEN the hook receives the event
+- THEN it MUST exit 2
+- AND the refusal names R2 and the `Risk: item N` trailer, and a bare `Risk: none` does not satisfy it
+
+#### Scenario: A high-risk path without a plan is refused in openspec mode
+
+- GIVEN the project declares a high-risk pattern and the mode is `openspec`
+- AND the branch's diff contributes no plan for the paired change
+- AND a `Write` targets a path matching that pattern
+- WHEN the hook receives the event
+- THEN it MUST exit 2
+- AND the refusal names R2 and the plan to write and commit
+
+#### Scenario: Planning artifacts and agent configuration are never graded
+
+- GIVEN a `Write` targets `odd/tasks/<change>.md`, `odd/changes/<change>/specs/<domain>/spec.md`, `openspec/changes/<slug>/tasks.md` or `.claude/hooks/x.sh`
+- WHEN the hook receives the event
+- THEN it MUST exit 0
+- AND no refutation applies to the target
 
 #### Scenario: Fail-open on malformed input
 
 - GIVEN malformed JSON, a missing `file_path`, or an event that cannot identify a target repository
 - WHEN the hook runs
 - THEN it MUST exit 0
-- AND it MUST NOT make a broad superproject allowance based on incomplete input
 
 #### Scenario: No mode bypass
 
-- GIVEN a production `Write` with no active plan beneath the resolved artifact root
+- GIVEN a `Write` to `odd/specs/<domain>/spec.md` whose paired change carries no delta
 - AND any `PLAN_BUILD_GATE_MODE` value is set in the environment
 - WHEN the hook runs
 - THEN it MUST still exit 2
 - AND the mode environment variable MUST have no effect because the gate has no off switch
 
-#### Scenario: ODD mode requires the paired plan instead of tasks.md
+#### Scenario: ODD mode requires no plan
 
 - GIVEN the resolved mode is `odd`
 - AND the current branch is `fix/thing` with no `odd/tasks/thing.md`
-- AND a `Write` targets a production file
+- AND a `Write` targets a production file that no refutation covers
 - WHEN the hook runs
-- THEN it MUST exit 2 naming `odd/tasks/thing.md`
-- AND an existing `openspec/changes/<slug>/tasks.md` MUST NOT satisfy the gate
+- THEN it MUST exit 0
+- AND no refusal names `odd/tasks/thing.md`
 
-#### Scenario: Declared OpenSpec mode is unaffected
+#### Scenario: Declared OpenSpec mode requires no plan either
 
 - GIVEN the manifest declares `mode = "openspec"`
-- WHEN a production write is attempted with and without an active change folder
-- THEN the outcome is identical to the pre-change behavior
+- AND no `openspec/changes/<slug>/tasks.md` exists
+- WHEN a production write that no refutation covers is attempted
+- THEN the hook MUST exit 0
 
 ### Requirement: Artifact scope per repository
 
@@ -1325,8 +880,8 @@ folder, and no change artifact SHALL be synthesized for it.
 
 - GIVEN a superproject manifest declaring `artifact_scope = "subrepo"`
 - AND a session running inside a declared submodule of that superproject
-- WHEN the pre-tool-use artifact gate looks for the active plan on branch `feat/thing`
-- THEN it requires `odd/tasks/thing.md` in the submodule
+- WHEN the pre-tool-use artifact gate grades a write to the submodule's `odd/specs/<domain>/spec.md` on branch `feat/thing`
+- THEN it looks for the delta under the submodule's `odd/changes/thing/specs/`, never under the superproject's
 - AND the manifest that declares the mode, posture and tracker configuration is still the superproject one
 
 #### Scenario: The superrepo owes no artifact under subrepo scope
@@ -1413,10 +968,11 @@ absent resolves to `openspec`. An explicit `odd` or `openspec` value SHALL win
 over the inference. An absent, unreadable or invalid `mode` value SHALL resolve to
 `auto`, and an unresolvable Git common directory SHALL resolve to `openspec`.
 
-The mode SHALL select which planning tree Plan Build reads and writes. It MUST NOT
-waive the plan-before-build precondition in any mode: `openspec` mode keeps
-requiring the OpenSpec change folder, and `odd` mode requires the paired ODD plan.
-`openspec` mode SHALL retain the current OpenSpec-centered behavior unchanged.
+The mode SHALL select which planning tree Plan Build reads and writes, and whether
+the tier vocabulary applies (`openspec` only). No mode requires a plan for a
+production write: the pre-tool-use gate refuses only a proven refutation.
+`openspec` mode SHALL retain the OpenSpec-centered behavior, deriving its tier from
+the artifacts of the change.
 
 #### Scenario: An explicit mode wins over inference
 
@@ -1444,7 +1000,7 @@ requiring the OpenSpec change folder, and `odd` mode requires the paired ODD pla
 - GIVEN the manifest is missing, unreadable, or carries an unknown `mode` value
 - WHEN Plan Build resolves the mode
 - THEN the declared value is treated as `auto` and the state-directory inference decides
-- AND an unresolvable Git common directory resolves to `openspec`, keeping production writes on `openspec/changes/<slug>/tasks.md`
+- AND an unresolvable Git common directory resolves to `openspec`, keeping the flow on the OpenSpec planning tree
 
 ### Requirement: ODD change workspace
 
@@ -1492,51 +1048,49 @@ byte-identical.
 
 ### Requirement: ODD change plan pairing
 
-In `odd` mode the plan for the current change SHALL be `odd/tasks/<change>.md` at
-the repository root, where `<change>` is the last path segment of the current
-branch name: any leading prefix segment (`feat/`, `fix/`, `chore/`, or any other)
-SHALL be stripped, so `feat/thing` and `fix/thing` both resolve to `thing`. The
-gate SHALL accept only a regular file at that path.
+In `odd` mode a branch pairs a change by name: `<change>` is the last path segment
+of the current branch name, with any leading prefix segment (`feat/`, `fix/`,
+`chore/`, or any other) stripped, so `feat/thing` and `fix/thing` both resolve to
+`thing`. The branch pairs that change because the change folder
+`odd/changes/<change>/` exists, or because `odd/tasks/<change>.md` exists as a
+regular file whose real path stays inside the repository. That fact decides only
+which change a branch pairs and whether a worktree is a change at all, and it SHALL
+NOT become a demand: a missing plan, or a plan that is not a regular file, pairs
+nothing and blocks nothing, and no gate or guardian message asks the user to write or
+fix `odd/tasks/<change>.md`. A detached HEAD pairs no change from its branch.
 
-When the plan is missing, is not a regular file, or the current branch cannot be
-resolved (detached HEAD), the gate SHALL block the production write and the
-refusal SHALL name the expected path, state that `odd` mode is active, and name
-both escapes: write the plan, or declare `mode = "openspec"`. `odd/**` SHALL
-always be writable in `odd` mode, so writing the plan is never blocked by the
-gate that requires it.
-
-#### Scenario: A prefixed branch resolves to its ODD plan
+#### Scenario: A prefixed branch pairs its plan-only change
 
 - GIVEN `odd` mode is active and the current branch is `feat/add-thing`
 - AND `odd/tasks/add-thing.md` is a regular file
-- WHEN a production write is attempted
-- THEN the gate exits 0
+- WHEN `ai-specs gates premerge --root <root>` resolves the change without an explicit name
+- THEN the change is `add-thing`
 
-#### Scenario: A missing ODD plan blocks a production write
+#### Scenario: A missing ODD plan blocks nothing
 
 - GIVEN `odd` mode is active and no `odd/tasks/<change>.md` exists for the branch
-- WHEN a `Write` targets a production file
-- THEN the gate exits 2
-- AND the refusal names `odd/tasks/<change>.md` as the missing plan
-- AND it names `mode = "openspec"` as the alternative flow
+- WHEN a `Write` targets a production file that no refutation covers
+- THEN the gate exits 0
+- AND no output names `odd/tasks/<change>.md` as a file to write
 
-#### Scenario: A directory at the plan path does not satisfy the gate
+#### Scenario: A directory at the plan path pairs nothing
 
 - GIVEN `odd` mode is active and `odd/tasks/<change>.md` exists as a directory
-- WHEN a production write is attempted
-- THEN the gate exits 2
+- WHEN the change is resolved from the branch
+- THEN that path does not pair the change
 
 #### Scenario: Writing the ODD plan is never blocked
 
 - GIVEN `odd` mode is active and no plan exists yet for the branch
-- WHEN a `Write` targets `odd/tasks/<change>.md` or any path under `odd/`
-- THEN the gate exits 0
+- WHEN a `Write` targets `odd/tasks/<change>.md`
+- THEN the gate exits 0 because planning artifacts are never graded
 
-#### Scenario: A detached HEAD blocks instead of guessing a plan
+#### Scenario: A detached HEAD pairs no change from the branch
 
 - GIVEN `odd` mode is active and HEAD is detached with no branch name
-- WHEN a production write is attempted
-- THEN the gate exits 2 instead of selecting an arbitrary plan
+- WHEN the change is resolved without `--change`
+- THEN the branch pairs nothing
+- AND resolution falls to the only active change folder under `odd/changes/`, or fails by naming the ways to pair
 
 ### Requirement: ODD mode carries no change tier
 
@@ -1641,22 +1195,77 @@ instruct the user to write `odd/tasks/<change>.md`.
 - **THEN** the failure names `odd/changes` and the `--change` way to pair it
 - **AND** the failure never asks for a plan file
 
+### Requirement: Change tier derived from artifacts
+
+Plan Build SHALL NOT classify, estimate or ask for a planning depth. In `openspec`
+mode the CLI derives the tier of a change from the artifacts of its change folder,
+at the pre-tool-use gate and at the pre-merge guardian, and no declaration decides
+it: no plan and no delta is `none`, a plan alone (`tasks.md`) or a delta alone
+(`specs/**/*.md`) is `light`, and a plan with a delta is `standard`. A delta with no
+plan is allowed and stays `light`; a delta never forces a plan.
+
+A standalone `Depth: <light|standard|full>` line in `tasks.md` and the `--tier`
+option of `ai-specs gates premerge` are coherence assertions, never a choice: a
+declared value that differs from the derived tier blocks with a message that names
+the derived tier, the declared one, and both exits (complete the artifacts up to the
+declared tier, or drop the declaration).
+
+The tier `full` no longer exists. A `Depth: full` line or `--tier full` blocks with
+the migration message that names `Depth: standard`:
+
+```text
+<location>: the full tier was removed: migrate the change to `Depth: standard` (the plan plus at least one `specs/` delta)
+```
+
+`odd` mode has no tier at all; its contract is *ODD mode carries no change tier*.
+Direct implementation verbs on a request with no change folder MUST NOT skip the plan
+the change needs: the skill derives the artifacts first, and a small change that
+leaves no durable task artifact writes no plan, no folder and no delta.
+
+#### Scenario: The artifacts derive the tier
+
+- **GIVEN** a project whose manifest resolves `mode = "openspec"`
+- **WHEN** `ai-specs gates premerge <slug> --root .` grades a change whose archive holds a plan alone
+- **THEN** the verdict is `premerge-guardian: OK (light)`
+- **AND** a change whose archive holds a plan and a delta derives `standard`, and a change with no folder and no archive derives `none`
+
+#### Scenario: A contradicting Depth line blocks
+
+- **GIVEN** an `openspec` change whose archive holds a plan alone and a standalone `Depth: standard` line
+- **WHEN** the pre-merge guardian runs
+- **THEN** it blocks with a message stating that the artifacts derive `light`, not the declared `standard`
+- **AND** the message names both exits: add a `specs/` delta to reach `standard`, or drop the declaration
+
+#### Scenario: The removed full tier blocks with the migration message
+
+- **GIVEN** an `openspec` change that declares `Depth: full`, or a run with `--tier full`
+- **WHEN** the pre-merge guardian runs
+- **THEN** it blocks with the migration message stating that the full tier was removed and naming `Depth: standard`
+- **AND** the change is never downgraded silently
+
+#### Scenario: Direct implement still derives the artifacts first
+
+- **GIVEN** the user says "implement X" and the change needs a plan
+- **WHEN** the skill evaluates the request in `openspec` mode
+- **THEN** it writes the plan, and the delta when the change alters an observable rule, before touching production code
+- **AND** a small change that needs no durable task artifact writes none
+
 ## Acceptance Criteria (test map)
 
 | AC | Test | Req |
 |----|------|-----|
 | AC1 | `test_recipe_materializes_skill_only` | manifest |
-| AC2 | `test_recipe_adds_no_schema_surface` | manifest |
+| AC2 | `test_recipe_declares_exact_store_schema_and_hook_pair` | manifest |
 | AC3 | `eval_plan_build_flow_live` / `ac3_plan_stops_before_apply` (live); materialization partial | plan stops before implementation |
 | AC4 | `tests/evals/scenarios/plan-build-flow/ac4_*` (planned live) | ambient build mapping |
 | AC5 | `tests/evals/scenarios/plan-build-flow/ac5_*` (planned live) | archive degradation |
 | AC6 | transcript judge layer (deferred) | orchestrator absence |
 | AC7 | `tests/evals/scenarios/plan-build-flow/ac7_*` (planned live) | artifact store default |
-| AC8 | `test_brief_and_readme_vocabulary_clean` | vocabulary |
+| AC8 | `test_brief_and_catalog_readme_vocabulary_clean` | vocabulary |
 | AC9 | `test_implementation_brief_references_worktree_flow` | worktree |
 | AC10 | `test_classic_sdd_commands_unchanged` | coexistence |
-| AC11 | `test_skill_has_change_depth_classifier` | classifier |
+| AC11 | `test_skill_derives_the_tier_from_the_artifacts` | tier derived from artifacts |
 | AC12 | `test_skill_has_pr_and_archive_gates` | PR/archive gates |
 | AC13 | `test_brief_mentions_depth_and_pr_gate` | brief fragments |
-| AC14 | `test_plan_build_gate_hook` (unit); `ac8_approval_verb_without_folder` (live) | pre-tool-use artifact gate |
-| AC15 | `CanonicalOwnershipContractTests` (guardian ownership, promotion parity, tracker-free guardian) | promotion and archive ownership |
+| AC14 | `TestPlanBuildGate*` (unit); `ac_none_no_ceremony_openspec` (live) | pre-tool-use artifact gate |
+| AC15 | `TestDocsContract*` (guardian ownership, promotion parity, tracker-free guardian) | promotion and archive ownership |
