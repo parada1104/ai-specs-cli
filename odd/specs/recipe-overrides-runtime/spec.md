@@ -8,45 +8,46 @@ Define the runtime override loading contract for recipe-bundled skills, allowing
 
 ### Requirement: Override config loading
 
-For each enabled recipe, the system SHALL check for `ai-specs/recipes/{recipe-id}/overrides/config.toml`. If present, override values SHALL take precedence over bundled defaults at runtime.
+No loader reads `ai-specs/recipes/{recipe-id}/overrides/config.toml`. The CLI SHALL NOT apply a file at that path as configuration; recipe configuration comes from `[recipes.{recipe-id}.config]` in `ai-specs.toml`.
 
-#### Scenario: Override config exists
+#### Scenario: Override config file is not read
 
 - **GIVEN** recipe `my-recipe` is enabled
 - **AND** `ai-specs/recipes/my-recipe/overrides/config.toml` exists
-- **WHEN** the bundled skill reads its configuration
-- **THEN** override values take precedence over bundled defaults
-
-#### Scenario: Override config missing
-
-- **GIVEN** an enabled recipe without `ai-specs/recipes/{recipe-id}/overrides/config.toml`
-- **WHEN** the bundled skill reads its configuration
-- **THEN** bundled defaults are used without error
+- **WHEN** sync runs
+- **THEN** the file SHALL NOT change the resolved configuration of `my-recipe`
+- **AND** sync SHALL NOT fail because of the file
 
 ### Requirement: Override template loading
 
-For each enabled recipe, the system SHALL check for `ai-specs/recipes/{recipe-id}/overrides/templates/`. Templates in this directory SHALL override identically named bundled templates.
+The override surface is the seeded template tree. A recipe's `[[provides.templates]]` entries with `condition = "not_exists"` SHALL be seeded by sync under `ai-specs/recipes/{recipe-id}/overrides/templates/` when absent. The CLI SHALL NOT load templates from that directory at runtime. A seeded file is a project file: sync SHALL preserve it according to `override-ownership`, and the recipe-artifact prune SHALL NOT select a path under `overrides/`.
 
-#### Scenario: Override template exists
+#### Scenario: Template is seeded under overrides
 
-- **GIVEN** `ai-specs/recipes/my-recipe/overrides/templates/custom.md` exists
-- **AND** the bundled skill provides `custom.md`
-- **WHEN** the skill renders the template
-- **THEN** the override version is used
+- **GIVEN** an enabled recipe whose `[[provides.templates]]` entry has `condition = "not_exists"` and `target = "ai-specs/recipes/my-recipe/overrides/templates/custom.md"`
+- **AND** no file exists at that target
+- **WHEN** sync runs
+- **THEN** the file SHALL be written at the target
+
+#### Scenario: Edited seeded template is preserved
+
+- **GIVEN** a seeded template that the user has edited
+- **WHEN** sync runs
+- **THEN** the file SHALL remain unchanged, per `override-ownership`
 
 ### Requirement: Overrides apply only to their parent recipe
 
-Override files under `ai-specs/recipes/{recipe-id}/overrides/` SHALL affect only skills bundled by that recipe.
+No runtime override loader exists, so no file under `ai-specs/recipes/{recipe-id}/overrides/` SHALL be applied to any recipe. Each seeded template belongs to the recipe whose `[[provides.templates]]` entry declares its target.
 
-#### Scenario: Override isolation between recipes
+#### Scenario: No override is applied at runtime
 
-- **GIVEN** overrides under `ai-specs/recipes/recipe-a/overrides/`
-- **WHEN** a skill runs under `recipe-b`
-- **THEN** overrides from `recipe-a` do not apply
+- **GIVEN** files under `ai-specs/recipes/recipe-a/overrides/`
+- **WHEN** a skill runs under `recipe-b` or under `recipe-a`
+- **THEN** the CLI SHALL NOT apply those files as overrides to either recipe
 
 ### Requirement: Override migration from legacy origin
 
-When leftover in-project `.recipe/{recipe-id}/overrides/` exists and `ai-specs/recipes/{recipe-id}/overrides/` is absent, sync SHALL migrate overrides to the in-project recipes path before deleting legacy origin trees.
+When leftover in-project `ai-specs/.recipe/{recipe-id}/overrides/` exists and `ai-specs/recipes/{recipe-id}/overrides/` is absent, sync SHALL migrate overrides to the in-project recipes path before deleting legacy origin trees. When the destination already exists, sync SHALL NOT overwrite it and SHALL keep the legacy tree.
 
 #### Scenario: Migrate before leftover rm
 
@@ -55,6 +56,15 @@ When leftover in-project `.recipe/{recipe-id}/overrides/` exists and `ai-specs/r
 - **WHEN** sync runs
 - **THEN** overrides are migrated to `ai-specs/recipes/my-recipe/overrides/`
 - **AND** legacy in-project origin trees are removed afterward
+
+#### Scenario: Existing destination keeps the legacy tree
+
+- **GIVEN** leftover `ai-specs/.recipe/my-recipe/overrides/`
+- **AND** `ai-specs/recipes/my-recipe/overrides/` already exists
+- **WHEN** sync runs
+- **THEN** the existing destination is not modified
+- **AND** sync warns that it cannot verify the migration is complete and keeps `ai-specs/.recipe/my-recipe/overrides/`
+- **AND** sync skips removing `ai-specs/.recipe/`
 
 ### Requirement: Conditional template targets MUST reside under the overrides boundary
 
