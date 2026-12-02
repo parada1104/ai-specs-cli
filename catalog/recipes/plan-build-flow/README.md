@@ -155,14 +155,16 @@ requires `## Log` with `L1`; light keeps it optional.
 
 - **No PR** until the change's plan parses: `openspec/changes/<slug>/tasks.md`
   with `## Specs` and `## Tasks`, plus `## Log` with `L1` from standard up (a
-  change with a plan and a delta). `proposal.md`, `design.md` and
-  `verify-report.md` are still accepted, but they are no longer required. Every
+  change with a plan and a delta). `proposal.md` and `design.md` are still
+  accepted, but they are not required. Every
   archive is graded by that grammar whatever its folder is called, and it must
   hold the plan or the delta: an empty folder blocks.
 - **Verify before archive:** a standard change records its evidence in the
   plan's `## Verification` section — one row per declared `S#`, each `PASS`
   naming the command it ran in backticks. The legacy `verify-report.md` is only
-  read when the plan has no `## Verification` section. Light is advisory only.
+  read when the plan has no `## Verification` section, and in openspec mode a
+  standard change without that section is blocked until a dedicated
+  `verify-report.md` exists. Light is advisory only.
 - **Promote canonical specs before archiving:** Standard deltas under
   `openspec/changes/<slug>/specs/<domain>/spec.md` are composed into
   `openspec/specs/<domain>/spec.md` by the promotion helper

@@ -63,7 +63,7 @@ the assisted helper is additive and preserves existing config and overrides.
 | `ai-specs configure-recipes` | After enabling recipes that need config/env. |
 | `ai-specs sync` | After toml/recipe/skill/dep changes; primary reconcile. |
 | `ai-specs sync-agent` | Fan-out only (skip full vendor) when you only need agent targets refreshed. |
-| `ai-specs refresh-bundled` | Force bundled skill/command refresh from the installed CLI. |
+| `ai-specs refresh-bundled` | Compatibility no-op: assets are embedded in the binary; `sync`/`init` flatten them. |
 | `ai-specs doctor` | Diagnose without writing. |
 | `ai-specs upgrade` | Upgrade the **global** CLI install (not a project op). |
 | `ai-specs hub` / bare `ai-specs` | Interactive status + menu (TTY). |
@@ -73,9 +73,11 @@ the assisted helper is additive and preserves existing config and overrides.
 `ai-specs rules-audit` exists for legacy rules inventory; not part of this
 literacy skill's primary flows — use when migrating old Cursor rules.
 
-## refresh-bundled (CLI-bundled skills)
+## CLI-bundled skills
 
-CLI-bundled skills (including this one) ship via `refresh-bundled` on init/sync:
+CLI-bundled skills (including this one) are embedded in the binary and flattened
+by the `init`/`sync` pipeline. The `refresh-bundled` verb is only a
+compatibility no-op that reports the embedded assets; it does not refresh anything:
 
 - Skills are **flattened** into `{cache}/.bundled/skills/<name>/` (never into
   `ai-specs/skills/`). Agents resolve them through the usual skill fan-out.
@@ -83,8 +85,9 @@ CLI-bundled skills (including this one) ship via `refresh-bundled` on init/sync:
   locally authored skill of the same id is preserved.
 - If git still tracks a removed leftover, the CLI prints / `doctor` WARNs with
   `git rm -r --cached …` guidance — it never modifies the git index for you.
-- Bundled **commands** still materialize under `ai-specs/commands/` (relocation
-  is a follow-up).
+- Bundled **commands** are flattened into `{cache}/.bundled/commands/` and fan
+  out to each agent's `commands_dir`; they are not materialized under
+  `ai-specs/commands/`.
 
 ## Pitfalls
 

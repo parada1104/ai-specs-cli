@@ -187,9 +187,10 @@ parses it. Its sections, in this order, are `## Specs`, `## Tasks`, `## Design`
 (optional), `## Verification`, and `## Log` last; `## Verification` and
 `## Log` are graded from standard up. `S#` quotes the human request
 verbatim — it never restates `proposal.md` — and every `## Tasks` row links the
-`S#` it implements. `proposal.md`, `design.md` and `verify-report.md` may still
-be written, but the plan is what the CLI reads. Any other section is prose the
-CLI ignores.
+`S#` it implements. `proposal.md` and `design.md` may still be written, but the
+plan is what the CLI reads. `verify-report.md` is only the fallback evidence file:
+a `standard` plan with no `## Verification` section blocks until one exists (never
+needed in `odd` mode). Any other section is prose the CLI ignores.
 
 ```text
 # <change>                            (2-3 header lines: what, delta, card)
@@ -276,8 +277,9 @@ Do **not** run `gh pr create`, `glab mr create`, or equivalent until:
    satisfied by `odd/tasks/<change>.md` and, when the change carries a delta, by
    `odd/changes/<change>/`.
 2. The plan and, when the change carries one, its delta are present and
-   **committed**. `proposal.md`, `design.md` and `verify-report.md` are still
-   accepted and honoured when present; they are not required.
+   **committed**. `proposal.md` and `design.md` are accepted and honoured when
+   present; they are not required. `verify-report.md` is required only for a
+   `standard` change whose plan has no `## Verification` section (openspec mode).
 3. Implementation and verification for that slug are complete (or the user
    explicitly accepts opening a draft-only PR for review of planning).
 
@@ -330,8 +332,10 @@ two rows for the same `S#` block naming the id. An `N/A` row is exempt from the
 command requirement because its reason replaces the run. Any `FAIL` blocks.
 `ready_for_archive` is not part of the plan artifact: coverage replaces it there.
 
-`verify-report.md` remains **accepted as the legacy evidence artifact**, graded
-exactly as before: a dedicated report whose canonical block is
+`verify-report.md` remains the **legacy evidence artifact** and, in `openspec`
+mode, is **required** for a `standard` change whose plan has no `## Verification`
+section (the guardian blocks with `standard verify evidence requires dedicated
+verify-report.md`); `odd` mode never needs it. It is graded exactly as before: a dedicated report whose canonical block is
 
 ```markdown
 ## Verify evidence
@@ -493,9 +497,10 @@ Hard blockers (do **not** merge):
 3. The archive holds nothing of the change — its plan, its delta, or the
    `archived.md` marker — or its `tasks.md` does not parse as the plan, or a
    standard change has no `## Log` with `L1`. There are no per-tier file minima
-   beyond the plan's own grammar. `proposal.md`, `design.md` and
-   `verify-report.md` are accepted and honoured when present, but they are not
-   required.
+   beyond the plan's own grammar. `proposal.md` and
+   `design.md` are accepted and honoured when present, but they are not
+   required. A `standard` change whose plan has no `## Verification` section
+   additionally needs a dedicated `verify-report.md`.
 4. Standard verification is incomplete: a declared `S#` has no row in
    `## Verification`, or a row is `FAIL`.
 5. A Standard delta under `specs/<domain>/spec.md` is not promoted into

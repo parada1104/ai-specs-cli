@@ -33,7 +33,6 @@ const syncUsage = `Usage: ai-specs sync [path] [--ignore-cli-version] [-v|--verb
 Reconcile a project's ai-specs/ with its root manifest:
   - resolve [root, ...project.subrepos]
   - vendor [[deps]] once in the root workspace
-  - regenerate AGENTS.md auto-invoke table
   - fan out local derived artifacts to every resolved target
   - remove retired recipe commands when ai-specs recorded their ownership
 

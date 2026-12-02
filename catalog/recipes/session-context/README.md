@@ -10,8 +10,8 @@ terms of capabilities — never specific vendors. See
 ### Skills (bundled)
 
 - **session-bootstrap** — concise session bootstrap: resolve focus from the
-  `memory` capability first, then the runtime brief, and only cross-check the
-  `tracker` capability when gaps or contradictions remain.
+  `memory` capability first, then the runtime brief, then consult the
+  `tracker` capability (mandatory when one is bound and the change is new or ambiguous).
 - **context-precedence** — the canonical conflict-resolution policy used when
   project context sources (docs, skills, packs, handoffs, memory, proposed
   output) disagree.
