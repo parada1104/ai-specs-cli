@@ -39,7 +39,7 @@ S11. The tracker declaration survives the move: `doctor`'s tracker witness and t
 | T4 | S9 | W2 (odd/specs mechanical repair) | c1358146 |
 | T5 | S10 | W2 (openspec retirement) | c1358146 |
 | T6 | S1-S11 | verify: full suite + `./tests/validate.sh` + gate before/after | f510e145 |
-| T7 | — | PR to `development` (no merge) | PR #669 |
+| T7 | — | PR #669 to `development` (no merge) | — |
 
 ## Log
 
@@ -57,7 +57,7 @@ L6 (evidence): the three stale changes are delivered — `review_list`/`done_lis
 
 L7 (decision): plan-level path predicate kept (S4) while every judgment built on it is removed. Rationale: in odd mode a change normally carries only a plan, so dropping the predicate would unpair plan-only changes and turn them into ungraded workstreams; the predicate is a `Lstat`, not governance.
 
-L8 (out of scope, reconciled by review): this change *scopes* the canonical requirements *Change depth classifier* and *Depth artifact minima* to openspec mode; it does not rewrite their tier lists, so `Full` still appears inside them while the code removed it, and *Pre-merge merge guardian* is untouched. That spec-versus-code drift is the next change of the series. `docs/recipes-catalog.md` no longer advertises `Full` as a tier after the readability finding on this candidate.
+L8 (out of scope): this change scopes the canonical requirements *Change depth classifier* and *Depth artifact minima* to openspec mode; it does not rewrite their tier lists, so `Full` still appears inside them while the code removed it, and *Pre-merge merge guardian* is untouched. That spec-versus-code drift is the next change of the series. `docs/recipes-catalog.md` no longer lists `Full` among the OpenSpec depth tiers.
 
 L9 (evidence, after): `gates premerge odd-sin-tiers --root .` prints exactly `premerge-guardian: OK`; `--tier light` exits 2 with `ERROR: --tier is openspec-only: odd mode derives no tier from the artifacts; drop the flag (the change's spec artifacts are graded instead)`; `changes status` reports `plan: plan and delta, refutations: none` with no tier; `doctor` reports no `openspec-residual` on the retired tree; the openspec tier path stays pinned by `TestGatesPremergeOKPrintsTheTier` and the R3/R4/R5 tests, now run in openspec mode.
 
