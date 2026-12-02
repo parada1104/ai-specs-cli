@@ -92,3 +92,18 @@ func gentleAIState(gitCommonDir string) bool {
 	info, err := os.Stat(filepath.Join(gitCommonDir, "gentle-ai"))
 	return err == nil && info.IsDir()
 }
+
+// TrackingSection is the manifest table that declares the project's tracker in
+// odd mode, where openspec/config.yaml no longer carries the declaration.
+const TrackingSection = "tracking"
+
+// ManifestTrackingDeclared reports whether the project manifest declares a
+// tracker through a [tracking] table. A config read, not a grade.
+func ManifestTrackingDeclared(root string) bool {
+	manifest, err := config.LoadManifest(ManifestPathFor(root))
+	if err != nil {
+		return false
+	}
+	_, ok := manifest.Table(TrackingSection)
+	return ok
+}

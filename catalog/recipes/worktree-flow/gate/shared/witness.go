@@ -52,10 +52,19 @@ func WitnessWrittenAt(now time.Time) string {
 	return now.UTC().Format("2006-01-02T15:04:05Z")
 }
 
-// TrackingDeclared reports whether openspec/config.yaml declares a top-level
-// `tracking:` block. The declaration is supply, never activation (D6); it only
-// separates declared-not-bound from plain unbound.
+// TrackingDeclared reports whether the project declares a tracker where its mode
+// keeps the declaration: the manifest's [tracking] table in odd mode, a top-level
+// `tracking:` block of openspec/config.yaml otherwise. The declaration is supply,
+// never activation (D6); it only separates declared-not-bound from plain unbound.
 func TrackingDeclared(projectRoot string) bool {
+	manifest := readManifest(projectRoot)
+	if oddMode(projectRoot, manifest) {
+		if manifest == nil {
+			return false
+		}
+		_, ok := manifest.Table("tracking")
+		return ok
+	}
 	data, err := os.ReadFile(filepath.Join(projectRoot, "openspec", "config.yaml"))
 	if err != nil {
 		return false
@@ -66,6 +75,44 @@ func TrackingDeclared(projectRoot string) bool {
 		}
 	}
 	return false
+}
+
+// readManifest parses the project manifest, nil when it is absent or unreadable.
+func readManifest(projectRoot string) *Table {
+	data, err := os.ReadFile(filepath.Join(projectRoot, "ai-specs", "ai-specs.toml"))
+	if err != nil {
+		return nil
+	}
+	manifest, err := Parse(data)
+	if err != nil {
+		return nil
+	}
+	return manifest
+}
+
+// oddMode mirrors the CLI's mode resolver (internal/planbuild Resolve): an explicit
+// `mode` of the plan-build-flow recipe wins, and anything else follows the Gentle AI
+// state directory of the git common dir. shortcut: it reads the manifest at
+// projectRoot only, so it ignores the subrepo artifact scope; upgrade when a
+// subrepo-scoped project needs the central manifest here.
+func oddMode(projectRoot string, manifest *Table) bool {
+	if manifest != nil {
+		if recipes, ok := manifest.Table("recipes"); ok {
+			if recipe, ok := recipes.Table("plan-build-flow"); ok {
+				if config, ok := recipe.Table("config"); ok {
+					if mode, ok := config.String("mode"); ok && (mode == "odd" || mode == "openspec") {
+						return mode == "odd"
+					}
+				}
+			}
+		}
+	}
+	common := GitCommonDir(projectRoot)
+	if common == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(common, "gentle-ai"))
+	return err == nil && info.IsDir()
 }
 
 // TrackerWitnessPayload describes the already-resolved tracker binding, mirroring

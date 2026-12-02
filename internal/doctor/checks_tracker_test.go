@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 func writeOpenspecTrackingConfig(t *testing.T, root string) {
@@ -148,5 +150,54 @@ func TestTrackerLedgerUsesInstalledCLI(t *testing.T) {
 	writeExecutableFile(t, want, "#!/bin/sh\nexit 0\n")
 	if got := (&Doctor{Home: home}).trackerLedgerCLI(); got != want {
 		t.Fatalf("installed CLI = %q, want %q", got, want)
+	}
+}
+
+// S11: the tracker declaration is read where the mode keeps it — the manifest's
+// [tracking] table in odd, openspec/config.yaml in openspec.
+func TestTrackerDeclaredFollowsTheMode(t *testing.T) {
+	const manifestTracking = "\n[tracking]\ntracker = \"trello\"\n"
+	cases := []struct {
+		name     string
+		manifest string
+		yaml     bool
+		want     bool
+	}{
+		{"odd reads the manifest", residualOddManifest + manifestTracking, false, true},
+		{"odd ignores openspec/config.yaml", residualOddManifest, true, false},
+		{"odd with no declaration", residualOddManifest, false, false},
+		{"openspec reads openspec/config.yaml", residualOpenspecManifest, true, true},
+		{"openspec ignores the manifest table", residualOpenspecManifest + manifestTracking, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeManifest(t, root, tc.manifest)
+			if tc.yaml {
+				writeOpenspecTrackingConfig(t, root)
+			}
+			if got := trackerDeclared(root); got != tc.want {
+				t.Fatalf("trackerDeclared = %v, want %v", got, tc.want)
+			}
+			// One declaration, two readers: the worktree-flow witness agrees.
+			if got := shared.TrackingDeclared(root); got != tc.want {
+				t.Fatalf("shared.TrackingDeclared = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// S11: this repository declares its tracker in its own manifest, so the
+// declaration survives openspec/config.yaml leaving. The manifest is copied into a
+// root with no openspec/ tree at all.
+func TestThisRepositoryDeclaresItsTrackerInTheManifest(t *testing.T) {
+	manifest, err := os.ReadFile(filepath.Join("..", "..", "ai-specs", "ai-specs.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	writeManifest(t, root, string(manifest))
+	if !trackerDeclared(root) {
+		t.Fatal("this repository's manifest declares no tracker: the ledger would go dormant once openspec/config.yaml leaves")
 	}
 }

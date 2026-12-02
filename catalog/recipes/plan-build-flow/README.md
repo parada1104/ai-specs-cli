@@ -1,25 +1,28 @@
 # Plan / Build Flow (Ambient)
 
 An invisible change workflow: the bundled skill auto-invokes on substantial
-requests, **derives the change's tier from its artifacts**, produces the plan
-and its optional delta, waits for authorization, then implements, validates,
+requests, **derives the change's tier from its artifacts (openspec mode; odd has
+no tier)**, produces the plan and its optional delta, waits for authorization, then implements, validates,
 and closes — **without** `/plan` or `/build` commands.
 
 ## What it provides
 
-- **Skill `plan-build-flow`** (bundled) — artifact-derived tiers (none / light /
-  standard), ambient planning/build contract, PR artifact gate, pre-merge
+- **Skill `plan-build-flow`** (bundled) — artifact-derived tiers in openspec mode
+  (none / light / standard), ambient planning/build contract, PR artifact gate, pre-merge
 archive gate, and graceful degradation without an orchestrator.
 - **Doc** — this README at `ai-specs/recipes/plan-build-flow/README.md`.
 
-## Planning tier (derived from the artifacts)
+## Planning tier (openspec mode, derived from the artifacts)
 
-The tier is never declared and never estimated from size. The CLI reads it from
-the artifacts the branch carries, at the gate and at the pre-merge guardian:
+In `openspec` mode the tier is never declared and never estimated from size. The
+CLI reads it from the artifacts the branch carries, at the gate and at the
+pre-merge guardian. `odd` mode has no tier: ODD owns the plan and the
+small/large judgment, and ai-specs grades only the spec artifacts and the
+objective refutations (see the odd mode below):
 
 | Tier | Artifacts | What the guardian grades |
 |------|-----------|--------------------------|
-| **none** | no plan, no delta, no change folder — an ODD small change | nothing; only the diff refutations R-a and R-b apply |
+| **none** | no plan, no delta, no change folder — a small change | nothing; only the diff refutations R-a and R-b apply |
 | **light** | a plan alone, or a delta alone | the plan grammar (`## Specs`, `## Tasks`), every `Commit` cell an ancestor of `HEAD` and, when there is a delta, its promotion |
 | **standard** | a plan and a delta | the plan grammar, `## Log` with `L1`, one `## Verification` row per `S#`, a command that resolves, promotion parity, and every `Commit` cell an ancestor of `HEAD` |
 
@@ -29,7 +32,7 @@ outcome, contained risk, and resumable from the diff. File, line, command and
 test counts never decide, and no line count forces a split — the ~400
 authored-line figure slices work units and never decides a tier.
 
-`Depth: <tier>` in the plan and `--tier <tier>` on the guardian are coherence
+In `openspec`, `Depth: <tier>` in the plan and `--tier <tier>` on the guardian are coherence
 assertions, never a choice: a value that contradicts the artifacts blocks,
 naming the derived tier and both exits.
 
@@ -57,7 +60,7 @@ questions after the phase that exposed them; automatic mode records assumptions
 and blocks unresolved product decisions. The final review requires explicit
 accept, adjust, or stop.
 
-The tier is what the artifacts say, so there is no signal tier to compare and no
+In `openspec` the tier is what the artifacts say, so there is no signal tier to compare and no
 depth conflict to ask about: write the plan when the change needs one and the
 delta when it changes an observable rule, and keep any `Depth:` line matching
 what you wrote.
@@ -91,8 +94,9 @@ what the folder and the delta say: every `odd/changes/<slug>/specs/` delta must
 be promoted, and an archived dated folder is required only when the change still
 carries `odd/changes/<slug>/`. It never reads `odd/tasks/<change>.md`: ODD owns
 that document. A change with
-no plan, no folder and no archive is `none` and passes with
-`OK (none, change <slug>)` unless its diff is refuted (see below). The
+no folder and no archive passes with `premerge-guardian: OK` (`OK (change <slug>)`
+when a name was supplied) unless its diff is refuted (see below); odd derives and
+prints no tier, and `--tier` is refused there. The
 pre-tool-use hook requires no plan for a production write; the only protected
 odd path is the canonical tree `odd/specs/`, written by promotion and refused to
 a hand write unless the paired change carries a delta under
@@ -121,7 +125,8 @@ not depend on the OpenSpec CLI, so a missing file never blocks and its
 `schema:`, `testing.runner:` and `strict_tdd:` keys are not validated. OpenSpec
 and agents may still read `context`, `rules.*` and `ai_specs_guidance`; the
 `tracking:` block is read by the Tracker domain (`internal/doctor`, the ledger
-witness) and must be kept intact.
+witness) in `openspec` mode and must be kept intact; in `odd` mode the same
+declaration is the `[tracking]` table of `ai-specs/ai-specs.toml`.
 
 ### Verification commands
 
@@ -211,9 +216,9 @@ requires `## Log` with `L1`; light keeps it optional.
 - **Verification commands resolve:** every command a standard change records in
   `## Verification` must resolve on disk (see above). `config.yaml` is neither
   required nor graded.
-- **Refutations of a `none` change:** a change with no plan, no folder and no
+- **Objective refutations (R-a, R-b, R-c):** a change with no folder and no
   archive passes unless its diff contradicts the declaration, graded at the
-  pre-merge guardian and in CI. **R-a** blocks when the branch changes
+  pre-merge guardian and in CI, in both modes and without reading the ODD plan. **R-a** blocks when the branch changes
   `odd/specs/**` or `openspec/specs/**` and the change carries no delta (write the
   delta and run `ai-specs specs promote`). **R-b** blocks when the branch changes
   a path the project declares in `[recipes.plan-build-flow.config]
@@ -236,8 +241,8 @@ requires `## Log` with `L1`; light keeps it optional.
   No diff computable means no refutation, so a shallow clone never blocks every
   small change: `gates premerge --base <ref>` pins the ref, and CI passes the
   pull request's base sha.
-- **`gates premerge` flags:** `--tier none|light|standard` is a coherence
-  assertion, never a choice; a value that contradicts the derived tier blocks
+- **`gates premerge` flags:** `--tier none|light|standard` is openspec-only (odd
+  mode refuses it: no tier is derived) and a coherence assertion, never a choice; a value that contradicts the derived tier blocks
   naming the derived tier and both exits, and `--tier full` blocks with the
   migration message. `--base <ref>` pins the diff the refutations grade; without
   it the guardian uses the project's `[recipes.git-pr-flow.config] base_branch`,
@@ -287,7 +292,7 @@ trusted/dist/ai-specs gates premerge \
 ```
 
 `--base` is the pull request's base sha: a CI clone may have no base ref to
-resolve, so without it the refutations of a `none` change degrade to none.
+resolve, so without it the objective refutations degrade to none.
 
 `actions/checkout` leaves `HEAD` detached on `pull_request_target`, so the change
 ladder cannot pair a branch with a change folder and the explicit `--change` is

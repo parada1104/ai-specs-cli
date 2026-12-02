@@ -1,4 +1,6 @@
-## Domain: omp-agent-target
+# omp-agent-target Specification
+
+## Requirements
 
 ### Requirement: Platform registration
 

@@ -1,4 +1,4 @@
-# vault-canonical-store (delta)
+# vault-canonical-store Specification
 
 ## Purpose
 

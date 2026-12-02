@@ -1,9 +1,8 @@
 package gates
 
-// The tier is one derivation, in both modes (change-ledger-v2 T1, S1/S2): the
-// artifacts the change carries decide none/light/standard, and ODD computes the
-// same three values instead of its own `odd` label. The boundary is that
-// `none` survives only when there is neither a plan nor a delta.
+// The tier is openspec vocabulary (odd-sin-tiers S2/S6): the artifacts an openspec
+// change carries decide none/light/standard, and `none` survives only when there is
+// neither a plan nor a delta. ODD derives no tier at all.
 
 import (
 	"path/filepath"
@@ -52,10 +51,11 @@ func TestTierDerivationTable(t *testing.T) {
 		delta bool
 		want  string
 	}{
-		{"odd/no-artifacts", planbuild.ModeOdd, false, false, TierNone},
-		{"odd/plan-only", planbuild.ModeOdd, true, false, TierLight},
-		{"odd/delta-only", planbuild.ModeOdd, false, true, TierLight},
-		{"odd/plan-and-delta", planbuild.ModeOdd, true, true, TierStandard},
+		// S2: odd derives no tier whatever artifacts the change carries.
+		{"odd/no-artifacts", planbuild.ModeOdd, false, false, ""},
+		{"odd/plan-only", planbuild.ModeOdd, true, false, ""},
+		{"odd/delta-only", planbuild.ModeOdd, false, true, ""},
+		{"odd/plan-and-delta", planbuild.ModeOdd, true, true, ""},
 		{"openspec/no-artifacts", planbuild.ModeOpenspec, false, false, TierNone},
 		{"openspec/plan-only", planbuild.ModeOpenspec, true, false, TierLight},
 		{"openspec/delta-only", planbuild.ModeOpenspec, false, true, TierLight},

@@ -28,8 +28,8 @@ func TestWriteVerdictDrivesBothTheRefusalAndTheExplain(t *testing.T) {
 	if got, want := verdict.Rules(), "R1, R2"; got != want {
 		t.Fatalf("Rules() = %q, want %q", got, want)
 	}
-	if got, want := verdict.Tier, tier.None; got != want {
-		t.Fatalf("Tier = %q, want %q", got, want)
+	if verdict.Tier != "" {
+		t.Fatalf("Tier = %q, want empty: odd mode derives no tier", verdict.Tier)
 	}
 	for _, blocker := range verdict.Blockers {
 		if !strings.HasPrefix(blocker.String(), blocker.Rule+": ") {
@@ -54,8 +54,8 @@ func TestWriteFactsOwnsTheWorkstreamFact(t *testing.T) {
 	if facts.Workstream {
 		t.Fatalf("Facts = %+v, want a change after a product commit", facts)
 	}
-	if got, want := facts.Verdict().Tier, tier.None; got != want {
-		t.Fatalf("Tier = %q, want %q: a plan and a delta are what make a tier", got, want)
+	if got := facts.Verdict().Tier; got != "" {
+		t.Fatalf("Tier = %q, want empty: odd mode derives no tier", got)
 	}
 }
 

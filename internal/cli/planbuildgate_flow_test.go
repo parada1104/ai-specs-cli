@@ -171,7 +171,7 @@ func TestPlanBuildGateExplainsARefusedWrite(t *testing.T) {
 	if code != 2 || stdout != "" {
 		t.Fatalf("gate = (%d, %q), want exit 2", code, stdout)
 	}
-	if !strings.Contains(stderr, "plan-build-gate: tier none; refutations R1\n") {
+	if !strings.Contains(stderr, "plan-build-gate: refutations R1\n") {
 		t.Fatalf("stderr = %q, want the tier and the rule the refusal names", stderr)
 	}
 	if !strings.Contains(stderr, "R1:") {

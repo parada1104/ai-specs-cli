@@ -239,7 +239,7 @@ func TestChangesStatusReportsTheFactsOfAChange(t *testing.T) {
 		t.Fatalf("status = (%d, %q, %q), want a silent report", code, stdout, stderr)
 	}
 	for _, want := range []string{"phase:    open", "base main", "product paths diverging: src/app.go",
-		"plan:     none (no artifacts)", "tracker:  not-applicable", "next:     ai-specs gates premerge"} {
+		"plan:     no artifacts, refutations: none", "tracker:  not-applicable", "next:     ai-specs gates premerge"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("report %q does not contain %q", stdout, want)
 		}
@@ -370,7 +370,7 @@ func TestChangesStatusExplainsEveryFactWithItsSource(t *testing.T) {
 		"changes status: worktree.common-dir = ",
 		"(source: git rev-parse --path-format=absolute --git-common-dir)",
 		"changes status: worktree.merge-proof = ",
-		"changes status: plan.tier = ",
+		"changes status: plan.artifacts = ",
 		"changes status: tracker.row = ",
 		"changes status: review.receipt = ",
 	} {

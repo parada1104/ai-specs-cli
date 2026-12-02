@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"ai-specs.dev/ai-specs/internal/planbuild"
 )
 
 // legacyTrackerRecipeID mirrors ledger_bridge.LEGACY_RECIPE_ID.
@@ -47,8 +49,13 @@ func trackerWitnessPath(common string) string {
 	return filepath.Join(common, "ai-specs", "ledger", "witness.json")
 }
 
-// trackerDeclared mirrors doctor._tracker_declared: a config read, not a grade.
+// trackerDeclared mirrors doctor._tracker_declared: a config read, not a grade. The
+// declaration lives where the mode keeps it: the manifest's [tracking] table in odd,
+// openspec/config.yaml otherwise.
 func trackerDeclared(root string) bool {
+	if planbuild.ResolveRepo(root) == planbuild.ModeOdd {
+		return planbuild.ManifestTrackingDeclared(root)
+	}
 	for _, name := range []string{"config.yaml", "config.yml"} {
 		candidate := filepath.Join(root, "openspec", name)
 		if !isFile(candidate) {

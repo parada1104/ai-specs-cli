@@ -24,24 +24,29 @@ const gatesUsage = `Usage: ai-specs gates <subcommand> [args]
 Subcommands:
   premerge <slug> --root <planning-root> [--tier none|light|standard] [--change <name>] [--base <ref>]
                              Check the archived artifacts and staged evidence
+                             (--tier is openspec-only)
 Run 'ai-specs gates premerge --help' for full options.
 `
 
 const gatesPremergeUsage = `Usage: ai-specs gates premerge <slug> --root <planning-root> [--tier none|light|standard] [--stage pre-merge|pre-archive] [--change <name>] [--base <ref>]
 
-In ` + "odd" + ` mode the change comes from the current branch (odd/tasks/<change>.md):
-<slug> is accepted and ignored, the plan and the promotion parity of its deltas
-are validated, and no OpenSpec archive or tier minimum is required. The mode is
-resolved from the project manifest, exactly as the pre-tool-use gate resolves it.
+In ` + "odd" + ` mode the change comes from the current branch (the change folder under
+odd/changes/ or the plan file odd/tasks/<change>.md that pairs it): <slug> is
+accepted and ignored, the promotion parity of the change's deltas and the
+objective refutations are graded, and no tier, tier minimum or OpenSpec archive
+is involved. The ODD plan is never read. The verdict is 'premerge-guardian: OK'
+(or 'OK (change <change>)' when a name was supplied). The mode is resolved from
+the project manifest, exactly as the pre-tool-use gate resolves it.
 
-Check the pre-merge archive/artifact gates for one change: the plan grammar,
-staged verification evidence, and canonical spec promotion parity whenever the
-change carries a delta.
+In openspec mode, check the pre-merge archive/artifact gates for one change: the
+plan grammar, staged verification evidence, and canonical spec promotion parity
+whenever the change carries a delta.
 Read-only: nothing is written, and canonical specs are never composed.
 
 Arguments:
-  <slug>              Change slug under openspec/changes/. Optional when
-                      --change is given or the branch resolves the change.
+  <slug>              Change slug under openspec/changes/ (odd mode: the change
+                      under odd/changes/). Optional when --change is given or
+                      the branch resolves the change.
 
 Options:
   --root <path>       Resolved planning root (never the process cwd; a subrepo
@@ -54,7 +59,8 @@ Options:
                       project's [recipes.git-pr-flow.config] base_branch, tried
                       as origin/<base>, <base>, then main or master. CI passes
                       the pull request's base sha here.
-  --tier <tier>       Coherence assertion, never a choice: the tier is derived
+  --tier <tier>       openspec only (odd mode refuses it: no tier is derived).
+                      Coherence assertion, never a choice: the tier is derived
                       from the artifacts (none without a plan, light with a plan
                       alone, standard with a plan and a delta) and a value that
                       contradicts them blocks. The former full tier was removed:
@@ -204,6 +210,13 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 	if root == "" {
 		return usageError("ERROR: missing required option: --root")
 	}
+	// The tier is openspec vocabulary: odd derives none, so any value is refused
+	// before it is validated as a choice.
+	mode := planbuild.ResolveRepo(root)
+	if tier != nil && mode == planbuild.ModeOdd {
+		return usageError("ERROR: --tier is openspec-only: odd mode derives no tier from the artifacts; " +
+			"drop the flag (the change's spec artifacts are graded instead)")
+	}
 	if tier != nil && *tier != gates.TierNone && *tier != gates.TierLight &&
 		*tier != gates.TierStandard && *tier != gates.TierFull {
 		return choiceError("--tier", *tier, gates.TierNone, gates.TierLight, gates.TierStandard)
@@ -212,7 +225,6 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 		return choiceError("--stage", stage, "pre-merge", "pre-archive")
 	}
 
-	mode := planbuild.ResolveRepo(root)
 	// pre-archive is an openspec stage: it grades openspec/changes/<slug>/, a tree
 	// odd mode does not use, and running it there blocked every odd change (T18).
 	if stage == "pre-archive" && mode == planbuild.ModeOdd {
@@ -279,11 +291,19 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if result.OK && len(required) == 0 {
-		if source == "positional" {
-			fmt.Fprintf(stdout, "premerge-guardian: OK (%s)\n", result.Tier)
-		} else {
-			fmt.Fprintf(stdout, "premerge-guardian: OK (%s, change %s)\n", result.Tier, change)
+		// Odd derives no tier, so its verdict names none; openspec keeps its tier.
+		var verdict string
+		switch {
+		case mode == planbuild.ModeOdd && source == "positional":
+			verdict = ""
+		case mode == planbuild.ModeOdd:
+			verdict = fmt.Sprintf(" (change %s)", change)
+		case source == "positional":
+			verdict = fmt.Sprintf(" (%s)", result.Tier)
+		default:
+			verdict = fmt.Sprintf(" (%s, change %s)", result.Tier, change)
 		}
+		fmt.Fprintf(stdout, "premerge-guardian: OK%s\n", verdict)
 		note()
 		postureNote()
 		// Under the default posture the merge-time rules only advise: they are said out

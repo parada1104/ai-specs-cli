@@ -221,6 +221,30 @@ func TestResolveChangeNoActiveChange(t *testing.T) {
 	}
 }
 
+// In odd the refusal names the change tree and the --change way to pair it, and
+// never asks for a plan: the plan belongs to ODD, not to ai-specs.
+func TestResolveChangeNoActiveChangeInOddNeverAsksForAPlan(t *testing.T) {
+	root := t.TempDir()
+	_, err := ResolveChange(root, ModeOdd, "main", "")
+	if !errors.Is(err, ErrNoChange) {
+		t.Fatalf("error = %v, want ErrNoChange", err)
+	}
+	for _, want := range []string{
+		"no active change under " + filepath.Join(root, "odd", "changes"),
+		`the branch "main" does not name one`,
+		"pass --change <name> to pair it",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+	for _, banned := range []string{"write ", "tasks"} {
+		if strings.Contains(err.Error(), banned) {
+			t.Errorf("error %q must not mention %q", err, banned)
+		}
+	}
+}
+
 // Ladder step 4b: two active changes with no branch pairing is ambiguous, names
 // every candidate and points at --change.
 func TestResolveChangeAmbiguous(t *testing.T) {

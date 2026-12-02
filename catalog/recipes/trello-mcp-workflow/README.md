@@ -314,7 +314,7 @@ Not wired into `./tests/validate.sh`. See `tests/evals/scenarios/trello-mcp-work
 
 ## Ceremony vocabulary note
 
-Ceremony/depth classification lives in `plan-build-flow` (depth tiers `Light` /
-`Standard` / `Full`). The legacy `trivial` / `local_fix` / `behavior_change` /
+Ceremony/depth classification lives in `plan-build-flow`, in `openspec` mode only
+(depth tiers `Light` / `Standard`; `Full` was removed, and `odd` mode has no tier). The legacy `trivial` / `local_fix` / `behavior_change` /
 `domain_change` vocabulary is retired; see the `plan-build-flow` spec for the
 retirement and migration mapping.

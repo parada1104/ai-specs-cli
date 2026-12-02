@@ -187,5 +187,3 @@ An explicit refresh or replacement of a customized gate hook MUST first save the
 - WHEN ordinary sync or an explicit refresh runs
 - THEN gate provenance and backup behavior is identical
 - AND no external provider is invoked
-
-## MODIFIED Requirements

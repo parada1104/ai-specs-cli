@@ -194,7 +194,9 @@ type MergeFacts struct {
 // (S16) — so the extra git call is paid only where a rule can fire.
 func MergeFactsFor(root string, facts WriteFacts) MergeFacts {
 	merge := MergeFacts{}
-	if facts.Change == "" || facts.Workstream {
+	// R3-R5 are openspec `none`-change mechanics: odd collects nothing and never
+	// reads the ODD plan.
+	if facts.Change == "" || facts.Workstream || facts.Mode == planbuild.ModeOdd {
 		return merge
 	}
 	if lines, unmeasured, ok := planbuild.DiffLines(root, facts.Base); ok {
@@ -237,7 +239,7 @@ func MergeFactsFor(root string, facts WriteFacts) MergeFacts {
 // only where no artifact makes the tier above `none`, R5 only where a plan declares
 // at least one `S#`.
 func (f WriteFacts) MergeRefutations(merge MergeFacts, thresholds Thresholds) []Refutation {
-	if f.Workstream || f.Change == "" {
+	if f.Workstream || f.Change == "" || f.Mode == planbuild.ModeOdd {
 		return nil
 	}
 	var refutations []Refutation
@@ -251,7 +253,7 @@ func (f WriteFacts) MergeRefutations(merge MergeFacts, thresholds Thresholds) []
 // MergeNotes names the facts the merge-time rules could not observe, so a rule that
 // could not run is never indistinguishable from a rule that found nothing.
 func (f WriteFacts) MergeNotes(merge MergeFacts) []string {
-	if f.Workstream || f.Change == "" {
+	if f.Workstream || f.Change == "" || f.Mode == planbuild.ModeOdd {
 		return nil
 	}
 	var notes []string

@@ -1,8 +1,8 @@
 ---
 name: plan-build-flow
 description: >
-  Ambient change workflow. Derive the change's tier from its artifacts, produce
-  the plan and its optional delta, stop for authorization, then implement,
+  Ambient change workflow. In openspec mode derive the change's tier from its
+  artifacts; in odd mode ODD owns the plan. Produce the plan and its optional delta, stop for authorization, then implement,
   validate, and close without exposing slash commands. Block PR creation without
   planning files; archive before merge.
 license: MIT
@@ -30,13 +30,13 @@ plan and its delta, stop for authorization, then implement, validate, and close.
 
 | Phase | Contract |
 |---|---|
-| **Plan** | Derive the tier from the artifacts, write the plan and, when the change alters a rule, its delta, stop and wait for human review/authorization. Never implement production code. |
+| **Plan** | In openspec mode derive the tier from the artifacts; write the plan and, when the change alters a rule, its delta, stop and wait for human review/authorization. Never implement production code. |
 | **Build** | Implement an authorized plan, validate, ensure planning files are committed on the review branch, open PR only when the artifact gate passes, and run archive-tail **before merge**. |
 
 Speak to the user in plain language ("here is the plan", "implementing now") —
 never expose internal phase names, tier names, or slash verbs.
 
-## 2. The tier is derived from the artifacts
+## 2. The tier is derived from the artifacts (openspec only)
 
 There is nothing to classify and no size to estimate. In `openspec` mode the
 tier of a change is read by the CLI, at the gate and at the pre-merge guardian,
@@ -45,7 +45,7 @@ Section 4.1):
 
 | Tier | Artifacts | What the guardian grades |
 |---|---|---|
-| **none** | no plan, no delta, no change folder — an ODD small change | nothing: the diff is only refuted by R-a and R-b (Section 7.4) |
+| **none** | no plan, no delta, no change folder — a small change | nothing: the diff is only refuted by R-a and R-b (Section 7.4) |
 | **light** | a plan alone, or a delta alone | the plan grammar (`## Specs`, `## Tasks`), every `Commit` cell an ancestor of `HEAD`, and promotion of the delta when the change carries one |
 | **standard** | a plan and a delta | the plan grammar, `## Log` with `L1`, one `## Verification` row per `S#`, a command that resolves, promotion parity, and every `Commit` cell an ancestor of `HEAD` |
 
@@ -75,7 +75,7 @@ standard.
 
 | Situation | Artifacts |
 |---|---|
-| A small change that leaves no durable task artifact (ODD small) | none: no plan, no folder, no delta |
+| A small change that leaves no durable task artifact | none: no plan, no folder, no delta |
 | A change that needs a plan and alters no rule | the plan alone, `openspec/changes/<slug>/tasks.md` |
 | A change that adds, modifies or removes an observable rule | the plan plus a delta under `specs/<domain>/spec.md` |
 | A rule change that needs no plan | the delta alone |
@@ -158,7 +158,7 @@ product decision.
 | Substantial or direct implementation request without prior artifacts | Yes — derive the artifacts, plan, stop | No |
 | User approves a pending plan ("go ahead", "implement it", "build it") | No | Yes |
 | User asks to open a PR | No | Yes — but only after artifact gate (Section 7) |
-| Trivial one-line fix explicitly scoped by user | Light tier — `tasks.md` plan only, then may build inline | Maybe same turn after micro-plan |
+| Trivial one-line fix explicitly scoped by user | openspec: light tier — `tasks.md` plan only, then may build inline (odd: ODD decides) | Maybe same turn after micro-plan |
 
 Prefer the project's native plan/review UX when available (e.g. plan mode) —
 this skill supplies the artifact trail behind that surface. **All planning
@@ -177,7 +177,7 @@ Applies only when the repository resolves to `odd` mode: `[recipes.plan-build-fl
 - Write a delta at `odd/changes/<change>/specs/<domain>/spec.md` only when the change adds, modifies or removes an observable product rule, or corrects a documented rule to match verified behavior. Label a documentation correction as such, never as a behavior change. A behavior-preserving change carries no delta and no change folder.
 - Reuse ODD verification as the evidence, then promote with `ai-specs specs promote <slug> --root <root>` before the guardian and merge (Section 7). In `odd` mode it composes `odd/changes/<slug>/specs/<domain>/spec.md` into `odd/specs/<domain>/spec.md`; `openspec/specs/**` is neither read nor written.
 - In companion mode the OpenSpec plan shape, the `## Verification` rows and the tier are not graded at all: ODD owns the plan's shape and the evidence. The delta is the only artifact the guardian reads. Sections 4.2, 6 and 7 apply in `odd` only where they talk about that delta.
-- The pre-merge guardian reads the branch pairing and grades only what the change's folder and delta say: no active `odd/changes/<change>/` may remain when the change carries one, the dated archive must hold the change, and every delta must be promoted into `odd/specs/`. It never reads the plan: ODD owns that document's shape and its evidence. A change with no plan, no folder and no archive is `none` and passes with `OK (none, change <change>)` unless the diff refutes it (Section 7.4).
+- The pre-merge guardian reads the branch pairing and grades only what the change's folder and delta say: no active `odd/changes/<change>/` may remain when the change carries one, the dated archive must hold the change, and every delta must be promoted into `odd/specs/`. It never reads the plan: ODD owns that document's shape and its evidence. A change with no folder and no archive passes with `premerge-guardian: OK` (`OK (change <change>)` when a name was supplied) unless the diff refutes it (Section 7.4); odd derives and prints no tier, and `--tier` is refused there.
 - Archiving is mechanical when the change carries a folder: `ai-specs changes archive <change> --root <planning-root>` moves only `odd/changes/<change>/` to `odd/changes/archive/YYYY-MM-DD-<change>/`; the plan stays at `odd/tasks/<change>.md` because it belongs to the feature, not to the change. The verb also accepts a change with no folder: it creates the dated folder holding an `archived.md` marker naming the change and the date, and leaves the plan where it is. Without a folder, nothing requires that archive.
 
 ### 4.2 The plan file (`openspec` mode, normative)
@@ -249,7 +249,7 @@ jumps straight to "implement X" and the change needs a plan, create the folder
 and write the plan first. A change that needs no plan (`none`) creates no folder
 and passes unless its diff is refuted (Section 7.4).
 
-Nothing declares the tier: the hook infers it from the artifacts the change
+Nothing declares the tier (in `openspec`): the hook infers it from the artifacts the change
 carries, so a small change writes nothing and retries the write — no plan, no
 folder, no declaration, no authorization. A worktree that is not a change (an
 audit, an exploration, a spike) is told apart from one by facts — product-path
@@ -287,9 +287,9 @@ change needs, commit the files, then retry PR creation.
 ### 7.3 Pre-merge archive gate (hard stop)
 
 Archive-tail MUST run on the **review branch** before merge — never defer until
-after the merge lands on the base branch, in both modes. Standard changes
-require conforming verification evidence before this step; light verification is
-advisory.
+after the merge lands on the base branch, in both modes. In `openspec`, standard
+changes require conforming verification evidence before this step; light
+verification is advisory.
 
 The archive move itself is mechanical and mandatory before merge whenever the
 change carries a change folder, in both modes:
@@ -306,8 +306,9 @@ path segment, the same normalization the branch pairing applies. An empty
 A change name that is not a single path segment (`..`, `../../../offtree`,
 `a/b`) is a usage error too: the guardian exits `2` with
 `ERROR: invalid change name: <name> (expected a single path segment)` and never
-grades a folder outside the change tree. A change with no plan, no folder and no
-archive is `none`: it owes no archive and passes unless its diff is refuted.
+grades a folder outside the change tree. A change with no folder and no
+archive owes no archive and passes unless its diff is refuted (in `openspec` it
+derives `none`; `odd` derives no tier).
 
 The evidence artifact is the plan's `## Verification` section (Section 4.2): one
 row per `S#` declared under `## Specs`, in the same file.
@@ -424,7 +425,7 @@ so `odd` mode skips it and goes straight to archiving the change folder.
    names are present.
 7. Run the pre-merge guardian; merge only after you have asked the user whether
    it is time to go and they explicitly approved. Pass `--base <ref>` when the
-   base ref does not resolve here, so the refutations of a `none` change are
+   base ref does not resolve here, so the objective refutations are
    graded against the right diff.
 
 The commit check has two declared limits. It holds only on the review branch,
@@ -466,14 +467,15 @@ guardian inspects the canonical tree and never a subrepo-local change folder.
 
 ```bash
 ai-specs gates premerge <slug> --root <planning-root>
-# optional: --tier none|light|standard   (coherence assertion, never a choice)
+# optional: --tier none|light|standard   (openspec only; coherence assertion, never a choice)
 # optional: --base <ref>                (ref the objective refutations grade against)
 ```
 
-`--tier` is graded against the tier the artifacts derive (Section 2): a value
+In `openspec`, `--tier` is graded against the tier the artifacts derive (Section 2): a value
 that contradicts them blocks naming the derived tier and both exits, and
-`--tier full` blocks with the migration message. `--base` pins the ref the
-diff refutations of a `none` change are graded against; without it the guardian
+`--tier full` blocks with the migration message. In `odd`, `--tier` is refused
+(exit 2, `--tier is openspec-only: odd mode derives no tier from the artifacts; drop the flag (the change's spec artifacts are graded instead)`). `--base` pins the ref the
+objective refutations are graded against; without it the guardian
 uses the project's `[recipes.git-pr-flow.config] base_branch`, resolved as
 `origin/<base>`, `<base>`, then `main` or `master`.
 
@@ -530,16 +532,17 @@ promoted blocks after archiving with the same "is not promoted into
 odd/specs/..." wording. It never grades `odd/tasks/<change>.md`: ODD owns that
 document's shape and its evidence. The archive is owed only by a change that
 carries a folder, in both
-modes; a change with no folder and no archive is `none` and passes with
-`OK (none, change <change>)`. Because `odd/tasks/<change>.md`
+modes; in `openspec` a change with no folder and no archive is `none` and passes with
+`OK (none, change <change>)`, and in `odd` it passes with `OK`, or `OK (change <change>)` when a
+name was supplied, and never a tier. Because `odd/tasks/<change>.md`
 survives the archive, the branch still pairs the change after archiving; in
 `openspec` pass the slug or `--change`, since the plan moved into the archive
 with the change folder.
 
 ### Refutations of a `none` change
 
-The CLI cannot prove an ODD small task, so a change with no plan, no folder and
-no archive is a valid declaration that passes. Only a contradiction of the diff
+The CLI cannot prove a small task, so a change with no folder and no archive
+is a valid declaration that passes, in `odd` without ever reading its plan. Only a contradiction of the diff
 refutes it, graded at the pre-merge guardian and in CI, never at the gate:
 
 - **R-a** — the branch changes `odd/specs/**` or `openspec/specs/**` and the

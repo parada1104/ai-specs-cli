@@ -4,7 +4,7 @@
 
 Define how recipes are declared in a project's `ai-specs.toml` manifest.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Recipe instance declaration
 A project MAY declare an installed recipe using a top-level `[recipes.<id>]` table. The table SHALL contain `enabled` (boolean, required). `version` is not required. Sync SHALL materialize the CLI catalog version with no pin fail-close. Legacy `version` keys SHALL be ignored with a WARN and MUST NOT block sync. Floating or `min_version` pins are not supported. The `id` MUST match a recipe in the CLI recipe catalog.
@@ -216,10 +216,6 @@ carry their own manifest).
 - **WHEN** `ai-specs doctor` runs
 - **THEN** doctor MUST report INFO that managed rendering is disabled
 - **AND** doctor exit code MUST remain 0 unless other checks fail
-
----
-
-## MODIFIED Requirements (from recipe-brief-fragments)
 
 ### Requirement: [brief] table scope reduced to project voice
 

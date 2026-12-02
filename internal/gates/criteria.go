@@ -29,9 +29,8 @@ func (c criteria) rangeLabel() string {
 	return c.ids[0] + "-" + c.ids[len(c.ids)-1]
 }
 
-// parseRequirementsFor resolves the requirement source chain (P2) from a plan
-// that does not live inside the folder, as the ODD plan at odd/tasks/<change>.md
-// does (C3): the plan's `## Specs` when it declares at least one `S#`, otherwise
+// parseRequirementsFor resolves the requirement source chain (P2) from an openspec
+// plan (the ODD plan is never read here, S3): the plan's `## Specs` when it declares at least one `S#`, otherwise
 // the legacy `## Success Criteria` of proposal.md, otherwise of design.md.
 func parseRequirementsFor(folder, planText string) (criteria, string) {
 	plan, _ := ParsePlan(planText)

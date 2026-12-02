@@ -231,6 +231,11 @@ func ResolveChange(root, mode, branch, override string) (string, error) {
 	case 1:
 		return active[0], nil
 	case 0:
+		// The ODD plan belongs to ODD: its absence is never an instruction here.
+		if mode == ModeOdd {
+			return "", fmt.Errorf("%w under %s and the branch %q does not name one; pass --change <name> to pair it",
+				ErrNoChange, ChangesBase(root, mode), branch)
+		}
 		return "", fmt.Errorf("%w under %s and the branch %q does not name one; write %s and retry",
 			ErrNoChange, ChangesBase(root, mode), branch, TasksPath(root, mode, "<change>"))
 	}

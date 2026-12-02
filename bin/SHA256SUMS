@@ -26,8 +26,8 @@
 # scripts/build-cli.sh after any CLI change and verify before publishing.
 # The worktree gate ships inside the CLI (no separate gate sums), so a version
 # bump only needs this file regenerated from the exact committed tree.
-#
-95e738ed3f70b80ec8eb41bc2a2034fffd6eb0b99a18859f00ff902b168687ac  ai-specs-darwin-amd64
-bdb8dd2b669b91248a951bf34913cc7078f8645363b3f8cea26ba7f80798e327  ai-specs-darwin-arm64
-673bd64158643c588d5f657f725e44d68f0cd3d8d6dcbf68ab17eceed75740f7  ai-specs-linux-amd64
-59ab9af75d04647aedb16f943532e1801ff3b0e157896675efea1b5861204784  ai-specs-linux-arm64
+
+cfdffa3412b7748efa29c770e43fb7b031d707ee278ab47e1983011ac6692cbd  ai-specs-darwin-amd64
+76a6e7623720ae4d9df61127840f876b7342f15573843bfc1745451f27e82891  ai-specs-darwin-arm64
+3c68b7bfb0600b2219f0e554548001fe2d101814f1a8f2174c216929ffd12e6f  ai-specs-linux-amd64
+838b4d6af81dfb009d79bfd8a23752b56230e1b32eadf65af23ef8057b8d8f9a  ai-specs-linux-arm64
