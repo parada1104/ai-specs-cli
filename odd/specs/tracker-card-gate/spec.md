@@ -10,141 +10,160 @@ fail-open behavior, optional shell-mode coverage, and the dogfood default.
 
 ### Requirement: Pre-tool-use tracker card gate hook
 
-The `trello-mcp-workflow` recipe SHALL distribute a portable `pre-tool-use`
-runtime hook script `hooks/tracker-card-gate.sh` (via `[[provides.hooks]]`,
-`blocking = true`) that machine-enforces card-link presence before production
-work. Semantic model is **plan-build-gate** (artifact must exist before
-production edits), not worktree protected-branch logic.
+The `trello-mcp-workflow` recipe SHALL distribute two non-blocking `pre-tool-use`
+runtime hooks through `[[provides.hooks]]` with `blocking = false`:
+`tracker-card-gate` (matcher `Edit|Write|MultiEdit|NotebookEdit`) and
+`tracker-card-gate-shell` (matcher `Bash|Shell|Execute|Terminal`). Both SHALL be
+served by the CLI verb `ai-specs tracker-card-gate`; sync SHALL NOT materialize
+`hooks/tracker-card-gate.sh`, and each renderer SHALL wire the verb instead.
+Semantic model: the ledger is the only grader. The verb maps a product-path write
+to the `apply-start` checkpoint and `gh pr create` to the `pr-review` checkpoint.
+With `--root <root> --checkpoint pre-merge` (or the retained alias
+`--stage pre-merge`) it grades `pre-merge` directly.
 
-The hook SHALL follow the normalized hook contract: read stdin JSON
-`{event, tool_name, tool_input, cwd}` (accepting harness path/command field
-aliases as needed), exit `0` to allow, exit `2` to block, and fail open
-(exit `0`) on parse or lookup errors.
+The verb SHALL read one pre-tool-use event as JSON on stdin and classify it. Every
+verdict is advisory: a `block`, `ask`, or `needs-item` outcome SHALL be reported on
+stderr and the exit code SHALL be `0`. Exit `2` SHALL be reserved for a host-mode
+usage error (an unknown option, a missing `--root`, an invalid checkpoint or stage,
+or the retired `--checkpoint archive-close` / `--stage pre-archive`). Every other
+parse, lookup, or git failure SHALL fail open (exit `0`).
 
-The gate MUST NOT call Trello MCP. Presence of a valid
-the `## Tracker` link section (or `tracker.none`) is the proof.
+The proof that work is tracked SHALL be the ledger row written by
+`ai-specs changes tracker --root <root> --link <id> [--url <url>]`, or a recorded
+exemption (a `--skip` decline, an `exempt` write, or an adjudication). A `## Tracker`
+text section SHALL NOT be proof and SHALL NOT be read by the gate. The gate MUST NOT
+call Trello MCP.
 
-#### Scenario: Hook is declared as pre-tool-use blocking
+#### Scenario: Hooks are declared non-blocking and CLI-served
 
-- **GIVEN** the catalog `trello-mcp-workflow` recipe after this change
+- **GIVEN** the catalog `trello-mcp-workflow` recipe
 - **WHEN** `recipe.toml` is inspected
-- **THEN** it MUST declare a `[[provides.hooks]]` entry for
-  `hooks/tracker-card-gate.sh` with `event = "pre-tool-use"` and
-  `blocking = true`
+- **THEN** it MUST declare `[[provides.hooks]]` entries `tracker-card-gate` and
+  `tracker-card-gate-shell`, each with `event = "pre-tool-use"` and
+  `blocking = false`
+- **AND** sync MUST NOT materialize `tracker-card-gate.sh` into the project
+
+#### Scenario: A verdict is reported and never blocks
+
+- **GIVEN** the gate is active in `always` mode on a change worktree with no recorded
+  item
+- **WHEN** a product-path `Write` is graded at `apply-start`
+- **THEN** stderr MUST report `blocked at apply-start` with reason `needs-item` and
+  state that the Tracker is advisory
+- **AND** the exit code MUST be `0`
+
+#### Scenario: Retired checkpoint is a usage error
+
+- **GIVEN** `ai-specs tracker-card-gate --root <root> --checkpoint archive-close`
+- **WHEN** the verb runs
+- **THEN** it MUST exit `2`
+- **AND** stderr MUST name `ai-specs worktree-cleanup` as the replacement
 
 ### Requirement: Gate activation predicate
 
-The gate SHALL be active only when **all** hold:
+The gate SHALL be active only when the ledger is bound (the binding witness state is
+`bound`) and the effective ledger mode is not `off`. The effective mode SHALL resolve
+in this order, first valid hit wins: the `TRACKER_LEDGER_MODE` environment value, the
+bound recipe's `ledger_mode`, the bound recipe's `gate_mode` (`off` to `off`, `always`
+to `always`, `warn` or any invalid value to `warn`), the legacy
+`TRACKER_CARD_GATE_MODE` environment value and the synced `gate_mode` hint (the hint
+only when it is `off` or `always`), and finally `ask`. Supported modes are `always`,
+`ask`, and `off`; `warn` is the deprecated report-only value and `gate_mode` is
+deprecated in favour of `ledger_mode`. A bootstrap marker SHALL NOT be an activation
+condition.
 
-1. `trello-mcp-workflow` is enabled for the project
-2. The bootstrap-ready marker is present at the canonical runtime cache path
-   `cache/projects/<hash>-<name>/.recipe/trello-mcp-workflow/bootstrap-ready`,
-   or at the project-local fallback `.recipe/trello-mcp-workflow/bootstrap-ready`
-   used as the hermetic-test seam.
-3. Gate mode ≠ `off`
+Product paths SHALL come from `gates.LoadProductScope`: a graded path outside the
+planning trees `odd/` and `openspec/`, minus the project's `product_exclude` globs. No
+folder list SHALL decide that a path is product work. A worktree that is not a change
+SHALL never be asked for an item.
 
-Supported modes: `off` | `warn` | `always`, selected via recipe config and/or
-env stamp (design locks exact config/env key names). Dogfood default for this
-repository SHALL be `warn`. Mode `always` is opt-in.
+When the gate is inactive the verb MUST exit `0` without output.
 
-When inactive, the hook MUST exit `0` without blocking.
+#### Scenario: Inactive when the tracker is unbound
 
-#### Scenario: Inactive when recipe disabled
+- **GIVEN** the witness state is not `bound`
+- **AND** a product-path `Write` is attempted
+- **WHEN** the verb grades the event
+- **THEN** it MUST exit `0` and report nothing
 
-- **GIVEN** `trello-mcp-workflow` is not enabled
-- **AND** a production-path `Write` targets `lib/foo.py` for an active change
-  without a `## Tracker` link section
-- **WHEN** `tracker-card-gate.sh` runs
-- **THEN** it MUST exit `0`
+#### Scenario: Inactive when the mode is off
 
-#### Scenario: Inactive when bootstrap marker absent
+- **GIVEN** the ledger is bound and the effective mode resolves to `off`
+- **AND** a product-path `Write` is attempted
+- **WHEN** the verb grades the event
+- **THEN** it MUST exit `0` and report nothing
 
-- **GIVEN** the recipe is enabled and mode is `always`
-- **AND** the bootstrap-ready marker is absent
-- **AND** a production-path edit lacks a card artifact
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
+#### Scenario: Mode resolution order
 
-#### Scenario: Inactive when mode is off
+- **GIVEN** `ledger_mode = "ask"` and `gate_mode = "always"` in the bound recipe
+  config and no `TRACKER_LEDGER_MODE`
+- **WHEN** the effective mode resolves
+- **THEN** it MUST be `ask`
+- **AND** with `TRACKER_LEDGER_MODE=always` set it MUST be `always`
 
-- **GIVEN** the recipe is enabled and bootstrap marker is present
-- **AND** gate mode is `off`
-- **AND** a production-path edit lacks a card artifact
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
+#### Scenario: A grade without a verdict is reported
+
+- **GIVEN** the gate is active and a checkpoint produces no verdict (an unresolved
+  mode, a lock timeout, or a corrupt store)
+- **WHEN** the verb grades the event
+- **THEN** stderr MUST report that the checkpoint could not be graded, as advisory
+- **AND** the exit code MUST be `0`
 
 ### Requirement: Production-path enforcement by mode
 
-Production-path writes SHALL be enforced by mode when the gate is active and a
-matched file-write tool targets a path under the configured production directory set
-(default includes at least `lib`, `catalog`, and `bin`; exact set locked in design /
-config), and the active non-archive change lacks both a valid `## Tracker` link
-section and a `tracker.none` exemption:
+When the gate is active and a matched file-write tool targets a product path, the verb
+SHALL grade the `apply-start` checkpoint, and the outcome SHALL depend on the ledger:
 
-- mode=`always` → exit `2` and stderr remediation naming the `## Tracker` link section /
-  create-or-link card
-- mode=`warn` → exit `0` and emit a stderr warning (dogfood default)
+- a recorded provider-backed item, `--skip` decline, `exempt` write, or adjudication
+  for the change: no report;
+- mode `always` and no item: stderr reports `blocked at apply-start`;
+- mode `ask` and no item: stderr prints the evidence sides and choices, then offers the
+  opt-out on a terminal and otherwise informs and continues, naming
+  `ai-specs changes tracker --link <item-id>` and `--skip`;
+- mode `warn` (deprecated) and no item: stderr reports `needs-item` with the same two
+  commands.
 
-When a valid `## Tracker` link section or `tracker.none` is present for the active change,
-production writes MUST be allowed (exit `0`) regardless of `warn`/`always`.
+In every case the exit code SHALL be `0`.
 
-#### Scenario: always blocks production write without card
+#### Scenario: always reports a missing item without blocking
 
-- **GIVEN** gate active with mode=`always`
-- **AND** an active change exists without valid `## Tracker` link section and without
-  `tracker.none`
-- **AND** a `Write`/`Edit` targets a production path (e.g. `lib/foo.py`)
-- **WHEN** the hook receives the normalized event
-- **THEN** it MUST exit `2`
-- **AND** stderr MUST mention remediation via the `## Tracker` link section / card create-or-link
+- **GIVEN** mode `always` and a change worktree with no recorded item
+- **WHEN** a product-path `Write` is graded
+- **THEN** stderr MUST report `blocked at apply-start` as advisory
+- **AND** the exit code MUST be `0`
 
-#### Scenario: warn allows production write with stderr warning
+#### Scenario: ask without a terminal informs and continues
 
-- **GIVEN** gate active with mode=`warn`
-- **AND** an active change exists without valid `## Tracker` link section and without
-  `tracker.none`
-- **AND** a production-path `Write` is attempted
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
-- **AND** stderr MUST include a warning about the missing card-link artifact
+- **GIVEN** mode `ask`, a change worktree with no recorded item, and no terminal
+- **WHEN** a product-path `Write` is graded
+- **THEN** stderr MUST name `ai-specs changes tracker --link <item-id>` and `--skip`
+- **AND** the exit code MUST be `0`
 
-#### Scenario: valid Tracker link section allows production write
+#### Scenario: A recorded link is silent
 
-- **GIVEN** gate active with mode=`always`
-- **AND** the active change has a valid `## Tracker` link section with
-  non-empty `card_id` (and SHOULD include `url` when available)
-- **AND** a production-path `Write` is attempted
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
+- **GIVEN** an item recorded with `ai-specs changes tracker --link <id>`
+- **WHEN** a product-path `Write` is graded in any mode
+- **THEN** the verb MUST report nothing and exit `0`
 
-#### Scenario: tracker:none allows production write
+#### Scenario: A recorded decline is silent
 
-- **GIVEN** gate active with mode=`always`
-- **AND** the active change has `tracker.none` and no `## Tracker` link section
-- **AND** a production-path `Write` is attempted
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
+- **GIVEN** a decline recorded with `ai-specs changes tracker --skip`
+- **WHEN** a product-path `Write` is graded
+- **THEN** the verb MUST report nothing and exit `0`
 
 ### Requirement: openspec paths never blocked
 
-Writes under `openspec/**` MUST never be blocked by this gate, in any mode,
-including `openspec/changes/**` planning files and the `## Tracker` section itself.
-Agents MUST be able to create the link artifact and planning files without deadlock.
+Writes under the planning trees `openspec/**` and `odd/**` SHALL NOT be product paths
+and the gate SHALL NOT grade them, in any mode, so planning files and the act of
+recording the link never deadlock. The gate SHALL NOT block any path.
 
-#### Scenario: Writing proposal without card is allowed
+#### Scenario: Writing a planning file without a recorded item is not graded
 
-- **GIVEN** gate active with mode=`always`
-- **AND** no `## Tracker` link section exists for the active change
-- **AND** a `Write` targets `openspec/changes/<slug>/proposal.md`
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
-
-#### Scenario: Writing the Tracker link section itself is allowed
-
-- **GIVEN** gate active with mode=`always`
-- **AND** a `Write` targets the `## Tracker` link section
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
+- **GIVEN** the gate is active in `always` mode and no item is recorded
+- **AND** a `Write` targets `openspec/changes/<slug>/proposal.md` or
+  `odd/changes/<slug>/plan.md`
+- **WHEN** the verb runs
+- **THEN** it MUST exit `0` and report nothing
 
 ### Requirement: Fail-open on parse and lookup errors
 
@@ -165,79 +184,66 @@ fail open (exit `0`). A buggy guard must never wedge all editing.
 
 ### Requirement: Optional shell-mode PR and archive coverage
 
-The recipe MAY additionally distribute a sibling shell hook that SHALL invoke the
-same `hooks/tracker-card-gate.sh` (dual-hook pattern: distinct hook id, matcher
-covering `Bash|Shell|Execute|Terminal`) so Cursor's file-write matcher skip rule
-cannot swallow shell coverage.
+The recipe SHALL ship the sibling hook `tracker-card-gate-shell`, served by the same
+`ai-specs tracker-card-gate` verb under a distinct hook id, so Cursor's file-write
+matcher skip rule cannot swallow shell coverage. Only a high-confidence
+`gh pr create` command SHALL be graded, at the `pr-review` checkpoint, under the same
+activation predicate and advisory outcomes as a product-path write. Archive commands
+SHALL NOT be graded: `archive-close` is recorded by `ai-specs worktree-cleanup` after
+the merge. Low-confidence or ambiguous shell commands MUST fail open.
 
-When shell-mode coverage ships, high-confidence commands that open a PR or
-archive a change (at minimum `gh pr create`, plus design-locked archive helper
-patterns) SHALL be subject to the same activation predicate and mode semantics
-as production-path writes. Low-confidence / ambiguous shell commands MUST fail
-open.
+#### Scenario: gh pr create is graded at pr-review and never blocks
 
-#### Scenario: High-confidence gh pr create blocked without card in always
-
-- **GIVEN** gate active with mode=`always` and shell-mode coverage enabled
-- **AND** the active change lacks valid `## Tracker` link section and `tracker.none`
-- **AND** stdin is a shell event whose command is high-confidence `gh pr create`
-- **WHEN** the hook runs
-- **THEN** it MUST exit `2`
-- **AND** stderr MUST name remediation via the `## Tracker` link section
-
-#### Scenario: Shell PR warn mode exits zero with warning
-
-- **GIVEN** gate active with mode=`warn` and shell-mode coverage enabled
-- **AND** the active change lacks valid `## Tracker` link section and `tracker.none`
-- **AND** stdin is a high-confidence `gh pr create` shell event
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
-- **AND** stderr MUST warn about the missing card-link artifact
+- **GIVEN** the gate is active in `always` mode on a change worktree with no recorded
+  item
+- **AND** stdin is a shell event whose command is `gh pr create`
+- **WHEN** the verb runs
+- **THEN** stderr MUST report `blocked at pr-review` as advisory
+- **AND** the exit code MUST be `0`
 
 #### Scenario: Ambiguous shell command fails open
 
-- **GIVEN** gate active with mode=`always` and shell-mode coverage enabled
-- **AND** the shell command is ambiguous or not a high-confidence PR/archive
-  action
-- **WHEN** the hook runs
-- **THEN** it MUST exit `0`
+- **GIVEN** the gate is active
+- **AND** the shell command is ambiguous or not a high-confidence `gh pr create`
+- **WHEN** the verb runs
+- **THEN** it MUST exit `0` and report nothing
 
-#### Scenario: Dual-hook registration when shell coverage ships
+#### Scenario: Dual-hook registration
 
-- **GIVEN** shell-mode coverage is included in the recipe
+- **GIVEN** the recipe's two hooks
 - **WHEN** hooks are rendered for harnesses that match tools by name
-- **THEN** there MUST be a file-write hook entry and a distinct shell hook entry
-  sharing `hooks/tracker-card-gate.sh`
-- **AND** Cursor MUST receive a separate shell-only registration that does not
-  merge file-write matcher tokens into the shell matcher
+- **THEN** there MUST be a file-write hook entry and a distinct shell hook entry, both
+  wired to `ai-specs tracker-card-gate`
+- **AND** Cursor MUST receive a separate shell-only registration that does not merge
+  file-write matcher tokens into the shell matcher
 
 ### Requirement: Dogfood default warn
 
-This repository's dogfood manifest SHALL set tracker-card gate mode to `warn`
-explicitly so planning and applying this change does not self-deadlock.
-Promoting dogfood to `always` is a later config flip outside this requirement's
-default.
+This repository's dogfood manifest SHALL set the deprecated `gate_mode` to `warn`
+explicitly (and leave `ledger_mode` unset) so planning and applying a change does not
+self-deadlock. Promoting dogfood to `ledger_mode = "always"` is a later config flip
+outside this requirement's default.
 
 #### Scenario: Dogfood ai-specs.toml sets warn
 
-- **GIVEN** this repository's `ai-specs/ai-specs.toml` after this change
+- **GIVEN** this repository's `ai-specs/ai-specs.toml`
 - **WHEN** the `trello-mcp-workflow` recipe config is read
-- **THEN** gate mode MUST be set to `warn` explicitly
+- **THEN** `gate_mode` MUST be `warn`
 
 ### Requirement: Anti-bypass brief and skill guidance
 
 Recipe skill and `[provides.brief].workflow_rules` MUST state that a gate
-warn/block for a missing card-link artifact is never grounds to bypass via
-shell writes, skipping sync, or claiming "Trello unavailable" when the failure
-is a missing `## Tracker` link section. The correct response is to create/link the card and
-write the `## Tracker` section (or an explicit logged `tracker:none` exemption when
-intentionally untracked).
+warn/block/ask verdict for a missing card link is never grounds to bypass via shell
+writes, skipping sync, or claiming "Trello unavailable" when the gap is a missing
+recorded link. The correct response is to create or link the card and record it with
+`ai-specs changes tracker --root <root> --link <id> [--url <url>]`, or, when the work
+is intentionally untracked, to record the decline with
+`ai-specs changes tracker --root <root> --skip`.
 
-#### Scenario: Brief forbids unavailable excuse for missing artifact
+#### Scenario: Brief forbids the unavailable excuse for a missing link
 
-- **GIVEN** the catalog `trello-mcp-workflow` recipe after this change
-- **WHEN** skill and brief workflow rules are read
-- **THEN** they MUST forbid treating a missing `## Tracker` link section as Trello
-  unavailability
-- **AND** MUST direct the agent to write the `## Tracker` section (or `tracker:none`) instead
-  of bypassing the gate
+- **GIVEN** the catalog `trello-mcp-workflow` recipe
+- **WHEN** its skill and brief workflow rules are read
+- **THEN** they MUST forbid treating a missing recorded link as Trello unavailability
+- **AND** MUST direct the agent to record the link with `--link`, or the decline with
+  `--skip`, instead of bypassing the gate

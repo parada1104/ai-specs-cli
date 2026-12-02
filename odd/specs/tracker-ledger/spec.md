@@ -1,4 +1,4 @@
-# Tracker Ledger Specification
+# tracker-ledger Specification
 
 ## Purpose
 
@@ -110,13 +110,18 @@ unresolved conflict → WARN. A bound, conflict-free ledger MUST render OK.
 The ledger MUST represent at most one primary (open) tracked item per work
 identity. Work identity MUST be derived from the repository Git common dir and
 the current short branch name, optionally enriched by an active change slug.
-The ledger store MUST live at `<git-common-dir>/ai-specs/ledger/state.json`,
-written atomically; a missing store MUST read as an empty item set and a
-corrupt store MUST read as unevaluable (never as a synthesized item). When
-identity cannot be derived — detached HEAD, unborn branch, or no Git common
-dir — the verdict MUST be `identity_unavailable`, never a heuristic
-substitution. A branch rename MUST produce a new identity. The same branch
-checked out in two worktrees MUST be one identity (the common dir is shared).
+The ledger store MUST be the v2 file `<git-common-dir>/ai-specs/ledger/state.json`,
+written atomically, with one section per domain: `tracker`, `worktree`, and `plan`.
+A v1 file at that path MUST be normalized into sections on read and rewritten as v2
+by the first write. `<git-common-dir>/ai-specs/ledgers/tracker.json` is only a
+read-only migration source: rows it holds that `state.json` lacks are part of the
+answer and the next write carries them into `state.json`, and it MUST never be
+written. A missing store MUST read as an empty item set and a corrupt store MUST read
+as unevaluable (never as a synthesized item). When identity cannot be derived —
+detached HEAD, unborn branch, or no Git common dir — the verdict MUST be
+`identity_unavailable`, never a heuristic substitution. A branch rename MUST produce
+a new identity. The same branch checked out in two worktrees MUST be one identity (the
+common dir is shared).
 
 Change-slug enrichment MUST add the slug only when exactly one change folder
 resolves for the identity, using archive-aware resolution (active
@@ -153,6 +158,13 @@ MUST NOT change when its folder is archived mid-item.
 - WHEN the identity is re-derived
 - THEN the stored slug is unchanged and the folder resolves through the
   archive-aware lookup
+
+#### Scenario: The legacy tracker file is read-only
+
+- GIVEN rows exist only in `ledgers/tracker.json`
+- WHEN a checkpoint grades
+- THEN those rows answer the grade, a note says they are part of the answer, and
+  `tracker.json` is not modified
 
 ### Requirement: Human adjudication of conflicts and new primary after branch reuse
 
@@ -250,49 +262,57 @@ the predicate.
 
 ### Requirement: Modes always, ask, and warn with checkpoint-scoped opt-outs and warn-first adoption
 
-The ledger MUST support exactly three project modes: `always`, `ask`, `warn`.
-In `always`: the ledger requires an item before work (a missing or conflicted
-item blocks production writes at work-start/apply-start, blocks PR creation at
-pr-review, and blocks missing, conflicted, or `identity_unavailable` state at
-pre-merge; archive-close blocks a missing or conflicted close decision). In
-this slice `always` MUST NOT perform provider create/update calls; it blocks
-until a human (or a later slice) supplies the item. In `ask`: the host prompts
-at each checkpoint and an explicit opt-out allows that checkpoint to proceed —
-including allowing the merge — while the opt-out applies ONLY to the checkpoint
-that was answered; the next checkpoint prompts again. In `warn`: the ledger
-reports the verdict on stderr and never blocks. In no mode MAY a human decision
-be inferred. When no terminal is available to answer an `ask` prompt, `ask`
-MUST remain a hard block (L4): the checkpoint MUST NOT proceed and `ask` MUST
-NOT be downgraded to report-and-proceed.
+The ledger SHALL accept the project modes `always`, `ask`, and `off`; `warn` SHALL be
+accepted as a deprecated report-only value. `off` never reaches the grader: it
+disables the checkpoint before grading (a project with no bound tracker is dormant,
+which is `off` too). The effective mode SHALL resolve in this order, first valid hit
+wins: the `TRACKER_LEDGER_MODE` environment value, the bound recipe's `ledger_mode`,
+the bound recipe's `gate_mode` (`off` to `off`, `always` to `always`, `warn` or any
+invalid value to `warn`), the legacy `TRACKER_CARD_GATE_MODE` environment value and
+the synced `gate_mode` hint (the hint only when it is `off` or `always`), and finally
+`ask`. A tracker that is enabled with no mode configured SHALL therefore run in `ask`.
+The worktree gate's mode MUST NOT be read as the ledger mode.
 
-A newly bound project MUST adopt `warn` as its first posture; promotion to
-`ask` or `always` MUST require an explicit human configuration change. When no
-ledger mode is configured, the existing tracker gate vocabulary MUST map
-forward: gate `off` → checkpoints skip (doctor still reports the witness), gate
-`warn` → `warn`, gate `always` → `always`. The worktree gate's mode MUST NOT be
-read as the ledger mode.
+The grader SHALL apply the posture of the mode to a `needs-item`, `conflict`, or
+`identity_unavailable` outcome:
 
-#### Scenario: Always blocks missing state at pre-merge
+- `always`: the verdict is `block`. This is the only mode whose verdict is `block`.
+  The ledger MUST NOT perform provider create/update calls; it reports the block until
+  a human or agent records the item.
+- `ask`: the verdict is `ask` (exit `0`) with a prompt carrying the evidence sides and
+  the legal choices. A host prompts on a terminal; an explicit opt-out is
+  lifecycle-scoped, so it covers every later checkpoint of the identity or change and
+  its answered checkpoint is kept as the audit trail. Without a terminal the tracker
+  card gate SHALL report and proceed, naming `ai-specs changes tracker --link
+  <item-id>` and `--skip`. The plan-build `work-start` host is the exception: without
+  a terminal it refuses the write.
+- `warn` (deprecated): the verdict is `allow` and the outcome is reported on stderr;
+  it never blocks.
+
+In no mode MAY a human decision be inferred. The tracker card gate hosts the
+`apply-start`, `pr-review`, and `pre-merge` checkpoints and is advisory (exit `0`) in
+every mode, so a `block` verdict is enforced only where a host chooses to stop (the
+plan-build `work-start` gate).
+
+#### Scenario: Always yields a block verdict at pre-merge
 
 - GIVEN mode `always`, a bound ledger, and no open primary item at pre-merge
-- WHEN the pre-merge host grades the work
-- THEN the verdict is `block` (exit `2`) with reason `needs-item` and no
-  provider write is performed
+- WHEN `worktree-gate --ledger --checkpoint pre-merge` grades the work
+- THEN the verdict is `block` (exit `2`) with reason `needs-item` and no provider
+  write is performed
+- AND the tracker card gate reports it as advisory and exits `0`
 
-#### Scenario: Ask opt-out is checkpoint-scoped
+#### Scenario: An ask opt-out covers the lifecycle
 
-- GIVEN mode `ask` and a prompt answered with opt-out at `apply-start`
-- WHEN `apply-start` is re-graded, then `pre-merge` is graded
-- THEN `apply-start` proceeds under the recorded opt-out and `pre-merge`
-  prompts again, because the opt-out covers only the checkpoint that was
-  answered
+- GIVEN mode `ask` and a decline recorded with `ai-specs changes tracker --skip`
+- WHEN `apply-start` is graded, then `pre-merge` is graded
+- THEN both verdicts are `allow` with reason `opt-out` and neither prompts again
 
-#### Scenario: Ask without a terminal stays a hard block
+#### Scenario: Ask without a terminal reports and proceeds at the tracker gate
 
-- GIVEN mode `ask` and a checkpoint host running without a terminal to prompt on
-- WHEN the host grades the checkpoint
-- THEN the verdict is `block` (exit `2`), the action does not proceed, and no
-  report-and-proceed fallback is applied
+- GIVEN mode `ask` and the tracker card gate running without a terminal
+- WHEN it grades `apply-start` with no recorded item
+- THEN it reports the pending `needs-item` state, records no opt-out, and exits `0`
 
 #### Scenario: Warn never blocks
 
@@ -301,87 +321,81 @@ read as the ledger mode.
 - THEN the verdict and evidence are reported on stderr and the action proceeds
   (exit `0`)
 
-#### Scenario: Warn-first adoption
+#### Scenario: Default posture is ask
 
-- GIVEN a project whose tracker capability becomes bound with no ledger mode
-  configured and tracker gate mode `warn`
-- WHEN checkpoints are graded
-- THEN the effective mode is `warn`, and switching to `ask` or `always`
-  requires an explicit human edit of the ledger mode configuration
+- GIVEN a bound tracker with no `TRACKER_LEDGER_MODE`, `ledger_mode`, `gate_mode`, or
+  legacy hint
+- WHEN the effective mode resolves
+- THEN it is `ask`
+
+#### Scenario: Legacy gate vocabulary maps forward
+
+- GIVEN no `ledger_mode` and `gate_mode = "always"` in the bound recipe config
+- WHEN the effective mode resolves
+- THEN it is `always`, and `gate_mode = "off"` resolves to `off` while
+  `gate_mode = "warn"` resolves to `warn`
 
 ### Requirement: Go-authoritative grader with Python bridge only
 
-All ledger decision logic MUST live in the single existing Go product as a `--ledger`
-mode, reusing its existing acquisition, digest-verification, cache, release, and
-selftest machinery. This covers work-identity derivation, the evidence model, the
-conflict predicate, the lifecycle state machine, the write surface and its
-invariants, and checkpoint verdicts. No second Go module, second binary, second
-release asset, or second trust root MAY be created, and tracker semantics MUST
-NOT couple to worktree gate semantics beyond sharing the binary and Git-facts
-layer. Python call sites (sync/materialization, the checkpoint hosts, doctor) MUST
-remain thin acquisition, witness-writing, and JSON-consumption bridges: no new
-Python grader and no duplicated predicate MAY be introduced. The `## Tracker`
-validity rule MUST have exactly one authoritative grader — the Go predicate;
-existing Python copies MUST delegate to it or be covered by parity tests that
-fail on divergence. The `## Tracker` section and `tracker.none` exemption remain
-the human-facing authoring surfaces; the ledger is the grading authority. The
-binary `--selftest` MUST continue to pass while also exercising the ledger
-identity, verdict, and new write-surface invariants without network access. The
-write surface MUST live in this same Go binary and MUST be verified by the same
-selftest and the same digest-verified release path: no second binary, second
-selftest entry point, or second trust root MAY be introduced to carry writes.
+All ledger decision logic MUST live in the Go module `ai-specs.dev/worktree-gate`
+(the `worktree-flow` gate) that the single `ai-specs` CLI binary compiles in. This
+covers work-identity derivation, the evidence model, the conflict predicate, the
+lifecycle state machine, the write surface and its invariants, and checkpoint
+verdicts. The checkpoint hosts (the tracker card gate, the plan-build `work-start`
+gate, and cleanup) MUST reach the grader in process, and `ai-specs worktree-gate
+--ledger` MUST expose the same entry point; there is no installed-binary
+acquisition, digest-verification, or cache step, and no Python bridge. No second
+binary, release asset, or trust root MAY exist, and tracker semantics MUST NOT couple
+to worktree gate semantics beyond sharing the module and its Git-facts layer.
 
-#### Scenario: One grader, parity at legacy seams
+The change-to-item link MUST be the ledger row. The `## Tracker` markdown section is
+presentation only: no host grades it and no grader reads it. The binary `--selftest`
+MUST pass offline and, besides compiling its regexps and finding `git`, MUST
+exercise the ledger invariants.
 
-- GIVEN the `## Tracker` validity predicate graded by the Go ledger
-- WHEN each legacy copy (link parser consumers, the tracker hook, doctor) is
-  exercised against the same fixture inputs
-- THEN each copy either delegates to the Go verdict or matches it exactly, and
-  a parity test fails on any divergence
+#### Scenario: One grader, reached in process
 
-#### Scenario: Single verified binary serves both modes
+- GIVEN the tracker card gate grading `apply-start`
+- WHEN it needs a verdict
+- THEN it calls the Go predicate in process, with no lookup of an installed binary
+  and no digest or cache step
 
-- GIVEN the released Go product with its existing digest manifest
-- WHEN the ledger mode is added and shipped
-- THEN the same four-target digest set, cache, and verification path are used —
-  no second binary, release asset, or trust root appears
+#### Scenario: Shipping the CLI ships the grader
+
+- GIVEN the released `ai-specs` CLI
+- WHEN the ledger mode ships
+- THEN no second binary, release asset, or trust root appears
 
 #### Scenario: Selftest covers ledger invariants
 
-- GIVEN the built binary
-- WHEN `--selftest` runs offline
-- THEN it prints its existing success marker and additionally exercises ledger
-  identity, verdict, and write-surface invariants in-process
+- GIVEN the built CLI
+- WHEN `ai-specs worktree-gate --selftest` runs offline
+- THEN it prints `ok` and has exercised the ledger invariants
 
 ### Requirement: Unevaluable, outage, and unsupported behavior
 
-The ledger MUST degrade along the existing fail-open blast radius and never
-become a new way to break a worktree. A missing or unverified binary, an
-acquisition failure, or a failed selftest MUST fail open at every checkpoint
-in every mode, with a `doctor` ERROR (an infrastructure exemption — this MUST
-NOT turn a cold cache into a merge-eligibility change, including in `always`
-mode at pre-merge). A dormant witness MUST skip the ledger at all checkpoints.
-`identity_unavailable` MUST block only in `always` mode where the mode table
-says so (production writes; pre-merge), and MUST be reported without blocking
-in `warn` and `ask`. A corrupt store or state IO error MUST fail open with a
-`doctor` ERROR and MUST NOT synthesize items. A host reaching an older binary
-without ledger support MUST degrade to the existing one-line offline stderr
-behavior and exit `0`. Flag-parse errors on verdict calls MUST fail open; a
-failed decision persist MUST fail closed (exit `2`). The same fail-closed
-posture MUST cover the write surface (L6): a write rejected by payload
-validation, a write that cannot acquire the store lock before the bounded
-timeout, an ambiguous-identity refusal, and a store IO error during a write
-MUST each persist nothing, leave the store byte-identical, and exit `2`. Grade
-paths MUST keep failing open — a grade-path lock timeout, unreadable evidence,
-or a malformed verdict call never blocks.
+The ledger MUST degrade along a fail-open blast radius and never become a new way to
+break a worktree. A dormant witness MUST skip the ledger at all checkpoints.
+`identity_unavailable` MUST block only in `always` mode where the mode table says so
+(production writes at `work-start`; `pre-merge`), and MUST be reported without
+blocking in `warn` and `ask`. A corrupt store or state IO error MUST yield an
+`unevaluable` verdict (reason `store-corrupt`) with a `doctor` ERROR, MUST fail open,
+and MUST NOT synthesize items. Because the grader is served by the CLI in process,
+the grader itself has no binary-acquisition or cold-cache failure mode.
 
-#### Scenario: Cold cache at pre-merge in always mode
+When a checkpoint yields no verdict (an unresolved mode, a usage error, a lock
+timeout, or a corrupt store), the tracker card gate MUST report on stderr that the
+checkpoint could not be graded, as advisory, and exit `0`; a deliberately disabled
+(`off`) ledger stays silent. `doctor` MUST report an ERROR when the installed CLI is
+missing or not executable, or when its ledger verdict is not machine-readable.
 
-- GIVEN mode `always` at pre-merge and the verified binary cannot be acquired
-  (cold cache, no network)
-- WHEN a checkpoint host invokes the ledger
-- THEN the checkpoint fails open, the merge is not blocked by the ledger, and
-  doctor records an ERROR for the infrastructure failure
+Flag-parse errors on verdict calls MUST fail open; a failed decision persist MUST
+fail closed (exit `2`). The same fail-closed posture MUST cover the write surface
+(L6): a write rejected by payload validation, a write that cannot acquire the store
+lock before the bounded timeout, an ambiguous-identity refusal, and a store IO error
+during a write MUST each persist nothing, leave the store byte-identical, and exit
+`2`. Grade paths MUST keep failing open — a grade-path lock timeout, unreadable
+evidence, or a malformed verdict call never blocks.
 
 #### Scenario: Corrupt store never synthesizes
 
@@ -390,12 +404,18 @@ or a malformed verdict call never blocks.
 - THEN the verdict is `unevaluable` (reason `store-corrupt`), behavior follows
   the fail-open rule for the mode, and no item is invented or repaired silently
 
-#### Scenario: Older binary without ledger support
+#### Scenario: An ungradable checkpoint is reported, not silent
 
-- GIVEN a host resolves a binary that predates the `--ledger` mode
-- WHEN the host invokes the ledger verdict
-- THEN the host prints the one-line offline degradation to stderr, proceeds
-  (exit `0`), and doctor can surface the unsupported state
+- GIVEN a checkpoint that produces no verdict while the ledger mode is not `off`
+- WHEN the tracker card gate runs
+- THEN stderr reports that the checkpoint could not be graded, as advisory
+- AND the exit code is `0`
+
+#### Scenario: Doctor reports a missing CLI
+
+- GIVEN the installed `ai-specs` CLI is missing or not executable
+- WHEN `doctor` runs the `tracker-ledger` check
+- THEN it reports an ERROR naming the failing-open ledger
 
 #### Scenario: Write-path failures persist nothing and exit 2
 
@@ -613,11 +633,9 @@ outcome; and a closed row MUST NOT be reopened — a later explicit `bind` opens
 
 #### Scenario: Exempt persists a reason
 
-- GIVEN a human-authored `tracker.none` for the change
-- WHEN an `exempt` write is issued
+- GIVEN an open primary item
+- WHEN an `exempt` write supplies a one-line reason
 - THEN `Item.Exemption` is set with the persisted reason and is visible in `state.json`
-
----
 
 ### Requirement: Explicit item opening by authorized local lifecycle writers
 
@@ -763,13 +781,17 @@ closed with exit `2` and no store change.
 
 ### Requirement: Persistent tracker.none exemption
 
-The ledger MUST record a `tracker.none` file in a change folder — the human-authored act of exempting
-that change — as a persistent, auditable, change-scoped exemption stored as `Item.Exemption` with a
-persisted reason, via the explicit `exempt` write. The exemption MUST be honored by the existing
-allow/exempt branch at EVERY checkpoint while it stands; it MUST NOT be mapped onto the
-checkpoint-scoped opt-out path and MUST NOT re-prompt per checkpoint. The exemption MUST NOT register as
-an evidence conflict. Removing the file MUST NOT auto-revoke the store record — revoking an exemption is
-a human act (remove the file and adjudicate in the ledger); no grade MAY auto-revoke it.
+The ledger SHALL record an exemption as a persistent, auditable, change-scoped fact in
+the store, never as a `tracker.none` file. Two explicit acts record it: the `exempt`
+write, which sets `Item.Exemption` with a persisted reason, and the recorded decline
+`ai-specs changes tracker --root <root> --skip`, a lifecycle-scoped opt-out decision.
+No grade reads a `tracker.none` file.
+
+An exemption MUST be honored by the existing allow/exempt branch at EVERY checkpoint
+while it stands, and a recorded decline MUST be honored at every later checkpoint of
+its lifecycle; neither MUST re-prompt per checkpoint. An exemption MUST NOT register
+as an evidence conflict. Revoking an exemption is a human act: only a persisted
+`adjudicate` decision clears `Item.Exemption`, and no grade MAY auto-revoke it.
 
 #### Scenario: Exemption honored at every checkpoint
 
@@ -777,13 +799,23 @@ a human act (remove the file and adjudicate in the ledger); no grade MAY auto-re
 - WHEN each of the five checkpoints grades
 - THEN every checkpoint resolves allow/exempt without prompting and without blocking
 
+#### Scenario: A recorded decline is honored for the lifecycle
+
+- GIVEN a decline recorded with `ai-specs changes tracker --skip`
+- WHEN later checkpoints of the same identity grade
+- THEN each resolves allow with reason `opt-out` and none prompts again
+
 #### Scenario: Exemption does not conflict
 
-- GIVEN `tracker.none` present and the code evidence side carrying no card id
+- GIVEN `Item.Exemption` recorded and the code evidence side carrying no card id
 - WHEN a checkpoint grades
 - THEN the verdict is exempt/allow and no evidence conflict is raised
 
----
+#### Scenario: Only an adjudication revokes an exemption
+
+- GIVEN `Item.Exemption` recorded
+- WHEN an `adjudicate` decision is persisted for the item
+- THEN `Item.Exemption` is cleared, and no grade alone ever clears it
 
 ### Requirement: Witness-derived provider configuration lookup
 
