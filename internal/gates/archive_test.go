@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ai-specs.dev/ai-specs/internal/planbuild"
 )
 
 // The archive folder name never decides the grammar, but the folder must hold
@@ -187,4 +189,28 @@ func TestMissingArchiveNamesBothAcceptedForms(t *testing.T) {
 	}
 	assertBlockerContains(t, result,
 		"missing archive at openspec/changes/archive/nowhere/ or a valid dated archive named YYYY-MM-DD-nowhere/")
+}
+
+// An ODD archive is a manifest: the folder proves it holds the change through
+// archived.md, and an empty marker proves nothing.
+func TestArchiveManifestSatisfiesTheContentRule(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(root, "odd", "changes", "archive", "2026-01-02-thing")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest, _ := planbuild.ParseArchiveManifest(
+		"# archived: thing\n\n- date: 2026-01-02\n\n## domains\n\n### cap\n\n- modified: A rule\n")
+	if err := planbuild.WriteArchiveManifest(folder, manifest); err != nil {
+		t.Fatal(err)
+	}
+	if !archiveHoldsChange(folder) {
+		t.Fatal("a manifest with a domain must satisfy the archive content rule")
+	}
+	if err := os.WriteFile(filepath.Join(folder, planbuild.ArchiveManifestName), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if archiveHoldsChange(folder) {
+		t.Fatal("an empty archived.md must not satisfy the archive content rule")
+	}
 }

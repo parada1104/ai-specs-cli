@@ -433,3 +433,26 @@ func TestResolveChangeDoesNotPairAnArchivedOpenSpecChange(t *testing.T) {
 		t.Fatalf("error = %v, want ErrNoChange", err)
 	}
 }
+
+// An ODD archive records the delta as a manifest, so the change still carries a
+// delta after archiving and the pre-tool-use gate keeps accepting canonical
+// writes on it.
+func TestHasDeltaSeesAnArchiveManifest(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(ArchiveBase(root, ModeOdd), "2026-01-02-thing")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if HasDelta(root, ModeOdd, "thing") {
+		t.Fatal("an empty archive carries no delta")
+	}
+	if err := WriteArchiveManifest(folder, ArchiveManifest{
+		Slug: "thing", Date: "2026-01-02",
+		Domains: []ArchiveDomain{{Domain: "cap", Modified: []string{"A rule"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !HasDelta(root, ModeOdd, "thing") {
+		t.Fatal("a manifest recording a domain is the change's delta")
+	}
+}

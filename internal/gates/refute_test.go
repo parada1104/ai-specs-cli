@@ -526,3 +526,50 @@ func TestWriteRefutationsGradeAHighRiskTargetInAWorkstream(t *testing.T) {
 		t.Fatalf("Blockers = %q, want one R2 blocker for the workstream target", blockers)
 	}
 }
+
+// commitManifest writes and commits one archive manifest for the change.
+func commitManifest(t *testing.T, root, mode, entry, body, message string) {
+	t.Helper()
+	archive := filepath.ToSlash(planbuild.ArchiveBase(root, mode)[len(root)+1:])
+	writeFile(t, filepath.Join(root, filepath.FromSlash(archive+"/"+entry+"/archived.md")), body)
+	gitRun(t, root, "add", "-A")
+	gitRun(t, root, "commit", "-q", "-m", message)
+}
+
+// An ODD archive records the promoted delta as a manifest, so the manifest in
+// the diff is R-a's evidence once it names the domain the branch changes.
+func TestRefuteRaPassesWhenTheArchiveManifestCoversTheChangedDomain(t *testing.T) {
+	root, base := refuteRepo(t)
+	manifest := "# archived: thing\n\n- date: 2026-01-02\n\n## domains\n\n### cap\n\n- modified: Some rule\n"
+	commitManifest(t, root, planbuild.ModeOdd, "2026-01-02-thing", manifest, "docs: archive with a manifest")
+	commitPath(t, root, "odd/specs/cap/spec.md", "docs: edit the canonical spec")
+
+	if blockers := refutations(root, planbuild.ModeOdd, "thing", &base); len(blockers) != 0 {
+		t.Fatalf("Refutations = %q, want none for a manifest that covers the changed domain", blockers)
+	}
+}
+
+// A manifest that does not name the changed domain proves nothing: any hand-
+// written archived.md must not silence the promotion bypass.
+func TestRefuteRaBlocksAManifestThatOmitsTheChangedDomain(t *testing.T) {
+	root, base := refuteRepo(t)
+	manifest := "# archived: thing\n\n- date: 2026-01-02\n\n## domains\n\n### other\n\n- modified: Some rule\n"
+	commitManifest(t, root, planbuild.ModeOdd, "2026-01-02-thing", manifest, "docs: archive with a manifest")
+	commitPath(t, root, "odd/specs/cap/spec.md", "docs: edit the canonical spec")
+
+	blockers := refutations(root, planbuild.ModeOdd, "thing", &base)
+	if len(blockers) == 0 || !strings.Contains(joinedBlockers(blockers), "R-a") {
+		t.Fatalf("Refutations = %q, want R-a for a manifest that omits the changed domain", blockers)
+	}
+}
+
+// An empty archived.md archives nothing.
+func TestRefuteRaBlocksAnEmptyManifest(t *testing.T) {
+	root, base := refuteRepo(t)
+	commitManifest(t, root, planbuild.ModeOdd, "2026-01-02-thing", "", "docs: empty manifest")
+	commitPath(t, root, "odd/specs/cap/spec.md", "docs: edit the canonical spec")
+
+	if blockers := refutations(root, planbuild.ModeOdd, "thing", &base); len(blockers) == 0 {
+		t.Fatal("want R-a for an empty manifest")
+	}
+}

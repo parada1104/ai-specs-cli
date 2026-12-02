@@ -136,7 +136,10 @@ An exact undated destination,
 `openspec/changes/archive/<slug>/`, remains a legacy compatibility form for
 historical archives. New archive operations MUST use the dated form. Historical
 archive directories MUST NOT be renamed, moved, or rewritten to satisfy this
-contract.
+contract. The one recorded exception is the manifest migration: an archive that
+still carries a copy of its promoted delta MAY be rewritten into the manifest
+form, which rewrites only the archive's own bookkeeping and never a canonical
+spec.
 
 #### Scenario: OpenSpec archive-tail uses the dated provider path
 
@@ -461,7 +464,12 @@ deltas, the archive rules and the objective refutations. It SHALL NOT read the p
 at `odd/tasks/<change>.md` and applies no tier and no tier minimum.
 
 The artifact guardian validates **promotion parity** — every delta requirement of a
-change that carries a delta, active or archived, is present in its canonical spec
+change that carries a delta, active or archived, is present in its canonical spec.
+An archived ODD change records its delta as the archive manifest instead of keeping
+a copy: the manifest is what proves the change promoted, and the guardian SHALL NOT
+re-grade the historical requirement names it lists against the current canonical
+text, because a rule may legitimately be renamed or retired after its change
+merged.
 and no destructive or unresolved delta remains. Promotion parity is a read-only
 check: the guardian MUST NOT write, rewrite, promote, or repair canonical specs,
 change folders, or tracker state. The parity root is the canonical root of the
@@ -591,7 +599,8 @@ In `odd` mode the guardian pairs the change from the branch and grades the ODD t
 instead: an active `odd/changes/<change>/` folder MUST be gone, an existing archive
 MUST be a dated `odd/changes/archive/YYYY-MM-DD-<change>/` that holds the change (an
 undated `archive/<change>/` blocks), every delta MUST be promoted into `odd/specs/`
-(read from the archived folder once archived), and the objective refutations apply.
+(read from the archived folder once archived, where an ODD archive records it as a
+manifest instead of keeping a copy), and the objective refutations apply.
 It reads neither the plan nor a tier; see *ODD mode carries no change tier* and *ODD
 mode refutes only spec artifacts*.
 
@@ -788,6 +797,7 @@ advisory skill + workflow-rules layer.
 #### Scenario: A canonical spec write with a delta is allowed
 
 - GIVEN the paired change carries a delta under `odd/changes/<change>/specs/`, active or archived
+  (an archived ODD change carries it as the `archived.md` manifest)
 - AND a `Write` targets `odd/specs/<domain>/spec.md`
 - WHEN the hook receives the event
 - THEN it MUST exit 0
@@ -1143,7 +1153,10 @@ require the ODD plan at `odd/tasks/<change>.md`.
 The refutations that SHALL apply are R-a (a canonical spec touched without a
 delta), R-b (a declared high-risk path changed), R-c (an asset root changed
 without `asset_sums`), the promotion parity of `odd/changes/<change>/specs`
-against `odd/specs` — active and archived — and the archive rules. R3, R4 and R5
+against `odd/specs` — active and archived — and the archive rules. For R-a the
+archive manifest of an ODD change counts as the change's delta, but only when it
+records the canonical domain of every canonical spec the diff changes; a manifest
+that does not cover a changed domain SHALL still block as a promotion bypass. R3, R4 and R5
 are the OpenSpec `none`-change mechanics and SHALL NOT be evaluated in odd mode,
 and no odd-mode message SHALL name a tier or a depth.
 
