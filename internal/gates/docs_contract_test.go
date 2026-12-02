@@ -92,9 +92,11 @@ func docsTrackerLedgerSpec(t *testing.T) string {
 	return docsPath(t, docsRepoRoot(t), "odd", "specs", "tracker-ledger", "spec.md")
 }
 
+// The domain lives in odd/specs since the canonical-tree sweep moved every
+// remaining openspec domain.
 func docsVCSPrSpec(t *testing.T) string {
 	t.Helper()
-	return docsPath(t, docsRepoRoot(t), "openspec", "specs", "vcs-pr-flow", "spec.md")
+	return docsPath(t, docsRepoRoot(t), "odd", "specs", "vcs-pr-flow", "spec.md")
 }
 
 // --- plan-build-flow: verify -> promote -> guardian -> archive ---
