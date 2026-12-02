@@ -1,29 +1,50 @@
 [recipe]
 id = "mcp-gateway"
 name = "MCP Gateway"
-description = "Opt-in MCP gateway entry (Executor or Composio) materialized as one standard [mcp.<server_name>] http server"
+description = "Opt-in MCP gateway: one standard [mcp.<server_name>] http entry, or managed mode that registers every [mcp.*] in a MetaMCP gateway at sync"
 version = "1.0.0"
 author = "ai-specs"
 license = "MIT"
 tags = ["mcp", "gateway"]
 
+[config.mode]
+required = false
+type = "string"
+default = "endpoint"
+enum = ["endpoint", "managed"]
+help_text = "endpoint: the agent entry points at the provider. managed: sync registers every [mcp.*] in a MetaMCP gateway and the agent entry points at the project endpoint (provider must be metamcp)."
+
 [config.provider]
 required = true
 type = "string"
 default = "executor"
-enum = ["executor", "executor-cloud", "composio", "custom"]
-help_text = "Gateway provider: executor (local), executor-cloud, composio, or custom (requires url)."
+enum = ["executor", "executor-cloud", "composio", "metamcp", "custom"]
+help_text = "Gateway provider: executor (local), executor-cloud, composio, metamcp (managed mode only), or custom (requires url)."
 
 [config.url]
 required = false
 type = "string"
-help_text = "MCP endpoint URL. Optional: the provider supplies a default; mandatory for custom."
+help_text = "MCP endpoint URL (in managed mode, the MetaMCP base URL). Optional: the provider supplies a default; mandatory for custom."
 
 [config.auth_env]
 required = false
 type = "string"
 validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
 help_text = "NAME of the environment variable holding the credential. The value lives in ai-specs.env, never in the manifest."
+
+[config.admin_email_env]
+required = false
+type = "string"
+default = "METAMCP_ADMIN_EMAIL"
+validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
+help_text = "Managed mode only. NAME of the environment variable holding the MetaMCP administrator email; the value lives in ai-specs.env."
+
+[config.admin_password_env]
+required = false
+type = "string"
+default = "METAMCP_ADMIN_PASSWORD"
+validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
+help_text = "Managed mode only. NAME of the environment variable holding the MetaMCP administrator password; the value lives in ai-specs.env."
 
 [config.server_name]
 required = false

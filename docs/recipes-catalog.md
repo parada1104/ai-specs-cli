@@ -212,10 +212,13 @@ generated files.
 
 | Key | Required | Default | Meaning |
 |-----|----------|---------|---------|
-| `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio` or `custom` |
-| `url` | no | per provider | MCP endpoint; mandatory for `custom` |
+| `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
+| `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
+| `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
 | `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
 | `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
+| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email |
+| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password |
 
 - **Providers:**
 
@@ -224,6 +227,7 @@ generated files.
 | `executor` (local) | `http://127.0.0.1:4312/mcp` | `Authorization: Bearer ${<auth_env>}` (optional) |
 | `executor-cloud` | `https://mcp.executor.sh/mcp` | `Authorization: Bearer ${<auth_env>}` (required) |
 | `composio` | `https://connect.composio.dev/mcp` | `x-consumer-api-key: ${<auth_env>}` (required) |
+| `metamcp` | `http://127.0.0.1:12010` (managed only) | `x-api-key: ${<auth_env>}` (required) |
 | `custom` | none (set `url`) | `Authorization: Bearer ${<auth_env>}` (optional) |
 
 - **Credentials (by name only):** Executor — personal access token (Cloud or
@@ -241,6 +245,49 @@ type = "http"
 url = "https://connect.composio.dev/mcp"
 headers = { "x-consumer-api-key" = "${COMPOSIO_CONSUMER_KEY}" }
 ```
+
+### Managed mode (MetaMCP)
+
+With `mode = "managed"` (and `provider = "metamcp"`) the sync registers the
+project's MCP servers in a MetaMCP gateway and leaves the agents with a single
+connection:
+
+- every `[mcp.<name>]` is reconciled in the gateway as `<project>-<name>`, STDIO
+  with command/args/env or HTTP with url/headers;
+- `env` placeholders (`${VAR}`) are **resolved to their values** and stored in
+  the gateway's database, so the MCPs run inside the gateway with the right
+  environment even when the agent UI loads no env;
+- the namespace `<project>` and the endpoint `<project>` are reconciled; the
+  agents receive only `http://<gateway>/metamcp/<project>/mcp` with
+  `x-api-key: ${<auth_env>}` and the individual `[mcp.*]` servers stop being
+  rendered;
+- reconciliation is complete: deleting an `[mcp.*]` from the manifest removes it
+  from the namespace and **deletes** the server, so no orphans accumulate;
+- servers the operator registered by hand (globals) are untouched: add them to
+  the project namespace once in the gateway UI and every later sync keeps them,
+  because reconciliation only owns `<project>-*` servers and always carries
+  foreign members back.
+
+Administration needs a real MetaMCP session: the CLI signs in with the email and
+password whose **variable names** the recipe declares (`admin_email_env`,
+`admin_password_env`), and the values live in `ai-specs.env`. An `sk_mt_...` API
+key authenticates MCP endpoints, not the management API. The endpoint API key is
+created in the MetaMCP UI and its value goes into the variable named by
+`auth_env`.
+
+```bash
+# disposable local gateway
+docker run -d --name metamcp-pg -e POSTGRES_USER=metamcp_user \
+  -e POSTGRES_PASSWORD=metamcp_pw -e POSTGRES_DB=metamcp_db postgres:16-alpine
+docker run -d --name metamcp --link metamcp-pg:postgres -p 12010:12008 \
+  -e DATABASE_URL=postgresql://metamcp_user:metamcp_pw@postgres:5432/metamcp_db \
+  -e APP_URL=http://localhost:12010 -e BETTER_AUTH_SECRET=change-me \
+  ghcr.io/metatool-ai/metamcp:latest
+```
+
+There is **no reverse import**: a change made in the gateway UI does not flow back
+into `ai-specs.toml`; the manifest stays the only source of truth for this
+project's servers.
 
 - **Full README:** [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md)
 

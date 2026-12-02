@@ -16,6 +16,8 @@ import (
 
 const (
 	gatewayRecipeID          = "mcp-gateway"
+	gatewayDefaultMetaMCPURL = "http://127.0.0.1:12010"
+	gatewayMetaMCPProvider   = "metamcp"
 	gatewayDefaultServerName = "gateway"
 	gatewayDefaultProvider   = "executor"
 )
@@ -31,7 +33,18 @@ var gatewayProviders = []gatewayProvider{
 	{"executor", "http://127.0.0.1:4312/mcp", "Authorization", "Bearer ", false},
 	{"executor-cloud", "https://mcp.executor.sh/mcp", "Authorization", "Bearer ", true},
 	{"composio", "https://connect.composio.dev/mcp", "x-consumer-api-key", "", true},
+	{"metamcp", gatewayDefaultMetaMCPURL, "x-api-key", "", true},
 	{"custom", "", "Authorization", "Bearer ", false},
+}
+
+// gatewayProviderAuthHeader is the header one provider authenticates with.
+func gatewayProviderAuthHeader(providerID string) string {
+	for _, row := range gatewayProviders {
+		if row.id == providerID {
+			return row.authHeader
+		}
+	}
+	return "Authorization"
 }
 
 func gatewayConfigString(cfg *toml.Table, key string) string {
@@ -43,6 +56,9 @@ func gatewayConfigString(cfg *toml.Table, key string) string {
 // applyGatewayRecipeMCP adds the gateway entry to merged. It is a no-op unless
 // the recipe is enabled, and never overwrites a server the manifest declares.
 func applyGatewayRecipeMCP(merged *mcpObj, manifest *toml.Table, stderr io.Writer) error {
+	if _, _, _, _, err := gatewayModeState(manifest); err != nil {
+		return err
+	}
 	_, enabled, cfg := config.RecipeConfigState(manifest, gatewayRecipeID)
 	if !enabled {
 		return nil

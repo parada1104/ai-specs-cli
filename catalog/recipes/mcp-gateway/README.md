@@ -69,3 +69,75 @@ type = "http"
 url = "https://connect.composio.dev/mcp"
 headers = { "x-consumer-api-key" = "${COMPOSIO_CONSUMER_KEY}" }
 ```
+
+## Managed mode (MetaMCP)
+
+`mode = "managed"` turns the recipe into a reconciler: every sync registers this
+project's MCP servers in a [MetaMCP](https://github.com/metatool-ai/metamcp)
+gateway and leaves each agent with **one** connection.
+
+```toml
+[recipes.mcp-gateway]
+enabled = true
+
+[recipes.mcp-gateway.config]
+mode = "managed"
+provider = "metamcp"
+url = "http://127.0.0.1:12010"     # gateway base
+auth_env = "METAMCP_ENDPOINT_KEY"  # endpoint API key, value in ai-specs.env
+# admin_email_env    = "METAMCP_ADMIN_EMAIL"
+# admin_password_env = "METAMCP_ADMIN_PASSWORD"
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `mode` | `endpoint` | `managed` activates the reconciler |
+| `provider` | `executor` | must be `metamcp` in managed mode |
+| `url` | `http://127.0.0.1:12010` | MetaMCP base URL |
+| `auth_env` | none | name of the variable holding the **endpoint** API key |
+| `admin_email_env` / `admin_password_env` | `METAMCP_ADMIN_EMAIL` / `METAMCP_ADMIN_PASSWORD` | names of the variables holding the administrator session credentials |
+
+### What a sync does
+
+1. Signs in to the gateway with the administrator session (the management API is
+   cookie-session only: an `sk_mt_...` key does **not** authenticate it).
+2. Reconciles each `[mcp.<name>]` as `<project>-<name>`: STDIO with command, args
+   and env, HTTP with url and headers.
+3. Resolves every `${VAR}` in `env` to its **value** from `ai-specs.env` (falling
+   back to the process environment) and stores it in the gateway, so the MCP runs
+   inside the gateway with the right environment even when the agent UI loads no
+   env. The values therefore live in the gateway's database — this is deliberate,
+   and it is why the gateway should be one you control.
+4. Reconciles the namespace `<project>` (the project's servers plus whatever the
+   operator added there) and the endpoint `<project>` with API-key auth.
+5. Deletes the servers this project no longer declares, so no orphans accumulate.
+6. Leaves the agents with only `{url}/metamcp/<project>/mcp` and the
+   `x-api-key: ${<auth_env>}` header.
+
+Global servers are the operator's: register them in the gateway and add them to
+the project namespace **once** in the UI. Reconciliation only owns
+`<project>-<name>` servers, so it never creates, modifies, removes or deletes any
+other member — and every namespace update carries the foreign members back.
+
+### Bring up a disposable gateway
+
+```bash
+docker run -d --name metamcp-pg -e POSTGRES_USER=metamcp_user \
+  -e POSTGRES_PASSWORD=metamcp_pw -e POSTGRES_DB=metamcp_db postgres:16-alpine
+docker run -d --name metamcp --link metamcp-pg:postgres -p 12010:12008 \
+  -e DATABASE_URL=postgresql://metamcp_user:metamcp_pw@postgres:5432/metamcp_db \
+  -e APP_URL=http://localhost:12010 -e BETTER_AUTH_SECRET=change-me \
+  ghcr.io/metatool-ai/metamcp:latest
+```
+
+Sign up once (the web UI or `POST /api/auth/sign-up/email`), put the admin email
+and password in `ai-specs.env` under the declared variable names, create the
+endpoint API key in the UI and put its value under `auth_env`.
+
+### Limitations
+
+- No reverse import: what you change in the gateway UI does not flow back into
+  `ai-specs.toml`. The manifest stays the source of truth for this project's
+  servers.
+- Global servers are the operator's: the CLI never touches them, not even their
+  namespace membership.

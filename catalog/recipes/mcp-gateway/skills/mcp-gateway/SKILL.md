@@ -52,3 +52,28 @@ type = "http"
 url = "https://mcp.executor.sh/mcp"
 headers = { Authorization = "Bearer ${EXECUTOR_TOKEN}" }
 ```
+
+## Managed mode (MetaMCP)
+
+`mode = "managed"` + `provider = "metamcp"` makes sync reconcile this project's
+MCP servers into a MetaMCP gateway and hand every agent one endpoint.
+
+- Run `ai-specs sync` with `ai-specs.env` loaded: the `${VAR}` values in each
+  server's `env` are resolved and **stored in the gateway**, so the MCP runs with
+  the right environment regardless of the agent UI.
+- The agent files then contain only `{url}/metamcp/<project>/mcp` with
+  `x-api-key: ${<auth_env>}`; the individual `[mcp.*]` entries disappear from
+  them.
+- Removing an `[mcp.<name>]` from the manifest removes it from the namespace and
+  deletes the server on the next sync. Never delete a project server by hand in
+  the UI: the next sync will recreate it.
+- Global servers are registered in the gateway and added to the project
+  namespace **by hand, once**. Reconciliation owns only `<project>-<name>`
+  servers: it never creates, modifies or deletes any other member, and a foreign
+  member survives every re-sync and every project-server deletion.
+- The management API needs a session, not an API key: set the variables named by
+  `admin_email_env` / `admin_password_env` in `ai-specs.env`. An `sk_mt_...` key
+  is only good for MCP endpoints.
+- Troubleshooting: `ai-specs doctor` reports an unreachable gateway, missing
+  administrator credentials or a missing project endpoint. There is no reverse
+  import — the gateway UI never edits the manifest.

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"os"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -78,8 +79,23 @@ func TestGatewayRecipeConfigShape(t *testing.T) {
 		t.Fatalf("load recipe: %v", err)
 	}
 	fields := recipe.ConfigSchema.Fields
-	if len(fields) != 4 {
-		t.Fatalf("want exactly 4 config fields, got %d", len(fields))
+	want := []string{"admin_email_env", "admin_password_env", "auth_env", "mode", "provider", "server_name", "url"}
+	got := make([]string, 0, len(fields))
+	for name := range fields {
+		got = append(got, name)
+	}
+	sort.Strings(got)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("config fields = %v, want %v", got, want)
+	}
+	mode := fields["mode"]
+	if mode == nil || mode.Required || mode.Default != "endpoint" || !reflect.DeepEqual(mode.Enum, []string{"endpoint", "managed"}) {
+		t.Fatalf("mode field = %+v, want optional with the endpoint/managed enum", mode)
+	}
+	for _, name := range []string{"admin_email_env", "admin_password_env"} {
+		if f := fields[name]; f == nil || f.Required || f.Default == nil || f.Validation == nil {
+			t.Fatalf("%s field = %+v, want optional with a default and a name regex", name, f)
+		}
 	}
 	provider := fields["provider"]
 	var ids []string
