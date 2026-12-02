@@ -325,7 +325,7 @@ func (r *runner) run(opts options) int {
 		for _, agent := range removed {
 			retired[agent] = true
 		}
-		applyRecipePrune, err = planRecipeArtifactPrune(root, enabled, hooks)
+		applyRecipePrune, err = planRecipeArtifactPrune(root, r.home, enabled, hooks)
 		if err != nil {
 			fmt.Fprintf(r.stderr, "ERROR: cannot prune recipe artifacts: %v\n", err)
 			return 1
