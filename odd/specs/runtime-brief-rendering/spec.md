@@ -13,97 +13,105 @@ This spec covers the new capability introduced by Option C-2.
 
 ---
 ## Requirements
+
 ### Requirement: Brief sections rendered from [brief] table
 
-When `[brief]` is present in the manifest, `agents-render.py` MUST emit the following
-prose sections in this fixed order: intro (blockquote), purpose, runtime_flow,
-context_sources, conflict_policy, workflow_rules. Sections whose key is absent from
-`[brief]` MUST be silently omitted. String-array values MUST be rendered as bullet lists.
+The brief renderer (`internal/sync/agentsrender.go`) MUST emit a title line followed by
+these sections in this fixed order: intro (blockquote), project, mcp, runtime_flow,
+tracker, context_sources, conflict_policy, workflow_rules, useful_commands. The title
+is `# <[project].name> Runtime Brief`, or `# AGENTS.md - Runtime context` when
+`[project].name` is absent. The `project` and `useful_commands` sections are always
+emitted; every other section MUST be silently omitted when it has no content. String-array
+values MUST be rendered as bullet lists.
 
 #### Scenario: All prose sections present
 
 - GIVEN an `ai-specs.toml` with a `[brief]` table containing `intro`, `runtime_flow`, `context_sources`, `conflict_policy`, and `workflow_rules` keys
-- WHEN `agents-render.py` renders the manifest
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST contain each section heading and its content
 - AND the sections MUST appear in the fixed order defined above
 
 #### Scenario: Partial [brief] table
 
 - GIVEN an `ai-specs.toml` with a `[brief]` table that contains only `workflow_rules`
-- WHEN `agents-render.py` renders the manifest
+- AND no enabled recipe contributes brief fragments
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST contain the `## Workflow Rules` section
-- AND sections for absent keys (intro, runtime_flow, etc.) MUST NOT appear in the output
+- AND sections for absent keys (intro, runtime_flow, context_sources, conflict_policy) MUST NOT appear in the output
 
 #### Scenario: String-array value rendered as bullets
 
 - GIVEN `[brief].workflow_rules` is a TOML array of strings `["Rule A", "Rule B"]`
-- WHEN `agents-render.py` renders the manifest
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST contain `- Rule A` and `- Rule B` as bullet items
-
----
 
 ### Requirement: Structured fields resolved from --resolved-config
 
-`agents-render.py` MUST accept a `--resolved-config <path>` argument whose value is a
-JSON file. When supplied, the renderer MUST extract and emit the following structured
-fields in the brief: `project_name` (`[project].name`), `enabled_runtimes`
-(`[agents].enabled`), `integration_branch`, `base_branch`, `provider` (from vcs-pr-flow
-config), `test_command` (from tdd-flow config), `board_id` (from tracker config),
-`vault_scope` (from canonical-store config), and the list of configured MCP server names.
+The brief renderer MUST accept a `--resolved-config <path>` input
+(`RenderAgentsOptions.ResolvedConfigPath`) whose value is a JSON file. When supplied, the
+renderer MUST read `bindings`, `recipes` and `enabled` from it and emit: the project name
+(`[project].name`), the enabled runtimes (`[agents].enabled`), the integration branch (the
+bound `worktree-isolation` recipe's `integration_branch`, else `worktree-flow`'s, else
+`git-pr-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
+is enabled), the vault scope (the bound `canonical-store` recipe's `vault_scope`), the
+tracker board id (the bound `tracker` recipe's `board_id`), the test command (the bound
+`test-runner` recipe's `test_command`, else `tdd-flow`'s), the VCS provider bullet, and the
+configured MCP servers.
 
 #### Scenario: board_id needle present
 
-- GIVEN an `ai-specs.toml` with a trello-mcp-workflow recipe whose `board_id` is `abc123`
-- AND `sync.sh` pre-computes and passes `--resolved-config` with that value
-- WHEN `agents-render.py` renders the manifest
+- GIVEN `bindings.tracker` is `trello-mcp-workflow`
+- AND the resolved config has `recipes.trello-mcp-workflow.board_id = "abc123"`
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST contain `abc123`
 
 #### Scenario: integration_branch needle present
 
-- GIVEN the resolved config contains `integration_branch: development`
-- WHEN `agents-render.py` renders the manifest
+- GIVEN the resolved config has `recipes.worktree-flow.integration_branch = "development"`
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST contain the string `development`
 
 #### Scenario: test_command needle present
 
-- GIVEN the resolved config contains `test_command: ./tests/run.sh`
-- WHEN `agents-render.py` renders the manifest
+- GIVEN the resolved config has `recipes.tdd-flow.test_command = "./tests/run.sh"`
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST contain `./tests/run.sh`
 
 #### Scenario: vault_scope needle present
 
-- GIVEN the resolved config contains `vault_scope: nnodes/proyectos/ai-specs`
-- WHEN `agents-render.py` renders the manifest
+- GIVEN `bindings.canonical-store` is `vault-canonical-store`
+- AND the resolved config has `recipes.vault-canonical-store.vault_scope = "nnodes/proyectos/ai-specs"`
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST contain `nnodes/proyectos/ai-specs`
 
 #### Scenario: --resolved-config absent
 
-- GIVEN `agents-render.py` is invoked without `--resolved-config`
+- GIVEN the brief renderer is run without `--resolved-config`
 - WHEN the renderer runs
 - THEN it MUST render successfully using only `[project]`, `[agents]`, `[brief]`, and `[mcp.*]`
 - AND structured-field sections that require resolved config MUST be omitted
 
----
-
 ### Requirement: Capability-binding lookup names the provider recipe
 
 The renderer MUST use the `bindings` map (`capability_id → recipe_id`) from `--resolved-config`
-to name which recipe provides the `tracker`, `canonical-store`, and `vcs-pr-flow` capabilities.
-The brief MUST reference the BOUND recipe name, not a hardcoded vendor string.
+to select which recipe's resolved config supplies the `tracker` board id, the `canonical-store`
+vault scope and the `vcs-pr-flow` label and base branch. It MUST NOT hardcode a vendor recipe id
+for those lookups. The Trello Tracking section MUST be omitted when no `tracker` is bound or the
+bound recipe has no `board_id`.
 
-#### Scenario: Tracker capability named from binding
+#### Scenario: Tracker capability selects the board
 
-- GIVEN the bindings map contains `tracker: trello-mcp-workflow`
+- GIVEN `bindings.tracker` is `other-tracker`
+- AND the resolved config has `recipes.other-tracker.board_id = "xyz"` and `recipes.trello-mcp-workflow.board_id = "abc"`
 - WHEN the brief is rendered
-- THEN the Trello Tracking section MUST reference `trello-mcp-workflow` (or its resolved label) rather than a hardcoded vendor name
+- THEN the `## Trello Tracking` section MUST contain ``- **Board**: `xyz` ``
+- AND `abc` MUST NOT appear in it
 
 #### Scenario: No tracker binding present
 
 - GIVEN the bindings map does not contain a `tracker` entry
 - WHEN the brief is rendered
 - THEN the Trello Tracking section MUST be omitted
-
----
 
 ### Requirement: VCS provider bullet uses binding recipe id
 
@@ -114,17 +122,15 @@ recipe id using a fixed id→label map. It MUST NOT read `provider` from
 #### Scenario: Recipe id drives provider label
 - GIVEN `resolved-config` has `bindings.vcs-pr-flow = "git-pr-flow"`
 - AND `recipes.git-pr-flow.config` contains only `base_branch`
-- WHEN `_section_runtime_flow` renders
+- WHEN the Runtime Flow section renders
 - THEN the VCS bullet names GitHub and the `gh` CLI
 - AND does not require a `provider` config key
 
 #### Scenario: Base branch still configurable
 - GIVEN `bindings.vcs-pr-flow = "gitlab-mr-flow"`
 - AND `recipes.gitlab-mr-flow.config.base_branch = "main"`
-- WHEN `_section_runtime_flow` renders
+- WHEN the Runtime Flow section renders
 - THEN the VCS bullet includes `base branch: \`main\``
-
----
 
 ### Requirement: MCP env secrets redacted
 
@@ -136,11 +142,9 @@ preserved in the enriched renderer.
 #### Scenario: Literal secret replaced
 
 - GIVEN an `ai-specs.toml` with `[mcp.vault]` whose `env` contains `{ TOKEN = 'supersecret' }`
-- WHEN `agents-render.py` renders the manifest
+- WHEN the brief renderer renders the manifest
 - THEN the output MUST NOT contain `supersecret`
 - AND MUST contain `***REDACTED***` in its place
-
----
 
 ### Requirement: Idempotent output
 
@@ -167,46 +171,44 @@ the skip contract).
 
 ### Requirement: --preserve-if-runtime-brief escape hatch preserved
 
-`agents-render.py` MUST return without modifying the output file when invoked with
-`--preserve-if-runtime-brief` and the file already contains the marker
-`<!-- ai-specs:runtime-brief -->`.
+The brief renderer MUST accept `--preserve-if-runtime-brief`
+(`RenderAgentsOptions.PreserveIfRuntimeBrief`) and MUST treat it as inert: it neither enables
+nor disables preservation. An `AGENTS.md` that contains the marker
+`<!-- ai-specs:runtime-brief -->` MUST be preserved unconditionally, with or without the flag,
+and the renderer MUST exit with code 0. Every other write decision is governed by provenance
+(see "Write decision is governed by provenance").
 
-When `[brief].render = false`, callers MUST NOT invoke `agents-render.py` at all;
+When `[brief].render = false`, callers MUST NOT invoke the brief renderer at all;
 the marker check is irrelevant in that case.
 
 #### Scenario: File with marker left untouched
 
 - GIVEN an existing `AGENTS.md` containing `<!-- ai-specs:runtime-brief -->`
 - AND `[brief].render` is not `false`
-- AND `agents-render.py` is invoked with `--preserve-if-runtime-brief`
-- WHEN the renderer runs
+- WHEN the brief renderer runs, with or without `--preserve-if-runtime-brief`
 - THEN `AGENTS.md` MUST NOT be modified
 - AND the renderer MUST exit with code 0
 
-#### Scenario: File without marker is overwritten
+#### Scenario: The flag does not change the write decision
 
-- GIVEN an existing `AGENTS.md` that does NOT contain `<!-- ai-specs:runtime-brief -->`
-- AND `[brief].render` is not `false`
-- AND `agents-render.py` is invoked with `--preserve-if-runtime-brief`
-- WHEN the renderer runs
-- THEN `AGENTS.md` MUST be overwritten with the newly rendered content
-
----
+- GIVEN an existing `AGENTS.md` without the marker that ai-specs wrote and the user has not edited
+- AND the manifest has changed since it was written
+- WHEN the brief renderer runs with `--preserve-if-runtime-brief`
+- THEN `AGENTS.md` MUST be regenerated, exactly as without the flag
 
 ### Requirement: Subrepos receive enriched output
 
 Subrepo `AGENTS.md` files MUST receive the enriched output when the root manifest
-has brief rendering enabled (`[brief].render` is not `false`), contains a
-`[brief]` table, and a resolved config is passed. When `[brief].render = false`
-on the root manifest, `sync-agent.sh` MUST NOT invoke `agents-render.py` for
-subrepo targets but MUST still mirror skills, commands, and gitignore.
+has brief rendering enabled (`[brief].render` is not `false`) and a resolved config is
+passed. When `[brief].render = false` on the root manifest, `sync-agent` MUST NOT invoke
+the brief renderer for subrepo targets but MUST still mirror skills, commands, and gitignore.
 
-`sync-agent.sh` invokes `agents-render.py` without `--preserve-if-runtime-brief`
-for subrepos when rendering is enabled.
+`sync-agent` renders subrepo `AGENTS.md` through the same renderer and the same write
+decision as the root.
 
 #### Scenario: Subrepo AGENTS.md contains structured fields
 
-- GIVEN a subrepo wired via `sync-agent.sh`
+- GIVEN a subrepo wired via `sync-agent`
 - AND the root `ai-specs.toml` contains `[brief]` and recipe configs with `board_id` and `test_command`
 - AND `[brief].render` is not `false`
 - WHEN `ai-specs sync` runs for the subrepo
@@ -214,11 +216,11 @@ for subrepos when rendering is enabled.
 
 #### Scenario: Subrepo render skipped when root render disabled
 
-- **GIVEN** a subrepo wired via `sync-agent.sh`
+- **GIVEN** a subrepo wired via `sync-agent`
 - **AND** the root manifest declares `[brief] render = false`
 - **AND** the subrepo has an existing `AGENTS.md` with known content
 - **WHEN** `ai-specs sync` runs for the subrepo
-- **THEN** `agents-render.py` MUST NOT be invoked for the subrepo target
+- **THEN** the brief renderer MUST NOT be invoked for the subrepo target
 - **AND** the subrepo's `AGENTS.md` MUST be byte-identical to its pre-sync content
 - **AND** skills and commands MUST still be mirrored to the subrepo
 
@@ -226,7 +228,7 @@ for subrepos when rendering is enabled.
 
 - **GIVEN** a subrepo target with no `AGENTS.md`
 - **AND** the root manifest declares `[brief] render = false`
-- **WHEN** `sync-agent.sh` runs for the subrepo target
+- **WHEN** `sync-agent` runs for the subrepo target
 - **THEN** sync MUST fail with an explicit error indicating `AGENTS.md` is missing
 - **AND** the error MUST guide the user to create the file manually or enable rendering
 
@@ -234,35 +236,33 @@ for subrepos when rendering is enabled.
 
 The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST ship with
 `[recipes.session-context]` enabled by default (`enabled = true`). This ensures
-`recipe-materialize.py` produces a non-empty `enabled` list on a fresh project
+recipe materialization produces a non-empty `enabled` list on a fresh project
 without any user edits.
 
 #### Scenario: Fresh template parse yields session-context enabled
 
 - GIVEN a freshly written `ai-specs.toml` produced from the default template
-- WHEN `recipe-materialize.py` builds `resolved-config.json`
+- WHEN recipe materialization builds `resolved-config.json`
 - THEN the `enabled` list in the resolved config MUST contain `"session-context"`
 - AND `session-context.brief_fragments` MUST be present in the resolved output
 
 #### Scenario: Template default does not include project-specific values
 
 - GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
-- WHEN `recipe-materialize.py` resolves the config
+- WHEN recipe materialization resolves the config
 - THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
   or any other project-specific token beyond `PROJECT_NAME`
 
----
-
 ### Requirement: init renders a non-empty AGENTS.md immediately
 
-After writing `ai-specs.toml`, `ai-specs init` MUST run `recipe-materialize.py`
-followed by `agents-render.py --preserve-if-runtime-brief` to produce a
+After writing `ai-specs.toml`, `ai-specs init` MUST run recipe materialization (resolved
+config only) followed by the brief renderer with `--preserve-if-runtime-brief` to produce a
 semantically complete `AGENTS.md` **when `[brief].render` is not `false`**.
 
-When `[brief].render = false`, `ai-specs init` MUST NOT invoke `agents-render.py`.
+When `[brief].render = false`, `ai-specs init` MUST NOT invoke the brief renderer.
 If `AGENTS.md` does not exist, init MUST write the one-line placeholder
-`# AGENTS.md - Runtime context` and print a stderr message indicating render
-was disabled. If `AGENTS.md` already exists, init MUST leave it unchanged.
+`# AGENTS.md - Runtime context\n` (the heading line and a single newline) and print a stderr
+message indicating render was disabled. If `AGENTS.md` already exists, init MUST leave it unchanged.
 
 The bare one-line placeholder MUST NOT be the final init output when render is
 enabled and the render succeeds.
@@ -286,8 +286,8 @@ bullet and two `## Conflict Policy` bullets.
 - **GIVEN** a new project directory with no existing `AGENTS.md`
 - **AND** the manifest declares `[brief] render = false`
 - **WHEN** `ai-specs init` completes
-- **THEN** `agents-render.py` MUST NOT be invoked
-- **AND** `AGENTS.md` MUST exist with content exactly `# AGENTS.md - Runtime context`
+- **THEN** the brief renderer MUST NOT be invoked
+- **AND** `AGENTS.md` MUST exist with content exactly `# AGENTS.md - Runtime context\n`
 - **AND** stderr MUST contain a message indicating brief rendering was disabled
 - **AND** `ai-specs init` MUST exit with code 0
 
@@ -297,14 +297,13 @@ bullet and two `## Conflict Policy` bullets.
 - **AND** the manifest declares `[brief] render = false`
 - **WHEN** `ai-specs init` runs (including with `--force` for other artifacts)
 - **THEN** `AGENTS.md` MUST be byte-identical to its pre-init content
-- **AND** `agents-render.py` MUST NOT be invoked
+- **AND** the brief renderer MUST NOT be invoked
 
 #### Scenario: Init render failure falls back to placeholder
 
 - GIVEN a new project directory
 - AND `[brief].render` is not `false`
-- AND `agents-render.py` or `recipe-materialize.py` exits non-zero (e.g. Python
-  not found, offline dependency)
+- AND the baseline render fails (e.g. recipe materialization exits non-zero)
 - WHEN `ai-specs init` runs
 - THEN `AGENTS.md` MUST still be created (with at minimum a one-line placeholder)
 - AND `ai-specs init` MUST exit with code 0 (render failure is non-fatal)
@@ -319,15 +318,13 @@ bullet and two `## Conflict Policy` bullets.
   or any value that requires a project-specific binding to resolve
 - AND all `{config.KEY}` placeholders for unbound keys MUST be absent or verbatim
 
----
-
 ### Requirement: init→sync idempotency
 
 Running `ai-specs sync` after `ai-specs init` on an unmodified manifest MUST
 produce a byte-identical `AGENTS.md` when rendering is enabled. When
 `[brief].render = false`, subsequent sync MUST also leave `AGENTS.md` unchanged.
-The `--preserve-if-runtime-brief` marker contract MUST be honored at both
-init-time and sync-time when rendering is enabled.
+The marker contract (an `AGENTS.md` containing `<!-- ai-specs:runtime-brief -->` is always
+preserved) MUST be honored at both init-time and sync-time when rendering is enabled.
 
 #### Scenario: Second render after init is byte-stable
 
@@ -343,7 +340,7 @@ init-time and sync-time when rendering is enabled.
 - **AND** the manifest declares `[brief] render = false`
 - **WHEN** `ai-specs sync` runs
 - **THEN** `AGENTS.md` MUST be byte-identical to its pre-sync content
-- **AND** `agents-render.py` MUST NOT be invoked
+- **AND** the brief renderer MUST NOT be invoked
 - **AND** `ai-specs sync` MUST exit with code 0
 
 #### Scenario: User-authored marker prevents re-render
@@ -354,8 +351,6 @@ init-time and sync-time when rendering is enabled.
 - WHEN `ai-specs init` is run again or `ai-specs sync` runs
 - THEN `AGENTS.md` MUST NOT be modified
 - AND both commands MUST exit with code 0
-
----
 
 ### Requirement: Fragment deduplication on additional recipe enable
 
@@ -369,21 +364,19 @@ across `session-context` and all additionally enabled recipes.
 - GIVEN `session-context` is enabled (contributing `conflict-policy-source-authority`)
 - AND the user enables a second recipe contributing a fragment with the same
   `key = "conflict-policy-source-authority"`
-- WHEN `agents-render.py` renders the manifest
+- WHEN the brief renderer renders the manifest
 - THEN the `## Conflict Policy` section MUST contain that bullet exactly ONCE
 - AND the second recipe's version MUST be silently discarded (first-wins)
-
----
 
 ### Requirement: [brief].render manifest opt-out disables AGENTS.md writes
 
 The manifest MAY declare `[brief].render` as a boolean. When omitted, the default SHALL
 be `true` (rendering enabled — current behavior). When explicitly `false`,
-`ai-specs sync`, `ai-specs init`, and subrepo fan-out via `sync-agent.sh` MUST
-skip `agents-render.py` entirely. No merge of manifest `[brief]` prose or recipe
+`ai-specs sync`, `ai-specs init`, and subrepo fan-out via `sync-agent` MUST
+skip the brief renderer entirely. No merge of manifest `[brief]` prose or recipe
 `[provides.brief]` fragments SHALL be written to `AGENTS.md`.
 
-Skills, MCP presets, hooks, and `recipe-materialize.py` MUST continue to run
+Skills, MCP presets, hooks, and recipe materialization MUST continue to run
 normally when `render = false`.
 
 #### Scenario: Sync skips render when render is false
@@ -392,7 +385,7 @@ normally when `render = false`.
 - **AND** an existing `AGENTS.md` with known manual content
 - **AND** enabled recipes declare `[provides.brief]` fragments
 - **WHEN** `ai-specs sync` runs
-- **THEN** `agents-render.py` MUST NOT be invoked
+- **THEN** the brief renderer MUST NOT be invoked
 - **AND** `AGENTS.md` MUST be byte-identical to its pre-sync content
 - **AND** stdout MUST indicate that AGENTS.md rendering was skipped
 
@@ -400,7 +393,7 @@ normally when `render = false`.
 
 - **GIVEN** a manifest with a `[brief]` table that does NOT declare `render`
 - **WHEN** `ai-specs sync` runs
-- **THEN** `agents-render.py` MUST be invoked as today
+- **THEN** the brief renderer MUST be invoked as today
 - **AND** the resulting `AGENTS.md` MUST include merged recipe fragments and manifest prose
 
 #### Scenario: Render false does not block other sync artifacts
@@ -410,8 +403,6 @@ normally when `render = false`.
 - **THEN** skills, commands, MCP configs, hooks, and gitignore MUST still be updated
 - **AND** only the `AGENTS.md` write step MUST be skipped
 
----
-
 ### Requirement: Precedence of render flag over marker and per-section modes
 
 When `[brief].render = false`, brief rendering SHALL be fully disabled regardless of:
@@ -420,8 +411,8 @@ When `[brief].render = false`, brief rendering SHALL be fully disabled regardles
 - enabled recipe `[provides.brief]` fragments
 - per-section `<section>_mode` keys
 
-When `[brief].render` is not `false`, the existing precedence applies: marker
-(with `--preserve-if-runtime-brief`) suppresses overwrite; otherwise normal
+When `[brief].render` is not `false`, the existing precedence applies: the marker
+suppresses overwrite; otherwise normal
 render with append/replace per section.
 
 #### Scenario: Render false skips even without marker
@@ -430,7 +421,7 @@ render with append/replace per section.
 - **AND** the manifest declares `[brief] render = false`
 - **WHEN** `ai-specs sync` runs
 - **THEN** `AGENTS.md` MUST NOT be modified
-- **AND** `agents-render.py` MUST NOT be invoked
+- **AND** the brief renderer MUST NOT be invoked
 
 #### Scenario: Render false with marker present is redundant but valid
 
@@ -447,12 +438,10 @@ render with append/replace per section.
 - **WHEN** `ai-specs sync` runs
 - **THEN** `AGENTS.md` MUST NOT be modified (marker contract unchanged)
 
----
-
 ### Requirement: Observability when render is disabled
 
 When brief rendering is skipped due to `[brief].render = false`, the sync or init command MUST
-print a user-visible message on stdout under the agents-render step
+print a user-visible message on stdout under the `AGENTS.md` step
 header. Init MUST additionally print guidance on stderr when it writes the
 one-line placeholder.
 
@@ -468,8 +457,6 @@ one-line placeholder.
 - **GIVEN** a new project with `[brief] render = false` and no existing `AGENTS.md`
 - **WHEN** `ai-specs init` completes
 - **THEN** stderr MUST indicate the user should replace the placeholder with a manual brief
-
-
 
 ### Requirement: Write decision is governed by provenance
 
@@ -567,7 +554,7 @@ unreadable lock, an unreadable target.
 
 ### Requirement: Recipe fragments merged into brief sections
 
-When enabled recipes declare `[provides.brief]` fragments, `agents-render.py` MUST collect,
+When enabled recipes declare `[provides.brief]` fragments, the brief renderer MUST collect,
 deduplicate, and merge those fragments into the corresponding prose sections of the rendered
 brief. Recipe fragments are emitted BEFORE manifest `[brief]` additions for each section
 (APPEND default).
@@ -577,7 +564,7 @@ brief. Recipe fragments are emitted BEFORE manifest `[brief]` additions for each
 - **GIVEN** a manifest `[brief]` that does not declare `workflow_rules`
 - **AND** the enabled recipe `worktree-flow` declares `[provides.brief].workflow_rules = ["Create a dedicated worktree...", "Do not push to \`{config.integration_branch}\` without a PR."]`
 - **AND** the recipe config contains `integration_branch = "development"`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** the output MUST contain a `## Workflow Rules` section
 - **AND** it MUST contain `- Create a dedicated worktree...` and `- Do not push to \`development\` without a PR.`
 - **AND** NO manifest-authored bullets MUST appear in that section (empty manifest [brief].workflow_rules)
@@ -586,17 +573,15 @@ brief. Recipe fragments are emitted BEFORE manifest `[brief]` additions for each
 
 - **GIVEN** the enabled recipe `worktree-flow` contributes one `workflow_rules` fragment `"Recipe rule."`
 - **AND** the manifest `[brief].workflow_rules = ["Manifest rule."]`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** the rendered `## Workflow Rules` MUST list `- Recipe rule.` BEFORE `- Manifest rule.`
 
 #### Scenario: Recipe without [provides.brief] produces no fragments
 
 - **GIVEN** an enabled recipe whose `recipe.toml` contains no `[provides.brief]` table
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** the renderer MUST NOT fail
 - **AND** the output MUST be identical to rendering without that recipe's fragments
-
----
 
 ### Requirement: Merge order follows manifest enabled declaration order
 
@@ -609,17 +594,15 @@ the project author.
 - **GIVEN** the manifest `enabled` list is `["worktree-flow", "tdd-flow"]`
 - **AND** `worktree-flow` contributes fragment `"WF rule."` to `workflow_rules`
 - **AND** `tdd-flow` contributes fragment `"TDD rule."` to `workflow_rules`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** the rendered `## Workflow Rules` MUST list `- WF rule.` BEFORE `- TDD rule.`
 
 #### Scenario: Reordering enabled list changes fragment order
 
 - **GIVEN** the manifest `enabled` list is `["tdd-flow", "worktree-flow"]` (reversed)
 - **AND** both recipes contribute fragments as above
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** `- TDD rule.` MUST appear BEFORE `- WF rule.`
-
----
 
 ### Requirement: Fragment deduplication
 
@@ -639,7 +622,7 @@ collected recipe fragments but are NOT subject to key-based deduplication.
 
 - **GIVEN** recipe A contributes `{key: "trello-sot", text: "Trello is the source of truth."}` to `context_sources`
 - **AND** recipe B (listed after A in enabled) also contributes `{key: "trello-sot", text: "Trello: source of truth — updated wording."}` to `context_sources`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** only `"Trello is the source of truth."` MUST appear in `## Context Sources`
 - **AND** `"Trello: source of truth — updated wording."` MUST NOT appear
 
@@ -647,17 +630,15 @@ collected recipe fragments but are NOT subject to key-based deduplication.
 
 - **GIVEN** recipe A contributes `{key: None, text: "Run tests before committing."}` to `workflow_rules`
 - **AND** recipe B contributes `{key: None, text: "Run tests before committing."}` to `workflow_rules`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** `"Run tests before committing."` MUST appear exactly ONCE in `## Workflow Rules`
 
 #### Scenario: Exact-string dedup — manifest addition not repeated
 
 - **GIVEN** recipe A contributes fragment `"Create a worktree."` to `workflow_rules`
 - **AND** the manifest `[brief].workflow_rules` also contains `"Create a worktree."`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** `"Create a worktree."` MUST appear exactly ONCE in `## Workflow Rules`
-
----
 
 ### Requirement: APPEND default and REPLACE opt-in per section
 
@@ -675,7 +656,7 @@ for that section are silently suppressed.
 - **GIVEN** recipe `worktree-flow` contributes fragments to `workflow_rules`
 - **AND** the manifest `[brief]` declares `workflow_rules_mode = "replace"`
 - **AND** the manifest `[brief].workflow_rules = ["Only this rule."]`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** `## Workflow Rules` MUST contain ONLY `"Only this rule."`
 - **AND** ALL recipe-contributed `workflow_rules` fragments MUST NOT appear
 
@@ -683,7 +664,7 @@ for that section are silently suppressed.
 
 - **GIVEN** the manifest declares `workflow_rules_mode = "replace"`
 - **AND** recipe `worktree-flow` also contributes fragments to `runtime_flow`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** `## Runtime Flow` MUST still contain the recipe-contributed fragments (APPEND default for `runtime_flow`)
 
 #### Scenario: Default APPEND mode when no _mode key present
@@ -691,14 +672,12 @@ for that section are silently suppressed.
 - **GIVEN** the manifest `[brief]` has no `workflow_rules_mode` key
 - **AND** a recipe contributes fragments to `workflow_rules`
 - **AND** the manifest `[brief].workflow_rules = ["Extra rule."]`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** recipe fragments MUST appear BEFORE `"Extra rule."` in `## Workflow Rules`
-
----
 
 ### Requirement: {config.KEY} substitution in fragment text
 
-When rendering a recipe fragment, `agents-render.py` MUST apply `{config.KEY}` substitution
+When rendering a recipe fragment, the brief renderer MUST apply `{config.KEY}` substitution
 using the recipe's merged config namespace. Substitution is best-effort: missing keys MUST
 leave the placeholder verbatim without error. Manifest `[brief]` prose (including additions
 to contributable sections) is NEVER substituted.
@@ -707,30 +686,28 @@ to contributable sections) is NEVER substituted.
 
 - **GIVEN** recipe `worktree-flow` contributes `"Do not push to \`{config.integration_branch}\` without a PR."` to `workflow_rules`
 - **AND** the recipe's merged config has `integration_branch = "main"`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** the rendered bullet MUST be `"Do not push to \`main\` without a PR."`
 
 #### Scenario: Missing config key leaves placeholder verbatim
 
 - **GIVEN** a fragment text `"Run {config.test_command} first."`
 - **AND** `test_command` is NOT in the recipe's merged config
-- **WHEN** `agents-render.py` renders the fragment
+- **WHEN** the brief renderer renders the fragment
 - **THEN** the rendered text MUST be `"Run {config.test_command} first."` (unchanged)
 - **AND** the render MUST NOT raise an exception
 
 #### Scenario: {{ and }} escape to literal braces in fragments
 
 - **GIVEN** a fragment text `"Use {{config.KEY}} to reference config."`
-- **WHEN** `agents-render.py` renders the fragment
+- **WHEN** the brief renderer renders the fragment
 - **THEN** the rendered text MUST be `"Use {config.KEY} to reference config."`
 
 #### Scenario: Manifest [brief] additions not substituted
 
 - **GIVEN** the manifest `[brief].workflow_rules = ["Check {config.test_command}"]`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the brief renderer renders the manifest
 - **THEN** the rendered bullet MUST be `"Check {config.test_command}"` (verbatim, not substituted)
-
----
 
 ### Requirement: mcp_descriptions override-fills-gap rule in renderer
 
@@ -747,7 +724,7 @@ When rendering the MCP section, the renderer MUST apply the override-fills-gap r
 
 - **GIVEN** recipe A declares `mcp_descriptions.trello = "Recipe default."`
 - **AND** the project manifest `[brief].mcp_descriptions.trello = "Project override."`
-- **WHEN** `agents-render.py` renders the MCP section
+- **WHEN** the brief renderer renders the MCP section
 - **THEN** the trello server entry MUST use `"Project override."`
 - **AND** `"Recipe default."` MUST NOT appear
 
@@ -755,22 +732,20 @@ When rendering the MCP section, the renderer MUST apply the override-fills-gap r
 
 - **GIVEN** recipe A declares `mcp_descriptions.trello = "Recipe default."`
 - **AND** the manifest `[brief]` does NOT contain `mcp_descriptions.trello`
-- **WHEN** `agents-render.py` renders the MCP section
+- **WHEN** the brief renderer renders the MCP section
 - **THEN** the trello server entry MUST use `"Recipe default."`
 
 #### Scenario: No mcp_descriptions anywhere renders server without description
 
 - **GIVEN** an MCP server `vault` is configured in `[mcp.vault]`
 - **AND** neither the manifest `[brief].mcp_descriptions.vault` nor any recipe provides a description for `vault`
-- **WHEN** `agents-render.py` renders the MCP section
+- **WHEN** the brief renderer renders the MCP section
 - **THEN** the vault server entry MUST still appear in the output (no crash or omission)
 - **AND** no description line MUST be rendered for it
 
----
-
 ### Requirement: brief_fragments included in resolved-config.json per recipe
 
-`recipe-materialize.py` MUST include a `brief_fragments` field in the `resolved-config.json`
+Recipe materialization MUST include a `brief_fragments` field in the `resolved-config.json`
 entry for each recipe that declares `[provides.brief]`. Recipes without `[provides.brief]`
 MUST have either an absent `brief_fragments` key or an empty map — not a parse error.
 
@@ -780,18 +755,16 @@ The shape of `brief_fragments` in `resolved-config.json` SHALL be:
 #### Scenario: brief_fragments included for recipe with [provides.brief]
 
 - **GIVEN** recipe `worktree-flow` declares `[provides.brief].workflow_rules = ["Create a worktree."]`
-- **WHEN** `recipe-materialize.py` builds `resolved-config.json`
+- **WHEN** recipe materialization builds `resolved-config.json`
 - **THEN** the `worktree-flow` entry MUST contain `brief_fragments.workflow_rules`
 - **AND** the array MUST contain `{key: null, text: "Create a worktree."}`
 
 #### Scenario: brief_fragments absent for recipe without [provides.brief]
 
 - **GIVEN** an enabled recipe whose `recipe.toml` has no `[provides.brief]`
-- **WHEN** `recipe-materialize.py` builds `resolved-config.json`
+- **WHEN** recipe materialization builds `resolved-config.json`
 - **THEN** the recipe's entry in `resolved-config.json` MUST NOT raise an error
 - **AND** the renderer MUST handle the missing `brief_fragments` field gracefully
-
----
 
 ### Requirement: Backward compatibility — existing behaviors preserved
 
@@ -800,16 +773,16 @@ unchanged after this change:
 
 - The `<!-- ai-specs:runtime-brief -->` marker still suppresses regeneration.
 - MCP secrets are still redacted (literal values replaced with `***REDACTED***`).
-- `--preserve-if-runtime-brief` escape hatch still works as specified.
+- `--preserve-if-runtime-brief` is still accepted and inert; the marker still always preserves.
 - Structured fields from `--resolved-config` are still emitted.
 - Output remains idempotent (byte-identical on two consecutive runs with the same manifest).
-- Subrepos receive the enriched output (including recipe fragments) when wired via `sync-agent.sh`.
+- Subrepos receive the enriched output (including recipe fragments) when wired via `sync-agent`.
 
 #### Scenario: Manifest with runtime-brief marker not regenerated
 
 - **GIVEN** an `AGENTS.md` containing `<!-- ai-specs:runtime-brief -->`
 - **AND** recipes in the manifest now have `[provides.brief]` fragments
-- **WHEN** `agents-render.py` is invoked with `--preserve-if-runtime-brief`
+- **WHEN** the brief renderer is invoked with `--preserve-if-runtime-brief`
 - **THEN** `AGENTS.md` MUST NOT be modified
 - **AND** the renderer MUST exit with code 0
 
@@ -829,7 +802,6 @@ cache, not the committed project surface.
 
 #### Scenario: Pointer omits in-project path
 
-- **WHEN** `agents-render` emits `## Useful Commands`
+- **WHEN** the brief renderer emits `## Useful Commands`
 - **THEN** the harness literacy bullet mentions the three harness skill ids
 - **AND** it does NOT say the skills live under `ai-specs/skills/`
-

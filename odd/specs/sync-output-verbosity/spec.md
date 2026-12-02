@@ -69,22 +69,30 @@ step's exit status to the caller's existing error handling.
 
 ### Requirement: Verbose propagates through public-root fan-out
 
-`sync-agent` SHALL forward `--verbose` to each child when it resolves more than one
-target and fans out to child `sync-agent` invocations, and SHALL NOT forward it
-otherwise.
+When `sync-agent` resolves more than one target and fans out to one child run per
+target, each child run SHALL inherit the parent's verbose mode. The children run
+in the parent process, so the mode is inherited in process rather than passed as
+an argument.
 
 #### Scenario: Children inherit the parent's mode
 
 - **GIVEN** a public root resolving to two targets
 - **WHEN** `sync-agent --verbose` runs
-- **THEN** each child invocation MUST receive `--verbose` in its argument list
+- **THEN** each child run MUST print its step output unfiltered, as in verbose mode
+
+#### Scenario: Children stay compact without the flag
+
+- **GIVEN** a public root resolving to two targets
+- **WHEN** `sync-agent` runs without `--verbose`
+- **THEN** each child run MUST print its step output in compact mode
 
 ### Requirement: Nested runs do not repeat the banner
 
 A `sync-agent` run executing as a fan-out child SHALL NOT print the
 `ai-specs sync-agent` header block or the `✓ sync-agent complete` footer. The parent
-SHALL own that framing. Suppression SHALL be signalled by the `AI_SPECS_SYNC_NESTED`
-environment variable being `1`.
+SHALL own that framing. Fan-out children SHALL be marked nested in process. A `sync-agent` process
+started with the `AI_SPECS_SYNC_NESTED` environment variable set to `1` SHALL
+suppress the same framing.
 
 #### Scenario: Child output carries no banner
 
@@ -95,14 +103,14 @@ environment variable being `1`.
 
 ### Requirement: Fan-out terminates after dispatching children
 
-After dispatching one child `sync-agent` per resolved target, the parent SHALL terminate
+After dispatching one child run per resolved target, the parent SHALL terminate
 successfully and SHALL NOT execute an additional sync pass of its own.
 
 #### Scenario: No duplicate parent pass
 
 - **GIVEN** a public root resolving to two targets
 - **WHEN** `sync-agent` runs with neither `--source-root` nor `--target`
-- **THEN** exactly two child `sync-agent` invocations MUST occur
+- **THEN** exactly two child runs MUST occur
 - **AND** the parent MUST NOT perform a further materialize/render pass after the loop
 - **AND** the parent MUST exit 0
 
@@ -110,7 +118,7 @@ successfully and SHALL NOT execute an additional sync pass of its own.
 
 - **GIVEN** a public root resolving to two targets where the first child fails
 - **WHEN** the fan-out runs
-- **THEN** the second child MUST NOT be invoked
+- **THEN** the second child MUST NOT run
 - **AND** the parent MUST exit non-zero
 - **AND** stderr MUST report the failing target path
 
@@ -131,76 +139,55 @@ suppressed marker (`✓`, `·`, `⇢`, `▸`). Informational notices SHALL use `
 
 ### Requirement: `run_step` restores errexit only after its own cleanup
 
-`run_step` SHALL temporarily disable errexit while running the wrapped command,
-capture the exit status, and restore errexit only after the helper has finished
-printing captured output and removing its temporary files — not immediately
-after capturing the status.
+The step runner (`runStep` in `internal/sync/step.go`) SHALL finish printing a
+step's captured output and removing its temporary files before it returns, and
+SHALL return the wrapped step's exit status unchanged. A failure while printing
+captured output or removing temporary files SHALL NOT replace the step's status.
 
-Restoring earlier means a failure inside the helper's own output handling (a
-`cat` hitting SIGPIPE on an early-closed stdout, or a full disk) aborts the
-script from inside the helper: the temporary files leak, the caller's error
-handling never runs, and bash's status is returned instead of the wrapped
-command's.
+#### Scenario: a successful step returns 0
+- **WHEN** the runner returns from a step that exited 0
+- **THEN** the caller observes 0
 
-`run_step` SHALL NOT leave errexit disabled on return. `set` options are
-shell-global rather than function-local, so a helper that disables errexit and
-does not restore it silently disables it for the remainder of the script.
-
-#### Scenario: errexit is active after a successful step
-- **WHEN** `run_step` returns from a command that exited 0
-- **THEN** errexit is enabled
-- **AND** a subsequent failing command aborts the script
-
-#### Scenario: errexit is active after a failed step
-- **WHEN** `run_step` returns from a command that exited non-zero, in a context
-  where the caller handles the failure
-- **THEN** errexit is enabled for the statements that follow
-
-#### Scenario: a bare failing step still aborts
-- **WHEN** `run_step` is invoked without `if !` or `||` and its command fails
-- **THEN** the script aborts
-- **AND** the wrapped command's exit status is preserved
-
-#### Scenario: a guarded failing step yields the real status
-- **WHEN** `run_step` is invoked as `if ! run_step …` and its command exits 42
+#### Scenario: a failing step yields its real status
+- **WHEN** the runner returns from a step that exited 42
 - **THEN** the caller observes 42
+- **AND** the step's full captured stdout and stderr were printed first
 
 #### Scenario: temporary files do not survive a step
-- **WHEN** `run_step` returns, for either a successful or a failing command
+- **WHEN** the runner returns, for either a successful or a failing step
 - **THEN** neither of its temporary files remains on disk
 
 ### Requirement: every capture block restores errexit after its own cleanup
 
-The rule above SHALL apply to every block in `lib/sync.sh` and
-`lib/sync-agent.sh` that disables errexit to capture a command's output — not
-only to `run_step`. The hand-rolled `recipe-materialize` capture
-(`lib/sync.sh:210-234`) predates `run_step` and is subject to the same
-requirement.
+The rule above SHALL apply to every capture block in the sync pipeline, not only
+to the step runner. The recipe-materialize capture in `internal/sync/sync.go`
+SHALL replay its captured output, remove its temporary files and return the
+step's own status.
 
 Temporary files created by such a block SHALL be covered by a cleanup safety
-net, so that an abort on any path cannot strand them.
+net, so that a return on any path cannot strand them.
 
-#### Scenario: a failing `cat` in the recipe-materialize block
-- **WHEN** the recipe-materialize step fails and printing its captured output
-  fails as well
-- **THEN** the script does not abort from inside the block before its cleanup
-- **AND** the exit status reflects the step's own failure, not `cat`'s
+#### Scenario: a failing recipe-materialize step keeps its own status
+- **WHEN** the recipe-materialize step fails
+- **THEN** its full captured stdout and stderr are printed
+- **AND** the pipeline returns the step's own non-zero status
 
 #### Scenario: recipe-materialize temporary files are never stranded
-- **WHEN** the script exits on any path after the recipe-materialize capture
+- **WHEN** `sync` returns on any path after the recipe-materialize capture
   files are created
 - **THEN** neither file remains on disk
 
 ### Requirement: a temporary-file failure names itself
 
-`run_step` SHALL detect a `mktemp` failure and report it as such rather than
-letting it surface as whatever abort message the wrapped command's caller
-happens to produce. The step SHALL still run.
+The step runner SHALL detect a `mktemp` failure and report it as such rather than
+letting it surface as whatever abort message the wrapped step's caller happens to
+produce. The step SHALL still run, with unfiltered output.
 
 #### Scenario: unusable TMPDIR
 - **WHEN** `mktemp` cannot create a file
-- **THEN** a message naming the temporary-file failure is printed to stderr
-- **AND** the wrapped command still runs and its exit status is preserved
+- **THEN** `  ! cannot create temporary files (check TMPDIR); running this step with unfiltered output`
+  is printed to stderr
+- **AND** the step still runs and its exit status is preserved
 
 ### Requirement: Cross-stream ordering is not preserved (documented property, not a defect)
 
