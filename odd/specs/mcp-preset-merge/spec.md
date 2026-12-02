@@ -1,4 +1,6 @@
-## ADDED Requirements
+# mcp-preset-merge Specification
+
+## Requirements
 
 ### Requirement: Recipe MCP presets merge shallowly with manifest precedence
 The system SHALL merge recipe MCP presets using shallow merge where the project manifest always prevails over recipe defaults.

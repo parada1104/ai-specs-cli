@@ -1,4 +1,6 @@
-## ADDED Requirements
+# recipe-init-contract Specification
+
+## Requirements
 
 ### Requirement: Init contract document structure
 

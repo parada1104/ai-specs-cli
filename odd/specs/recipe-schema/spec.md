@@ -4,18 +4,6 @@
 
 Define the canonical file format and directory layout for a recipe package.
 ## Requirements
-### Requirement: Recipe package layout
-A recipe SHALL be declared in a directory `catalog/recipes/<id>/` containing at minimum a `recipe.toml` file. The directory MAY contain `skills/`, `commands/`, `templates/`, and `docs/` subdirectories.
-
-#### Scenario: Minimal valid recipe
-- **WHEN** a recipe directory contains only `recipe.toml`
-- **THEN** the recipe SHALL be considered valid
-- **AND** sync SHALL process it without error
-
-#### Scenario: Recipe with bundled assets
-- **WHEN** a recipe directory contains `recipe.toml`, `skills/`, `commands/`, `templates/`, and `docs/`
-- **THEN** sync SHALL materialize all declared primitives
-
 ### Requirement: recipe.toml schema
 The file `recipe.toml` SHALL contain a `[recipe]` table with fields: `id` (string, required), `name` (string, required), `description` (string, required), `version` (string, required), `author` (string, optional), `license` (string, optional). It SHALL contain a `[provides]` table declaring primitives.
 
@@ -166,10 +154,6 @@ The `ConfigField` dataclass SHALL support an optional `validation` attribute. Wh
 - **THEN** validation SHALL fail with an explicit error naming the unsupported validation key
 
 
----
-
-## MODIFIED Requirements (from recipe-brief-fragments)
-
 ### Requirement: [provides.brief] optional slot in recipe.toml
 
 The `[provides]` table in `recipe.toml` SHALL support an optional `[provides.brief]` table.
@@ -285,10 +269,6 @@ The `Recipe` dataclass SHALL include a field `brief_fragments: Optional[BriefFra
 - **GIVEN** a `[[provides.brief.workflow_rules]]` entry containing only `text = "A rule."` (no `key`)
 - **WHEN** `recipe_schema.py` parses the recipe
 - **THEN** validation SHALL fail with an explicit error naming the missing `key` field
-
----
-
-## MODIFIED Requirements (from recipe-anatomy-init-readme)
 
 ### Requirement: Recipe package layout
 

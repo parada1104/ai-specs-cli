@@ -1,4 +1,6 @@
-## Domain: pi-agent-target
+# pi-agent-target Specification
+
+## Requirements
 
 ### Requirement: Platform registration
 

@@ -152,7 +152,7 @@ class ManifestContractDocsTests(unittest.TestCase):
             "sdd.threshold",
         )
         surfaces = [
-            ROOT / "openspec" / "config.yaml",
+            ROOT / "docs" / "legacy" / "openspec-config.yaml",
             ROOT / "docs" / "recipe-schema.md",
             ROOT / "docs" / "recipes-catalog.md",
             ROOT / "catalog" / "recipes" / "trello-mcp-workflow" / "README.md",
