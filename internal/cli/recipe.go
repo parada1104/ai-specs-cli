@@ -538,6 +538,11 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 				fmt.Fprintln(stdout, "  ! could not configure environment variables")
 			}
 		}
+		if recipeID == "mcp-gateway" {
+			// Same verb the doctor names: one implementation, offered once the
+			// recipe is configured (metamcp-guided-install S6).
+			offerGatewayUp(target, home, stdin, stdout, stderr)
+		}
 		return 0
 	}
 

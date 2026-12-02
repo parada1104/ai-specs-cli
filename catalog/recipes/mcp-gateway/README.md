@@ -119,20 +119,37 @@ the project namespace **once** in the UI. Reconciliation only owns
 `<project>-<name>` servers, so it never creates, modifies, removes or deletes any
 other member — and every namespace update carries the foreign members back.
 
-### Bring up a disposable gateway
+### Bring the gateway up with the CLI
 
 ```bash
-docker run -d --name metamcp-pg -e POSTGRES_USER=metamcp_user \
-  -e POSTGRES_PASSWORD=metamcp_pw -e POSTGRES_DB=metamcp_db postgres:16-alpine
-docker run -d --name metamcp --link metamcp-pg:postgres -p 12010:12008 \
-  -e DATABASE_URL=postgresql://metamcp_user:metamcp_pw@postgres:5432/metamcp_db \
-  -e APP_URL=http://localhost:12010 -e BETTER_AUTH_SECRET=change-me \
-  ghcr.io/metatool-ai/metamcp:latest
+ai-specs gateway up            # asks before it installs anything
+ai-specs gateway up --yes      # install, then run the first sync unattended
 ```
 
-Sign up once (the web UI or `POST /api/auth/sign-up/email`), put the admin email
-and password in `ai-specs.env` under the declared variable names, create the
-endpoint API key in the UI and put its value under `auth_env`.
+When nothing answers at the configured local URL, the command installs and starts
+a MetaMCP the CLI manages itself: its own compose file under
+`<AI_SPECS_HOME>/metamcp/` (**pinned image version**, generated database and auth
+credentials kept in that 0600 file), no MetaMCP checkout to clone. It then waits
+until the gateway answers, creates the administrator through the MetaMCP API
+(`POST /api/auth/sign-up/email`; MetaMCP's own env bootstrap is unreliable),
+creates the endpoint API key, and writes the values into `ai-specs.env` — **only
+the keys the project does not already set**, and never into the manifest, a
+generated file or the terminal.
+
+- A gateway that already answers is left untouched: the command says so and exits 0.
+- A URL that is not local (`https://mcp.example.com`) is never installed over: the
+  command explains it and stops, so a shared gateway stays where it runs.
+- `--no-sync` stops after the install; `--root <dir>` targets another project.
+- Re-running is safe: the compose credentials persist, so the database keeps its data.
+
+The wizard offers the same command right after `mcp-gateway` is configured with
+`mode = "managed"`, and `ai-specs doctor` names it when the gateway is unreachable.
+
+### Manual fallback
+
+If you run MetaMCP yourself, start it however you like and put the admin email,
+password and endpoint API key in `ai-specs.env` under the recipe's variable names.
+`ai-specs gateway up` then reports the gateway as already running and does nothing.
 
 ### Limitations
 

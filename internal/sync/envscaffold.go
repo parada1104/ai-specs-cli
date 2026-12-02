@@ -988,3 +988,24 @@ func OfferHarnessEnv(projectRoot, home string, recipeIDs []string, prompts EnvOf
 		fmt.Fprint(stdout, "  ✓ direnv allow — variables are now active in this terminal\n")
 	}
 }
+
+// MergeHarnessEnvMissing writes only the variables the project does not already
+// define, so a guided bootstrap never overwrites a value the operator set.
+func MergeHarnessEnvMissing(projectRoot string, values map[string]string) (string, bool, error) {
+	existing := LoadHarnessEnv(projectRoot)
+	missing := make(map[string]string, len(values))
+	for key, value := range values {
+		if current, ok := existing[key]; ok && strings.TrimSpace(current) != "" {
+			continue
+		}
+		missing[key] = value
+	}
+	if len(missing) == 0 {
+		return HarnessEnvPath(projectRoot), false, nil
+	}
+	path, err := WriteHarnessEnv(projectRoot, missing)
+	if err != nil {
+		return "", false, err
+	}
+	return path, true, nil
+}
