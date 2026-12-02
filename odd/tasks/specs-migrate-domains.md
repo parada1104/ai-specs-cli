@@ -19,10 +19,10 @@
 
 ## Verification
 
-- **S1: PASS** — `git diff --cached -M --stat`, exit 0
-- **S2: PASS** — `ls openspec/specs`, exit 0
+- **S1: PASS** — `test 52 = "$(git diff -M --summary origin/development | grep -c 'rename .*spec.md')"`, exit 0
+- **S2: PASS** — `test -z "$(ls -A openspec/specs 2>/dev/null)"`, exit 0
 - **S3: PASS** — `go run ./cmd/ai-specs specs migrate-to-odd --root . --dry-run`, exit 0
-- **S4: PASS** — `git diff --name-only origin/development | grep -cE '^(catalog|templates|bundled-skills|bundled-commands|bin/SHA256SUMS)'`, exit 1
+- **S4: PASS** — `bash -c "! git diff --name-only origin/development | grep -qE '^(catalog|templates|bundled-skills|bundled-commands|bin/SHA256SUMS)'"`, exit 0
 - **S5: PASS** — `go run ./cmd/ai-specs gates premerge --root . --change specs-migrate-domains --base origin/development`, exit 0
 
 ## Log
