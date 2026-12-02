@@ -119,13 +119,13 @@ Declining the offer MUST perform no download or filesystem mutation and MUST lea
 
 The GitHub installer MUST use HTTPS, bounded requests, and the allowlisted repository only. It MUST select a non-draft, non-prerelease stable release under the declared policy.
 
-For the host target it MUST derive the expected artifact name exactly as follows:
+For the host target it MUST derive the expected artifact name exactly as follows, where `<tag>` is the release tag verbatim (the leading `v` included):
 
-- `jinna_<version>_linux_amd64.tar.gz`;
-- `jinna_<version>_linux_arm64.tar.gz`;
-- `jinna_<version>_darwin_amd64.tar.gz`;
-- `jinna_<version>_darwin_arm64.tar.gz`;
-- `jinna_<version>_windows_amd64.zip`.
+- `jinna_<tag>_linux_amd64.tar.gz`;
+- `jinna_<tag>_linux_arm64.tar.gz`;
+- `jinna_<tag>_darwin_amd64.tar.gz`;
+- `jinna_<tag>_darwin_arm64.tar.gz`;
+- `jinna_<tag>_windows_amd64.zip`.
 
 It MUST require the matching `SHA256SUMS` entry, compare the downloaded archive digest using SHA-256, and reject malformed, missing, duplicated, or mismatched entries. It MUST not accept a user-supplied arbitrary URL or filename.
 
@@ -134,7 +134,7 @@ It MUST require the matching `SHA256SUMS` entry, compare the downloaded archive 
 - **Given** the latest stable release lists all supported provider artifacts
 - **And** the host maps to `darwin/arm64`
 - **When** the installer resolves the release
-- **Then** it MUST select `jinna_<version>_darwin_arm64.tar.gz`
+- **Then** it MUST select `jinna_<tag>_darwin_arm64.tar.gz`
 - **And** it MUST not select a different architecture, prerelease, or draft asset.
 
 #### Scenario: Unsupported platform is rejected

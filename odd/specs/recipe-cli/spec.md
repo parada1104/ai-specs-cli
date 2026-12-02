@@ -7,81 +7,83 @@ Definir los comandos CLI `ai-specs recipe list` y `ai-specs recipe add <id>` par
 ## Requirements
 
 ### Requirement: Comando recipe list
-El sistema SHALL proveer `ai-specs recipe list [path]` que escanee el catálogo de recipes del CLI, lea cada `recipe.toml`, determine el estado de instalación desde el manifest local, y muestre una tabla legible.
+The system SHALL provide `ai-specs recipe list [path]` that scans the CLI recipe catalog, loads each `recipe.toml`, reads the installation state from the local manifest, and prints one line per recipe.
 
 #### Scenario: Lista con recipes disponibles e instaladas
-- **WHEN** el catálogo contiene recipes públicas y el manifest declara una de ellas con `enabled = true`
-- **THEN** `recipe list` SHALL mostrar: ID, nombre, versión de catálogo (informativa), y estado (`installed` / `available` / `disabled`)
-- **AND** el estado MUST NOT ser `outdated`
-- **AND** cada recipe del catálogo público SHALL aparecer exactamente una vez
-- **AND** ids internos `test-*` MUST NOT aparecer (fixtures no se shippean en el catálogo)
+- **WHEN** the catalog contains public recipes and the manifest declares one of them with `enabled = true`
+- **THEN** `recipe list` SHALL print one line per recipe in the form `[<status>]  <id>  <version>  <name>` (status padded to 12 characters, id to 24, version to 8)
+- **AND** `<status>` SHALL be `installed`, `available`, or `disabled`, and MUST NOT be `outdated`
+- **AND** the version is the catalog version and is informational
+- **AND** each recipe of the public catalog SHALL appear exactly once
+- **AND** internal `test-*` ids and hidden directories MUST NOT appear (fixtures are not shipped in the catalog)
 
 #### Scenario: Catálogo vacío
-- **WHEN** el catálogo de recipes del CLI no contiene recipes válidas
-- **THEN** `recipe list` SHALL mostrar mensaje "No hay recipes disponibles"
-- **AND** exit code SHALL ser 0
+- **WHEN** the CLI catalog contains no listable recipe directory
+- **THEN** `recipe list` SHALL print `No recipes available.` on stdout
+- **AND** exit code SHALL be 0
 
 #### Scenario: Proyecto no inicializado
-- **WHEN** se ejecuta `recipe list` en un directorio sin `ai-specs/ai-specs.toml`
-- **THEN** SHALL fallar con "Proyecto no inicializado. Ejecuta: ai-specs init"
-- **AND** exit code SHALL ser 1
+- **WHEN** `recipe list` runs in a directory without `ai-specs/ai-specs.toml`
+- **THEN** it SHALL print `Project not initialized. Run: ai-specs init` on stderr
+- **AND** exit code SHALL be 1
 
 ### Requirement: Comando recipe add
-El sistema SHALL proveer `ai-specs recipe add <id> [path]` que valide la recipe en el catálogo, la agregue al manifest local, y muestre preview de primitives.
+The system SHALL provide `ai-specs recipe add <id> [path]` that validates the recipe in the catalog, adds it to the local manifest, and prints a preview of its primitives.
 
 #### Scenario: Agregar recipe disponible
-- **WHEN** se ejecuta `recipe add <public-id>` y la recipe existe en el catálogo
-- **THEN** SHALL agregar `[recipes.<public-id>]` con `enabled = true` y SIN `version`
-- **AND** SHALL mostrar preview de skills, commands, mcp, templates y docs
-- **AND** exit code SHALL ser 0
+- **WHEN** `recipe add <public-id>` runs and the recipe exists in the catalog
+- **THEN** it SHALL add `[recipes.<public-id>]` with `enabled = true` and WITHOUT `version`
+- **AND** it SHALL print `Recipe '<public-id>' added to the manifest.` followed by `The next sync will materialize:` and the declared skills, commands, mcp, templates and docs
+- **AND** exit code SHALL be 0
 - **AND** no materialize/sync is triggered
 
 #### Scenario: Reject internal test recipe id
-- **WHEN** se ejecuta `recipe add test-fixture` (o cualquier id `test-*`)
-- **THEN** SHALL fallar indicando que es un fixture interno de tests
-- **AND** NO SHALL mutar el manifest
-- **AND** exit code SHALL ser 1
+- **WHEN** `recipe add test-fixture` (or any id starting with `test-`) runs
+- **THEN** it SHALL fail on stderr with `Recipe 'test-fixture' is an internal test fixture and is not part of the public catalog.`
+- **AND** it SHALL NOT mutate the manifest
+- **AND** exit code SHALL be 1
 
 #### Scenario: Recipe ya instalada
-- **WHEN** `[recipes.<public-id>]` ya existe en el manifest
-- **THEN** SHALL abortar con mensaje de que ya está en el manifest
-- **AND** NO SHALL mutar el manifest
-- **AND** exit code SHALL ser 1
+- **WHEN** a `[recipes.<public-id>]` table already exists in the manifest
+- **THEN** it SHALL abort on stderr with `Recipe '<public-id>' is already in the manifest. Use ai-specs sync to materialize it.`
+- **AND** it SHALL NOT mutate the manifest
+- **AND** exit code SHALL be 1
 
 #### Scenario: Recipe ID inexistente
-- **WHEN** se ejecuta `recipe add nonexistent`
-- **THEN** SHALL fallar con "Recipe 'nonexistent' no encontrada en catalog/recipes/"
-- **AND** exit code SHALL ser 1
+- **WHEN** `recipe add nonexistent` runs and the catalog has no `nonexistent` directory
+- **THEN** it SHALL fail on stderr with `Recipe 'nonexistent' not found in catalog/recipes/: recipe directory not found: <path>`, where `<path>` is `<catalog>/nonexistent`
+- **AND** exit code SHALL be 1
 
 ### Requirement: Catálogo resuelto desde el CLI
-Los comandos `recipe list`, `recipe add`, y `recipe init` SHALL resolver recipes desde el catálogo distribuido por el CLI. Un proyecto consumidor SHALL NOT necesitar ni poseer `catalog/recipes/` para usar esos comandos.
+The commands `recipe list`, `recipe add`, and `recipe init` SHALL resolve recipes from the catalog distributed by the CLI. A consumer project SHALL NOT need or own `catalog/recipes/` to use those commands.
 
 #### Scenario: Proyecto consumidor sin catálogo local
-- **GIVEN** un proyecto inicializado sin `catalog/recipes/`
-- **AND** el catálogo del CLI contiene la recipe `tracker`
-- **WHEN** se ejecuta `ai-specs recipe list`, `ai-specs recipe add tracker`, o `ai-specs recipe init tracker`
-- **THEN** el comando correspondiente SHALL resolver `tracker` desde el catálogo del CLI
-- **AND** SHALL NOT requerir un `catalog/recipes/` dentro del proyecto consumidor
+- **GIVEN** an initialized project without `catalog/recipes/`
+- **AND** the CLI catalog contains the recipe `tracker`
+- **WHEN** `ai-specs recipe list`, `ai-specs recipe add tracker`, or `ai-specs recipe init tracker` runs
+- **THEN** the command SHALL resolve `tracker` from the CLI catalog
+- **AND** it SHALL NOT require a `catalog/recipes/` inside the consumer project
 
 #### Scenario: Catálogo local del proyecto no define el contrato
-- **GIVEN** un proyecto inicializado que contiene un directorio `catalog/recipes/` por razones de desarrollo o dogfooding
-- **AND** el catálogo del CLI contiene la recipe `tracker`
-- **WHEN** se ejecuta `ai-specs recipe list`, `ai-specs recipe add tracker`, o `ai-specs recipe init tracker`
-- **THEN** el contrato SHALL seguir resolviendo recipes desde el catálogo del CLI
-- **AND** la presencia de `project_root/catalog/recipes/` SHALL NOT convertirse en requisito para proyectos consumidores normales
+- **GIVEN** an initialized project that contains a `catalog/recipes/` directory for development or dogfooding
+- **AND** the CLI catalog contains the recipe `tracker`
+- **WHEN** `ai-specs recipe list`, `ai-specs recipe add tracker`, or `ai-specs recipe init tracker` runs
+- **THEN** the contract SHALL keep resolving recipes from the CLI catalog
+- **AND** the presence of `project_root/catalog/recipes/` SHALL NOT become a requirement for ordinary consumer projects
 
 #### Scenario: Proyecto no inicializado
-- **WHEN** se ejecuta `recipe add` en directorio sin `ai-specs.toml`
-- **THEN** SHALL fallar con mensaje explícito de proyecto no inicializado
-- **AND** exit code SHALL ser 1
+- **WHEN** `recipe add` runs in a directory without `ai-specs.toml`
+- **THEN** it SHALL fail on stderr with `Project not initialized. Run: ai-specs init`
+- **AND** exit code SHALL be 1
 
 ### Requirement: Integración con recipe-read.py
-Ambos comandos SHALL reutilizar `lib/_internal/recipe-read.py` y `lib/_internal/recipe_schema.py` para parsear `recipe.toml`. NO SHALL duplicar lógica de parsing o validación.
+`recipe list`, `recipe add`, and `recipe init` SHALL parse `recipe.toml` through `schema.LoadRecipeToml` in `internal/schema/recipe.go`, the single recipe parser and validator. They SHALL NOT duplicate parsing or validation logic. (The heading keeps its historical name; the legacy `lib/_internal/recipe-read.py` and `recipe_schema.py` no longer exist.)
 
 #### Scenario: Recipe.toml inválido en catálogo
-- **WHEN** un directorio en `catalog/recipes/` contiene `recipe.toml` inválido
-- **THEN** `recipe list` SHALL mostrar la recipe con estado `error` y mensaje breve
-- **AND** `recipe add` de ese ID SHALL fallar con el error de validación original
+- **WHEN** a directory in the catalog contains an invalid `recipe.toml`
+- **THEN** `recipe list` SHALL show the recipe with its id and status `error (<detail>)`
+- **AND** `recipe add` of that id SHALL fail with `Recipe '<id>' not found in catalog/recipes/: <validation error>`
+- **AND** `recipe init` of that id SHALL fail with the validation error
 
 ### Requirement: No materialización
 `recipe add` SHALL NOT ejecutar sync, copiar archivos, ni materializar primitives. Su única responsabilidad es declarar la recipe en el manifest.
@@ -92,12 +94,12 @@ Ambos comandos SHALL reutilizar `lib/_internal/recipe-read.py` y `lib/_internal/
 - **AND** solo SHALL mutarse `ai-specs.toml`
 
 ### Requirement: Idempotencia declarativa
-Ejecutar `recipe add` dos veces para el mismo ID SHALL producir el mismo manifest (sin duplicados) o fallar limpiamente.
+Running `recipe add` twice for the same id SHALL produce the same manifest (no duplicates) or fail cleanly.
 
 #### Scenario: Doble add
-- **WHEN** `recipe add <public-id>` se ejecuta dos veces
-- **THEN** la segunda ejecución SHALL fallar con "ya está en el manifest"
-- **AND** el manifest SHALL tener exactamente una entrada `[recipes.<public-id>]`
+- **WHEN** `recipe add <public-id>` runs twice
+- **THEN** the second run SHALL fail with `Recipe '<public-id>' is already in the manifest. Use ai-specs sync to materialize it.`
+- **AND** the manifest SHALL have exactly one `[recipes.<public-id>]` entry
 
 ### Requirement: Command recipe init
 
@@ -129,7 +131,7 @@ The system SHALL provide `ai-specs recipe init <id> [path]` to produce an agent-
 
 - **GIVEN** a directory without `ai-specs/ai-specs.toml`
 - **WHEN** `ai-specs recipe init tracker` runs
-- **THEN** the command SHALL fail with an explicit uninitialized-project error
+- **THEN** the command SHALL fail with `Project not initialized. Run: ai-specs init`
 - **AND** exit code SHALL be 1
 - **AND** no files SHALL be mutated
 
@@ -138,7 +140,7 @@ The system SHALL provide `ai-specs recipe init <id> [path]` to produce an agent-
 - **GIVEN** an initialized project containing `ai-specs/ai-specs.toml`
 - **AND** `catalog/recipes/missing/` does not exist
 - **WHEN** `ai-specs recipe init missing` runs
-- **THEN** the command SHALL fail with `Recipe 'missing' no encontrada en catalog/recipes/` or an equivalent explicit recipe-not-found error
+- **THEN** the command SHALL fail with `Recipe 'missing' not found in catalog/recipes/`
 - **AND** exit code SHALL be 1
 - **AND** no files SHALL be mutated
 
@@ -148,7 +150,7 @@ The system SHALL provide `ai-specs recipe init <id> [path]` to produce an agent-
 - **AND** the catalog contains recipe `basic`
 - **AND** the recipe has no `[init]` declaration
 - **WHEN** `ai-specs recipe init basic` runs
-- **THEN** the command SHALL report that recipe `basic` has no init workflow
+- **THEN** the command SHALL fail with `Recipe 'basic' has no init workflow`
 - **AND** exit code SHALL be 1
 - **AND** no files SHALL be mutated
 
