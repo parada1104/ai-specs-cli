@@ -8,34 +8,38 @@ Boundary between runtime event context and launcher asset context for the worktr
 
 ### Requirement: Launcher root from BASH_SOURCE
 
-The Bash launcher MUST derive its installation root from `BASH_SOURCE[0]`, not `$PWD`, supporting relative and symlinked invocation, resolving assets as `hooks/../bin`. With no usable implementation it MUST warn on stderr and exit `0`.
+No Bash launcher SHALL exist. The `worktree-flow` hooks are CLI-served: the rendered
+command runs `ai-specs worktree-gate --hook <id>`, so no installation root is derived
+from a shell script path or the process cwd. The project root is exported to the verb
+as `AI_SPECS_PROJECT_ROOT` by each generated adapter (see Module-derived adapter
+assets), and without a usable CLI the hook MUST fail open.
 
-#### Scenario: Project-local binary
+#### Scenario: No launcher is materialized
 
-- GIVEN a launcher with a binary under its root
-- WHEN the hook starts elsewhere
-- THEN it selects `hooks/../bin` under that root
-
-#### Scenario: Relative or symlinked invocation
-
-- GIVEN relative or symlinked launcher invocation
-- WHEN process cwd differs
-- THEN it resolves to the physical target installation
+- GIVEN the `worktree-flow` hooks rendered by sync
+- WHEN the generated hook files are inspected
+- THEN each runs the CLI verb and none references a launcher script
 
 ### Requirement: Module-derived adapter assets
 
-OpenCode, Pi, and OMP extensions MUST resolve the launcher from a runtime-supported absolute module location (`import.meta.url` or equivalent), never a relative `SCRIPT` or sync-time machine-specific path.
+OpenCode, Pi, and OMP generated extensions MUST derive `AI_SPECS_PROJECT_ROOT` from a
+runtime-supported absolute module location (`fileURLToPath(new URL("../../",
+import.meta.url))`, the project root above `.opencode/plugin`, `.pi/extensions`, or
+`.omp/extensions`), and MUST spawn the hook command through `sh -c <command>` with that
+variable in the child environment. They MUST NOT emit a relative script path, a
+sync-time machine-specific path, or a hardcoded project path. Claude exports
+`AI_SPECS_PROJECT_ROOT` from `$CLAUDE_PROJECT_DIR`.
 
 #### Scenario: Relocated extension
 
 - GIVEN a relocated generated extension
 - WHEN it handles an event from an unrelated cwd
-- THEN the child executable path is module-derived
+- THEN `AI_SPECS_PROJECT_ROOT` is module-derived and the child is `sh -c <command>`
 
 #### Scenario: Pi and OMP semantics
 
 - GIVEN a Pi or OMP extension handles a tool call
-- THEN its launcher path is module-derived
+- THEN `AI_SPECS_PROJECT_ROOT` is module-derived
 - AND event cwd stays `process.cwd()`
 
 ### Requirement: OpenCode explicit directory
@@ -62,19 +66,22 @@ The OpenCode adapter MUST outer-trim `directory`, require a string absolute exis
 
 ### Requirement: Go and Bash cwd parity
 
-Go `ParseEvent` and legacy Bash MUST trim outer whitespace only, accept a trimmed absolute existing directory, and fall back to process cwd for unusable values. Neither MAY clean paths or add installation-root fallback.
+The Go event parser (`ParseEvent`) MUST trim outer whitespace only and accept the event
+`cwd` only when the trimmed value is an absolute, existing directory; any other value
+(absent, non-string, relative, nonexistent, or not a directory) MUST fall back to the
+process cwd. It MUST NOT clean paths or add an installation-root fallback.
 
 #### Scenario: Trimmed cwd accepted
 
 - GIVEN an event with an absolute existing directory wrapped in whitespace
-- WHEN Go or Bash normalizes
-- THEN both use the trimmed directory and match decisions
+- WHEN the Go parser normalizes it
+- THEN it uses the trimmed directory
 
-#### Scenario: Decision-differentiating trim
+#### Scenario: Unusable cwd falls back
 
-- GIVEN a whitespace-wrapped protected event cwd and allowing process cwd
-- WHEN Go and Bash normalize
-- THEN both trim and block the protected path
+- GIVEN an event whose `cwd` is relative or does not exist
+- WHEN the Go parser normalizes it
+- THEN it uses the process cwd and does not treat the event cwd as trusted
 
 ### Requirement: Harness limitations
 
@@ -88,20 +95,22 @@ Claude and Cursor MUST keep their project-directory variables. Cursor MUST remai
 
 ### Requirement: Documentation contract
 
-The runtime hook documentation MUST describe the three-context model, module-derived adapter paths, `BASH_SOURCE[0]` resolution, OpenCode validation and fallback, and unchanged limitations. The stale `docs/runtime-hooks.md:133-138` MUST be updated.
+The runtime hook documentation MUST describe the three-context model, module-derived
+adapter paths, the absence of a launcher (CLI-served hooks), OpenCode validation and
+fallback, and unchanged limitations.
 
 #### Scenario: Docs match behavior
 
 - GIVEN the implementation and adapters satisfy this spec
-- WHEN a reviewer reads `docs/runtime-hooks.md:133-138` and recipe docs
-- THEN they state the final asset-root, fallback, limitation behavior
+- WHEN a reviewer reads the workspace context section of `docs/runtime-hooks.md` and recipe docs
+- THEN they state the final asset-root, fallback, and limitation behavior
 
 ### Requirement: Compatibility stability
 
-The change MUST preserve explicit CLI/worktree target propagation covered by `tests/test_worktree_root_propagation.py`, launcher filename, gate exit codes, stamped values, stdin, and OpenCode status mapping.
+The change MUST preserve explicit CLI/worktree target propagation covered by `tests/test_worktree_root_propagation.py`, gate exit codes, stamped values, stdin, and OpenCode status mapping.
 
 #### Scenario: Propagation stays green
 
 - GIVEN the existing propagation scenarios run
-- WHEN adapters and launcher are exercised
+- WHEN adapters and the CLI verb are exercised
 - THEN all existing assertions pass

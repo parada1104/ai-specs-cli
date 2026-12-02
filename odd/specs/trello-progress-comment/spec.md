@@ -7,95 +7,90 @@ Post structured progress comments on Trello cards after successful apply and ver
 ## Requirements
 
 ### Requirement: Trigger after apply and verify
-The `trello-progress-comment` capability SHALL be invoked after a successful apply and verification of an OpenSpec change.
+The `trello-progress-comment` capability SHALL be invoked after significant implementation milestones or at project-defined review points, when the `trello-mcp-workflow` recipe is enabled and the work has a linked card.
 
-#### Scenario: Capability invoked on successful verification
-- **WHEN** an OpenSpec change has completed the verify phase with a passing verdict
-- **THEN** the `trello-progress-comment` capability SHALL be invoked for the linked Trello card
+#### Scenario: Capability invoked at a milestone
+- **WHEN** a significant implementation milestone or a project-defined review point is reached for work with a linked Trello card
+- **THEN** the `trello-progress-comment` capability SHALL be invoked for that card
 
-#### Scenario: No invocation on failed verification
-- **WHEN** an OpenSpec change has completed the verify phase with a failing verdict
-- **THEN** the capability SHALL still be invoked but SHALL include the failure verdict in the comment
+#### Scenario: Progress data unavailable
+- **WHEN** some progress data files are unavailable
+- **THEN** the capability SHALL post the comment with the available data and mark the missing sections as `unavailable`
 
 ### Requirement: Summarize files changed
-The capability SHALL collect the list of files changed during the apply phase from the apply-progress metadata.
+The capability SHALL collect the available progress data (changed files, test results, and review notes) from the project workspace and SHALL summarize the files changed in the comment.
 
 #### Scenario: Files changed collected
 - **WHEN** the capability runs
-- **THEN** it SHALL read the list of changed files from the change's `apply-progress.md`
+- **THEN** it SHALL collect the list of changed files from the project workspace
 
 #### Scenario: File summary structured
 - **WHEN** the capability posts a progress comment
-- **THEN** the comment SHALL include a summary of files changed, grouped by modification type (added, modified, removed)
+- **THEN** the comment SHALL include a `**Files Changed**` line with the file count and the lists added, modified, and removed
 
 ### Requirement: Include test results
-The capability SHALL include the test results from the verification phase in the progress comment.
+The capability SHALL collect the available test results and review notes with the other progress data and include what is available; a section whose data is unavailable SHALL be marked `unavailable`.
 
 #### Scenario: Test results retrieved
-- **WHEN** the capability runs after verification
-- **THEN** it SHALL extract the test count and pass/fail summary from the verify report
+- **WHEN** the capability runs and test results are available in the workspace
+- **THEN** it SHALL include them in the comment
 
 ### Requirement: Include verification verdict
-The capability SHALL include the verification verdict (PASS/FAIL) in the progress comment.
+The comment SHALL carry a `**Status**` line describing the current state of the work. No separate PASS/FAIL verdict field and no OpenSpec verify report are required by the comment contract.
 
-#### Scenario: Verdict included in comment
+#### Scenario: Status included in comment
 - **WHEN** the capability posts a progress comment
-- **THEN** the comment SHALL prominently include the verification verdict
+- **THEN** the comment SHALL include the `**Status**` line
 
 ### Requirement: Link to archived change
-The capability SHALL include a link to the archived change when available.
-
-#### Scenario: Archive link included
-- **WHEN** the change has been archived
-- **THEN** the comment SHALL include a reference to the archive location
+The comment contract SHALL have no archive link: the structured comment is a `## Progress: {phase}` heading followed by the `**Status**` and `**Files Changed**` lines, and the capability SHALL post it as a single comment on the linked card after card idBoard validation.
 
 #### Scenario: Structured progress comment posted
-- **WHEN** all data is collected
-- **THEN** the capability SHALL post a single structured comment on the linked Trello card containing: verdict, test results summary, files changed summary, and archive link if applicable
+- **WHEN** the progress data is collected
+- **THEN** the capability SHALL post a single comment headed `## Progress: {phase}` containing `**Status**` and `**Files Changed**` on the linked Trello card
 
 ### Requirement: Per-phase brief rules for progress comments
 
 The recipe `[provides.brief].workflow_rules` and skill guidance SHALL require invoking
-`trello-progress-comment` on milestones that update stakeholders — at minimum after
-apply/verify outcomes (existing trigger) and when posting material progress that the
-phase map treats as a comment checkpoint — when the `trello-mcp-workflow` recipe is
-enabled and an active change has a valid `## Tracker` link section.
+`trello-progress-comment` on milestones that update stakeholders — at minimum when
+posting material progress that the phase map treats as a comment checkpoint — when the
+`trello-mcp-workflow` recipe is enabled and the active change has a recorded card link.
 
-Agents MUST resolve the target card from the `## Tracker` link section.
+Agents MUST resolve the target card from the ledger row (`ai-specs changes tracker
+--root "$PWD" --json`), which `ai-specs changes tracker --link` records, and not from
+a `## Tracker` text section.
 
-#### Scenario: Brief requires progress comment on verify milestone
+#### Scenario: Brief requires a progress comment at a milestone
 
-- **GIVEN** the catalog `trello-mcp-workflow` recipe after this change
-- **AND** an active change has valid `## Tracker` link section
-- **WHEN** the change completes verify with a PASS or FAIL verdict
-- **THEN** brief/skill rules MUST require a structured progress comment on the
-  linked card
-- **AND** the card identity MUST be read from the `## Tracker` link section
+- **GIVEN** the catalog `trello-mcp-workflow` recipe
+- **AND** the active change has a card link recorded in the ledger
+- **WHEN** the change reaches a milestone
+- **THEN** brief/skill rules MUST require a structured progress comment on the linked card
+- **AND** the card identity MUST be read from the ledger row
 
-#### Scenario: No progress-comment obligation under tracker:none
+#### Scenario: No progress-comment obligation after a recorded decline
 
-- **GIVEN** an active change has a `tracker.none` exemption and no `## Tracker` link section
-- **WHEN** the change reaches an apply/verify milestone
+- **GIVEN** the active change has a recorded decline (`ai-specs changes tracker --skip`) and no card link
+- **WHEN** the change reaches a milestone
 - **THEN** brief/skill rules MUST NOT require a Trello progress comment for that change
 
 ### Requirement: Degrade on availability failure only
 
 `trello-progress-comment` SHALL continue to degrade gracefully when Trello MCP /
 network / API is unavailable: emit a warning, skip the comment, and do not block
-local verify/archive work. A missing `## Tracker` link section on a non-exempt active change
-is a missing-artifact condition for doctor/gate surfaces, not an availability
-failure for this capability.
+local work. A missing recorded link on a non-exempt active change is a missing-link
+condition for doctor/gate surfaces, not an availability failure for this capability.
 
 #### Scenario: MCP unavailable warns and continues
 
-- **GIVEN** a verify milestone is reached for a change with valid `## Tracker` link section
+- **GIVEN** a milestone is reached for a change with a recorded card link
 - **AND** `trello_add_comment` fails due to unavailability
 - **WHEN** `trello-progress-comment` runs
-- **THEN** it MUST emit a warning and MUST NOT block local completion of the phase
+- **THEN** it MUST emit a warning and MUST NOT block local work
 
-#### Scenario: Missing Tracker link section is not reported as unavailable
+#### Scenario: Missing link is not reported as unavailable
 
-- **GIVEN** an active non-exempt change lacks the `## Tracker` link section
+- **GIVEN** an active non-exempt change has no recorded card link
 - **WHEN** an agent considers whether to post a progress comment
-- **THEN** the agent MUST treat the gap as a missing link artifact
+- **THEN** the agent MUST treat the gap as a missing link
 - **AND** MUST NOT claim Trello is unavailable as the reason the card was never linked
