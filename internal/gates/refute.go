@@ -3,7 +3,7 @@ package gates
 // The objective refutations of a `none` change (plan-build-openspec-odd-align
 // S16/S17). The CLI cannot prove an ODD small task, so the absence of a plan is
 // a valid declaration: it is only refuted by contradictions of the diff itself.
-// Two refutations exist, both keyed on something explicit and project-owned:
+// Three refutations exist, all keyed on something explicit and project-owned:
 //
 //   - R-a: the branch changes a canonical spec (odd/specs/** or openspec/specs/**)
 //     while the change carries no delta. That is a promotion bypass.
@@ -11,6 +11,10 @@ package gates
 //     openspec a plan is the only place plan-build keeps verification evidence,
 //     so the change must carry one; in odd the evidence is the `Risk: item N`
 //     trailer of a commit in the range.
+//   - R-c: the branch changes a path under a project-declared embedded asset
+//     root without adding or modifying the declared checksum file. Only the
+//     release build can verify the digests, so the gate grades the pairing of
+//     the asset change and the regenerated sums in the same diff.
 //
 // Nothing here counts files, commits or lines: ODD forbids those heuristics.
 
@@ -147,6 +151,7 @@ func Refutations(repoRoot, mode, change string, base *string) (blockers, notes [
 	}
 	blockers = append(blockers, canonicalSpecRefutation(repoRoot, mode, change, diff, "R-a")...)
 	blockers = append(blockers, highRiskRefutation(repoRoot, mode, change, baseRef, diff, "R-b", "")...)
+	blockers = append(blockers, assetSumsRefutation(repoRoot, baseRef, diff, "R-c")...)
 	return blockers, nil
 }
 
