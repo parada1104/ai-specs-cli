@@ -260,6 +260,13 @@ and never mutates them. An unpromoted or unresolved Standard/Full delta blocks
 the pre-archive and pre-merge checks; Light and changes without deltas are
 unaffected.
 
+`ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]` moves canonical
+domains from `openspec/specs/<domain>` to `odd/specs/<domain>` as a pure rename (`spec.md` bytes are
+never edited). It requires `[recipes.plan-build-flow.config] mode = "odd"`, is idempotent (a domain
+already under `odd/specs` is reported as already-migrated), refuses with exit 1 and moves nothing
+when a domain exists in both trees, and after a real run lists the remaining references to
+`openspec/specs` so the operator can finish the sweep.
+
 OpenSpec archive-tail uses the canonical dated destination
 `openspec/changes/archive/YYYY-MM-DD-<slug>/` with a valid ISO calendar date.
 The exact undated `archive/<slug>/` form remains a legacy fallback only when no

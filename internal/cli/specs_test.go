@@ -282,3 +282,104 @@ func TestRootHelpAnnouncesTheSpecsFamily(t *testing.T) {
 		t.Errorf("root help does not announce the specs family: %q", stdout)
 	}
 }
+
+// `ai-specs specs migrate-to-odd` (specs-migrate-to-odd T2/T4, S1/S2/S4).
+
+func migrateCLIRepo(t *testing.T, domains ...string) string {
+	t.Helper()
+	root := t.TempDir()
+	files := map[string]string{"ai-specs/ai-specs.toml": "[recipes.plan-build-flow]\nenabled = true\n\n" +
+		"[recipes.plan-build-flow.config]\nmode = \"odd\"\n"}
+	for _, d := range domains {
+		files["openspec/specs/"+d+"/spec.md"] = "# " + d + "\n"
+	}
+	for rel, text := range files {
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestSpecsMigrateToOddDryRunListsMovesAndWritesNothing(t *testing.T) {
+	root := migrateCLIRepo(t, "alpha", "beta")
+
+	code, stdout, stderr := runSpecsCLI(t, "specs", "migrate-to-odd", "--root", root, "--dry-run")
+
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q; want 0/empty", code, stderr)
+	}
+	want := "alpha: moved (dry-run)\nbeta: moved (dry-run)\n"
+	if stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+	if strings.Contains(stdout, root) {
+		t.Error("output must not print absolute paths")
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd")); err == nil {
+		t.Error("dry-run created the odd tree")
+	}
+}
+
+func TestSpecsMigrateToOddMovesThenReportsReferences(t *testing.T) {
+	root := migrateCLIRepo(t, "alpha")
+	if err := os.WriteFile(filepath.Join(root, "NOTES.md"), []byte("openspec/specs\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr := runSpecsCLI(t, "specs", "migrate-to-odd", "--root="+root, "--domain", "alpha")
+
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q", code, stderr)
+	}
+	if want := "alpha: moved\nremaining reference to openspec/specs: NOTES.md: 1\n"; stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd", "specs", "alpha", "spec.md")); err != nil {
+		t.Errorf("not moved: %v", err)
+	}
+}
+
+func TestSpecsMigrateToOddConflictAndRefusalExitOne(t *testing.T) {
+	root := migrateCLIRepo(t, "alpha")
+	if err := os.MkdirAll(filepath.Join(root, "odd", "specs", "alpha"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "odd", "specs", "alpha", "spec.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr := runSpecsCLI(t, "specs", "migrate-to-odd", "--root", root)
+	if code != 1 || !strings.Contains(stdout, "alpha: conflict") || !strings.Contains(stderr, "nothing was moved") {
+		t.Errorf("conflict: exit = %d, stdout = %q, stderr = %q", code, stdout, stderr)
+	}
+
+	code, _, stderr = runSpecsCLI(t, "specs", "migrate-to-odd", "--root", t.TempDir())
+	if code != 1 || !strings.Contains(stderr, "manifest") {
+		t.Errorf("refusal: exit = %d, stderr = %q", code, stderr)
+	}
+}
+
+func TestSpecsMigrateToOddUsage(t *testing.T) {
+	code, stdout, _ := runSpecsCLI(t, "specs", "migrate-to-odd", "--help")
+	if code != 0 || !strings.Contains(stdout, "Usage: ai-specs specs migrate-to-odd") {
+		t.Errorf("--help: exit = %d, stdout = %q", code, stdout)
+	}
+	code, _, stderr := runSpecsCLI(t, "specs", "migrate-to-odd", "--bogus")
+	if code != 2 || !strings.Contains(stderr, "unknown flag: --bogus") || !strings.Contains(stderr, "specs migrate-to-odd --help") {
+		t.Errorf("unknown flag: exit = %d, stderr = %q", code, stderr)
+	}
+	code, _, stderr = runSpecsCLI(t, "specs", "migrate-to-odd", "--domain")
+	if code != 2 {
+		t.Errorf("--domain without value: exit = %d, stderr = %q", code, stderr)
+	}
+	// PRESERVE: the family help lists the new verb next to promote.
+	code, stdout, _ = runSpecsCLI(t, "specs", "--help")
+	if code != 0 || !strings.Contains(stdout, "promote <slug>") || !strings.Contains(stdout, "migrate-to-odd") {
+		t.Errorf("family help: exit = %d, stdout = %q", code, stdout)
+	}
+}

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]` renames canonical
+  spec domains from `openspec/specs/` to `odd/specs/` as a pure rename. It requires plan-build-flow
+  `mode = "odd"`, is idempotent, refuses on a domain present in both trees without moving anything,
+  and reports the remaining live references to `openspec/specs`.
+
 ## [0.30.4] — 2026-12-01
 
 ### Fixed
