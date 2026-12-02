@@ -29,3 +29,4 @@
 
 - **L1** — Robert: "Después, con development ya incluyendo #659 y #660, corre specs migrate-to-odd sobre los dominios restantes en su propia rama y abre su PR a development (renombre puro; recuerda que al declarar los deltas que pida R-a no se edita contenido de specs; si el PR toca assets embebidos, regenera bin/SHA256SUMS en el mismo PR). NO mergees ese PR de migración: queda para autorización aparte."
 - **L2** — Sized from the dry run before the move: 52 domains under `openspec/specs/`, none conflicting with the 3 already in `odd/specs/`.
+- **L3** — The sweep broke two docs-contract tests that read `openspec/specs/vcs-pr-flow/spec.md` by path (`internal/gates/docs_contract_test.go`). The helper now follows the tree to `odd/specs/vcs-pr-flow/spec.md`, exactly as the T12 change did for plan-build-flow; no spec content changed.
