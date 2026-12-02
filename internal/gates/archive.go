@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"ai-specs.dev/ai-specs/internal/planbuild"
 )
 
 var datedArchiveRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-(.+)$`)
@@ -158,7 +160,15 @@ func archiveWithContent(candidate string, present bool) (string, bool, []string)
 // archived.md marker `changes archive` writes for a delta-less change.
 func archiveHoldsChange(folder string) bool {
 	return isFile(filepath.Join(folder, "tasks.md")) ||
-		isFile(filepath.Join(folder, "archived.md")) || hasSpecDelta(folder)
+		archiveMarkerPresent(folder) || hasSpecDelta(folder)
+}
+
+// archiveMarkerPresent accepts archived.md as proof the folder holds the change
+// when the file has content. Nothing parses it: the manifest is a human record,
+// never a rule input.
+func archiveMarkerPresent(folder string) bool {
+	info, err := os.Stat(filepath.Join(folder, planbuild.ArchiveManifestName))
+	return err == nil && info.Size() > 0
 }
 
 // validArchiveDate is the exact YYYY-MM-DD form plus the calendar date.

@@ -125,11 +125,19 @@ func TestChangesArchiveMovesOnlyTheOddDeltaFolder(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit = %d, stderr = %q; want 0/empty", code, stderr)
 	}
-	if want := "changes archive: moved " + src + " to " + dst + "\n"; stdout != want {
-		t.Errorf("stdout = %q, want %q", stdout, want)
+	if want := "changes archive: moved " + src + " to " + dst + "\n"; !strings.HasPrefix(stdout, want) || !strings.Contains(stdout, "recorded the promoted delta of 1 domain(s)") {
+		t.Errorf("stdout = %q, want the move followed by the manifest line", stdout)
 	}
 	if _, err := os.Stat(src); !os.IsNotExist(err) {
 		t.Errorf("delta folder still present: %v", err)
+	}
+	// The archive is a manifest: the promoted delta is recorded, not copied.
+	if _, err := os.Stat(filepath.Join(dst, "specs")); !os.IsNotExist(err) {
+		t.Errorf("archived delta tree must be retired: %v", err)
+	}
+	manifest, ok := planbuild.ReadArchiveManifest(dst)
+	if !ok || manifest.Slug != "thing" || !manifest.Covers("capability") {
+		t.Fatalf("manifest = %+v, ok = %v", manifest, ok)
 	}
 	if _, err := os.Stat(dst); err != nil {
 		t.Errorf("archive folder missing: %v", err)
