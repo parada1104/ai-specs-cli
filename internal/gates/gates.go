@@ -28,7 +28,7 @@ type Result struct {
 	OK          bool
 	Blockers    []string
 	Notes       []string // refutations that could not be applied; never a blocker
-	Tier        string   // resolved tier; the raw option value when the check short-circuits
+	Tier        string   // resolved tier (openspec only, empty in odd); the raw option value when the check short-circuits
 	ArchivePath string   // inspected folder, empty when no archive resolved
 }
 
@@ -214,9 +214,9 @@ func baseOption(base []*string) *string {
 // content-provable archive (plan-build-openspec-odd-align I5/P4, S21).
 // S20 allows a change whose only artifact is a delta, and S21 makes the archive a
 // duty only of a change that carries a folder: a plan-only change owes nothing
-// there because the plan stays in odd/tasks/ as the permanent record, and a
-// change with no artifact at all is `none` and passes.
-// An empty change means the branch could not be paired.
+// there because the plan stays in odd/tasks/ as the permanent record.
+// ODD owns the plan and its size judgment: no tier is derived and the plan is
+// never read. An empty change means the branch could not be paired.
 // The mode is resolved by the caller, which is the same resolver the pre-tool-use
 // gate uses.
 func CheckPremergeOdd(repoRoot, change string,
@@ -226,12 +226,11 @@ func CheckPremergeOdd(repoRoot, change string,
 	change = planbuild.NormalizeChange(change)
 	if change == "" {
 		return Result{Blockers: []string{"ODD mode is active but the current branch cannot be " +
-			"resolved (detached HEAD), so no change can be paired"}, Tier: TierNone}
+			"resolved (detached HEAD), so no change can be paired"}}
 	}
 	changesBase := planbuild.ChangesBase(repoRoot, planbuild.ModeOdd)
 	folder := filepath.Join(changesBase, change)
 	active := isDir(folder)
-	validPlan := planbuild.PlanIsValid(repoRoot, change)
 
 	var blockers []string
 	if active {
@@ -252,17 +251,9 @@ func CheckPremergeOdd(repoRoot, change string,
 	if archive != "" {
 		blockers = append(blockers, oddParityBlockers(repoRoot, changesBase, archive)...)
 	}
-	// ODD computes the same three values as OpenSpec (S1/S2): the artifacts the
-	// change carries decide the tier, so a plan-only change is light, a plan plus
-	// a delta is standard, and only "neither" stays none.
-	resolved := tier.Derive(validPlan, planbuild.HasDelta(repoRoot, planbuild.ModeOdd, change))
 	refutations, notes := Refutations(repoRoot, planbuild.ModeOdd, change, baseOption(base))
 	blockers = append(blockers, refutations...)
-	archivePath := archive
-	if archivePath == "" && validPlan {
-		archivePath = planbuild.PlanPath(repoRoot, change)
-	}
-	return Result{OK: len(blockers) == 0, Blockers: blockers, Notes: notes, Tier: resolved, ArchivePath: archivePath}
+	return Result{OK: len(blockers) == 0, Blockers: blockers, Notes: notes, ArchivePath: archive}
 }
 
 // oddParityBlockers is the promotion parity of one odd change folder, refused when

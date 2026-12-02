@@ -22,7 +22,7 @@ func targetBaseFixture(t *testing.T, extra string) string {
 	gitTest(t, root, "config", "user.email", "target@example.invalid")
 	gitTest(t, root, "config", "user.name", "target")
 	flowWrite(t, root, "ai-specs/ai-specs.toml",
-		"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n"+extra)
+		"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"openspec\"\n"+extra)
 	flowWrite(t, root, "README.md", "base\n")
 	gitTest(t, root, "add", "-A")
 	gitTest(t, root, "commit", "-q", "-m", "base")
@@ -123,5 +123,18 @@ func TestChangesNextPrintsTheRecordedTarget(t *testing.T) {
 	}
 	if code, _, _ := runChangesCLI(t, "changes", "status", "--root", root); code != 0 {
 		t.Fatalf("status = %d, want the same facts", code)
+	}
+}
+
+// S6: openspec keeps reporting its tier in the plan line, and the explain names it.
+func TestChangesStatusKeepsTheTierInOpenspec(t *testing.T) {
+	root := targetBaseFixture(t, "")
+	code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root)
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "plan:     none (no artifacts), refutations: ") {
+		t.Fatalf("status = (%d, %q, %q), want the openspec tier in the plan line", code, stdout, stderr)
+	}
+	_, _, explain := runChangesCLI(t, "changes", "status", "--root", root, "--explain")
+	if !strings.Contains(explain, "changes status: plan.tier = none") {
+		t.Fatalf("explain %q does not name the openspec tier", explain)
 	}
 }

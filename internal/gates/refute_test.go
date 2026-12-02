@@ -297,8 +297,8 @@ func TestPremergeRefutationsReachTheGuardian(t *testing.T) {
 		root, base := refuteRepo(t, "go.mod")
 		commitPath(t, root, "go.mod", "build: bump a module")
 		result := CheckPremergeOdd(root, "thing", &base)
-		if result.OK || result.Tier != TierNone {
-			t.Fatalf("Result = %+v, want the none tier blocked by R-b", result)
+		if result.OK || result.Tier != "" {
+			t.Fatalf("Result = %+v, want a tierless verdict blocked by R-b", result)
 		}
 		if !strings.HasPrefix(joinedBlockers(result.Blockers), "R-b:") {
 			t.Fatalf("Blockers = %q, want one R-b blocker", result.Blockers)

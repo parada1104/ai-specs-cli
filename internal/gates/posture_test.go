@@ -170,7 +170,7 @@ func TestR3FiresOverTheLineThreshold(t *testing.T) {
 	root := postureRepo(t, postureManifest(""), nil)
 	commitLines(t, root, "internal/gates/big.go", 1001)
 
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if !merge.SizeKnown || merge.Lines != 1001 || merge.Modules != 1 {
 		t.Fatalf("merge facts = %+v, want 1001 lines over 1 module", merge)
@@ -192,7 +192,7 @@ func TestR3FiresOverTheModuleThreshold(t *testing.T) {
 	for _, module := range []string{"alpha", "beta", "gamma", "delta", "epsilon", "zeta"} {
 		commitLines(t, root, module+"/main.go", 1)
 	}
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if merge.Modules != 6 || merge.Lines != 6 {
 		t.Fatalf("merge facts = %+v, want 6 lines over 6 modules", merge)
@@ -213,7 +213,7 @@ func TestR3CountsProductPathsOnly(t *testing.T) {
 	commitLines(t, root, "odd/tasks/notes.md", 1500)
 	commitLines(t, root, "openspec/changes/other/specs/spec.md", 1500)
 	commitLines(t, root, "internal/gates/small.go", 5)
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if !merge.SizeKnown || merge.Lines != 5 || merge.Modules != 1 {
 		t.Fatalf("merge facts = %+v, want the planning trees excluded from the count", merge)
@@ -226,7 +226,7 @@ func TestR3CountsProductPathsOnly(t *testing.T) {
 	// rule reaches it either.
 	planningOnly := postureRepo(t, postureManifest(""), nil)
 	commitLines(t, planningOnly, "odd/tasks/notes.md", 1500)
-	planningFacts := WriteFactsFor(planningOnly, planbuild.ModeOdd, "thing", "")
+	planningFacts := WriteFactsFor(planningOnly, planbuild.ModeOpenspec, "thing", "")
 	if refutations := planningFacts.MergeRefutations(MergeFactsFor(planningOnly, planningFacts),
 		DefaultThresholds); len(refutations) != 0 {
 		t.Fatalf("refutations = %v, want none for a planning-only worktree", refutations)
@@ -237,7 +237,7 @@ func TestR3CountsProductPathsOnly(t *testing.T) {
 func TestR3HonoursTheProjectThresholds(t *testing.T) {
 	raising := postureRepo(t, postureManifest("risk_thresholds = { lines = 2000 }\n"), nil)
 	commitLines(t, raising, "internal/gates/big.go", 1200)
-	raisingFacts := WriteFactsFor(raising, planbuild.ModeOdd, "thing", "")
+	raisingFacts := WriteFactsFor(raising, planbuild.ModeOpenspec, "thing", "")
 	raisingMerge := MergeFactsFor(raising, raisingFacts)
 	if got := raisingFacts.MergeRefutations(raisingMerge, LoadPosture(raising).Thresholds); len(got) != 0 {
 		t.Fatalf("refutations = %v, want the raised threshold to silence R3", got)
@@ -245,7 +245,7 @@ func TestR3HonoursTheProjectThresholds(t *testing.T) {
 
 	lowering := postureRepo(t, postureManifest("risk_thresholds = { lines = 10 }\n"), nil)
 	commitLines(t, lowering, "internal/gates/small.go", 20)
-	loweringFacts := WriteFactsFor(lowering, planbuild.ModeOdd, "thing", "")
+	loweringFacts := WriteFactsFor(lowering, planbuild.ModeOpenspec, "thing", "")
 	loweringMerge := MergeFactsFor(lowering, loweringFacts)
 	if fired := postureRefutation(loweringFacts.MergeRefutations(loweringMerge,
 		LoadPosture(lowering).Thresholds), "R3"); fired == nil {
@@ -261,7 +261,7 @@ func TestR4FiresOnADeletedHighRiskPathWithoutAPlan(t *testing.T) {
 	gitRun(t, root, "rm", "-q", "internal/api/http.go")
 	gitRun(t, root, "commit", "-q", "-m", "remove the endpoint")
 
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if strings.Join(merge.Removed, ",") != "internal/api/http.go" {
 		t.Fatalf("merge facts = %+v, want the deleted high-risk path", merge)
@@ -281,12 +281,12 @@ func TestR4StaysSilentWhenTheChangeCarriesAPlan(t *testing.T) {
 	root := postureRepo(t, postureManifest("high_risk_paths = [\"internal/api/**\"]\n"),
 		map[string]string{"internal/api/http.go": "package api\n"})
 	gitRun(t, root, "rm", "-q", "internal/api/http.go")
-	writeFile(t, filepath.Join(root, "odd", "tasks", "thing.md"), posturePlan(""+
+	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), posturePlan(""+
 		"- **S1: PASS** — `go test ./...`, exit 0\n"))
 	gitRun(t, root, "add", "-A")
 	gitRun(t, root, "commit", "-q", "-m", "remove the endpoint with its plan")
 
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	if !facts.HasPlan {
 		t.Fatal("the fixture carries no plan, so the case proves nothing")
 	}
@@ -319,12 +319,12 @@ func postureTwoSpecPlan(verify string) string {
 // verification grader the guardian reads.
 func TestR5FiresOnAPlanWhoseSpecsCarryNoVerification(t *testing.T) {
 	root := postureRepo(t, postureManifest(""), nil)
-	writeFile(t, filepath.Join(root, "odd", "tasks", "thing.md"), postureTwoSpecPlan(
+	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), postureTwoSpecPlan(
 		"- **S1: PASS** — `go test ./...`, exit 0\n"))
 	gitRun(t, root, "add", "-A")
 	gitRun(t, root, "commit", "-q", "-m", "plan: thing with a spec and no row for it")
 
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if merge.Specs != 2 {
 		t.Fatalf("merge facts = %+v, want the two declared S#", merge)
@@ -345,12 +345,12 @@ func TestR5FiresOnAPlanWhoseSpecsCarryNoVerification(t *testing.T) {
 
 func TestR5StaysSilentWhenTheRowsCarryCommands(t *testing.T) {
 	root := postureRepo(t, postureManifest(""), nil)
-	writeFile(t, filepath.Join(root, "odd", "tasks", "thing.md"), posturePlan(
+	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), posturePlan(
 		"- **S1: PASS** — `go test ./...`, exit 0\n"))
 	gitRun(t, root, "add", "-A")
 	gitRun(t, root, "commit", "-q", "-m", "plan: thing")
 
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if len(merge.Verification) != 0 {
 		t.Fatalf("verification = %v, want no gap for a covered plan", merge.Verification)
@@ -423,7 +423,7 @@ func TestMergeNotesAnUnmeasurableSize(t *testing.T) {
 	gitRun(t, root, "add", "-A")
 	gitRun(t, root, "commit", "-q", "-m", "asset: a binary")
 
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if !merge.SizeKnown {
 		t.Fatal("size is unknown for a numstat git answered")
@@ -446,12 +446,46 @@ func TestR3CountsUnmeasuredPathsTowardModules(t *testing.T) {
 	}
 	gitRun(t, root, "add", "-A")
 	gitRun(t, root, "commit", "-q", "-m", "assets")
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if merge.Modules != 6 || len(merge.Unmeasured) != 6 {
 		t.Fatalf("merge facts = %+v, want 6 unmeasured paths over 6 modules", merge)
 	}
 	if postureRefutation(facts.MergeRefutations(merge, DefaultThresholds), "R3") == nil {
 		t.Fatal("a binary-only change over the module threshold escaped R3")
+	}
+}
+
+// S3/S5: R3, R4 and R5 are openspec `none`-change mechanics. In odd the same diffs
+// that fire them in openspec collect no merge fact, refute nothing and say nothing:
+// the plan is never parsed and no size note is owed.
+func TestNoMergeRuleAppliesInOddMode(t *testing.T) {
+	root := postureRepo(t, postureManifest("high_risk_paths = [\"internal/api/**\"]\n"),
+		map[string]string{"internal/api/http.go": "package api\n"})
+	gitRun(t, root, "rm", "-q", "internal/api/http.go")
+	gitRun(t, root, "commit", "-q", "-m", "remove the endpoint")
+	commitLines(t, root, "internal/gates/big.go", 1001)
+	// A plan that R5 would refuse in openspec: a declared S# and no verification row.
+	writeFile(t, filepath.Join(root, "odd", "tasks", "thing.md"), postureTwoSpecPlan(
+		"- **S1: PASS** — `go test ./...`, exit 0\n"))
+	gitRun(t, root, "add", "-A")
+	gitRun(t, root, "commit", "-q", "-m", "plan: thing")
+
+	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "")
+	merge := MergeFactsFor(root, facts)
+	if merge.Specs != 0 || len(merge.Verification) != 0 || len(merge.Removed) != 0 || merge.SizeKnown {
+		t.Fatalf("merge facts = %+v, want none collected in odd mode", merge)
+	}
+	if refutations := facts.MergeRefutations(merge, DefaultThresholds); len(refutations) != 0 {
+		t.Fatalf("refutations = %v, want none in odd mode", refutations)
+	}
+	// Even with every fact handed in, the odd rules stay silent.
+	loud := MergeFacts{Lines: 5000, Modules: 9, SizeKnown: true, Specs: 2,
+		Verification: []string{"verification is missing a row for S2"}, Removed: []string{"internal/api/http.go"}}
+	if refutations := facts.MergeRefutations(loud, DefaultThresholds); len(refutations) != 0 {
+		t.Fatalf("refutations = %v, want none in odd mode", refutations)
+	}
+	if notes := facts.MergeNotes(MergeFacts{}); len(notes) != 0 {
+		t.Fatalf("notes = %v, want no R3 note in odd mode", notes)
 	}
 }

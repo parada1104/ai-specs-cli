@@ -93,7 +93,7 @@ func TestArtifactScopeGateFlow(t *testing.T) {
 	t.Run("the default scope grades the superproject as before", func(t *testing.T) {
 		super, _ := scopeSuperFlow(t, "")
 		stdout, stderr, code := flowRun(t, bin, super, flowEvent(super, "src/tool.go"), "plan-build-gate", "--explain")
-		want := "plan-build-gate: tier none; refutations none\n"
+		want := "plan-build-gate: refutations none\n"
 		if code != 0 || stdout != "" || stderr != want {
 			t.Fatalf("explain = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 		}

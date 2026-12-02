@@ -148,7 +148,8 @@ func (r Refutation) String() string { return r.Rule + ": " + r.Message }
 
 // Verdict is the one decision of a pending write.
 type Verdict struct {
-	// Tier is the tier the artifacts infer, never a declared one.
+	// Tier is the tier the artifacts infer, never a declared one. It is openspec
+	// vocabulary: odd mode derives none and leaves it empty.
 	Tier string
 	// Blockers are the refutations the facts prove.
 	Blockers []Refutation
@@ -177,9 +178,12 @@ func (v Verdict) Rules() string {
 
 // Verdict decides the pending write from its facts alone.
 func (f WriteFacts) Verdict() Verdict {
-	verdict := Verdict{Tier: tier.None}
-	if f.Change != "" {
-		verdict.Tier = tier.Derive(f.HasPlan, f.HasDelta)
+	verdict := Verdict{}
+	if f.Mode != planbuild.ModeOdd {
+		verdict.Tier = tier.None
+		if f.Change != "" {
+			verdict.Tier = tier.Derive(f.HasPlan, f.HasDelta)
+		}
 	}
 	verdict.Notes = f.notes()
 	verdict.Blockers = append(f.canonicalSpecBlockers(), f.highRiskBlockers()...)

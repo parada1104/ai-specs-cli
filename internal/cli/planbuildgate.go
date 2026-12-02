@@ -30,7 +30,7 @@ package cli
 // error: no fact proves a refutation, so the write is allowed.
 //
 // The merge-time guardian is separate and unchanged; this host only reads the
-// same tier derivation and the same refutation rules.
+// same refutation rules (and, in openspec, the same tier derivation).
 
 import (
 	"bufio"
@@ -61,9 +61,10 @@ const (
 const planBuildGateUsage = `Usage: ai-specs plan-build-gate [--explain]
 
 Pre-tool-use hook: read one hook event (JSON) on stdin and grade the write. In
-both modes the gate infers the change tier from the artifacts that exist (no
-plan and no delta = none, either one = light, both = standard) and refuses only
-when an objective refutation is proven: R1 a canonical spec (odd/specs/ or
+openspec mode the gate infers the change tier from the artifacts that exist (no
+plan and no delta = none, either one = light, both = standard); odd mode derives
+no tier and never reads the plan. In both modes it refuses only when an
+objective refutation is proven: R1 a canonical spec (odd/specs/ or
 openspec/specs/) written without its delta, R2 a project-declared high-risk path
 without the evidence the project requires. Every refusal names the rule,
 the fact and the exits. No plan, declaration or authorization is required for a
@@ -87,8 +88,8 @@ ai-specs/ai-specs.toml: "auto" (default), "odd" or "openspec". "auto" resolves
 "openspec" otherwise. An explicit mode wins over the inference.
 
 Options:
-  --explain           Also report the inferred tier and the rules that fired,
-                      or that the target is not graded at all
+  --explain           Also report the rules that fired (and, in openspec mode,
+                      the inferred tier), or that the target is not graded at all
   --help, -h          Show this help
 
 Exit codes:
@@ -167,7 +168,12 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		tool = "edit"
 	}
 	if explain {
-		fmt.Fprintf(stderr, "%s: tier %s; refutations %s\n", planBuildGateName, verdict.Tier, verdict.Rules())
+		// Odd derives no tier, so its explanation names the refutations alone.
+		tierPart := ""
+		if verdict.Tier != "" {
+			tierPart = "tier " + verdict.Tier + "; "
+		}
+		fmt.Fprintf(stderr, "%s: %srefutations %s\n", planBuildGateName, tierPart, verdict.Rules())
 	}
 	for _, note := range verdict.Notes {
 		fmt.Fprintf(stderr, "%s: note: %s\n", planBuildGateName, note)
