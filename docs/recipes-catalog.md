@@ -68,6 +68,7 @@ never touches the foundational layer.
 | [`tdd-flow`](#tdd-flow) | Foundational | Red-green-refactor with a configurable test command | `test-runner` | — | `test_command` |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface | `ui-browser-testing` | — | `ui_test_command`, `ui_smoke_command`, `playwright_config` |
 | [`playwright-mcp`](#playwright-mcp) | Specific | Exploratory browser automation via `@playwright/mcp` (add-on) | — (augments base) | `playwright` | — (override via `[mcp.playwright]`) |
+| [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
 | [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Install and configure the local OpenProject provider | — | `jinna` | OpenProject env references |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
@@ -196,6 +197,60 @@ enabled = true
 
 [recipes.playwright-mcp]
 enabled = true
+```
+
+## mcp-gateway
+
+**Opt-in MCP gateway entry for Executor or Composio.** Materializes exactly one
+standard `[mcp.<server_name>]` http entry, computed by the CLI from the recipe
+config and rendered by the normal per-agent MCP renderer. **Nothing is enabled by
+default**: a project that does not enable `[recipes.mcp-gateway]` gets unchanged
+generated files.
+
+- **Provides:** skill `mcp-gateway`; the MCP entry is computed, not a preset.
+- **Config:**
+
+| Key | Required | Default | Meaning |
+|-----|----------|---------|---------|
+| `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio` or `custom` |
+| `url` | no | per provider | MCP endpoint; mandatory for `custom` |
+| `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
+| `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
+
+- **Providers:**
+
+| Provider | Default URL | Header |
+|----------|-------------|--------|
+| `executor` (local) | `http://127.0.0.1:4312/mcp` | `Authorization: Bearer ${<auth_env>}` (optional) |
+| `executor-cloud` | `https://mcp.executor.sh/mcp` | `Authorization: Bearer ${<auth_env>}` (required) |
+| `composio` | `https://connect.composio.dev/mcp` | `x-consumer-api-key: ${<auth_env>}` (required) |
+| `custom` | none (set `url`) | `Authorization: Bearer ${<auth_env>}` (optional) |
+
+- **Credentials (by name only):** Executor — personal access token (Cloud or
+  self-host) or the Local server key; self-host endpoint is `<host>/mcp` (use
+  `custom`). Composio — consumer key `ck_...` from Dashboard → For You → AI
+  Clients (browser OAuth is also possible).
+- **Behavior:** a hand-written `[mcp.<server_name>]` in the manifest wins and the
+  skip is reported; disabling the recipe removes only the entry sync manages;
+  `ai-specs doctor` warns when `auth_env` is missing or empty in `ai-specs.env`.
+- **Manual equivalent (no recipe):**
+
+```toml
+[mcp.gateway]
+type = "http"
+url = "https://connect.composio.dev/mcp"
+headers = { "x-consumer-api-key" = "${COMPOSIO_CONSUMER_KEY}" }
+```
+
+- **Full README:** [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md)
+
+```toml
+[recipes.mcp-gateway]
+enabled = true
+
+[recipes.mcp-gateway.config]
+provider = "composio"
+auth_env = "COMPOSIO_CONSUMER_KEY"
 ```
 
 ## jinna-mcp-recipe

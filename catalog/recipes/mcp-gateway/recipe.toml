@@ -1,0 +1,40 @@
+[recipe]
+id = "mcp-gateway"
+name = "MCP Gateway"
+description = "Opt-in MCP gateway entry (Executor or Composio) materialized as one standard [mcp.<server_name>] http server"
+version = "1.0.0"
+author = "ai-specs"
+license = "MIT"
+tags = ["mcp", "gateway"]
+
+[config.provider]
+required = true
+type = "string"
+default = "executor"
+enum = ["executor", "executor-cloud", "composio", "custom"]
+help_text = "Gateway provider: executor (local), executor-cloud, composio, or custom (requires url)."
+
+[config.url]
+required = false
+type = "string"
+help_text = "MCP endpoint URL. Optional: the provider supplies a default; mandatory for custom."
+
+[config.auth_env]
+required = false
+type = "string"
+validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
+help_text = "NAME of the environment variable holding the credential. The value lives in ai-specs.env, never in the manifest."
+
+[config.server_name]
+required = false
+type = "string"
+default = "gateway"
+validation = { regex = "^[A-Za-z0-9][A-Za-z0-9_.-]*$" }
+help_text = "Name of the generated [mcp.<server_name>] entry."
+
+[provides]
+skills = [{ id = "mcp-gateway", source = "bundled" }]
+
+[[provides.docs]]
+source = "README.md"
+target = "ai-specs/recipes/mcp-gateway/README.md"

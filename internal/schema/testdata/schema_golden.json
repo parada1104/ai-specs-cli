@@ -445,6 +445,85 @@
    "templates": [],
    "version": "1.0.0"
   },
+  "catalog/recipes/mcp-gateway/recipe.toml": {
+   "author": "ai-specs",
+   "brief": null,
+   "capabilities": [],
+   "cli_deps": [],
+   "commands": [],
+   "config": {
+    "extra": {},
+    "fields": {
+     "auth_env": {
+      "default": null,
+      "enum": null,
+      "help_text": "NAME of the environment variable holding the credential. The value lives in ai-specs.env, never in the manifest.",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Za-z_][A-Za-z0-9_]*$"
+      }
+     },
+     "provider": {
+      "default": "executor",
+      "enum": [
+       "executor",
+       "executor-cloud",
+       "composio",
+       "custom"
+      ],
+      "help_text": "Gateway provider: executor (local), executor-cloud, composio, or custom (requires url).",
+      "type": "string",
+      "validation": {}
+     },
+     "server_name": {
+      "default": "gateway",
+      "enum": null,
+      "help_text": "Name of the generated [mcp.<server_name>] entry.",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      }
+     },
+     "url": {
+      "default": null,
+      "enum": null,
+      "help_text": "MCP endpoint URL. Optional: the provider supplies a default; mandatory for custom.",
+      "type": "string",
+      "validation": {}
+     }
+    },
+    "tables": {}
+   },
+   "conflicts_with": [],
+   "description": "Opt-in MCP gateway entry (Executor or Composio) materialized as one standard [mcp.<server_name>] http server",
+   "docs": [
+    {
+     "source": "README.md",
+     "target": "ai-specs/recipes/mcp-gateway/README.md"
+    }
+   ],
+   "hooks": [],
+   "id": "mcp-gateway",
+   "init": null,
+   "license": "MIT",
+   "mcp": [],
+   "name": "MCP Gateway",
+   "runtime_hooks": [],
+   "skills": [
+    {
+     "id": "mcp-gateway",
+     "path": "",
+     "source": "bundled",
+     "url": ""
+    }
+   ],
+   "tags": [
+    "mcp",
+    "gateway"
+   ],
+   "templates": [],
+   "version": "1.0.0"
+  },
   "catalog/recipes/plan-build-flow/recipe.toml": {
    "author": "ai-specs",
    "brief": {
