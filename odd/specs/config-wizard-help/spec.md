@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define recipe-configuration help behavior: valid questionary prompting for MCP
+Define recipe-configuration help behavior: native hidden-input and select prompting for MCP
 environment variables, curated how-to-get guidance for known env vars, `boolean`
 type normalization, and `help_text` exposure for catalog config fields.
 

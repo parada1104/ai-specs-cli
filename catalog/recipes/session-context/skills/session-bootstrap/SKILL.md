@@ -3,8 +3,8 @@ name: session-bootstrap
 description: >
   Concise session bootstrap. Trigger: at the start of a new session when the
   active user request, card, or change is unclear. Resolves focus from the
-  memory capability first, then the runtime brief, and only checks the tracker
-  capability when gaps or contradictions remain.
+  memory capability first, then the runtime brief, then consults the tracker
+  capability (mandatory when one is bound and the change is new or ambiguous).
 license: MIT
 metadata:
   author: ai-specs

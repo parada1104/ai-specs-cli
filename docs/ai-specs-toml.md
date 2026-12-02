@@ -466,7 +466,8 @@ Layout (app secrets stay separate from harness secrets):
 | Project-root `.env` | Application-owned — **never** written by ai-specs. |
 
 After scaffold the CLI runs `direnv allow` on the project root when `direnv` is
-available (TTY flows may offer opt-in install). Agents resolve MCP `$VAR` from
+available. When it is missing, the CLI prints the install command and never runs
+a package manager for it. Agents resolve MCP `$VAR` from
 the process environment — use a direnv-hooked shell, or set the same vars in the
 IDE environment. Secrets are never inlined into agent MCP JSON.
 

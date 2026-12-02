@@ -5,7 +5,8 @@
 Define the output-verbosity contract shared by `ai-specs sync` and
 `ai-specs sync-agent`: compact per-step output by default, full detail under
 `--verbose`, and the errexit and temporary-file safety rules of the `run_step`
-helper in `lib/sync.sh` and `lib/sync-agent.sh`.
+helper in `internal/sync/step.go` (`runStep`) shared by the native `sync` and
+`sync-agent` runners.
 
 ## Requirements
 

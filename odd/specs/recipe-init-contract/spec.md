@@ -122,7 +122,7 @@ The slash command `/recipe-init <id>` SHALL invoke `ai-specs recipe init <id>` v
 
 ### Requirement: Read-only init runtime
 
-The `ai-specs recipe init` shell command and `lib/_internal/recipe-init.py` SHALL remain read-only with respect to project state. Neither SHALL modify `ai-specs/ai-specs.toml`, materialize primitives, nor invoke `sync`. All writes SHALL be performed by the agent following the `init.md` contract, subject to human review.
+The `ai-specs recipe init` verb (the Go `internal/recipe/init.go`) SHALL remain read-only with respect to project state. Neither SHALL modify `ai-specs/ai-specs.toml`, materialize primitives, nor invoke `sync`. All writes SHALL be performed by the agent following the `init.md` contract, subject to human review.
 
 #### Scenario: Init command does not modify manifest
 

@@ -106,8 +106,8 @@ installer on an interactive TTY.
 ## session-context
 
 **Tool-agnostic session-start discipline.** Resolves the active focus from the
-`memory` capability first, then the runtime brief (`AGENTS.md`), and only
-cross-checks the `tracker` when gaps or contradictions remain. Bundles the
+`memory` capability first, then the runtime brief (`AGENTS.md`), and
+cross-checks the `tracker` on every session bootstrap. Bundles the
 canonical conflict-resolution policy used when context sources disagree. Catches
 referential ambiguity ("siguiente card", "continuar", "apply" without a named
 change) and asks one concrete question instead of guessing.

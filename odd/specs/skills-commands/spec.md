@@ -7,8 +7,8 @@ Define the `ai-specs skills` command surface (`add`, `list`, `remove`), the
 handling. The commands operate on the `[[deps]]` manifest entries and the
 project's `ai-specs/skills/` directory.
 
-Implemented by `lib/skills.sh`, `lib/skills-add.sh`, `lib/skills-list.sh`, and
-`lib/skills-remove.sh`, dispatched from `bin/ai-specs`.
+Implemented natively in Go by `internal/cli/skills.go`, dispatched from the
+`ai-specs` binary.
 
 ## Terminology
 

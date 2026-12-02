@@ -79,8 +79,11 @@ creation until the change's plan parses (`openspec/changes/<slug>/tasks.md` with
 `## Specs` and `## Tasks`, plus `## Log` with `L1` from `standard` up) or, for a
 change that carries only a delta, until that delta exists, and until the plan and
 the delta are committed on the review branch and contributed by the change's own
-diff. `proposal.md`, `design.md` and `verify-report.md` are accepted and honoured
-when present and are never required. A change that derives `none` creates no folder
+diff. `proposal.md` and `design.md` are accepted and honoured when present and are
+never required. In `openspec` mode a `standard` change whose plan has no
+`## Verification` section is blocked by the pre-archive gate and the pre-merge guardian until a dedicated
+`verify-report.md` exists;
+`odd` mode never needs it. A change that derives `none` creates no folder
 and owes no artifact here. In `odd` mode the gate SHALL NOT require a plan: a PR
 waits only until the change's deltas are promoted and archived and the objective
 refutations pass.

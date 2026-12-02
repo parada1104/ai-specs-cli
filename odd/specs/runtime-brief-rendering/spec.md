@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Define how `agents-render.py` composes a rich `AGENTS.md` runtime brief from `[project]`,
+Define how the native renderer (`internal/sync/agentsrender.go`) composes a rich `AGENTS.md` runtime brief from `[project]`,
 `[agents]`, a `[brief]` table, and structured fields supplied via `--resolved-config` JSON.
 This spec covers the new capability introduced by Option C-2.
 
 ## Non-Goals
 
 - Removing the `--preserve-if-runtime-brief` escape hatch (it remains permanent).
-- Auto-invoke table in AGENTS.md (handled by skill-sync / SKILL.md frontmatter).
+- A skill index or auto-invoke table in AGENTS.md (none is rendered; skills reach agents through the skills fan-out).
 
 ---
 ## Requirements

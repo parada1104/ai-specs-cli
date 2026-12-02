@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Read-only inventory and classification of legacy rule files into the ai-specs target model. Produces an advisory migration plan. No files are written by the Python helper; only the agent writes the plan.
+Read-only inventory and classification of legacy rule files into the ai-specs target model. Produces an advisory migration plan. No files are written by the scanner (`internal/rulesaudit`); only the agent writes the plan.
 
 ## Requirements
 
@@ -170,7 +170,7 @@ The `/rules-audit` Markdown command MUST be distributed to all harnesses that us
 
 ### Requirement: skills-as-rules.md correction
 
-The `bundled-commands/skills-as-rules.md` file MUST be corrected to remove the stale AGENTS.md auto-invoke table claim and align to runtime-brief reality, with a link to `/rules-audit`.
+The `bundled-commands/skills-as-rules.md` file MUST be corrected to remove the stale AGENTS.md auto-invoke table claim and align to runtime-brief reality, with a link to `/rules-audit`. `AGENTS.md` renders no skill index, so the file MUST NOT claim a skill appears in `AGENTS.md` nor tell the reader to grep `AGENTS.md` for it; verification goes through `ai-specs skills validate`.
 
 #### Scenario: Stale claim removed
 
@@ -183,3 +183,10 @@ The `bundled-commands/skills-as-rules.md` file MUST be corrected to remove the s
 - GIVEN the corrected `skills-as-rules.md`
 - WHEN a user reads the file
 - THEN it MUST include a reference or link to `/rules-audit` for batch migration
+
+#### Scenario: AGENTS.md skill-index claim removed
+
+- GIVEN the corrected `skills-as-rules.md`
+- WHEN a user reads the file
+- THEN it MUST NOT state that a skill appears in or is indexed by `AGENTS.md`
+- AND it MUST NOT instruct the reader to grep `AGENTS.md` for the new skill
