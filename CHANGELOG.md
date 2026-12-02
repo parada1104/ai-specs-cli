@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The recipe schema oracle (`internal/schema/testdata/schema_golden.json`) is regenerated from the Go
+  parser instead of the retired Python driver: `AI_SPECS_UPDATE_SCHEMA_GOLDEN=1 go test
+  ./internal/schema -run TestDifferentialAgainstPython`, with `TestGoldenEncodingIsCanonical` pinning
+  the committed bytes. `internal/schema/testdata/driver.py` is deleted; the bundle stopped being
+  reproducible when `lib/_internal/recipe_schema.py` was removed with `lib/`.
+
 ## [0.30.5] — 2026-12-02
 
 ### Added

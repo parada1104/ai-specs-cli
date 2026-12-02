@@ -4,10 +4,10 @@ package schema
 // implementation (lib/_internal/recipe_schema.py), whose validation error
 // strings are a FROZEN surface per docs/go-migration-parity-contract.md.
 //
-// The oracle outputs (testdata/driver.py, captured once) live in
-// testdata/schema_golden.json. Both sides emit the same canonical projection
-// of the parsed Recipe (or the exact error string); the test requires
-// byte-for-byte equality. No Python runs here.
+// The projected values live in testdata/schema_golden.json. The Go parser is
+// now the only implementation, so the bundle is regenerated from it (see
+// writeSchemaGolden) and the test asserts each record still matches. No Python
+// runs here.
 
 import (
 	"bytes"
@@ -207,7 +207,7 @@ func canonAnyMap(m map[string]any) any {
 	return out
 }
 
-// --- projection (mirrors proj() in testdata/driver.py byte-for-byte).
+// --- projection recorded in testdata/schema_golden.json.
 
 func projRecipe(r *Recipe) map[string]any {
 	// Python's ConfigField.enum is Optional[list]: absent -> None (null),
@@ -479,6 +479,10 @@ func TestDifferentialAgainstPython(t *testing.T) {
 			return os.Symlink(real, filepath.Join(dir, "prompts"))
 		},
 	}
+	if os.Getenv(updateGoldenEnv) != "" {
+		writeSchemaGolden(t, root, corpus, tempNames, setup)
+		return
+	}
 	fixtures, err := filepath.Glob(filepath.Join(root, "internal", "schema", "testdata", "fixtures", "*.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -601,4 +605,72 @@ func TestPyReprDepthCapGoOnly(t *testing.T) {
 	if !strings.Contains(err.Error(), "recursion depth") {
 		t.Errorf("depth-cap error = %.120q, want a recursion-depth message", err.Error())
 	}
+}
+
+// updateGoldenEnv regenerates the frozen oracle from the Go parser, which is
+// the only implementation left now that lib/_internal/recipe_schema.py is gone:
+//
+//	AI_SPECS_UPDATE_SCHEMA_GOLDEN=1 go test ./internal/schema -run TestDifferentialAgainstPython
+const updateGoldenEnv = "AI_SPECS_UPDATE_SCHEMA_GOLDEN"
+
+// writeSchemaGolden records every clean recipe and fixture exactly as the
+// differential test compares them, so a regeneration cannot claim a projection
+// the comparison would reject. It reuses canonicalJSON for the values (which is
+// what "byte-for-byte" means here) and only re-indents the result.
+func writeSchemaGolden(t *testing.T, root string, corpus []string, tempNames map[string]bool, setup map[string]func(t *testing.T, dir string) error) {
+	t.Helper()
+	clean := map[string]any{}
+	for _, path := range corpus {
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, err := LoadRecipeToml(path)
+		if err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		clean[filepath.ToSlash(rel)] = projRecipe(rec)
+	}
+
+	fixtures, err := filepath.Glob(filepath.Join(root, "internal", "schema", "testdata", "fixtures", "*.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(fixtures)
+	records := map[string]any{}
+	for _, fx := range fixtures {
+		name := filepath.Base(fx)
+		mode := "-"
+		goDir := ""
+		if tempNames[name] {
+			goDir = t.TempDir()
+			if fn := setup[name]; fn != nil {
+				if err := fn(t, goDir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mode = "temp:" + name
+		}
+		data, err := os.ReadFile(fx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tbl, err := toml.Parse(data)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		rec, verr := ValidateRecipeToml(tbl, goDir)
+		if verr != nil {
+			records[name] = map[string]any{"mode": mode, "ok": false, "error": verr.Error()}
+			continue
+		}
+		records[name] = map[string]any{"mode": mode, "ok": true, "recipe": projRecipe(rec)}
+	}
+
+	raw := encodeGolden(t, map[string]any{"clean": clean, "fixtures": records})
+	out := goldenPath(root)
+	if err := os.WriteFile(out, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("rewrote %s: %d clean recipes, %d fixtures", out, len(clean), len(records))
 }

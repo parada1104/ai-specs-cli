@@ -1323,7 +1323,10 @@ byte total, which moves with every legitimate gate change. **N13-version-stamps*
   detail and its cache directory segment under `cache/bin/worktree-gate/`;
   the rest of the path, check status and selftest result stay compared.
 - The other oracles are the same shape: `internal/*/testdata/*_golden.json`
-(frozen records captured once from the Python authority), `internal/cli/testdata/smoke_legacy.golden.json`
+(frozen records captured once from the Python authority — the Go parser is the only
+implementation left, so each bundle is now regenerated from it by an env-gated branch of
+the test that reads it, guarded by a test pinning the committed bytes),
+`internal/cli/testdata/smoke_legacy.golden.json`
 (17 pre-flip launcher records) and `tests/fixtures/init-{brief,native}/` (T3d,
 T3e).
 
