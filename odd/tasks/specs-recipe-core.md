@@ -43,3 +43,5 @@ L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar
 (conciliación semántica de los 55 dominios de odd/specs contra el código; cierre de la serie de Robert).
 Cierra con el marcador LISTO conciliar-specs-codigo.»
 L2: batch 2 of the sweep; T1-T2 land in one PR (`feat/specs-recipe-core`).
+
+L3 (evidence): PR #672 holds this change; `ai-specs gates premerge specs-recipe-core --root .` reads `premerge-guardian: OK`. One review slice, no merge.
