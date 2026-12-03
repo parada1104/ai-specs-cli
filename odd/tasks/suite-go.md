@@ -34,7 +34,21 @@ plan (`odd/tasks/suite-go-<n>-<area>.md`) and its own PR.
 - S11. Each batch SHALL be graded locally with the exact `pr-gate` workflow command, because the
   GitHub check is in `startup_failure` for an external cause.
 - S12. No batch SHALL be merged and no tag or release SHALL be created; each PR waits for
-  Robert's authorization.
+  Robert's authorization, except under the standing per-batch authorization once the six merge
+  criteria hold.
+- S13. Interactive coverage SHALL be mandatory for the hubs, the wizards and the TUI, because
+  testing them by hand is not an option. `tests/test_init_tui.py`, `tests/test_hub_tui.py` and
+  `tests/test_pty_harness.py` SHALL NOT be retired and SHALL NOT be converted to non-TTY tests:
+  they SHALL be ported to Go driving a real pseudo-terminal.
+- S14. The Go PTY harness SHALL live in `internal/blackbox` and SHALL provide a real
+  pseudo-terminal, staged keystrokes that wait for markers, per-run timeouts, and the
+  resume-after-consumed-needle correction the Python helper already had (a marker that arrives in
+  the same chunk as the previous one is consumed, not lost, and its stage still fires).
+- S15. The PTY harness SHALL NOT add a third-party dependency: `syscall` and the platform ioctls
+  on darwin and linux, with an explicit `t.Skip` on any platform without PTY support. If a
+  dependency ever becomes genuinely necessary, the work stops and Robert decides first.
+- S16. The six `recipe_add` `tty_*` tests, which never exercised an interactive path, SHALL gain
+  real PTY tests for the dependency-gate prompts they are named after.
 
 ## Census
 
@@ -110,20 +124,27 @@ reviewable. Route is inline unless a batch splits into genuinely independent uni
 
 | Batch | Area | Files | Plan | PR |
 |---|---|---|---|---|
-| 1 | Black-box harness + first ports | 7 | `suite-go-1-harness.md` | 1 |
-| 2 | Recipes and catalog | 13 | — | 2 |
-| 3 | Skills and deps | 11 | — | 3 |
-| 4 | Sync and render | 15 | — | 4 |
-| 5 | Init, hub, TUI | 5 | — | 5 |
-| 6 | Doctor and rules audit | 6 | — | 6 |
-| 7 | Worktree and gate | 11 | — | 7 |
-| 8 | Tracker and plan-build | 8 | — | 8 |
-| 9 | Provider recipes | 7 | — | 9 |
-| 10 | Install, upgrade, launcher | 15 | — | 10 |
-| 11 | Goldens, parity, evals, Python retirement | 9 | — | 11 |
+| 1 | Black-box harness + first ports | 7 | `suite-go-1-harness.md` | #691 |
+| 2 | Catalog and contract reads | 4 | `suite-go-2-catalog.md` | #692 |
+| 3 | Recipe lifecycle (config write, init, entrypoint parity) | 3 | `suite-go-3-recipes.md` | #693 |
+| 4 | Recipe add and configure | 2 | `suite-go-4-recipes.md` | #694 |
+| 5 | Recipe materialize (72 cases) | 1 | `suite-go-5-materialize.md` | #695 |
+| 6 | **PTY harness + the six `recipe_add` TTY paths** | 1 (+gap) | `suite-go-6-pty.md` | 6 |
+| 7 | `test_init_tui` (23 cases) | 1 | `suite-go-7-init-tui.md` | 7 |
+| 8 | `test_hub_tui` (15 cases) | 1 | `suite-go-8-hub-tui.md` | 8 |
+| 9 | Skills and deps | 11 | — | 9 |
+| 10 | Sync and render | 15 | — | 10 |
+| 11 | Doctor and rules audit | 6 | — | 11 |
+| 12 | Worktree and gate | 11 | — | 12 |
+| 13 | Tracker and plan-build | 8 | — | 13 |
+| 14 | Provider recipes | 7 | — | 14 |
+| 15 | Install, upgrade, launcher | 15 | — | 15 |
+| 16 | Goldens, parity, evals, Python retirement | 9 | — | 16 |
 
-Batch 11 closes S1: it retires `parity.py`, moves the goldens to Go corpus, deletes the Python
-harness, removes `python3` from `run.sh` and `validate.sh`, and deletes `openspec/` (S9).
+Batches 6-8 are the interactive layer and are deliberately sequenced right after batch 5, as
+Robert ordered (S13). Batch 16 closes S1: it retires `parity.py`, moves the goldens to Go corpus,
+deletes the Python harness, removes `python3` from `run.sh` and `validate.sh`, and deletes
+`openspec/` (S9).
 
 A batch that ports a Python test also **deletes** it in the same pull request. The Go test is the
 replacement, the Python suite does not execute at all today (see Baseline), and carrying 106
@@ -146,6 +167,10 @@ because the remaining unported tests still import them.
 | T10 | S2, S4 | Port `recipe_materialize` alone (1,430 lines, 72 cases) | worker | one |
 | T11 | S2, S4 | Port the batch-5 tests (`recipe_materialize`, split by class group across three files) | worker | one |
 | T12 | S2, S11, S12 | Grade locally, open PR 5 on `development`, merge when the six criteria hold | inline | one |
+| T13 | S13, S14, S15 | Go PTY harness in `internal/blackbox` (syscall, darwin/linux, skip elsewhere) | inline | one |
+| T14 | S14, S15 | Port `test_pty_harness.py` (the coalesced-chunk regression) and the six `recipe_add` TTY paths as real PTY tests | worker | one |
+| T15 | S13 | Port `test_init_tui.py` onto the PTY harness | worker | one |
+| T16 | S13 | Port `test_hub_tui.py` onto the PTY harness | worker | one |
 
 ## Coverage table
 
@@ -195,3 +220,15 @@ honest. Verified individually:
 
 No file was deleted in batch 1 on duplicate grounds. All seven were ported, and the Python
 sources were then removed because the Go tests replace them (see the roadmap note).
+
+L8 (verbatim, scope addition): «Requisito nuevo de Robert para el programa suite-go: la cobertura INTERACTIVA es obligatoria (hubs, wizards, TUI), porque probarlos a mano no es opción. Hoy la suite Python sí la tiene vía PTY: tests/test_init_tui.py (32) y tests/test_hub_tui.py (15) con _spawn_pty (y tests/test_pty_harness.py). Instrucciones: (1) esos ficheros NO se retiran ni se convierten a no-TTY: se portan con un harness PTY en Go dentro de internal/blackbox (pseudo-terminal real, envío de teclas por etapas con espera de marcadores, timeouts y la corrección de 'resume after consumed needle' que ya tenía el Python). Prefiere no añadir dependencias de terceros (posix_openpt/ioctl vía syscall en darwin/linux, con skip explícito en plataformas sin PTY); si de verdad hace falta una dependencia, detente y repórtamelo antes. (2) Cubre además el hueco que reportaste: los 6 tests 'TTY…' de recipe_add que nunca probaron la ruta interactiva → añade tests PTY reales para esos caminos. (3) Mete esto en el roadmap como lote(s) propio(s) y priorízalo justo después del lote 5. El criterio de merge vigente aplica igual.»
+
+L9 (correction to the census): the new requirement states `tests/test_init_tui.py` holds 32 cases.
+Measured here it holds **23** `def test_` in 711 lines, and `tests/test_hub_tui.py` holds **15** in
+488 lines, which matches. The 32 may count subtests or include the `render_manifest` cases
+separately; the plan books the measured 23 + 15 = 38 cases and will report the real number rather
+than the stated one. This is a count discrepancy, not a coverage one: nothing is dropped either way.
+
+L10 (evidence): `go.mod` carries a single `require`, and it is the repository's own nested gate
+module pinned by `replace`. There is no third-party dependency and no `go.sum`, so S15 is
+satisfied by construction as long as the PTY harness stays on `syscall`.
