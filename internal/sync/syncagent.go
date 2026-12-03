@@ -344,7 +344,11 @@ type agentRun struct {
 	targetPath string
 	tomlPath   string
 
-	recipeMCP      string
+	recipeMCP string
+	// recipeMCPTemp is the file materialize wrote the recipe-MCP document to
+	// when no --recipe-mcp was given. It is read later in runBody and removed
+	// on the way out, like the capture temp above it.
+	recipeMCPTemp  string
 	resolvedConfig string
 	resolvedHooks  string
 	syncHookEvents bool
@@ -435,6 +439,7 @@ func buildAgentRun(r *runner, opts agentOptions, s agentStreams, nested bool) (*
 			return nil, 1
 		}
 		a.recipeMCP = recipeMCPTemp
+		a.recipeMCPTemp = recipeMCPTemp
 	}
 
 	// Cache derivation (lib/sync-agent.sh:291-296). The shell's command
@@ -570,6 +575,9 @@ func plainList(raw any) []any {
 // runBody is the shell body from the agent-selection guard to the footer
 // (lib/sync-agent.sh:394-551).
 func (a *agentRun) runBody() int {
+	// The recipe-MCP temp is read further down (syncMCP) and dies with this run.
+	defer removeIfSet(a.recipeMCPTemp)
+
 	// Agent selection: --all or no selector → [agents].enabled; otherwise the
 	// explicit selectors.
 	targets := a.selected
