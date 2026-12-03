@@ -1,0 +1,12 @@
+# Retired (#702). Kept only as a manual no-op so GitHub treats the
+# workflow as active and it can stay disabled; otherwise GitHub keeps
+# creating failing phantom pull_request_target runs for the deleted file.
+name: pr-gate
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "pr-gate is retired"
