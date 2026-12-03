@@ -504,3 +504,32 @@ PR; merge commit, no squash; post-merge tree verification. Marker per batch: `ME
     wrong report that Actions was broken repo-wide.
 12. **Delegation discipline held.** Every worker that refused to touch a delta it could not justify
     was right; the three fixtures they left red turned out to be two real Go defects.
+
+## Program closed (2026-12-03)
+
+Batches 13-16 are merged: #745 (tracker and plan-build), #746 (provider recipes), #747 (install,
+upgrade, launcher) and this batch's PR (goldens, parity and the Python retirement). Batches 1-12
+merged earlier, so the program is complete.
+
+| | before batch 13 | after batch 16 |
+|---|---|---|
+| CLI test modules in Python | 41 | **0** (3 eval-harness modules remain, by decision) |
+| Python test lines | 14,228 | 0 for the CLI suite |
+| `tests/run.sh` phases | 5, two of them `python3` | **3, none of them `python3`** |
+| Go black-box tests | 775 | **1,162** |
+| Parity corpus | Python runner, 48s | Go runner, 70 live comparisons, 11.5s |
+
+The parity and behavior goldens stay frozen and are read-only for the Go runner: there is no
+`-update` flag and the corpus is hashed before and after the run.
+
+### Still pending, deliberately
+
+Robert's scope decision for this batch was the common denominator: `run.sh` and `validate.sh` become
+Go and shell only, and the Python CLI suite reaches zero. What remains is a later change if he asks:
+
+- `tests/evals/` (4,398 lines) and the three `tests/test_eval_*.py` modules that test its primitives.
+  They keep their own command and are not part of `run.sh`.
+- The `internal/*/testdata/*_ref.py` oracle files (~22) and the six Go tests that skip silently when
+  `python3` is absent (`internal/toml`, `internal/target`, the gate's tokenizer and identity tests,
+  `internal/sync`'s materialize and vendor-skill tests). Those tests read green without measuring
+  anything on a machine without Python; freezing them into goldens is the follow-up.
