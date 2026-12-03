@@ -1,0 +1,285 @@
+// Ported from tests/test_vault_canonical_store_recipe.py: the
+// vault-canonical-store recipe observed through recipe add, sync and the catalog declaration.
+package blackbox
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"ai-specs.dev/ai-specs/internal/toml"
+)
+
+const (
+	vaultPortID  = "vault-canonical-store"
+	vaultPortURL = "https://github.com/kepano/obsidian-skills.git"
+	vaultPortCmd = "ai-specs"
+)
+
+var vaultPortArgs = []string{"mcp", "vault-fs"}
+
+var vaultPortKepano = [][2]string{
+	{"obsidian-markdown", "plugins/obsidian/skills/obsidian-markdown"},
+	{"obsidian-bases", "plugins/obsidian/skills/obsidian-bases"},
+	{"json-canvas", "plugins/obsidian/skills/json-canvas"},
+	{"obsidian-cli", "plugins/obsidian/skills/obsidian-cli"},
+	{"defuddle", "plugins/obsidian/skills/defuddle"},
+}
+
+func vaultPortRecipeFile(t *testing.T, parts ...string) string {
+	t.Helper()
+	return ReadFile(t, filepath.Join(append([]string{repoRoot, "catalog", "recipes", vaultPortID}, parts...)...))
+}
+
+func vaultPortRecipe(t *testing.T) *toml.Table {
+	t.Helper()
+	return trelloPortParse(t, vaultPortRecipeFile(t, "recipe.toml"))
+}
+
+func vaultPortFixtureRoot(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(repoRoot, "tests", "fixtures", "kepano-obsidian-skills")
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("missing offline fixture at %s", dir)
+	}
+	return dir
+}
+
+func vaultPortSync(t *testing.T, f trelloPortFixture, env map[string]string) Result {
+	t.Helper()
+	env["AI_SPECS_VENDOR_FIXTURE_ROOT"] = vaultPortFixtureRoot(t)
+	res := RunWith(t, f.project, Options{Home: f.home, Env: env}, "sync")
+	if res.Code != 0 {
+		t.Fatalf("sync exit %d: %s%s", res.Code, res.Stdout, res.Stderr)
+	}
+	return res
+}
+
+func vaultPortSkills(t *testing.T) map[string]*toml.Table {
+	t.Helper()
+	by := map[string]*toml.Table{}
+	for _, s := range trelloPortTables(t, trelloPortTable(t, vaultPortRecipe(t), "provides"), "skills") {
+		by[trelloPortString(t, s, "id")] = s
+	}
+	return by
+}
+
+func vaultPortMCP(t *testing.T) *toml.Table {
+	t.Helper()
+	mcps := trelloPortTables(t, trelloPortTable(t, vaultPortRecipe(t), "provides"), "mcp")
+	if len(mcps) != 1 {
+		t.Fatalf("provides.mcp has %d entries, want 1", len(mcps))
+	}
+	return mcps[0]
+}
+
+func TestVaultPortRecipeValidatesAndProvidesCanonicalStore(t *testing.T) {
+	f := trelloPortNewFixture(t)
+	res := f.recipeAdd(t, vaultPortID)
+	if !strings.Contains(res.Stdout, "Recipe '"+vaultPortID+"' added to the manifest.") {
+		t.Errorf("recipe add must add by its exact id:\n%s", res.Stdout)
+	}
+	if !strings.Contains(res.Stdout, "- mcp: vault-canonical") {
+		t.Errorf("recipe add plan must declare the vault-canonical MCP:\n%s", res.Stdout)
+	}
+	raw := vaultPortRecipe(t)
+	if got := trelloPortString(t, trelloPortTable(t, raw, "recipe"), "id"); got != vaultPortID {
+		t.Errorf("recipe id = %q", got)
+	}
+	found := false
+	for _, c := range trelloPortTables(t, raw, "capabilities") {
+		if id, _ := c.String("id"); id == "canonical-store" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("capability canonical-store not declared")
+	}
+	if vaultPortSkills(t)["vault-context"] == nil {
+		t.Errorf("skill vault-context not provided")
+	}
+}
+
+func TestVaultPortRecipeDeclaresKepanoDepSkills(t *testing.T) {
+	by := vaultPortSkills(t)
+	if by["vault-context"] == nil {
+		t.Fatalf("vault-context not provided")
+	}
+	if got := trelloPortString(t, by["vault-context"], "source"); got != "bundled" {
+		t.Errorf("vault-context source = %q, want bundled", got)
+	}
+	for _, kv := range vaultPortKepano {
+		skill := by[kv[0]]
+		if skill == nil {
+			t.Errorf("missing kepano skill %s", kv[0])
+			continue
+		}
+		if got := trelloPortString(t, skill, "source"); got != "dep" {
+			t.Errorf("%s source = %q, want dep", kv[0], got)
+		}
+		if got := trelloPortString(t, skill, "url"); got != vaultPortURL {
+			t.Errorf("%s url = %q", kv[0], got)
+		}
+		if got := trelloPortString(t, skill, "path"); got != kv[1] {
+			t.Errorf("%s path = %q, want %q", kv[0], got, kv[1])
+		}
+	}
+}
+
+func TestVaultPortRecipeMCPUsesEnvOwnedVerbNotPathArg(t *testing.T) {
+	mcp := vaultPortMCP(t)
+	if got := trelloPortString(t, mcp, "id"); got != "vault-canonical" {
+		t.Errorf("mcp id = %q", got)
+	}
+	if got := trelloPortString(t, mcp, "command"); got != vaultPortCmd {
+		t.Errorf("mcp command = %q", got)
+	}
+	args := trelloPortStrings(t, mcp, "args")
+	if !reflect.DeepEqual(args, vaultPortArgs) {
+		t.Errorf("mcp args = %v, want %v", args, vaultPortArgs)
+	}
+	// The path must not appear as an argv placeholder: the verb reads env.
+	joined := strings.Join(args, " ")
+	trelloPortLacks(t, "mcp args", joined, "CANONICAL_VAULT_PATH", "server-filesystem")
+	env := trelloPortTable(t, mcp, "env")
+	if keys := env.Keys(); !reflect.DeepEqual(keys, []string{"CANONICAL_VAULT_PATH"}) {
+		t.Errorf("mcp env keys = %v, want [CANONICAL_VAULT_PATH]", keys)
+	}
+	for _, key := range env.Keys() {
+		trelloPortLacks(t, "mcp env", key+" "+trelloPortString(t, env, key), "OBSIDIAN")
+	}
+	// The retired wrapper target survives only as the migration marker sync keys on.
+	var targets []string
+	for _, tpl := range trelloPortTables(t, trelloPortTable(t, vaultPortRecipe(t), "provides"), "templates") {
+		targets = append(targets, trelloPortString(t, tpl, "target"))
+	}
+	if want := []string{"ai-specs/recipes/vault-canonical-store/bin/vault-fs-mcp.sh"}; !reflect.DeepEqual(targets, want) {
+		t.Errorf("template targets = %v, want %v", targets, want)
+	}
+	// The npx pins live in the verb: filesystem 2025.7.1 plus zod 3.
+	verb := ReadFile(t, filepath.Join(repoRoot, "internal", "cli", "mcp_vaultfs.go"))
+	trelloPortContains(t, "mcp_vaultfs.go", verb,
+		"@modelcontextprotocol/server-filesystem@2025.7.1", `"zod@3"`, "CANONICAL_VAULT_PATH")
+	trelloPortLacks(t, "mcp_vaultfs.go", verb, "OBSIDIAN_VAULT_PATH")
+}
+
+func TestVaultPortRecipeVersionIs120(t *testing.T) {
+	if got := trelloPortString(t, trelloPortTable(t, vaultPortRecipe(t), "recipe"), "version"); got != "1.2.0" {
+		t.Errorf("recipe version = %q, want 1.2.0", got)
+	}
+}
+
+func TestVaultPortMaterializesVaultContextSkill(t *testing.T) {
+	f := trelloPortNewFixture(t)
+	f.recipeAdd(t, vaultPortID)
+	vaultPortSync(t, f, map[string]string{})
+	skill := filepath.Join(CacheProjectDir(t, f.project, f.home), ".recipe", vaultPortID, "skills", "vault-context", "SKILL.md")
+	if info, err := os.Stat(skill); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("missing bundled skill at %s (err %v)", skill, err)
+	}
+}
+
+func TestVaultPortMaterializesKepanoDepSkillsFromFixture(t *testing.T) {
+	f := trelloPortNewFixture(t)
+	f.recipeAdd(t, vaultPortID)
+	vaultPortSync(t, f, map[string]string{})
+	cache := CacheProjectDir(t, f.project, f.home)
+	for _, kv := range vaultPortKepano {
+		md := filepath.Join(cache, ".deps", kv[0], "skills", kv[0], "SKILL.md")
+		if info, err := os.Stat(md); err != nil || !info.Mode().IsRegular() {
+			t.Errorf("missing dep skill %s (err %v)", md, err)
+		}
+	}
+}
+
+func TestVaultPortVaultContextCrossLinksObsidianSkills(t *testing.T) {
+	text := vaultPortRecipeFile(t, "skills", "vault-context", "SKILL.md")
+	trelloPortContains(t, "vault-context SKILL.md", text,
+		"obsidian-markdown", "obsidian-bases", "json-canvas", "obsidian-cli", "defuddle", "Do not hardcode")
+}
+
+func TestVaultPortReadmeDocumentsMCPAndSpacedPaths(t *testing.T) {
+	readme := vaultPortRecipeFile(t, "README.md")
+	trelloPortContains(t, "README", readme, "vault-canonical", "CANONICAL_VAULT_PATH", "Mobile Documents")
+	for _, kv := range vaultPortKepano {
+		trelloPortContains(t, "README", readme, kv[0])
+	}
+}
+
+func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
+	f := trelloPortNewFixture(t)
+	if res := RunWith(t, f.project, Options{Home: f.home}, "init"); res.Code != 0 {
+		t.Fatalf("init exit %d: %s%s", res.Code, res.Stdout, res.Stderr)
+	}
+	WriteFile(t, f.manifestPath(), "[project]\nname = 'fixture-vault-mcp'\n\n"+
+		"[agents]\nenabled = ['claude', 'cursor', 'opencode', 'pi', 'omp']\n\n"+
+		"[recipes."+vaultPortID+"]\nenabled = true\n\n"+
+		"[recipes."+vaultPortID+".config]\nvault_scope = 'nnodes/proyectos/fixture'\n")
+	vaultPortSync(t, f, map[string]string{"CANONICAL_VAULT_PATH": "/tmp/Mobile Documents/vault scope"})
+
+	wrapper := filepath.Join(f.project, "ai-specs", "recipes", vaultPortID, "bin", "vault-fs-mcp.sh")
+	if _, err := os.Stat(wrapper); err == nil {
+		t.Errorf("the vault MCP is CLI-served; no script is materialized, but %s exists", wrapper)
+	}
+
+	targets := map[string]string{
+		"claude": filepath.Join(f.project, ".mcp.json"),
+		"cursor": filepath.Join(f.project, ".cursor", "mcp.json"),
+		"omp":    filepath.Join(f.project, ".omp", "mcp.json"),
+	}
+	for agent, path := range targets {
+		t.Run(agent, func(t *testing.T) {
+			var parsed map[string]map[string]struct {
+				Command string            `json:"command"`
+				Args    []string          `json:"args"`
+				Env     map[string]string `json:"env"`
+			}
+			if err := json.Unmarshal([]byte(ReadFile(t, path)), &parsed); err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+			servers := parsed["mcpServers"]
+			if len(servers) == 0 {
+				servers = parsed["mcp"]
+			}
+			cfg, ok := servers["vault-canonical"]
+			if !ok {
+				t.Fatalf("%s lacks vault-canonical: %v", path, servers)
+			}
+			if cfg.Command != vaultPortCmd {
+				t.Errorf("command = %q, want %q", cfg.Command, vaultPortCmd)
+			}
+			if !reflect.DeepEqual(cfg.Args, vaultPortArgs) {
+				t.Errorf("args = %v, want %v", cfg.Args, vaultPortArgs)
+			}
+			// The spaced path must not be baked into rendered MCP args.
+			trelloPortLacks(t, "args", strings.Join(cfg.Args, " "), "Mobile", "${CANONICAL_VAULT_PATH}")
+			if _, ok := cfg.Env["CANONICAL_VAULT_PATH"]; !ok {
+				t.Errorf("env lacks CANONICAL_VAULT_PATH: %v", cfg.Env)
+			}
+		})
+	}
+
+	var opencode struct {
+		MCP map[string]struct {
+			Command     []string          `json:"command"`
+			Environment map[string]string `json:"environment"`
+		} `json:"mcp"`
+	}
+	if err := json.Unmarshal([]byte(ReadFile(t, filepath.Join(f.project, "opencode.json"))), &opencode); err != nil {
+		t.Fatalf("opencode.json: %v", err)
+	}
+	demo, ok := opencode.MCP["vault-canonical"]
+	if !ok {
+		t.Fatalf("opencode.json lacks vault-canonical")
+	}
+	if want := append([]string{vaultPortCmd}, vaultPortArgs...); !reflect.DeepEqual(demo.Command, want) {
+		t.Errorf("opencode command = %v, want %v", demo.Command, want)
+	}
+	trelloPortLacks(t, "opencode command", strings.Join(demo.Command, " "), "$CANONICAL_VAULT_PATH")
+	if got := demo.Environment["CANONICAL_VAULT_PATH"]; got != "{env:CANONICAL_VAULT_PATH}" {
+		t.Errorf("opencode environment CANONICAL_VAULT_PATH = %q", got)
+	}
+}
