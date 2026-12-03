@@ -367,17 +367,21 @@ func TestWtCfgPortLocalToolchainMatchesPinnedReleaseToolchain(t *testing.T) {
 	}
 }
 
-// The workflow runs the two Python modules by name in this slice; slices 12B and
-// 12E replace both this line and this assertion together when the modules retire.
+// The parity module and its Python invocation were retired in slice 12B; the
+// hook module's in slice 12E. Assert the Go steps that replaced them, so the
+// job still proves something and this assertion moves with the workflow.
 func TestWtCfgPortReleaseWorkflowRunsGateParityBeforePublishing(t *testing.T) {
 	wf := wtCfgPortWorkflow(t)
 	for _, want := range []string{
 		"worktree-gate-parity:",
-		"python3 -m unittest tests.test_worktree_gate_parity tests.test_worktree_gate_hook -q",
+		"-run 'TestWtCorpPort' ./internal/blackbox/",
 	} {
 		if !strings.Contains(wf, want) {
 			t.Errorf("workflow lacks %q", want)
 		}
+	}
+	if strings.Contains(wf, "tests.test_worktree_gate_parity") {
+		t.Error("workflow still runs the retired Python parity module")
 	}
 	if !regexp.MustCompile(`needs: \[build-cli, worktree-gate-parity\]`).MatchString(wf) {
 		t.Error("checksum job must need [build-cli, worktree-gate-parity]")
