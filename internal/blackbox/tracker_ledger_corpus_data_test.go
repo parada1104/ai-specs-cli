@@ -1,4 +1,4 @@
-package ledger
+package blackbox
 
 // trackerLedgerCorpusDocs holds the pinned tracker corpus documents by file name.
 // They live in Go so no fixture file enters the embedded catalog.

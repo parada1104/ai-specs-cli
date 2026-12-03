@@ -1,4 +1,4 @@
-package ledger
+package blackbox
 
 import (
 	"bytes"
@@ -151,33 +151,6 @@ func trackerCorpusLoad(t *testing.T) (verdicts, bridges, all []trackerCorpusFile
 		}
 	}
 	return verdicts, bridges, all
-}
-
-// trackerCorpusBinary builds the ai-specs CLI the corpus is driven through.
-func trackerCorpusBinary(t *testing.T) string {
-	t.Helper()
-	root, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		data, readErr := os.ReadFile(filepath.Join(root, "go.mod"))
-		if readErr == nil && strings.Contains(string(data), "module ai-specs.dev/ai-specs") {
-			break
-		}
-		parent := filepath.Dir(root)
-		if parent == root {
-			t.Fatal("could not find root ai-specs.dev/ai-specs go.mod")
-		}
-		root = parent
-	}
-	bin := filepath.Join(t.TempDir(), "ai-specs")
-	cmd := exec.Command("go", "build", "-o", bin, "./cmd/ai-specs")
-	cmd.Dir = root
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build ai-specs CLI: %v\n%s", err, out)
-	}
-	return bin
 }
 
 func trackerCorpusGit(t *testing.T, dir string, args ...string) string {
@@ -604,8 +577,8 @@ func trackerCorpusNormalize(v any) any {
 	return v
 }
 
-func TestTrackerLedgerCorpusEveryVerdictMatchesItsPin(t *testing.T) {
-	bin := trackerCorpusBinary(t)
+func TestTrackerLedgerCorpusPortEveryVerdictMatchesItsPin(t *testing.T) {
+	bin := binary
 	verdicts, _, _ := trackerCorpusLoad(t)
 	base := t.TempDir()
 	for _, f := range verdicts {
@@ -627,8 +600,8 @@ func TestTrackerLedgerCorpusEveryVerdictMatchesItsPin(t *testing.T) {
 	}
 }
 
-func TestTrackerLedgerCorpusNoStoreResidueAndNoUnexpectedLedgerFiles(t *testing.T) {
-	bin := trackerCorpusBinary(t)
+func TestTrackerLedgerCorpusPortNoStoreResidueAndNoUnexpectedLedgerFiles(t *testing.T) {
+	bin := binary
 	verdicts, _, _ := trackerCorpusLoad(t)
 	base := t.TempDir()
 	for _, f := range verdicts {
@@ -659,8 +632,8 @@ func TestTrackerLedgerCorpusNoStoreResidueAndNoUnexpectedLedgerFiles(t *testing.
 	}
 }
 
-func TestTrackerLedgerCorpusIsStableAcrossTwoFreshRuns(t *testing.T) {
-	bin := trackerCorpusBinary(t)
+func TestTrackerLedgerCorpusPortIsStableAcrossTwoFreshRuns(t *testing.T) {
+	bin := binary
 	verdicts, _, _ := trackerCorpusLoad(t)
 	base := t.TempDir()
 	for _, f := range verdicts {
@@ -697,8 +670,8 @@ func TestTrackerLedgerCorpusIsStableAcrossTwoFreshRuns(t *testing.T) {
 // TestTrackerLedgerCorpusRejectsADivergentPin is the mutation guard: the pinned
 // expectations run against a deliberately wrong decision must fail, so a runner
 // that silently allows everything cannot pass this suite.
-func TestTrackerLedgerCorpusRejectsADivergentPin(t *testing.T) {
-	bin := trackerCorpusBinary(t)
+func TestTrackerLedgerCorpusPortRejectsADivergentPin(t *testing.T) {
+	bin := binary
 	verdicts, _, _ := trackerCorpusLoad(t)
 	if len(verdicts) == 0 {
 		t.Fatal("no verdict case")
@@ -722,7 +695,7 @@ func TestTrackerLedgerCorpusRejectsADivergentPin(t *testing.T) {
 	}
 }
 
-func TestTrackerLedgerCorpusCoversEveryDesignRow(t *testing.T) {
+func TestTrackerLedgerCorpusPortCoversEveryDesignRow(t *testing.T) {
 	_, _, all := trackerCorpusLoad(t)
 	for _, r := range trackerCorpusDesignRows {
 		t.Run(r.row, func(t *testing.T) {
@@ -759,8 +732,8 @@ func trackerCorpusEnv(drop []string, add ...string) []string {
 	return append(env, add...)
 }
 
-func TestTrackerLedgerCorpusBridgeRowsFailOpenAndNeverBlockOpenspec(t *testing.T) {
-	bin := trackerCorpusBinary(t)
+func TestTrackerLedgerCorpusPortBridgeRowsFailOpenAndNeverBlockOpenspec(t *testing.T) {
+	bin := binary
 	_, bridges, _ := trackerCorpusLoad(t)
 	base := t.TempDir()
 	for _, f := range bridges {
