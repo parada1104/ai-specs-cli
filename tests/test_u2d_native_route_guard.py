@@ -34,14 +34,26 @@ IN_SCOPE_MODULES = (
     "test_worktree_root_propagation",
 )
 
+
+def _in_scope_sources() -> list[tuple[str, Path]]:
+    """The in-scope modules that still exist.
+
+    The suite is being ported to Go batch by batch (odd/tasks/suite-go.md), so
+    entries here retire over time. A retired module cannot drive the launcher,
+    so the guard only grades the ones still on disk instead of raising
+    FileNotFoundError once a batch lands.
+    """
+    return [(name, TESTS / f"{name}.py") for name in IN_SCOPE_MODULES
+            if (TESTS / f"{name}.py").is_file()]
+
 LAUNCHER_CONSTANT = re.compile(r'^CLI\s*=\s*ROOT\s*/\s*"bin"\s*/\s*"ai-specs"\s*$', re.M)
 
 
 class NativeRouteGuardTests(unittest.TestCase):
     def test_in_scope_modules_do_not_drive_the_launcher(self):
         offenders = [
-            name for name in IN_SCOPE_MODULES
-            if LAUNCHER_CONSTANT.search((TESTS / f"{name}.py").read_text())
+            name for name, path in _in_scope_sources()
+            if LAUNCHER_CONSTANT.search(path.read_text())
         ]
         self.assertEqual(
             offenders, [],
@@ -50,8 +62,8 @@ class NativeRouteGuardTests(unittest.TestCase):
         )
 
     def test_in_scope_modules_resolve_the_native_binary(self):
-        for name in IN_SCOPE_MODULES:
-            text = (TESTS / f"{name}.py").read_text()
+        for name, path in _in_scope_sources():
+            text = path.read_text()
             with self.subTest(module=name):
                 self.assertRegex(text, r"(?m)^CLI = cli_path\(\)\s*$")
 
