@@ -56,6 +56,9 @@ Mac, with no tolerated "pre-existing" failures and no silent abort.
 | T4 | S4 | Diagnose and fix the two Python failures | worker | one |
 | T5 | S5 | Align the archive eval to the manifest contract | inline | one |
 | T6 | S6 | Investigate `pr-gate` startup_failure with Actions API evidence | inline | own PR |
+| T7 | S3 | Fix the doctor false `stale-override` WARN on hooks sync generates itself | worker | one |
+| T8 | S3 | Fix `.git/hooks/pre-push` being installed without the execute bit | worker | one |
+| T9 | S6 | Retire `pr-gate` from CI entirely: delete the workflow, document that the assurance lives in the harness (`changes finish`, `changes prepush`, the `pre-push` hook), close #700 | inline | own PR |
 
 ## Verification
 
@@ -135,3 +138,62 @@ L7 (evidence, S4 root causes): neither failure was what its name suggested.
   (AGENTS.md renders no skill index; verification goes through `ai-specs skills validate`), and
   `odd/specs/plan-build-flow/spec.md:135-139,604-607` for the archive-before-PR rule. The golden
   changed by five lines: one body and four digests.
+
+L8 (evidence, S3 closed): `python3 tests/parity/run.py` now ends `fixtures: 35, failing: 0` in
+**both** gate modes, exit 0, and `test_parity_harness` stays green (39 tests). 18 of the 21 fixtures
+were stale goldens and were updated each with a Go test or a canonical spec as evidence — lock
+sections (`odd/specs/sync-lock/spec.md`, commit `de0b5ba8`), `skills-as-rules.md` (`e22ab5ef`), the
+retired `ai-specs/recipes/*/README.md` and `hooks/*.sh` (`docs/go-migration-parity-contract.md:247-258`,
+commit `f3a53084`), CLI-served hook wiring, and `mcp-gateway` in `recipe list` (`682165e5`). No
+golden was re-captured from the live binary, and `parity.py` gained no normalization.
+
+L9 (evidence, S3 — the harness found TWO REAL GO DEFECTS, which is the point of having it):
+
+- **`doctor` emitted two false `stale-override` WARNs** on a freshly synced project. `sync`
+  generates `.git/hooks/post-merge` and `post-checkout` itself (`worktreeTemplateServesCLI`),
+  records no `[managed]` entry for them, and `checkStaleTemplateOverrides` graded them against the
+  catalog anyway. Fixed with a narrow `templateServesCLI` predicate, RED first, plus two guards
+  proving a genuinely stale override and the same targets under a different recipe still warn.
+  Deliberately narrower than the sync predicate: `doctor` reports the retired `worktree-cleanup.sh`
+  through its own check, so suppressing it here would hide a real warning.
+- **`.git/hooks/pre-push` was installed `0o644`**, so git never ran it. The template was tracked
+  `100644` while its siblings were `100755`, and the actuator copies the on-disk mode. Fixed at the
+  template's tracked mode (`git update-index --chmod=+x`), RED first via
+  `TestSyncInstallsAnExecutablePrePushHook`. `bin/SHA256SUMS` needed no regeneration and that was
+  proved, not assumed: building with the template at 755 and at 644 produces the same binary
+  digest, because `embed.FS` stores bytes and not file modes.
+
+Both defects existed on the base commit; neither was a regression from this branch.
+
+L10 (evidence, the red pre-dates the migration): the harness was replayed at `7a4b75bf` (the last
+commit to touch the goldens) and `c0769e76`, and was red at both (21 and 19 fixtures). It was green
+only at `6ee050bc`, where the goldens were born. Commits near `83f5b3bc` reported "0 red" only
+because the gate module was absent there and `run.py` exited 2. So parity has been broken since the
+early Go era, not since recently.
+
+L11 (note, reviewability): the goldens carry **mixed** escaping conventions — 32 files escape
+non-ASCII (`\u25b8`) and 38 use raw UTF-8 — and all use `indent=1`. A first rewrite normalised them
+to one convention and produced a 17,640-line diff across 42 files for a few semantic changes. Each
+file is now rewritten with its OWN convention, which collapses the diff to the real content: 42
+files, and 42 is exactly 21 changed fixtures times 2 gate modes.
+
+L12 (known debt, out of scope here): `odd/specs/project-recipe-cache/spec.md:30` still says docs and
+hooks remain under `ai-specs/recipes/`, and `odd/specs/worktree-flow/spec.md` still names
+`worktree-cleanup.sh`. Both contradict `docs/go-migration-parity-contract.md:247-258` and the code.
+They are canonical spec text, so they belong to a spec change, not to a suite fix.
+
+L13 (evidence, S6 — cause found): the fault is specific to the **`pull_request_target` event** in
+this repository, not the workflow, the account or Actions. A throwaway probe settled it: on the same
+pull request, minutes apart, a no-op workflow on `pull_request` ran **green with jobs** while
+`pr-gate` on `pull_request_target` returned `startup_failure` with zero jobs. The probe's first
+attempt was itself invalid YAML (a plain scalar containing `: `) and was fixed before any conclusion
+was drawn; validating it with an independent parser is what prevented a wrong report. The probe PR
+was closed and its branch deleted.
+
+L14 (decision — NOT merged, escalated to Robert): PR #700 moves `pr-gate` to the `pull_request`
+event, which is the fix the evidence supports, and it works: its own run went green and
+`gh pr checks` reported `pr-gate pass`. But that change moves the workflow from the base branch to
+the candidate, which **changes the gate's trust model**. The six merge criteria for suite-go batches
+do not cover that, so the PR is left OPEN with its evidence and the trade-off written into its body
+and into the workflow's own comment. Robert decides. Recorded here so the next session does not
+re-derive it or merge it by habit.

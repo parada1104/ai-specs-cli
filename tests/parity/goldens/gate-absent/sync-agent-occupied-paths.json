@@ -77,6 +77,14 @@
      ]
     ],
     [
+     "ai-specs/.ai-specs.lock",
+     [
+      "file",
+      "0o600",
+      "3cbb0ced62aa2e4d7fe3c989f0a62f2d19530e8eb95c41547a3e2a911f6e2c5f"
+     ]
+    ],
+    [
      "ai-specs/ai-specs.toml",
      [
       "file",

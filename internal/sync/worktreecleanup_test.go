@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // hookRepoAt installs one generated hook body in a scratch git repository, beside
@@ -321,5 +323,31 @@ func TestWorktreePostMergeHookDelegatesWhenTheVerbExists(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(repo, ".worktrees", "merged")); err != nil {
 		t.Fatalf("the fake CLI never touches worktrees, sentinel missing: %v", err)
+	}
+}
+
+// Git only runs a hook that is executable. The pre-push hook reaches the project
+// through the generic template path, which copies the catalog source's mode, so
+// the shipped template itself must carry the execute bit.
+func TestSyncInstallsAnExecutablePrePushHook(t *testing.T) {
+	repo := t.TempDir()
+	resolvedConfigGit(t, repo, "init", "-q")
+	res, err := MaterializeTemplate(&shared.TemplateRequest{
+		ProjectRoot: repo,
+		RecipeDir:   filepath.Join("..", "..", "catalog", "recipes", "worktree-flow"),
+		RecipeID:    "worktree-flow",
+		Source:      "templates/pre-push.sh",
+		Target:      ".git/hooks/pre-push",
+		Condition:   "not_exists",
+	})
+	if err != nil {
+		t.Fatalf("materialize pre-push: %v", err)
+	}
+	info, err := os.Stat(res.Dest)
+	if err != nil {
+		t.Fatalf("pre-push hook not installed: %v", err)
+	}
+	if info.Mode().Perm()&0o100 == 0 {
+		t.Fatalf("pre-push hook mode %#o is not owner-executable, so git never runs it", info.Mode().Perm())
 	}
 }

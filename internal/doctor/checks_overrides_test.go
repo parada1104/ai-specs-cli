@@ -126,6 +126,62 @@ func TestCheckStaleTemplateOverridesUntracked(t *testing.T) {
 	})
 }
 
+// worktreeHooksRecipeBody declares the three worktree-flow hook templates the
+// way the catalog recipe does: two the CLI generates itself, one a plain
+// governed template.
+func worktreeHooksRecipeBody(rid string) string {
+	body := "[recipe]\n" +
+		"id = \"" + rid + "\"\n" +
+		"name = \"My Recipe\"\n" +
+		"description = \"desc\"\n" +
+		"version = \"1.0.0\"\n"
+	for _, name := range []string{"post-merge", "post-checkout", "pre-push"} {
+		body += "\n[[provides.templates]]\n" +
+			"source = \"templates/" + name + ".sh\"\n" +
+			"target = \".git/hooks/" + name + "\"\n" +
+			"condition = \"not_exists\"\n"
+	}
+	return body
+}
+
+// A fresh sync generates the post-merge and post-checkout hooks itself and
+// records no lock entry for them, so doctor must not grade them as template
+// overrides; a governed hook in the same recipe, and the same targets under
+// another recipe, still warn when unowned and modified.
+func TestCheckStaleTemplateOverridesSkipsCLIGeneratedHooks(t *testing.T) {
+	setup := func(t *testing.T, rid string) *Doctor {
+		root := t.TempDir()
+		home := t.TempDir()
+		writeOverrideRecipe(t, home, rid, worktreeHooksRecipeBody(rid))
+		for _, name := range []string{"post-merge", "post-checkout", "pre-push"} {
+			writeFile(t, filepath.Join(home, "catalog", "recipes", rid, "templates", name+".sh"), "catalog "+name+"\n")
+			writeFile(t, filepath.Join(root, ".git", "hooks", name), "generated or edited "+name+"\n")
+		}
+		writeManifest(t, root, overrideManifest(rid, ""))
+		return New(root, home)
+	}
+	const untracked = " has missing ownership metadata; sync will preserve the existing file " +
+		"without assigning ownership. Leave it unchanged to preserve it, or remove it and " +
+		"rerun sync to restore the current recipe version"
+
+	t.Run("worktree-flow-generated-hooks-are-quiet", func(t *testing.T) {
+		d := setup(t, "worktree-flow")
+		d.checkStaleTemplateOverrides()
+		assertChecks(t, d, []Check{
+			{WARN, "stale-override", ".git/hooks/pre-push" + untracked, "rm .git/hooks/pre-push && ai-specs sync"},
+		})
+	})
+	t.Run("other-recipe-same-targets-still-warn", func(t *testing.T) {
+		d := setup(t, "myrecipe")
+		d.checkStaleTemplateOverrides()
+		assertChecks(t, d, []Check{
+			{WARN, "stale-override", ".git/hooks/post-merge" + untracked, "rm .git/hooks/post-merge && ai-specs sync"},
+			{WARN, "stale-override", ".git/hooks/post-checkout" + untracked, "rm .git/hooks/post-checkout && ai-specs sync"},
+			{WARN, "stale-override", ".git/hooks/pre-push" + untracked, "rm .git/hooks/pre-push && ai-specs sync"},
+		})
+	})
+}
+
 func TestCheckStaleTemplateOverridesManagedCurrent(t *testing.T) {
 	root := t.TempDir()
 	home := t.TempDir()

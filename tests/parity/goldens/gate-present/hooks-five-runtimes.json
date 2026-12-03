@@ -40,7 +40,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -48,7 +48,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -56,7 +56,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -64,7 +64,7 @@
      [
       "file",
       "0o644",
-      "3aea94632d45195d3739269979a81b092c16c75f9950b0e66a6c499944558e60"
+      "57ee16afd9d2221523faf72879aa27ca79e0a85f407300e92c0888980395342a"
      ]
     ],
     [
@@ -104,7 +104,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -112,7 +112,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -120,7 +120,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -152,7 +152,7 @@
      [
       "file",
       "0o755",
-      "9ea7a36d3d54a7b721387158c6aa44e79fceb3e0f9b225193bb0918316905067"
+      "364c6c4e89dbd03f6ac21a31c309176c4c4d440d701024183e852817cd3c0480"
      ]
     ],
     [
@@ -188,11 +188,27 @@
      ]
     ],
     [
+     ".git/hooks/post-checkout",
+     [
+      "file",
+      "0o755",
+      "bb6949d39a1411c4bf29562f22ef12a69bfb970cbff4b68c19b5cb2eab6690f9"
+     ]
+    ],
+    [
      ".git/hooks/post-merge",
      [
       "file",
       "0o755",
-      "c238415873f3768232b6f3858b8afbf1cc1c4f7d9293a90b3ee99c7069b7d98f"
+      "f8751c1bc71d7eb089d8ca3add563c086d1811bb1482ed70e3356b0cbed76182"
+     ]
+    ],
+    [
+     ".git/hooks/pre-push",
+     [
+      "file",
+      "0o755",
+      "1f59bf7ed46d2439a9a8942d6d0fa6edc7dd3d41eca96e596de86ecab3a7fa39"
      ]
     ],
     [
@@ -240,7 +256,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -248,7 +264,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -256,7 +272,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -280,7 +296,7 @@
      [
       "file",
       "0o644",
-      "9b907df6d26b87f04815accde552d423ab4a5de721e716855994eaea227a7841"
+      "272f3b509d3bf84c835167d1c7a4519380b4cb22f02df14c5667472526d4efe2"
      ]
     ],
     [
@@ -288,7 +304,7 @@
      [
       "file",
       "0o644",
-      "420a317581f5f908456c66cf83140b2f6018e56b40877b454f9c775e2aff19c5"
+      "ccb45da9533cbd18ea022680d799cf03779c10824109f86f4ada7e8ba8a223e1"
      ]
     ],
     [
@@ -328,7 +344,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -336,7 +352,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -344,7 +360,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -368,7 +384,7 @@
      [
       "file",
       "0o644",
-      "1944ee3ebc03f0cf1b32aab5855e6fe9984f8327f0e22258ca181713ecdf9222"
+      "c54e7693cbc528bc9dc137f344deaa66571efd9f59ceff054ac1c911baea67fe"
      ]
     ],
     [
@@ -376,7 +392,7 @@
      [
       "file",
       "0o644",
-      "835689178e85e3b396bc543631df0f088d0284ca98542dfd05688013fb2fed9c"
+      "dfee0864c52846a66a7a11b6fc6a3280a8fcb3cb7e2b177b750a82c7fada6d7a"
      ]
     ],
     [
@@ -416,7 +432,7 @@
      [
       "file",
       "0o644",
-      "6fac76c80a7fef4e4bea3eb1f572e64fa9e1ff7b7b538aa6e0b1a92f5cf4de24"
+      "0d4c0f20cab04533ec35a4e305afcd741a19a914d389a794829734d62518e370"
      ]
     ],
     [
@@ -424,7 +440,7 @@
      [
       "file",
       "0o644",
-      "d77aef23f9c15f0a1aebd728e95d8dfd94deef981f589b67ce1b463f2a554daf"
+      "fb538da85e4c610ed64a831f49f26467891f7fe5a023ad89be7e6f1fe7f679ef"
      ]
     ],
     [
@@ -472,7 +488,7 @@
      [
       "file",
       "0o600",
-      "65575f1d15b008321daa52015908e4295522b077742de5f4808e6ffe258836a7"
+      "47183c798d6acd48d9ff74091e92acf72b961563946d71059dfd3807efcbc827"
      ]
     ],
     [
@@ -497,70 +513,6 @@
       "dir",
       "0o755",
       ""
-     ]
-    ],
-    [
-     "ai-specs/recipes",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "834dd869e320b761c5a1acab9e3ec4d9d139c863cbb88bfbb87bc83ff1bb6a9f"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh",
-     [
-      "file",
-      "0o755",
-      "0abee150b409855d6876cdd3f590d798084adb63caddf86dd8e69d3a64110320"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
-     [
-      "file",
-      "0o755",
-      "5ce092d0267fa1f3371f86819012a88dc33e3b56fcaca5cf25efe83c9fda6c0b"
      ]
     ],
     [
@@ -611,7 +563,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -619,7 +571,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -627,7 +579,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -635,7 +587,7 @@
      [
       "file",
       "0o644",
-      "3aea94632d45195d3739269979a81b092c16c75f9950b0e66a6c499944558e60"
+      "57ee16afd9d2221523faf72879aa27ca79e0a85f407300e92c0888980395342a"
      ]
     ],
     [
@@ -675,7 +627,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -683,7 +635,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -691,7 +643,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -723,7 +675,7 @@
      [
       "file",
       "0o755",
-      "9ea7a36d3d54a7b721387158c6aa44e79fceb3e0f9b225193bb0918316905067"
+      "364c6c4e89dbd03f6ac21a31c309176c4c4d440d701024183e852817cd3c0480"
      ]
     ],
     [
@@ -759,11 +711,27 @@
      ]
     ],
     [
+     ".git/hooks/post-checkout",
+     [
+      "file",
+      "0o755",
+      "bb6949d39a1411c4bf29562f22ef12a69bfb970cbff4b68c19b5cb2eab6690f9"
+     ]
+    ],
+    [
      ".git/hooks/post-merge",
      [
       "file",
       "0o755",
-      "c238415873f3768232b6f3858b8afbf1cc1c4f7d9293a90b3ee99c7069b7d98f"
+      "f8751c1bc71d7eb089d8ca3add563c086d1811bb1482ed70e3356b0cbed76182"
+     ]
+    ],
+    [
+     ".git/hooks/pre-push",
+     [
+      "file",
+      "0o755",
+      "1f59bf7ed46d2439a9a8942d6d0fa6edc7dd3d41eca96e596de86ecab3a7fa39"
      ]
     ],
     [
@@ -811,7 +779,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -819,7 +787,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -827,7 +795,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -851,7 +819,7 @@
      [
       "file",
       "0o644",
-      "9b907df6d26b87f04815accde552d423ab4a5de721e716855994eaea227a7841"
+      "272f3b509d3bf84c835167d1c7a4519380b4cb22f02df14c5667472526d4efe2"
      ]
     ],
     [
@@ -859,7 +827,7 @@
      [
       "file",
       "0o644",
-      "420a317581f5f908456c66cf83140b2f6018e56b40877b454f9c775e2aff19c5"
+      "ccb45da9533cbd18ea022680d799cf03779c10824109f86f4ada7e8ba8a223e1"
      ]
     ],
     [
@@ -899,7 +867,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -907,7 +875,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -915,7 +883,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -939,7 +907,7 @@
      [
       "file",
       "0o644",
-      "1944ee3ebc03f0cf1b32aab5855e6fe9984f8327f0e22258ca181713ecdf9222"
+      "c54e7693cbc528bc9dc137f344deaa66571efd9f59ceff054ac1c911baea67fe"
      ]
     ],
     [
@@ -947,7 +915,7 @@
      [
       "file",
       "0o644",
-      "835689178e85e3b396bc543631df0f088d0284ca98542dfd05688013fb2fed9c"
+      "dfee0864c52846a66a7a11b6fc6a3280a8fcb3cb7e2b177b750a82c7fada6d7a"
      ]
     ],
     [
@@ -987,7 +955,7 @@
      [
       "file",
       "0o644",
-      "6fac76c80a7fef4e4bea3eb1f572e64fa9e1ff7b7b538aa6e0b1a92f5cf4de24"
+      "0d4c0f20cab04533ec35a4e305afcd741a19a914d389a794829734d62518e370"
      ]
     ],
     [
@@ -995,7 +963,7 @@
      [
       "file",
       "0o644",
-      "d77aef23f9c15f0a1aebd728e95d8dfd94deef981f589b67ce1b463f2a554daf"
+      "fb538da85e4c610ed64a831f49f26467891f7fe5a023ad89be7e6f1fe7f679ef"
      ]
     ],
     [
@@ -1043,7 +1011,7 @@
      [
       "file",
       "0o600",
-      "65575f1d15b008321daa52015908e4295522b077742de5f4808e6ffe258836a7"
+      "47183c798d6acd48d9ff74091e92acf72b961563946d71059dfd3807efcbc827"
      ]
     ],
     [
@@ -1068,70 +1036,6 @@
       "dir",
       "0o755",
       ""
-     ]
-    ],
-    [
-     "ai-specs/recipes",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "834dd869e320b761c5a1acab9e3ec4d9d139c863cbb88bfbb87bc83ff1bb6a9f"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh",
-     [
-      "file",
-      "0o755",
-      "0abee150b409855d6876cdd3f590d798084adb63caddf86dd8e69d3a64110320"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
-     [
-      "file",
-      "0o755",
-      "5ce092d0267fa1f3371f86819012a88dc33e3b56fcaca5cf25efe83c9fda6c0b"
      ]
     ],
     [

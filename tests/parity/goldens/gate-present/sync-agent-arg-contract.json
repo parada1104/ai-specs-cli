@@ -77,6 +77,14 @@
      ]
     ],
     [
+     "ai-specs/.ai-specs.lock",
+     [
+      "file",
+      "0o600",
+      "f63afc6f90d60348c20ee3e16f4b048635057bfc4cc1bd9a54f188121f86a287"
+     ]
+    ],
+    [
      "ai-specs/ai-specs.toml",
      [
       "file",
@@ -176,6 +184,14 @@
      ]
     ],
     [
+     "ai-specs/.ai-specs.lock",
+     [
+      "file",
+      "0o600",
+      "f63afc6f90d60348c20ee3e16f4b048635057bfc4cc1bd9a54f188121f86a287"
+     ]
+    ],
+    [
      "ai-specs/ai-specs.toml",
      [
       "file",
@@ -272,6 +288,14 @@
       "dir",
       "0o755",
       ""
+     ]
+    ],
+    [
+     "ai-specs/.ai-specs.lock",
+     [
+      "file",
+      "0o600",
+      "f63afc6f90d60348c20ee3e16f4b048635057bfc4cc1bd9a54f188121f86a287"
      ]
     ],
     [

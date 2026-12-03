@@ -8,7 +8,7 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "",
+   "stderr": "    ! <TEMP>/.mcp.json: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n    ! <TEMP>/opencode.json: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n    ! <TEMP>/.codex/config.toml: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes\n  (no [recipes.*] enabled — skipping)\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n  syncing cursor\n  syncing opencode\n  syncing codex\n  syncing copilot\n  syncing gemini\n  syncing pi\n  syncing omp\n\n✓ ai-specs sync complete\n",
    "tree": [
     [
@@ -40,7 +40,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -64,7 +64,7 @@
      [
       "file",
       "0o644",
-      "fe4ed29b389eb8ed6ac34d41d59367921213a5db3c420acc833f5b220067627c"
+      "993835f0570602e2a8670505bb981832618b1cb31f12e500b40061682668fbaf"
      ]
     ],
     [
@@ -96,7 +96,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -176,7 +176,7 @@
      [
       "file",
       "0o644",
-      "24b3d82b85616b66dfbb8956cfb89cb082e6f1f73297b2fb4c6f014a8c5aed06"
+      "649357eddbec72d1213f3cbae959af3fa7ea5045b1e4ff80d7dcde872bddaab0"
      ]
     ],
     [
@@ -216,7 +216,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -264,7 +264,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -344,7 +344,7 @@
      [
       "file",
       "0o600",
-      "24acd20f389fdd9ad5c5b4599722148b58687c688c7bb81379bab3bc94b713f4"
+      "5c5acc36901118baa7ae9a7c92580743d0c78920b91c082dc9d77cb4921e8179"
      ]
     ],
     [
@@ -384,7 +384,7 @@
      [
       "file",
       "0o644",
-      "87cf725ccf6a6b47c94bd1a896a2a9c45c1d8daa1808d99c72ff7dbc40d0fd8b"
+      "d353b6e9cd720b388c10875177791bc69d397cec23f7eef21592835b10278974"
      ]
     ]
    ]
@@ -427,7 +427,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -451,7 +451,7 @@
      [
       "file",
       "0o644",
-      "fe4ed29b389eb8ed6ac34d41d59367921213a5db3c420acc833f5b220067627c"
+      "993835f0570602e2a8670505bb981832618b1cb31f12e500b40061682668fbaf"
      ]
     ],
     [
@@ -483,7 +483,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -563,7 +563,7 @@
      [
       "file",
       "0o644",
-      "24b3d82b85616b66dfbb8956cfb89cb082e6f1f73297b2fb4c6f014a8c5aed06"
+      "649357eddbec72d1213f3cbae959af3fa7ea5045b1e4ff80d7dcde872bddaab0"
      ]
     ],
     [
@@ -603,7 +603,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -651,7 +651,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -731,7 +731,7 @@
      [
       "file",
       "0o600",
-      "24acd20f389fdd9ad5c5b4599722148b58687c688c7bb81379bab3bc94b713f4"
+      "5c5acc36901118baa7ae9a7c92580743d0c78920b91c082dc9d77cb4921e8179"
      ]
     ],
     [
@@ -771,7 +771,7 @@
      [
       "file",
       "0o644",
-      "87cf725ccf6a6b47c94bd1a896a2a9c45c1d8daa1808d99c72ff7dbc40d0fd8b"
+      "d353b6e9cd720b388c10875177791bc69d397cec23f7eef21592835b10278974"
      ]
     ]
    ]
