@@ -424,6 +424,12 @@ func MaterializeTemplate(in *TemplateRequest) (TemplateResult, error) {
 		}
 	}
 	sourceMode := srcInfo.Mode().Perm()
+	// A git hook must be executable. The catalog ships templates as regular
+	// files, and a copy that loses the mode bit (an archive, or a checkout on a
+	// filesystem without modes) would otherwise install a hook git never runs.
+	if strings.HasPrefix(filepath.ToSlash(in.Target), ".git/hooks/") {
+		sourceMode |= 0o111
+	}
 
 	if in.Condition == templateConditionNotExists {
 		if _, existsErr := os.Stat(dest); existsErr == nil {
