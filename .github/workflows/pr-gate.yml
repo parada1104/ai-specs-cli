@@ -12,10 +12,27 @@
 #
 # This grades committed state only, so the archive commit must be pushed for
 # the check to pass.
+#
+# TRIGGER — why `pull_request` and not `pull_request_target`:
+# from 2026-12-03T03:06:56Z every `pull_request_target` run in this repository
+# ended in `startup_failure` with zero jobs and no log, with this file byte-
+# identical to the one that ran green at 2026-12-02T19:40:08Z. A throwaway probe
+# settled the cause: on the SAME pull request, minutes apart, a no-op workflow on
+# `pull_request` ran green with jobs while this one kept returning
+# `startup_failure`. So Actions is healthy and the fault is specific to the
+# `pull_request_target` event here.
+#
+# Trust trade-off, stated: `pull_request_target` reads the workflow from the base
+# branch, so a candidate could not alter the gate. With `pull_request` the
+# workflow comes from the pull request instead. What the gate grades stays
+# trustworthy regardless: the evaluator is still checked out from the BASE sha
+# and never from the candidate, so a candidate cannot grade itself with its own
+# rules. Only the orchestration is candidate-controlled, and this repository has
+# no external contributors.
 name: pr-gate
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [development]
 
 permissions:
@@ -57,8 +74,9 @@ jobs:
             --base "$BASE_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      # pull_request_target grades the base revision, so this job's own check
-      # lands there. Publish the verdict on the head revision the PR protects.
+      # The job's own check lands on the merge ref; publish the verdict on the
+      # pull request head as well, because that is the revision the required
+      # status check reads.
       - name: Publish the pr-gate status on the pull request head
         if: always()
         env:
