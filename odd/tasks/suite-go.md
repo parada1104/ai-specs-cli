@@ -144,6 +144,8 @@ because the remaining unported tests still import them.
 | T8 | S2, S4 | Port the batch-4 recipe tests (`recipe_add`, `recipe_configure`) | worker | one |
 | T9 | S2, S11, S12 | Grade locally, open PR 4 on `development`, no merge | inline | one |
 | T10 | S2, S4 | Port `recipe_materialize` alone (1,430 lines, 72 cases) | worker | one |
+| T11 | S2, S4 | Port the batch-5 tests (`recipe_materialize`, split by class group across three files) | worker | one |
+| T12 | S2, S11, S12 | Grade locally, open PR 5 on `development`, merge when the six criteria hold | inline | one |
 
 ## Coverage table
 
