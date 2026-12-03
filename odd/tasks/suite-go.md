@@ -77,9 +77,21 @@ Measured on `origin/development` with `-count=1` to defeat the Go test cache.
 |---|---|---|
 | `tests/test_vault_fs_mcp.sh` | pass | 1s |
 | `go -C catalog/recipes/worktree-flow/gate test ./...` | pass | 71s |
-| `go test ./cmd/... ./internal/...` | pass | see below |
-| `python3 tests/parity/run.py` | **FAIL 30/35** | 230s |
-| `python3 -m unittest discover` | **never runs** | — |
+| `go test ./cmd/... ./internal/...` | pass | 95s |
+| `python3 tests/parity/run.py` | **FAIL 30/35** | 32s |
+| `python3 -m unittest discover` | **1853 tests, 2 failures** | **624s** |
+| **Total if `run.sh` did not abort** | | **823s (13m43s)** |
+| **Total as `run.sh` actually behaves** | aborts after parity | **199s, Python never runs** |
+
+The Python suite is 78% of the whole run (624s of 823s). Its two failures are pre-existing on
+the base commit and unrelated to this work: `test_behavior_goldens.test_sync_plan_build_hook` and
+`test_git_pr_flow_recipe.test_skill_never_recommends_delete_branch`. One test is skipped and two
+are expected failures.
+
+This also corrects the assignment's "~9m42s" figure. That number cannot come from a run of
+`run.sh` as it stands, because `run.sh` never reaches `unittest discover`. It is consistent with
+a run where parity passed, plus a faster machine state, or with the Python phase alone being
+shorter before the suite grew.
 
 Two baseline defects found, both part of the problem this encargo solves:
 
@@ -125,6 +137,8 @@ because the remaining unported tests still import them.
 | T1 | S3 | Go black-box harness (`internal/blackbox`): TestMain build-once, `EvalSymlinks` temp roots, isolated install home, catalog seeding, cache key | inline | one |
 | T2 | S2, S4 | Port batch-1 black-box tests onto the harness | worker | one |
 | T3 | S2, S11, S12 | Grade locally, open PR 1, no merge | inline | one |
+| T4 | S2, S4 | Port the batch-2 catalog and contract tests onto the harness | worker | one |
+| T5 | S2, S11, S12 | Grade locally, open PR 2 stacked on PR 1, no merge | inline | one |
 
 ## Coverage table
 
