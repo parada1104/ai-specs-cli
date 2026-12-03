@@ -1,10 +1,10 @@
 # Throwaway diagnostic for the pr-gate investigation.
 #
-# `pr-gate` has returned `startup_failure` with zero jobs on every
-# `pull_request_target` run since 2026-12-03T03:06:56Z, with the workflow file
-# unchanged. This probe uses a DIFFERENT event (`pull_request`) and does nothing
-# but echo, so a run here proves Actions is healthy and the fault is specific to
-# pull_request_target. Deleted without merging.
+# pr-gate has returned startup_failure with zero jobs on every
+# pull_request_target run since 2026-12-03T03:06:56Z, with its workflow file
+# unchanged. This probe uses a DIFFERENT event (pull_request) and does nothing
+# but echo, so a run with jobs here proves Actions is healthy and that the fault
+# is specific to pull_request_target. Deleted without merging.
 name: actions-probe
 
 on:
@@ -18,4 +18,4 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "actions probe: the pull_request event started correctly"
+      - run: echo "actions probe started correctly"
