@@ -47,6 +47,11 @@ gate, not a doctor check, not a hook. The only archive fact a rule may use is
 whether an archive entry exists at all, which is what tells a closed change from
 an open one.
 
+Because the manifest is the record, an archive folder holds nothing else:
+`changes archive` in odd mode retires every other file it finds in the change
+folder, one notice each, and git keeps the bytes. OpenSpec-mode archives still
+carry the change folder, because tier derivation reads the archived plan.
+
 The migration of old archives into this form (`AI_SPECS_MIGRATE_ARCHIVES=1 go
 test ./internal/specs -run TestMigrateArchives`) is therefore purely cosmetic and
 never blocks anything.
