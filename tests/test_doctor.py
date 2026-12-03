@@ -1409,7 +1409,7 @@ class CacheAwareCommandsDoctorTests(unittest.TestCase):
         # A recipe-declared command: materialize copies it into the project
         # cache and sync records which recipe owns the agent copy. A cache
         # file no enabled recipe declares is an unowned leftover by design
-        # and is reported as stale (tests/test_sync_commands.py pins that).
+        # and is reported as stale (internal/blackbox/sync_commands_test.go pins that).
         catalog_dir = populate_catalog(
             self.home, "recipe-demo",
             "[recipe]\nid = 'recipe-demo'\nname = 'Recipe demo'\n"
