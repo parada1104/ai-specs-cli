@@ -56,36 +56,57 @@ The migration of old archives into this form (`AI_SPECS_MIGRATE_ARCHIVES=1 go
 test ./internal/specs -run TestMigrateArchives`) is therefore purely cosmetic and
 never blocks anything.
 
-## 3. Rules are local; CI is optional
+## 3. Rules are local; there is no CI gate
 
 Every rule in this repository runs from the CLI: `ai-specs gates premerge`,
 `ai-specs doctor`, the pre-tool-use hook, and `ai-specs changes prepush`. Nothing
 exists only in CI.
 
-`.github/workflows/pr-gate.yml` is a convenience trigger for the same local verb.
-It is optional, and it is deliberately the *third* assurance layer rather than
-the only one: not every hosting provider offers CI, and this project is used on
-Bitbucket too.
+**This repository has no pull-request gate in CI.** The
+`.github/workflows/pr-gate.yml` workflow that used to re-run `gates premerge` was
+retired on 2026-12-03. Its `pull_request_target` event began returning
+`startup_failure` with zero jobs, so the check was never created and no pull
+request could satisfy it. The two ways out were to move the workflow onto
+`pull_request` — which hands the workflow file itself to the candidate and
+weakens the trust boundary the gate existed for — or to drop the CI layer, whose
+only job was re-running a local verb. The second was chosen: the extra CI was
+producing more problems than assurance.
 
-## 4. The evaluator bootstrap problem
+What is left is the harness plus the agent:
 
-`pr-gate` builds its evaluator from the **base branch** (`actions/checkout` with
-`ref: github.event.pull_request.base.sha`) so a candidate cannot grade itself with
-its own rules. The consequence: a pull request that changes the gate's own
-contract fails its first run, because the base does not understand the new
-contract yet.
+- `ai-specs changes finish --root .` promotes, verifies, archives and grades the
+  branch before the pull request exists;
+- `ai-specs changes prepush` and the `pre-push` hook (§5) report a change that is
+  promoted but still active;
+- `ai-specs gates premerge` and `ai-specs doctor` are the rules themselves, and
+  they run locally for anyone, on any hosting provider.
 
-That is not a bug to be worked around. The practice that keeps it honest is to
-split such a change:
+So there is nothing to wait for in CI. The local grade recorded in the change's
+plan is the evidence a reviewer reads, and `git log` plus the pull-request diff
+is what they read it against.
+
+`.github/workflows/release-binaries.yml` stays. Building and verifying the
+published binaries is a different job from grading a pull request, and it is the
+only place `bin/SHA256SUMS` is exercised.
+
+## 4. Do not grade a candidate with its own binary
+
+Whoever grades a change — the agent locally, a person, a reviewer — builds the
+evaluator from the branch the change merges **into**, never from the candidate.
+Otherwise a branch that rewrites the rules also approves itself.
+
+The consequence: a change that alters the gate's own contract passes under the
+new rules only once those rules are on the integration branch. The practice that
+keeps that honest is unchanged, and does not need CI:
 
 1. a **support** change that lands the code and tests only, touching no canonical
-   spec, so the existing evaluator grades it normally;
+   spec, graded by the existing evaluator;
 2. the **rollout** change with the spec deltas, the migration and its own archive,
-   which goes green once the support change is merged.
+   graded once the support change is merged.
 
 A reviewer reading `git log` sees the two steps and why they are two. Do not
-disable the check, do not grade a candidate with its own binary, and do not add a
-bypass flag to make the first run pass.
+grade a candidate with its own binary, and do not add a bypass flag to make the
+first grade pass.
 
 ## 5. The hooks
 
