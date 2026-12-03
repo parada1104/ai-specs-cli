@@ -137,7 +137,8 @@ reviewable. Route is inline unless a batch splits into genuinely independent uni
 | 6 | **PTY harness + the six `recipe_add` TTY paths** | 1 (+gap) | `suite-go-6-pty.md` | #696 |
 | 7 | `test_init_tui` (23 cases) | 1 | `suite-go-7-init-tui.md` | #697 |
 | 8 | `test_hub_tui` (15 cases) | 1 | `suite-go-8-hub-tui.md` | #704 |
-| 9 | Skills and deps — **NEXT** | 11 | — | — |
+| 9 | Skills and deps (re-measured: 9 files, 101 cases) | 9 | `suite-go-9-skills-deps.md` | #705, #706, #707 |
+| 10 | Sync and render — **NEXT** | 15 | — | — |
 | 10 | Sync and render | 15 | — | — |
 | 11 | Doctor and rules audit | 6 | — | — |
 | 12 | Worktree and gate | 11 | — | — |
@@ -177,6 +178,8 @@ because the remaining unported tests still import them.
 | T15 | S13 | Port `test_init_tui.py` onto the PTY harness | worker | one |
 | T16 | S13 | Port `test_hub_tui.py` onto the PTY harness | worker | ef5645ef |
 | T17 | S13, S17 | Verify batch 8, retire the Python source, grade locally, open PR 8 | inline | ef5645ef |
+| T18 | S1-S4, S17 | Batch 9 census and three slices | worker | 15076c71, 29e435b3, 97de9cc0 |
+| T19 | S5, S11 | Verify each slice on its merged head, grade, merge PRs 9A-9C | inline | 9bccbd3e, a3e8a0b3, d47a384f |
 
 ## Coverage table
 
@@ -216,7 +219,35 @@ index order, same keystrokes, same absence checks. The manifest check got strict
 The PTY harness also ran green on linux/amd64 for the first time (43 tests, 0 skip), which closes the
 platform risk batch 6 left open.
 
+### Batch 9
+
+101 Python cases across 9 files (2,311 lines) became 68 new Go test functions and 60 deletions that
+name the Go assertion carrying each case. Three PRs, because a single one would have been the largest
+of the program: the `skills` verbs (#705), the dependency layer (#706) and the shipped skill prose
+(#707). `tests/test_*.py` went 86 -> 77 files and 36,115 -> 33,804 lines; `internal/blackbox` went
+296 -> 314 tests, and 364 Go test functions were added across the program's packages.
+
+The census the roadmap carried said 11 files and was wrong in both directions, so batch 9 re-measured
+it and the plan records which candidates belong to other batches and why.
+
+| Slice | Python test | Go test(s) | Note |
+|---|---|---|---|
+| A | `test_skills_add.py` (17) | 3 ports + 1 seam pair, 13 differential subtests | non-kebab id; 5 traversal/separator ids; auto-sync never runs the `AI_SPECS_GO_BIN` stub |
+| A | `test_skills_list.py` (13) | 5 ports, 8 differential subtests | stale legacy copy is not "installed"; malformed manifest leaks no traceback; the pinned ref was already pinned |
+| A | `test_skills_remove.py` (19) | 7 ports, 11 differential subtests | last/middle dep; substring vs superstring; **registered** traversal id with an outside tree that must survive |
+| B | `test_dep_check.py` (12) | 12 ports (`internal/doctor`) | the doctor-level `recipe-dep` row: WARN-only exits 0, passive `github_release` leaves the cache unchanged |
+| B | `test_deps_pinning.py` (5) | 5 ports (`internal/blackbox`) | two-commit fixture; tag/rev/sha assert V1 and no-ref asserts V2, so a HEAD vendor fails three |
+| B | `test_skill_sync_consumer.py` (2) | 2 ports (`internal/sync`) | the real `sync.sh` against an argv-logging stub |
+| C | `test_harness_cli_literacy.py` (13) | 13 ports (`internal/blackbox`) | 7 were proposed as covered and were not: `RefreshBundled` is not the `sync` path |
+| C | `test_orca_aware_delegation_skill.py` (18) | 18 ports (`internal/skills`) | prose contract; metadata was already pinned |
+| C | `test_testing_foundation_skill.py` (2) | 2 ports (same file) | pins the CURRENT text; the `run.sh runs the Python suite` line changes in batch 16 |
+
+Two things the batch leaves deliberately open: the `testing-foundation` sentence above, and
+`S9` (`openspec/` deletion), which L4 mis-assigned to this batch — none of the three `openspec/`
+readers is in this group, so S9 closes where those tests land.
+
 ## Log
+
 
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/12-suite-tests-a-go.md (pasar la suite de tests de Python a Go, por lotes). Nota de orden: el PR #689 (limpieza de odd/ y openspec/) se está mergeando ahora en otra sesión; haz primero el inventario y el plan, y crea tu worktree desde origin/development solo cuando #689 ya esté en development (git log origin/development | grep '#689'). Cierra cada lote con LOTE LISTO suite-go <n> y al final LISTO suite-go.»
@@ -266,11 +297,11 @@ satisfied by construction as long as the PTY harness stays on `syscall`.
 
 | | |
 |---|---|
-| Batches merged | **1-8** (#691, #692, #693, #694, #695, #696, #697, #704) |
-| Go black-box tests | **296** in `internal/blackbox`, plus the PTY harness |
-| Python ported and retired | **20 files** (106 → 86) |
-| Python lines retired | 42,432 → **36,115** |
-| `tests/run.sh` | **all 5 phases green** since encargo 13 (`RUNSH_EXIT=0`, 1560 Python tests) |
+| Batches merged | **1-9** (#691, #692, #693, #694, #695, #696, #697, #704; 9 = #705, #706, #707) |
+| Go black-box tests | **314** in `internal/blackbox`, plus the PTY harness |
+| Python ported and retired | **29 files** (106 → 77) |
+| Python lines retired | 42,432 → **33,804** |
+| `tests/run.sh` | **all 5 phases green** (`RUNSH_EXIT=0`, 1459 Python tests left) |
 | Parity corpus | **`failing: 0`** in both gate modes since encargo 13 |
 | CI | **no `pr-gate`**: retired in #702; `release-binaries.yml` untouched |
 | PTY on linux/amd64 | **green** (43 tests, 0 skip) in a `--platform linux/amd64` container |
@@ -278,15 +309,16 @@ satisfied by construction as long as the PTY harness stays on `syscall`.
 Encargo 13 (`odd/tasks/suite-sana.md`) is closed except for the escalated PR #700, which Robert
 decided to close instead of merge — the CI gate was retired rather than redirected.
 
-### Next batch: 9, skills and deps
+### Next batch: 10, sync and render
 
-Batch 8 closed the interactive layer: `test_hub_tui` is on `RunPTY` and the harness is proven on
-darwin **and** linux/amd64 (43 PTY tests, 0 skip, in a `--platform linux/amd64` container).
+Batch 9 closed the skills group in three slices. The roadmap's **15 files** for batch 10 is the
+original census and must be re-measured before planning, as batches 8 and 9 both had to.
 
-Batch 9 is the skills and deps group. Its file count in the roadmap (**11**) is the original census
-and must be re-measured against `tests/` before it is planned, the way batch 8 measured 15 cases
-where the assignment said 32. `test_u2d_native_route_guard.py` reads every module it lists, so S17
-applies to it more than to any other batch.
+The four files batch 9 deliberately left behind belong to it: `test_runtime_brief_baseline` (468/9)
+and `test_runtime_brief_ownership` (440/18) for brief rendering, plus `test_sync_skills_ownership`
+(868/38) and `test_sync_agent_leftovers` (408/14) for sync containment and agent pruning.
+`test_sync_skills_ownership` imports a helper from `test_hooks_render`, so retiring it changes what
+`test_hooks_render` can import — S17 applies with force there.
 
 ### The criteria in force
 
