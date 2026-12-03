@@ -274,8 +274,10 @@ func TestSpGuardPortStandaloneSyncAgentForwardsBoundRecipeFields(t *testing.T) {
 
 	// The Python case also asserted no ai-specs-recipe-mcp-*.json temp survives
 	// sync-agent --all, but its glob never saw the CLI's TMPDIR (invoke() built a
-	// fresh one per call), so it was vacuous. Measured here with a shared TMPDIR
-	// the standalone fallback does leave one: reported to the parent, not asserted.
+	// fresh one per call), so it was vacuous. Measured with a shared TMPDIR it did
+	// leave one, and the assertion now lives in
+	// TestSyncAgentStandaloneLeavesNoRecipeMCPTemp (internal/blackbox), which runs
+	// against the shared TMPDIR the CLI actually sees, next to the fix.
 	r := e.run("sync-agent", "--all")
 	if r.Code != 0 {
 		t.Fatalf("standalone sync-agent --all exit %d:\n%s\n%s", r.Code, r.Stderr, r.Stdout)
