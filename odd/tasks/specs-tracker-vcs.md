@@ -44,6 +44,40 @@
 | T2 | S5-S6 | worker | one |
 | T3 | S7-S10 | worker | one |
 
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-tracker-vcs/plan.md)
+
+````markdown
+## Tasks
+
+| ID | Spec | Task | Route | Commit |
+|----|------|------|-------|--------|
+| T1 | S1-S4 | Deltas for `tracker-card-gate` and `tracker-ledger` | worker | pending |
+| T2 | S5-S6 | Deltas for the four `trello-*` domains and `vault-canonical-store` | worker | pending |
+| T3 | S7-S10 | Deltas for `vcs-pr-flow`, `workspace-context`, `worktree-flow`; H1 fixes applied directly to the canonical specs | worker | pending |
+
+## Verification
+
+| Spec | Check |
+|------|-------|
+| S1 | `go test ./internal/cli -run TrackerCardGate` |
+| S2 | `cd catalog/recipes/worktree-flow/gate && go test ./runner -run LedgerMode` |
+| S3 | `cd catalog/recipes/worktree-flow/gate && go test ./ledger ./runner` |
+| S4 | `ai-specs specs promote specs-tracker-vcs --root .` |
+| S5 | `ai-specs specs promote specs-tracker-vcs --root .` |
+| S6 | `go test ./internal/cli -run MCPVaultFS` |
+| S7 | `ai-specs specs promote specs-tracker-vcs --root .` |
+| S8 | `cd catalog/recipes/worktree-flow/gate && go test ./runner -run ParseEvent` |
+| S9 | `cd catalog/recipes/worktree-flow/gate && go test ./runner -run 'AskMessage|Cleanup'` |
+| S10 | `head -n 1 odd/specs/worktree-flow/spec.md odd/specs/vcs-pr-flow/spec.md odd/specs/tracker-ledger/spec.md` |
+
+## Log
+
+
+- **L2** — Wrote the deltas for the ten domains of this batch under `odd/changes/specs-tracker-vcs/specs/`;
+  the three H1s (`worktree-flow`, `vcs-pr-flow`, `tracker-ledger`) cannot be changed by a delta and are left
+  for a direct canonical edit by the parent.
+````
+
 ## Log
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar-specs-codigo.md

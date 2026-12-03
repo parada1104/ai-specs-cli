@@ -34,6 +34,31 @@
 | T1 | S1-S4 | worker | one |
 | T2 | S5-S9 | worker | one |
 
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-recipe-binding/plan.md)
+
+````markdown
+## Tasks
+
+| ID | Spec | Domains | Commit |
+|----|------|---------|--------|
+| T1 | S1-S4 | auto-binding, capability-binding, capability-conflicts, capability-declaration | Commit: pending |
+| T2 | S5-S9 | config-wizard-help, override-ownership, recipe-conflict-resolution, recipe-overrides-runtime, mcp-preset-merge | Commit: pending |
+
+## Verification
+
+| Spec | Check |
+|------|-------|
+| S1 | `go test ./internal/sync/ -run TestNativeResolveBindings` |
+| S2 | `python3 -m unittest tests.test_sync_pipeline.TestJudgmentDayFixes.test_resolved_config_only_invalid_binding_exits_nonzero` |
+| S3 | `python3 -m unittest tests.test_gitlab_mr_flow_recipe.GitlabMrFlowBindingTests` |
+| S4 | `go test ./internal/schema/ -run TestParseCapabilities` (tests to be added by T1: missing, empty, duplicate id) |
+| S5 | `go test ./internal/sync/ -run TestPromptEnvVars && go test ./internal/cli/ -run TestConfigureRecipesFlow` |
+| S6 | `go test ./internal/sync/ -run TestSyncPrunesRetiredGateLauncher && go test ./internal/doctor/ -run TestCheckGateProvenance` |
+| S7 | `go test ./internal/projectcache/ -run TestMergeCommandsPrecedenceAndWarnings && go test ./internal/skills/ -run TestCollectSkillsPrecedence && go test ./internal/sync/ -run TestNativeConflict` |
+| S8 | `go test ./internal/projectcache/ -run TestRemoveLegacyOrigin` |
+| S9 | `go test ./internal/sync/ -run TestBuildRecipeMCPWarningStrings && python3 -m unittest tests.test_playwright_ui_flow_recipes.PlaywrightUiFlowRecipeTests.test_hybrid_enablement_has_no_fatal_primitive_conflicts` |
+````
+
 ## Log
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar-specs-codigo.md

@@ -80,8 +80,10 @@ destination that resolves through a symlink or outside the repository. In odd
 mode the archive is a manifest: archived.md records the slug, the date, every
 promoted domain with the requirement names it touched, and the promotion commit,
 and the change's specs/ tree is retired after it is recorded (git keeps the
-bytes). OpenSpec mode still moves the whole folder, because its tier derivation
-reads the archived plan and delta. A change with no delta folder is still
+bytes); every other file in the change folder is retired too, one notice each,
+so the archive holds only archived.md. OpenSpec mode still moves the whole
+folder, because its tier derivation reads the archived plan and delta. A change
+with no delta folder is still
 archived: the dated folder is created holding a two-line archived.md marker
 (change name, ISO date), and the original plan stays where it is.
 
@@ -649,6 +651,12 @@ func runChangesArchive(args []string, stdout, stderr io.Writer) int {
 				repoRelative(root, deltaDir), err)
 			return 1
 		}
+		// The manifest is the whole archive (S2): it is already on disk, so
+		// retiring every other entry loses nothing git does not keep.
+		if err := retireArchiveLeftovers(root, dst, stdout); err != nil {
+			fmt.Fprintf(stderr, "changes archive: %s\n", err)
+			return 1
+		}
 		fmt.Fprintf(stdout, "changes archive: moved %s to %s\n", src, dst)
 		fmt.Fprintf(stdout, "changes archive: recorded the promoted delta of %d domain(s) in %s and "+
 			"retired the copied specs/ tree\n", len(manifest.Domains),
@@ -667,6 +675,27 @@ func runChangesArchive(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "changes archive: moved %s to %s\n", src, dst)
 	return 0
+}
+
+// retireArchiveLeftovers removes every entry in dst except the manifest, so the
+// archive holds only archived.md, and reports each retired path.
+func retireArchiveLeftovers(root, dst string, stdout io.Writer) error {
+	leftovers, err := os.ReadDir(dst)
+	if err != nil {
+		return fmt.Errorf("cannot list %s: %w", repoRelative(root, dst), err)
+	}
+	for _, entry := range leftovers {
+		if entry.Name() == planbuild.ArchiveManifestName {
+			continue
+		}
+		leftover := filepath.Join(dst, entry.Name())
+		if err := os.RemoveAll(leftover); err != nil {
+			return fmt.Errorf("cannot retire %s: %w", repoRelative(root, leftover), err)
+		}
+		fmt.Fprintf(stdout, "changes archive: retired %s (the archive keeps only %s)\n",
+			repoRelative(root, leftover), planbuild.ArchiveManifestName)
+	}
+	return nil
 }
 
 // hasDeltaFolder reports whether a change folder carries a specs/ delta tree.

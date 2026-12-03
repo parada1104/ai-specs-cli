@@ -147,6 +147,88 @@ func TestChangesArchiveMovesOnlyTheOddDeltaFolder(t *testing.T) {
 	}
 }
 
+// archiveNames lists the entry names of a folder, sorted by ReadDir.
+func archiveNames(t *testing.T, folder string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+// S2 (limpieza-odd-openspec): in odd manifest mode the archived folder holds
+// exactly archived.md. A hand-placed plan.md, proposal.md or parked *.removed.md
+// is retired, each with one notice, and the manifest is already written.
+func TestChangesArchiveOddManifestKeepsOnlyArchivedMd(t *testing.T) {
+	root := changesOddRepo(t)
+	src := changesOddChange(t, root, "thing")
+	changesWrite(t, filepath.Join(src, "plan.md"), "# plan\n")
+	changesWrite(t, filepath.Join(src, "proposal.md"), "# proposal\n")
+	changesWrite(t, filepath.Join(src, "notes", "deep.md"), "# deep\n")
+	changesWrite(t, filepath.Join(src, "thing.removed.md"), "# parked\n")
+	if report := specs.PromoteChangeForMode(root, "thing", planbuild.ModeOdd, false); len(report.Blockers) != 0 {
+		t.Fatalf("promote Blockers = %q", report.Blockers)
+	}
+	dst := filepath.Join(root, "odd", "changes", "archive", "2026-01-02-thing")
+
+	code, stdout, stderr := runChangesCLI(t,
+		"changes", "archive", "thing", "--root", root, "--date", "2026-01-02")
+
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q; want 0/empty", code, stderr)
+	}
+	if got := archiveNames(t, dst); len(got) != 1 || got[0] != planbuild.ArchiveManifestName {
+		t.Fatalf("archive holds %q, want only %s", got, planbuild.ArchiveManifestName)
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, planbuild.ArchiveManifestName)); err != nil || len(data) == 0 {
+		t.Errorf("manifest missing or empty: %q (%v)", data, err)
+	}
+	if manifest, ok := planbuild.ReadArchiveManifest(dst); !ok || manifest.Slug != "thing" || !manifest.Covers("capability") {
+		t.Errorf("manifest = %+v, ok = %v", manifest, ok)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Errorf("source folder still present: %v", err)
+	}
+	for _, name := range []string{"plan.md", "proposal.md", "notes", "thing.removed.md"} {
+		if want := "changes archive: retired " + filepath.Join("odd", "changes", "archive", "2026-01-02-thing", name); !strings.Contains(stdout, want) {
+			t.Errorf("stdout = %q, want a notice %q", stdout, want)
+		}
+	}
+	if !strings.Contains(stdout, "recorded the promoted delta of 1 domain(s)") {
+		t.Errorf("stdout = %q, want the manifest line", stdout)
+	}
+}
+
+// S2: openspec (no manifest) keeps the whole change folder in the archive,
+// exactly as before: plan, delta tree and any extra file.
+func TestChangesArchiveOpenSpecStillKeepsTheWholeFolder(t *testing.T) {
+	root := t.TempDir()
+	src := changesOpenSpecChange(t, root, "thing")
+	changesWrite(t, filepath.Join(src, "proposal.md"), "# proposal\n")
+	dst := filepath.Join(root, "openspec", "changes", "archive", "2026-01-02-thing")
+
+	code, stdout, stderr := runChangesCLI(t,
+		"changes", "archive", "thing", "--root", root, "--date", "2026-01-02")
+
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q; want 0/empty", code, stderr)
+	}
+	if want := "changes archive: moved " + src + " to " + dst + "\n"; stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+	if got, want := strings.Join(archiveNames(t, dst), ","), "proposal.md,specs,tasks.md"; got != want {
+		t.Errorf("archive holds %q, want %q", got, want)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Errorf("source folder still present: %v", err)
+	}
+}
+
 // A pending promotion refuses the archive and moves nothing.
 func TestChangesArchiveRefusesWhileThePromotionIsPending(t *testing.T) {
 	root := changesOddRepo(t)

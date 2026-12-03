@@ -46,6 +46,72 @@
 | T2 | S4-S8 | worker | one |
 | T3 | S9-S12 | worker | one |
 
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-planbuild-odd/plan.md)
+
+````markdown
+Reconcile `plan-build-flow`, `project-doctor` and `sdd-artifact-store` with the code after #669 retired the ODD tiers. Delta-only: `odd/specs/` is written by promotion.
+
+## Tasks
+
+| ID | Spec | Task | Route | Commit |
+|----|------|------|-------|--------|
+| T1 | S1-S3 | plan-build-flow delta: ADDED tier derivation, REMOVED the S2 requirements and the depth classifier | worker | pending |
+| T2 | S4-S8 | plan-build-flow delta: MODIFIED PR gate, staged verify gate, promotion ownership, pre-merge guardian, pre-tool-use hook, execution modes, plan pairing and the tier-bound neighbours | worker | pending |
+| T3 | S9-S12 | `sdd-artifact-store` removal, `project-doctor` delta, canonical H1 and acceptance-table cleanup after promotion | worker | pending |
+
+## Verification
+
+Each row runs after `ai-specs specs promote specs-planbuild-odd --root . --allow-removed` and the manual H1 and acceptance-table edit; verdicts stay PENDING until then.
+
+- **S1: PENDING** — `bash -c 'grep -q "^### Requirement: Change tier derived from artifacts$" odd/specs/plan-build-flow/spec.md && grep -q "naming .Depth: standard." odd/specs/plan-build-flow/spec.md'`
+- **S2: PENDING** — `bash -c '! grep -qE "^### Requirement: (Full phase compatibility|Adversarial depth conflict detection|Conflict ask before planning chain|Depth resolution annotation|Higher decided tier completes its chain|Depth artifact minima|Topology-aware planning artifact root|Robust submodule root discovery|Canonical path normalization and symlink boundaries|Centralized artifact convention|Central artifact writes are narrowly allowed|Cross-repository planning has no orchestration side effects)$" odd/specs/plan-build-flow/spec.md'`
+- **S3: PENDING** — `bash -c '! grep -q "^### Requirement: Change depth classifier$" odd/specs/plan-build-flow/spec.md'`
+- **S4: PENDING** — `bash -c '! grep -q "PR blocked for Light without proposal" odd/specs/plan-build-flow/spec.md'`
+- **S5: PENDING** — `bash -c 'grep -q "legacy evidence file" odd/specs/plan-build-flow/spec.md && ! grep -q "Full evidence shape" odd/specs/plan-build-flow/spec.md'`
+- **S6: PENDING** — `go run ./cmd/ai-specs gates premerge --root . --change specs-planbuild-odd --base origin/development`
+- **S7: PENDING** — `bash -c '! grep -q "PLAN_BUILD_GATE_PATHS" odd/specs/plan-build-flow/spec.md'`
+- **S8: PENDING** — `bash -c '! grep -q "the gate SHALL block the production write" odd/specs/plan-build-flow/spec.md'`
+- **S9: PENDING** — `bash -c '! grep -q "^### Requirement:" odd/specs/sdd-artifact-store/spec.md'`
+- **S10: PENDING** — `bash -c '! grep -qE "ODD pre-merge validates the paired plan|Standard evidence in tasks.md is rejected|^\| AC(11|14|15) " odd/specs/plan-build-flow/spec.md'`
+- **S11: PENDING** — `bash -c '! grep -q "Active-change missing Tracker link" odd/specs/project-doctor/spec.md && grep -q "bundled/skills/" odd/specs/project-doctor/spec.md && grep -q "pi/mcp.json" odd/specs/project-doctor/spec.md'`
+- **S12: PENDING** — `bash -c 'head -1 odd/specs/plan-build-flow/spec.md | grep -qx "# plan-build-flow Specification"'`
+
+## Log
+
+
+- **L2** — I wrote the deltas for `plan-build-flow`, `project-doctor` and `sdd-artifact-store`; they are unpromoted.
+````
+
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-planbuild-odd/sdd-artifact-store.removed.md)
+
+````markdown
+# sdd-artifact-store Specification
+
+> Parked outside `specs/` on purpose: `ai-specs specs promote` panics (`internal/specs/compose.go:164`, slice bounds out of range) when REMOVED blocks end at EOF of a canonical spec, as all five requirements of this domain do. Delete the domain directory `odd/specs/sdd-artifact-store/` by hand instead, or move this file to `specs/sdd-artifact-store/spec.md` once the promoter is fixed.
+
+## REMOVED Requirements
+
+### Requirement: Enumeración canónica de modos de almacenamiento
+
+Removed: `[sdd].artifact_store` no longer exists; no manifest field, validator or doctor check reads it.
+
+### Requirement: Modo filesystem
+
+Removed: `[sdd].artifact_store` no longer exists.
+
+### Requirement: Modo hybrid
+
+Removed: `[sdd].artifact_store` no longer exists.
+
+### Requirement: Modo memory (contrato v1)
+
+Removed: `[sdd].artifact_store` no longer exists.
+
+### Requirement: Coherencia con proveedor OpenSpec
+
+Removed: `[sdd].artifact_store` no longer exists.
+````
+
 ## Log
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar-specs-codigo.md
