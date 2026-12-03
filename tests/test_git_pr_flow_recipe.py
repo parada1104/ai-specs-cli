@@ -224,6 +224,10 @@ class GitPrFlowGoldenContentTests(unittest.TestCase):
             CATALOG / RECIPE_ID / "skills" / "git-merge-workflow" / "SKILL.md"
         )
         cls.skill_text = cls.skill_path.read_text()
+        # Markdown reflows: a phrase a test requires can be split across a line
+        # break, which makes a whitespace-sensitive assertIn fail on formatting
+        # alone rather than on a lost rule. Prose assertions use this instead.
+        cls.skill_flow = " ".join(cls.skill_text.split())
 
     def test_skill_does_not_require_openspec_change_folder(self):
         """VCS-only projects merge without an OpenSpec change folder."""
@@ -300,7 +304,12 @@ class GitPrFlowGoldenContentTests(unittest.TestCase):
     def test_skill_never_recommends_delete_branch(self):
         """Provider-side source deletion is forbidden in this worktree layout."""
         self.assertNotIn("--delete-branch", self.skill_text)
-        self.assertIn("without asking the hosting provider to delete", self.skill_text)
+        # The rule survives a reflow: asserted on whitespace-collapsed text.
+        self.assertIn("without asking the hosting provider to delete", self.skill_flow)
+        self.assertIn(
+            "Do not use hosting-provider source-branch deletion for this layout",
+            self.skill_flow,
+        )
 
     def test_skill_classifies_protected_heads(self):
         """Skill retains protected-head classification and guardrails."""
