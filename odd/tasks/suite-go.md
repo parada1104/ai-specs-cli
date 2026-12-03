@@ -1,0 +1,176 @@
+# Porting the Python test suite to Go — program inventory and roadmap
+
+Program-level document for encargo 12. It holds the census, the measured baseline, the batch
+roadmap, and the coverage table that grows as batches land. Each batch carries its own house
+plan (`odd/tasks/suite-go-<n>-<area>.md`) and its own PR.
+
+## Specs
+
+- S1. `tests/run.sh` and `tests/validate.sh` SHALL stop depending on Python, with equivalent
+  coverage demonstrated batch by batch, and the full suite SHALL run faster than the measured
+  baseline.
+- S2. Every batch SHALL leave the suite runnable and green, with pre-existing failures
+  documented rather than hidden, and SHALL demonstrate equivalent coverage as a
+  `Python test -> Go test` table.
+- S3. The black-box harness SHALL compile `cmd/ai-specs` ONCE per package (TestMain) and SHALL
+  offer temp directories resolved through `filepath.EvalSymlinks`, which removes the macOS
+  `/private` false red at its root instead of normalizing it away.
+- S4. A Python test whose behavior an existing Go test already pins SHALL be deleted, not
+  ported; the deletion SHALL name the Go test that carries the behavior.
+- S5. Golden and behavior tests SHALL become Go tests reading golden files with an `-update`
+  flag.
+- S6. Catalog, docs and contract reads SHALL become Go tests.
+- S7. The parity harness SHALL NOT remain in Python: it compares frozen goldens against the live
+  Go binary with no live Python implementation left to compare against, so its goldens become Go
+  corpus with per-fixture justification.
+- S8. Live evals that call models or the network SHALL stay outside `run.sh` and be documented
+  separately; deterministic eval primitives SHALL move to Go.
+- S9. `openspec/` SHALL be deleted entirely: its two remaining historical files
+  (`changes/archive/2026-09-07-bitbucket-bb-cli-alignment/apply-progress.md` and
+  `changes/archive/2026-09-11-jinna-mcp-recipe/design.md`) SHALL move into the `testdata` of the
+  Go test that replaces the Python test reading them.
+- S10. Comments SHALL stay minimal and in English; assets under `catalog/` SHALL keep
+  `bin/SHA256SUMS` in the same pull request when touched (R-c, go1.24.13).
+- S11. Each batch SHALL be graded locally with the exact `pr-gate` workflow command, because the
+  GitHub check is in `startup_failure` for an external cause.
+- S12. No batch SHALL be merged and no tag or release SHALL be created; each PR waits for
+  Robert's authorization.
+
+## Census
+
+Measured on `origin/development` at `2e80ffea` (PR #689 included).
+
+| Metric | Value |
+|---|---|
+| Top-level `tests/test_*.py` | 106 |
+| All `.py` under `tests/` | 135 |
+| Lines of top-level `tests/test_*.py` | 42,432 |
+| Lines of shared Python harness | 3,359 |
+| Existing Go test lines (`internal/`) | 76,505 |
+| Existing Go tests, root module | 1,662 |
+| Existing Go tests, gate module | 436 |
+
+### Category classification
+
+Categories: **a** black-box CLI through the process boundary, **b** goldens/corpus,
+**c** static reads of catalog/docs/contracts, **d** evals, **e** legacy-vs-Go parity,
+**H** Python harness self-test (deleted with the harness).
+
+| Category | Files | Disposition |
+|---|---|---|
+| a | 81 | Port onto the Go black-box harness |
+| b | 7 | Port to Go tests reading the existing corpus, with `-update` |
+| c | 9 | Port to Go contract tests |
+| d | 3 | Port the deterministic primitives; live evals stay out of `run.sh` |
+| e | 1 | Retire `parity.py`; keep the 41 goldens as Go corpus (S7) |
+| H | 5 | Delete with the Python harness |
+
+The assignment's estimate of ~85 (a) / ~21 (c) does not reproduce: the measured split is 81 (a)
+and 9 (c). The estimate only holds if the 5 harness self-tests and ~7 recipe-doc-heavy
+black-box files are counted as (c), which misreads how they invoke the CLI.
+
+## Baseline (before)
+
+Measured on `origin/development` with `-count=1` to defeat the Go test cache.
+
+| Phase | Result | Wall time |
+|---|---|---|
+| `tests/test_vault_fs_mcp.sh` | pass | 1s |
+| `go -C catalog/recipes/worktree-flow/gate test ./...` | pass | 71s |
+| `go test ./cmd/... ./internal/...` | pass | see below |
+| `python3 tests/parity/run.py` | **FAIL 30/35** | 230s |
+| `python3 -m unittest discover` | **never runs** | — |
+
+Two baseline defects found, both part of the problem this encargo solves:
+
+1. **`run.sh` aborts before the Python suite.** `set -euo pipefail` plus the parity harness
+   exiting non-zero means `unittest discover` is never reached: the 106 Python test files do not
+   execute at all today. The suite is not slow, it is disabled.
+2. **Parity is red for two different reasons.** 29 of the 30 failures are the macOS
+   `/private<TEMP>` prefix. One is real: `recipe-remove-configure` step 2 shows the Go binary
+   listing `mcp-gateway 1.0.0 [available]` while the frozen legacy golden omits it. That is a
+   genuine delta the port must record, not a normalization artifact.
+
+## Batch roadmap
+
+Batches are ordered so the foundation lands first and each later batch is independently
+reviewable. Route is inline unless a batch splits into genuinely independent units.
+
+| Batch | Area | Files | Plan | PR |
+|---|---|---|---|---|
+| 1 | Black-box harness + first ports | 7 | `suite-go-1-harness.md` | 1 |
+| 2 | Recipes and catalog | 13 | — | 2 |
+| 3 | Skills and deps | 11 | — | 3 |
+| 4 | Sync and render | 15 | — | 4 |
+| 5 | Init, hub, TUI | 5 | — | 5 |
+| 6 | Doctor and rules audit | 6 | — | 6 |
+| 7 | Worktree and gate | 11 | — | 7 |
+| 8 | Tracker and plan-build | 8 | — | 8 |
+| 9 | Provider recipes | 7 | — | 9 |
+| 10 | Install, upgrade, launcher | 15 | — | 10 |
+| 11 | Goldens, parity, evals, Python retirement | 9 | — | 11 |
+
+Batch 11 closes S1: it retires `parity.py`, moves the goldens to Go corpus, deletes the Python
+harness, removes `python3` from `run.sh` and `validate.sh`, and deletes `openspec/` (S9).
+
+A batch that ports a Python test also **deletes** it in the same pull request. The Go test is the
+replacement, the Python suite does not execute at all today (see Baseline), and carrying 106
+files to the final batch would make it unreviewable. Shared Python helpers stay until batch 11,
+because the remaining unported tests still import them.
+
+## Tasks
+
+| ID | Spec | Task | Route | Commit |
+|----|------|------|-------|--------|
+| T1 | S3 | Go black-box harness (`internal/blackbox`): TestMain build-once, `EvalSymlinks` temp roots, isolated install home, catalog seeding, cache key | inline | one |
+| T2 | S2, S4 | Port batch-1 black-box tests onto the harness | worker | one |
+| T3 | S2, S11, S12 | Grade locally, open PR 1, no merge | inline | one |
+
+## Coverage table
+
+Grows one block per landed batch.
+
+### Batch 1
+
+24 Go tests replace 7 Python files (654 Python lines).
+
+| Python test | Go test(s) | Note |
+|---|---|---|
+| `test_sync_commands.py` | `TestSyncWarnsForUntrackedRecipeCommand` | exact stdout ending, exact stderr, cache pruning, doctor WARN line |
+| `test_recipe_list.py` | 11 `TestRecipeList*` tests | exact padded status rows, hidden internal recipes, invalid TOML, catalog precedence |
+| `test_trello_consolidation.py` | 4 `TestTrelloConsolidation*` tests | template walk, PM contract markers, `card-decision` materialization |
+| `test_session_context_recipe.py` | 3 `TestSessionContext*` tests | capability and skill sets, tool-agnostic prose, materialization paths |
+| `test_tdd_flow_recipe.py` | 2 `TestTDDFlow*` tests | manifest declaration, `test_command` config shape, materialization |
+| `test_sync_stamps.py` | `TestSyncKeepsExplicitConfigValueAndReportsIt` | byte-identical manifest and the notice counted EXACTLY once per run |
+| `test_brief_render_policy.py` | `TestDoctorWarnsOnDeadRecipeFragments`, `TestDoctorIgnoresRecipeWithoutBriefFragments` | the doctor-level `brief-fragments-unused` contract |
+
+## Log
+
+L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/12-suite-tests-a-go.md (pasar la suite de tests de Python a Go, por lotes). Nota de orden: el PR #689 (limpieza de odd/ y openspec/) se está mergeando ahora en otra sesión; haz primero el inventario y el plan, y crea tu worktree desde origin/development solo cuando #689 ya esté en development (git log origin/development | grep '#689'). Cierra cada lote con LOTE LISTO suite-go <n> y al final LISTO suite-go.»
+
+L2 (verbatim, scope addition): «Agregado al alcance del encargo 12 (#689 ya está en development, 2e80ffea): en openspec/ quedan solo 2 ficheros históricos (openspec/changes/archive/2026-09-07-bitbucket-bb-cli-alignment/apply-progress.md y 2026-09-11-jinna-mcp-recipe/design.md) porque 3 tests Python los leen. Al portar esos tests a Go, mueve esos 2 ficheros a testdata del test Go correspondiente y elimina openspec/ por completo; repórtalo en el lote que los toque.»
+
+L3 (evidence): `git log origin/development | grep '#689'` reads `2e80ffea Merge pull request #689`.
+Local `development` equals `origin/development`, so the worktree was cut from the ordered base.
+Worktree `.worktrees/suite-go`, branch `feat/suite-go-1-harness`.
+
+L4 (evidence): the three Python readers of the two `openspec/` files are
+`tests/test_bitbucket_pr_flow_recipe.py:500`, `tests/test_change_paths.py:169` and
+`tests/test_jinna_provider_recipe.py:475`. All three resolve against the repo root, not a temp
+directory. They land in batches 9, 11 and 9 respectively, so S9 closes in batch 11.
+
+L5 (evidence): the Explorer census reported four hard duplicates. That is wrong for three of them,
+and only the explorer's own caveat ("treat every P marker as diff before porting") kept the batch
+honest. Verified individually:
+
+- `test_brief_render_policy.py` — **not** a duplicate. Its docstring records that
+  `internal/sync/briefpolicy_test.go` already pins the verdict matrix, and that what remains in
+  Python is the doctor-level contract (`brief-fragments-unused`), which no Go test observes.
+- `test_sync_stamps.py` — **not** a duplicate. It asserts the reconciliation notice text on stderr
+  and its exact-once count, which the cited `TestStampReconcileDefaultsKeepsExplicitUserValue`
+  does not.
+- `test_cli_version.py` and `test_upgrade_notices.py` — still unverified; they are in batches 10
+  and 11, where they get the same individual treatment before anything is deleted.
+
+No file was deleted in batch 1 on duplicate grounds. All seven were ported, and the Python
+sources were then removed because the Go tests replace them (see the roadmap note).
