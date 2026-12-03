@@ -616,30 +616,38 @@ The Tracker-domain checkpoint this guardian stays separate from is `pre-merge`
 this OpenSpec archive, it never moves the change folder, and this guardian never
 grades or writes tracker state.
 
-### 7.5 The layer above the agent: pull-request CI
+### 7.5 No layer above the agent: the grade is local
 
-The guardian has three assurance layers, and the agent is only the second one.
-The third is `.github/workflows/pr-gate.yml`: on every pull request against
-`development` it builds the CLI and runs
+The guardian has two assurance layers, and the agent is the second one: the CLI
+verb is the first, this skill that obeys it is the second. **There is no third
+layer in CI.**
+
+A `.github/workflows/pr-gate.yml` workflow used to re-run `gates premerge` on
+every pull request against `development`. It was retired on 2026-12-03: its
+`pull_request_target` event began returning `startup_failure` with zero jobs, so
+the check was never created and no pull request could satisfy it. Moving it onto
+`pull_request` would have handed the workflow file to the candidate and weakened
+the boundary the gate existed for, so the CI layer was dropped — it only re-ran a
+verb that runs locally anyway.
+
+So the grade is produced locally, before the pull request exists, by
+`ai-specs changes finish --root .`, and reproduced with the evaluator built from
+the branch the change merges **into** — never from the candidate:
 
 ```bash
-trusted/dist/ai-specs gates premerge \
-  --root "$GITHUB_WORKSPACE/candidate" --change "$GITHUB_HEAD_REF" \
-  --base "$BASE_SHA"
+go build -o /tmp/evaluator ./cmd/ai-specs
+/tmp/evaluator gates premerge \
+  --root <candidate-worktree> --change <branch-last-segment> \
+  --base <integration-branch-sha>
 ```
 
-`--base` is the pull request's base sha: a CI clone may have no base ref to
-resolve, so without it the refutations degrade to none.
+`--base` matters: without it there is no base ref to resolve and the refutations
+degrade to none. A branch-shaped `--change` is accepted as is (`feat/alpha` keeps
+`alpha`). The grade covers committed state only, so the archive commit must be
+pushed before it can pass. See `catalog/recipes/plan-build-flow/README.md`.
 
-The workflow triggers on `pull_request_target`: definition and evaluator come
-from the base branch, and `candidate/` is data only.
-`actions/checkout` leaves `HEAD` detached, so the gate cannot
-derive the change from the branch and the explicit `--change` is mandatory. A
-branch-shaped value is accepted as is: `--change feat/alpha` keeps its last path
-segment (`alpha`), so `GITHUB_HEAD_REF` needs no preprocessing. Making that job a **required** status check is a repository setting, not a file
-in this repo — see `catalog/recipes/plan-build-flow/README.md` for the exact
-`gh api` command the owner runs once. The workflow grades committed state only,
-so the archive commit must be pushed for the check to pass.
+`.github/workflows/release-binaries.yml` is untouched: verifying the published
+binaries is a different job, and the only place `bin/SHA256SUMS` is exercised.
 
 ### In-flight plans and stale PRs
 

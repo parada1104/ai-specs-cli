@@ -197,3 +197,16 @@ the candidate, which **changes the gate's trust model**. The six merge criteria 
 do not cover that, so the PR is left OPEN with its evidence and the trade-off written into its body
 and into the workflow's own comment. Robert decides. Recorded here so the next session does not
 re-derive it or merge it by habit.
+
+L15 (decision, final — `pr-gate` retired, not redirected): Robert chose to drop the CI gate instead
+of moving it to `pull_request`. The assurance lives in the harness with the agent: `changes finish`,
+`changes prepush` and the `pre-push` hook, plus `ai-specs gates premerge` and `ai-specs doctor` run
+locally. The extra CI was producing more problems than assurance. This PR deletes
+`.github/workflows/pr-gate.yml`, rewrites `docs/archive-flow.md` §3-§4, the plan-build-flow recipe
+README and its SKILL §7.5 to state that there is no CI gate and why, and leaves
+`release-binaries.yml` untouched. No Python test, Go test, golden or canonical spec pinned
+`pr-gate`; the only pinned prose was SKILL §7.5's *title*, and `tests/test_plan_build_flow_recipe.py`
+now asserts the new one plus the explicit "There is no third layer in CI" sentence — updated, not
+relaxed. Deleting/rewriting assets under `catalog/` changed all four release digests, so
+`bin/SHA256SUMS` was regenerated with the canonical toolchain and verified with
+`scripts/verify-cli-sums.sh`.

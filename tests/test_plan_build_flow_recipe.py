@@ -537,9 +537,12 @@ class PlanBuildFlowGoldenContentTests(unittest.TestCase):
         # only the retired review-budget session-control marker must be absent, below.
         self.assertNotIn(removed_key, surface)
         skill = (CATALOG / RECIPE_ID / "skills" / RECIPE_ID / "SKILL.md").read_text()
-        # §7.5 now names the CI layer; the retired review-workload budget is
-        # what must stay gone, both as a section and as a warning.
-        self.assertRegex(skill, r"(?im)^#{1,6}\s*7\.5\s+The layer above the agent\b")
+        # §7.5 used to name the CI layer; that layer was retired (no pull-request
+        # gate in CI), so the section now states the grade is local. The retired
+        # review-workload budget is what must stay gone, as a section and as a warning.
+        self.assertRegex(skill, r"(?im)^#{1,6}\s*7\.5\s+No layer above the agent\b")
+        # The section must SAY there is no CI gate, not merely omit the file.
+        self.assertIn("There is no third layer in CI", " ".join(skill.split()))
         self.assertNotRegex(skill, r"(?im)^#{1,6}\s*Review workload budget\b")
         self.assertNotRegex(skill, r"(?im)^\s*WARN:\s*review budget\b")
         catalog_section = (ROOT / "docs" / "recipes-catalog.md").read_text().lower()

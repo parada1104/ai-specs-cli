@@ -279,42 +279,49 @@ requires `## Log` with `L1`; light keeps it optional.
   hand like `high_risk_paths`. A malformed value is reported as a note and never
   applied, so the scope never changes silently.
 
-## Third assurance layer: pull-request CI
+## Assurance without a pull-request CI gate
 
 The merge decision is the human's, and the assurance is layered so a merge
-cannot happen by hand without the archive: the CLI verb is layer one, the skill
-that obeys it is layer two, and `.github/workflows/pr-gate.yml` is layer three.
-On every pull request against `development` that workflow builds the binary and
-runs
+cannot happen by hand without the archive: the CLI verb is layer one, and the
+skill that obeys it is layer two.
+
+There is **no third layer in CI**. A `pr-gate` workflow used to re-run
+`gates premerge` on every pull request against `development`; it was retired on
+2026-12-03 because its `pull_request_target` event began returning
+`startup_failure` with zero jobs, so the check was never created and no pull
+request could satisfy it. Moving it to `pull_request` would have handed the
+workflow file to the candidate and weakened the very boundary the gate existed
+for, so the CI layer was dropped instead: it only re-ran a verb that runs
+locally anyway.
+
+The grade is produced locally, by the agent, before the pull request exists:
 
 ```bash
-trusted/dist/ai-specs gates premerge \
-  --root "$GITHUB_WORKSPACE/candidate" --change "$GITHUB_HEAD_REF" \
-  --base "$BASE_SHA"
+ai-specs changes finish --root .        # promotes, verifies, archives, grades
 ```
 
-`--base` is the pull request's base sha: a CI clone may have no base ref to
-resolve, so without it the objective refutations degrade to none.
-
-`actions/checkout` leaves `HEAD` detached on `pull_request_target`, so the change
-ladder cannot pair a branch with a change folder and the explicit `--change` is
-mandatory; the evaluator comes from the base branch and `candidate/` is data.
-`--change feat/alpha`
-keeps its last path segment (`alpha`) through the same helper the branch pairing
-uses, so `GITHUB_HEAD_REF` can be passed as is. The workflow grades committed
-state only: push the archive commit or the check cannot pass.
-
-Making that job a **required** status check is a repository branch-protection
-setting, not a file in this repo. The owner applies it once:
+and reproduced by anyone with the evaluator built from the branch the change
+merges **into** — never from the candidate, or a branch that rewrites the rules
+would approve itself:
 
 ```bash
-gh api --method PUT \
-  repos/<owner>/<repo>/branches/development/protection/required_status_checks \
-  -H "Accept: application/vnd.github+json" \
-  --input - <<'JSON'
-{"strict": true, "contexts": ["pr-gate"]}
-JSON
+go build -o /tmp/evaluator ./cmd/ai-specs
+trust/…/evaluator gates premerge --root <candidate-worktree> \
+  --change <branch-last-segment> --base <integration-branch-sha>
 ```
+
+`--base` matters: without it there is no base ref to resolve and the objective
+refutations degrade to none. `--change` takes the branch's last path segment
+(`feat/alpha` → `alpha`) through the same helper the branch pairing uses. The
+grade covers committed state only, so push the archive commit or it cannot pass.
+
+The evidence a reviewer reads is the `premerge-guardian: OK` line recorded in the
+change's plan, together with the pull-request diff. Nothing waits on CI, which is
+also why this project works the same on Bitbucket.
+
+`.github/workflows/release-binaries.yml` stays: building and verifying the
+published binaries is a different job from grading a pull request, and it is the
+only place `bin/SHA256SUMS` is exercised.
 
 Plans already in flight when this contract ships are renamed into the plan shape
 and given the evidence their tier asks for before their PR/archive; no replan or
