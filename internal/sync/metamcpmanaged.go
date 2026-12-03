@@ -331,7 +331,7 @@ func gatewayResolvedEnv(raw any, root string, stderr io.Writer, warned map[strin
 	sort.Strings(names)
 	for _, key := range names {
 		value := env[key]
-		varEnv, _, isReference := mcpEnvVarRefName(value)
+		varEnv, isReference := mcpEnvVarRefName(value)
 		if !isReference {
 			out[key] = value
 			continue

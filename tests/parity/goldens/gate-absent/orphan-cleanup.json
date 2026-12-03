@@ -41,7 +41,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -113,7 +113,7 @@
      [
       "file",
       "0o600",
-      "3b7b67a701554a64f0613f635b91e0c4fd3490f031221417baf3b4d0940d910c"
+      "b3280c4d5f22621544fde71aa7032cd64a21f311c179de4386aa88eb1ae21a54"
      ]
     ],
     [
@@ -186,46 +186,6 @@
       "dir",
       "0o755",
       ""
-     ]
-    ],
-    [
-     "ai-specs/recipes",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context/README.md",
-     [
-      "file",
-      "0o644",
-      "be158790ebf019fa734c8e0f6aeb4c436d328120f7c522b7319cf9a4d7201db0"
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "0c81e80e0a230a8371bba51f9a9d04d26caa693e832a77f6851625f1f840354c"
      ]
     ],
     [

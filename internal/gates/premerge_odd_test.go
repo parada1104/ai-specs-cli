@@ -44,6 +44,14 @@ func wantBlocked(t *testing.T, got Result, needle string) {
 	}
 }
 
+// wantNoTier is S2: odd derives no tier, so the verdict carries none.
+func wantNoTier(t *testing.T, got Result) {
+	t.Helper()
+	if got.Tier != "" {
+		t.Fatalf("Tier = %q, want empty: odd mode derives no tier", got.Tier)
+	}
+}
+
 // A change with no plan, no change folder and nothing archived carries no
 // artifact: it is the neutral `none` verdict and the guardian passes (S20/S21).
 func TestCheckPremergeOddPassesASmallChangeWithNoArtifacts(t *testing.T) {
@@ -55,9 +63,7 @@ func TestCheckPremergeOddPassesASmallChangeWithNoArtifacts(t *testing.T) {
 	if !got.OK || len(got.Blockers) != 0 {
 		t.Fatalf("Result = %+v, want OK with no blocker", got)
 	}
-	if got.Tier != TierNone {
-		t.Fatalf("Tier = %q, want %q", got.Tier, TierNone)
-	}
+	wantNoTier(t, got)
 	if got.ArchivePath != "" {
 		t.Fatalf("ArchivePath = %q, want empty", got.ArchivePath)
 	}
@@ -71,8 +77,10 @@ func TestCheckPremergeOddDoesNotRequireAnArchiveForAPlanOnlyChange(t *testing.T)
 	if !got.OK || len(got.Blockers) != 0 {
 		t.Fatalf("Result = %+v, want OK with no blocker", got)
 	}
-	if got.Tier != TierLight {
-		t.Fatalf("Tier = %q, want %q", got.Tier, TierLight)
+	wantNoTier(t, got)
+	// The plan is a pairing predicate, never an archive: the verdict names no archive.
+	if got.ArchivePath != "" {
+		t.Fatalf("ArchivePath = %q, want empty: no archive exists", got.ArchivePath)
 	}
 }
 
@@ -91,9 +99,7 @@ func TestCheckPremergeOddTreatsADirectoryPlanAsNoPlan(t *testing.T) {
 	if !got.OK || len(got.Blockers) != 0 {
 		t.Fatalf("Result = %+v, want OK with no blocker", got)
 	}
-	if got.Tier != TierNone {
-		t.Fatalf("Tier = %q, want %q", got.Tier, TierNone)
-	}
+	wantNoTier(t, got)
 }
 
 // A change that still carries its folder owes an archive before merge.
@@ -125,9 +131,7 @@ func TestCheckPremergeOddAllowsADeltaWithoutAPlan(t *testing.T) {
 	if !got.OK || len(got.Blockers) != 0 {
 		t.Fatalf("Result = %+v, want OK after promotion and archiving", got)
 	}
-	if got.Tier != TierLight {
-		t.Fatalf("Tier = %q, want %q", got.Tier, TierLight)
-	}
+	wantNoTier(t, got)
 }
 
 // The same delta with no plan blocks while it is unpromoted: the plan is
@@ -145,10 +149,8 @@ func TestCheckPremergeOddBlocksADeltaWithoutAPlanWhenUnpromoted(t *testing.T) {
 func TestCheckPremergeOddBlocksOnDetachedHead(t *testing.T) {
 	root := oddRepo(t)
 	wantBlocked(t, CheckPremergeOdd(root, ""), "cannot be resolved (detached HEAD)")
-	// Nothing can be paired, so no artifact is observed and the tier is `none`.
-	if got := CheckPremergeOdd(root, ""); got.Tier != TierNone {
-		t.Fatalf("Tier = %q, want %q", got.Tier, TierNone)
-	}
+	// Odd derives no tier, not even the neutral one, for a refusal.
+	wantNoTier(t, CheckPremergeOdd(root, ""))
 }
 
 // A change with no folder but a dated archive is still graded: the archive entry
@@ -160,9 +162,7 @@ func TestCheckPremergeOddGradesAPlanOnlyChangeThatCarriesAnArchive(t *testing.T)
 	if !got.OK || len(got.Blockers) != 0 {
 		t.Fatalf("Result = %+v, want OK once archived", got)
 	}
-	if got.Tier != TierLight {
-		t.Fatalf("Tier = %q, want %q", got.Tier, TierLight)
-	}
+	wantNoTier(t, got)
 }
 
 // An unpromoted delta blocks, naming the odd canonical tree.
@@ -205,9 +205,10 @@ func TestCheckPremergeOddPassesAPromotedDelta(t *testing.T) {
 	if !got.OK || len(got.Blockers) != 0 {
 		t.Fatalf("Result = %+v, want OK after promotion and archiving", got)
 	}
-	if got.ArchivePath == "" || got.Tier != TierStandard {
-		t.Fatalf("ArchivePath = %q, Tier = %q, want the plan and %q", got.ArchivePath, got.Tier, TierStandard)
+	if got.ArchivePath != archive {
+		t.Fatalf("ArchivePath = %q, want the archive %q", got.ArchivePath, archive)
 	}
+	wantNoTier(t, got)
 }
 
 // A symlinked tasks directory is not a plan: the plan must be a regular file of
@@ -229,9 +230,7 @@ func TestCheckPremergeOddTreatsASymlinkedTasksDirAsNoPlan(t *testing.T) {
 	if !got.OK || len(got.Blockers) != 0 {
 		t.Fatalf("Result = %+v, want OK with no blocker", got)
 	}
-	if got.Tier != TierNone {
-		t.Fatalf("Tier = %q, want %q", got.Tier, TierNone)
-	}
+	wantNoTier(t, got)
 }
 
 // A symlinked odd/changes cannot become the parity source: the OpenSpec tree
@@ -347,4 +346,19 @@ func TestCheckPremergeOddBlocksAnArchivedUnpromotedDelta(t *testing.T) {
 
 	wantBlocked(t, CheckPremergeOdd(root, "thing"),
 		"specs/capability/spec.md is not promoted into odd/specs/capability/spec.md")
+}
+
+// S3: the plan's shape belongs to ODD. A plan that breaks every openspec plan rule
+// (no sections, no `## Log`, a stale Depth: line) never changes the odd verdict.
+func TestCheckPremergeOddNeverGradesThePlan(t *testing.T) {
+	root := oddRepo(t)
+	writeFile(t, filepath.Join(root, "odd", "tasks", "thing.md"),
+		"Depth: full\n\n## Specs\n- not a requirement\n\n## Verification\n- **S1: FAIL** — nothing\n")
+	oddWriteArchive(t, root, "thing")
+
+	got := CheckPremergeOdd(root, "thing")
+	if !got.OK || len(got.Blockers) != 0 {
+		t.Fatalf("Result = %+v, want OK: the odd guardian does not read the plan", got)
+	}
+	wantNoTier(t, got)
 }

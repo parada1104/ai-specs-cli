@@ -168,15 +168,16 @@ dotenv keys into `ai-specs.env` the same way and rename it to a backup.
 
 ### Requirement: direnv allow on project root
 
-After scaffolding harness env + root `.envrc`, interactive flows SHOULD run
-`direnv allow <project_root>`. If `direnv` is missing, the flow SHALL soft-fail with
-install guidance (and MAY offer opt-in install when TTY install is available).
+After scaffolding harness env and the root direnv entry file, interactive flows SHOULD run
+`direnv allow <project_root>`. If `direnv` is missing, the flow SHALL soft-fail
+with install guidance only (`brew install direnv`, then `direnv allow`, printed
+to stderr); it does not offer to install `direnv` and does not run an installer.
 Failures MUST NOT abort recipe configuration.
 
 #### Scenario: Allow succeeds
 
 - **GIVEN** `direnv` is on PATH
-- **AND** root `.envrc` was ensured
+- **AND** the root direnv entry file was ensured
 - **WHEN** the env offer path finishes
 - **THEN** the system MUST invoke `direnv allow` on the project root
 
@@ -186,3 +187,4 @@ Failures MUST NOT abort recipe configuration.
 - **WHEN** the env offer path finishes
 - **THEN** configuration MUST still complete
 - **AND** the user MUST see non-fatal guidance to install/allow direnv
+- **AND** no install MUST be offered or attempted

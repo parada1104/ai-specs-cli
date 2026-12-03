@@ -805,11 +805,15 @@ func mcpRenderCases() []mcpRefCase {
 			name:      "env ref quirks generic",
 			manifest:  mcpStr("[mcp.q]\ncommand = 'x'\nenv = { A = '$ALPHA', B = '${BETA}', C = '${GAMMA', D = 'DELTA}', E = '$lower', F = '$1BAD', G = '$', H = \"$OK\\n\" }\n"),
 			targetRel: ".mcp.json", agent: "claude", mcpKey: "mcpServers",
+			// Accepted divergence: the frozen record treats ${GAMMA and a trailing
+			// newline as references; a malformed reference now stays literal.
+			s5Keeps: []string{`"C": "${GAMMA"`, `"H": "$OK\n"`},
 		},
 		{
 			name:      "env ref quirks opencode local",
 			manifest:  mcpStr("[mcp.q]\ncommand = 'x'\nargs = ['$A', '${B}', '$lower', 'plain']\nenv = { A = '$ALPHA', B = '${BETA}', H = \"$OK\\n\" }\n"),
 			targetRel: "opencode.json", agent: "opencode", mcpKey: "mcp",
+			s5Keeps: []string{`"H": "$OK\n"`},
 		},
 		{
 			name:      "opencode remote url stays literal",

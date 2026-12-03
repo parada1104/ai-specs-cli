@@ -83,21 +83,26 @@ The system MUST inspect enabled agents from `[agents].enabled` and validate thei
 
 ### Requirement: Bundled asset diagnostics
 
-The system MUST validate the bundled local assets that are expected after
-initialization and sync.
+The system MUST validate the CLI-bundled skills and commands expected after sync.
+They resolve from the project cache, never from the project surface: a bundled skill
+id resolves at `{cache}/.bundled/skills/<id>` and a bundled command at
+`{cache}/.bundled/commands/<name>.md`, because sync and `refresh-bundled` flatten
+them there. An empty hand-authored `ai-specs/skills/` or `ai-specs/commands/` is
+healthy on its own and MUST NOT be checked here.
 
-#### Scenario: Bundled skills present
+#### Scenario: Bundled skill present
 
-- **GIVEN** `ai-specs/skills/skill-creator/` and `ai-specs/skills/skill-sync/` exist
+- **GIVEN** a CLI-bundled skill id (e.g. `skill-creator`) resolves at
+  `{cache}/.bundled/skills/skill-creator`
 - **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST include `OK` checks for bundled skills
+- **THEN** the report MUST include an `OK` check naming that bundled skill
 
 #### Scenario: Bundled skill missing
 
-- **GIVEN** one of the bundled skill directories is missing
+- **GIVEN** a CLI-bundled skill id does not resolve at `{cache}/.bundled/skills/<id>`
 - **WHEN** `ai-specs doctor` runs
 - **THEN** the report MUST include an `ERROR` check naming the missing bundled skill
-- **AND** the report MUST recommend running `ai-specs init --force` or `ai-specs refresh-bundled`
+- **AND** the report MUST recommend running `ai-specs sync`
 
 #### Scenario: Bundled command present
 
@@ -168,12 +173,12 @@ The system MUST validate generated MCP configuration files when the manifest dec
 - **AND** the report MUST recommend running `ai-specs sync`
 
 ### Requirement: Doctor report and exit code
-The system MUST produce a clear report with deterministic severities and an exit code suitable for automation.
+The system MUST produce a clear report with deterministic severities and an exit code suitable for automation. The severity vocabulary is `OK`, `INFO`, `WARN` and `ERROR`.
 
 #### Scenario: Healthy project exits zero
-- **GIVEN** all required doctor checks pass and only `OK` or `WARN` checks are present
+- **GIVEN** all required doctor checks pass and only `OK`, `INFO` or `WARN` checks are present
 - **WHEN** `ai-specs doctor` runs
-- **THEN** the command MUST print a summary of check counts
+- **THEN** the command MUST print a summary of check counts, one count per severity
 - **AND** the command MUST exit `0`
 
 #### Scenario: Project with errors exits non-zero
@@ -182,11 +187,16 @@ The system MUST produce a clear report with deterministic severities and an exit
 - **THEN** the command MUST print a summary of check counts
 - **AND** the command MUST exit non-zero
 
+#### Scenario: Informational checks never change the exit code
+- **GIVEN** the report contains `INFO` checks and no `ERROR` check
+- **WHEN** `ai-specs doctor` runs
+- **THEN** the command MUST exit `0`
+
 #### Scenario: Clear severity labels
 - **GIVEN** `ai-specs doctor` reports checks
 - **WHEN** output is printed
-- **THEN** each check line MUST include exactly one of `OK`, `WARN`, or `ERROR`
-- **AND** each non-OK check MUST include actionable guidance or identify the missing/invalid artifact
+- **THEN** each check line MUST include exactly one of `OK`, `INFO`, `WARN`, or `ERROR`
+- **AND** each `WARN` or `ERROR` check MUST include actionable guidance or identify the missing/invalid artifact
 
 ### Requirement: Pi agent diagnostics
 
@@ -216,7 +226,7 @@ The system MUST validate Pi-specific outputs when `pi` is enabled.
 
 - GIVEN `pi` is enabled
 - AND `[mcp.*]` entries exist
-- AND `.mcp.json` exists
+- AND `.pi/mcp.json` exists
 - WHEN `ai-specs doctor` runs
 - THEN the report MUST include `OK` for Pi MCP
 
@@ -224,7 +234,7 @@ The system MUST validate Pi-specific outputs when `pi` is enabled.
 
 - GIVEN `pi` is enabled
 - AND `[mcp.*]` entries exist
-- AND `.mcp.json` is missing
+- AND `.pi/mcp.json` is missing
 - WHEN `ai-specs doctor` runs
 - THEN the report MUST include `ERROR` for Pi MCP
 
@@ -385,87 +395,45 @@ The report MUST include, when available:
 - **WHEN** `ai-specs doctor` inspects CLI version
 - **THEN** it MUST NOT modify the manifest, lock file, or any derived artifacts
 
-### Requirement: Active-change missing Tracker link section WARN
+### Requirement: Residual OpenSpec tree WARN in odd mode
 
-When all of the following hold, `ai-specs doctor` SHALL scan active OpenSpec
-change folders and WARN for missing/invalid card-link artifacts:
+`ai-specs doctor` SHALL warn, actionably, when a project resolves
+`mode = "odd"` and still carries an active OpenSpec tree. The check
+`openspec-residual` SHALL report WARN when `openspec/` holds an active
+artifact — `openspec/config.yaml` or `openspec/config.yml`, or a change folder
+under `openspec/changes/` that is not inside `openspec/changes/archive/` — and
+SHALL carry the guidance that odd mode plans in `odd/tasks/<change>.md` and keeps
+deltas in `odd/changes/<change>/specs/`, so the OpenSpec tree is retired rather
+than edited.
 
-1. The `trello-mcp-workflow` recipe is enabled in the project manifest.
-2. The recipe bootstrap-ready marker is present at the canonical runtime cache path
-   `cache/projects/<hash>-<name>/.recipe/trello-mcp-workflow/bootstrap-ready`
-   (same location materialize writes), or at the project-local fallback
-   `.recipe/trello-mcp-workflow/bootstrap-ready` used by hermetic tests.
+A retired tree SHALL produce no finding: `openspec/README.md`, together with
+`openspec/changes/archive/` and `openspec/specs/`, is inert history. A project
+resolving `mode = "openspec"` SHALL never be graded by this check, and the check
+SHALL write nothing to disk and SHALL NOT fail the command on its own (WARN, not
+ERROR).
 
-For each directory matching `openspec/changes/<slug>/` that is **not** under
-`openspec/changes/archive/`:
+#### Scenario: Active config in an odd repo warns
 
-- If `tracker.none` (`tracker:none` exemption) is present → no missing-card WARN
-  for that slug.
-- Else if the `## Tracker` link section is absent, or present but invalid
-  (missing a non-empty `card_id` per `trello-card-linking` validity rules) →
-  emit `Severity.WARN` naming the slug and remediation guidance to
-  create/link a card and write the `## Tracker` link section. A missing `url`
-  is only an informational nudge and MUST NOT make the link invalid.
-
-Default severity is WARN only. Doctor MUST NOT fail the command exit solely
-because of these WARN findings (no FAIL-by-default in v1). Doctor MUST remain
-read-only.
-
-Archived changes MUST NOT be migrated or warned by this check.
-
-#### Scenario: WARN when recipe and marker present and Tracker link section missing
-
-- **GIVEN** `trello-mcp-workflow` is enabled
-- **AND** the bootstrap-ready marker exists under the project recipe cache
-- **AND** `openspec/changes/demo-change/` exists without a `## Tracker` link section and without
-  `tracker.none`
+- **GIVEN** a project with `mode = "odd"` and an `openspec/config.yaml`
 - **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST include a `WARN` naming `demo-change`
-- **AND** guidance MUST mention creating/linking a card and writing the `## Tracker` section
-- **AND** the command MUST still exit `0` if no unrelated `ERROR` checks exist
+- **THEN** it reports `WARN openspec-residual`
+- **AND** the guidance names `odd/tasks/<change>.md` and `odd/changes/<change>/specs/`
 
-#### Scenario: Valid Tracker link section is OK
+#### Scenario: Active stale change folder in an odd repo warns
 
-- **AND** the change's `proposal.md` `## Tracker` section contains non-empty
-  `card_id` (and SHOULD include `url` when available)
+- **GIVEN** a project with `mode = "odd"` and `openspec/changes/<change>/tasks.md`
 - **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST NOT WARN for `demo-change` as missing a card link
+- **THEN** it reports `WARN openspec-residual` naming the stale change
 
-#### Scenario: tracker:none suppresses missing-card WARN
+#### Scenario: Retired tree is clean
 
-- **GIVEN** recipe enabled and bootstrap marker present
-- **AND** `openspec/changes/demo-change/tracker.none` exists
-- **AND** the `## Tracker` link section is absent
+- **GIVEN** a project with `mode = "odd"`, `openspec/README.md`,
+  `openspec/changes/archive/<dated>-<change>/` and `openspec/specs/`
 - **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST NOT WARN for `demo-change` as missing a card link
+- **THEN** no `openspec-residual` finding is reported
 
-#### Scenario: Silent when recipe disabled
+#### Scenario: OpenSpec project is never graded
 
-- **GIVEN** `trello-mcp-workflow` is not enabled
-- **AND** an active change lacks the `## Tracker` link section
+- **GIVEN** a project with `mode = "openspec"` and a live `openspec/config.yaml`
 - **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST NOT emit the tracker missing-card WARN
-
-#### Scenario: Silent when bootstrap marker absent
-
-- **GIVEN** `trello-mcp-workflow` is enabled
-- **AND** the bootstrap-ready marker is absent from the recipe cache path
-- **AND** an active change lacks the `## Tracker` link section
-- **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST NOT emit the tracker missing-card WARN
-
-#### Scenario: Archives are not warned
-
-- **GIVEN** recipe enabled and bootstrap marker present
-- **AND** only `openspec/changes/archive/...` folders lack the `## Tracker` link section
-- **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST NOT WARN those archive slugs for missing card links
-
-#### Scenario: Invalid Tracker link section warns
-
-- **GIVEN** recipe enabled and bootstrap marker present
-- **AND** the change's `proposal.md` `## Tracker` section exists but has an empty or
-  missing `card_id`
-- **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST include a `WARN` naming `demo-change` as lacking a
-  valid card-link artifact
+- **THEN** no `openspec-residual` finding is reported

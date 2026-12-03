@@ -106,8 +106,8 @@ installer on an interactive TTY.
 ## session-context
 
 **Tool-agnostic session-start discipline.** Resolves the active focus from the
-`memory` capability first, then the runtime brief (`AGENTS.md`), and only
-cross-checks the `tracker` when gaps or contradictions remain. Bundles the
+`memory` capability first, then the runtime brief (`AGENTS.md`), and
+cross-checks the `tracker` on every session bootstrap. Bundles the
 canonical conflict-resolution policy used when context sources disagree. Catches
 referential ambiguity ("siguiente card", "continuar", "apply" without a named
 change) and asks one concrete question instead of guessing.
@@ -334,7 +334,7 @@ authorization, then implements, validates, and closes the change — without
 `/plan` or `/build` commands. Implementation defers to an isolated-worktree
 workflow when one is enabled, without hard-depending on it.
 
-Full planning follows `explore -> proposal -> spec/design -> tasks`: spec and
+In `openspec` mode, full planning follows `explore -> proposal -> spec/design -> tasks`: spec and
 design may run in parallel after proposal, and tasks waits for both. A
 host-advertised executor may handle the current phase; absent or unavailable
 execution falls back inline, while malformed, partial, or blocked results stop
@@ -348,8 +348,10 @@ recommendations/assumptions from the available artifacts, then requires
 explicit accept, adjust, or stop. Automatic mode blocks unresolved product
 decisions.
 
-It is the sole ceremony/depth classification source (`Light` / `Standard` /
-`Full`), replacing the retired ceremony contract.
+In `openspec` mode it is the sole ceremony/depth classification source (`Light` /
+`Standard`), replacing the retired ceremony contract (`Full` was removed); `odd` mode has no
+depth or tier — ODD owns the plan, and ai-specs grades only the spec artifacts and
+the objective refutations.
 
 Delta specifications are promoted before archive: each
 `openspec/changes/<slug>/specs/<domain>/spec.md` delta is composed into
@@ -360,8 +362,9 @@ sections survive, and a rerun after an interruption is a no-op. A colliding ADDE
 requirement, a MODIFIED target that does not exist, an unsupported RENAMED delta,
 and a destructive REMOVED delta without explicit approval all block without
 writing. Only the promoter writes canonical specs; the guardian only validates
-and never mutates them. An unpromoted or unresolved Standard/Full delta blocks
-the pre-archive and pre-merge checks; Light and changes without deltas are
+and never mutates them. In `odd` mode any unpromoted delta blocks the pre-merge check, whatever the
+change's size; in `openspec` an unpromoted or unresolved Standard delta blocks
+the pre-archive and pre-merge checks, and Light and changes without deltas are
 unaffected.
 
 `ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]` moves canonical
@@ -398,7 +401,8 @@ is tracker-free.
   The generated rule is repository-declared guidance. An external session runtime may
   consume it when asked where planning artifacts should live, but runtime session behavior
   is outside this recipe. Plan-build readiness is always proven by file-backed artifacts
-  under the canonical `openspec/changes/<slug>/` tree — `tasks.md`, tier minimum planning
+  under the canonical `openspec/changes/<slug>/` tree (`odd/` in odd mode: `odd/changes/<change>/specs/`
+  and `odd/specs/`) — in openspec `tasks.md`, tier minimum planning
   files, and `verify-report.md` — never by the store selection; Engram MAY mirror artifacts
   but never replaces them.
 

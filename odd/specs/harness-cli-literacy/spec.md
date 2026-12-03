@@ -9,8 +9,9 @@ Document always-on harness CLI literacy skills shipped by the CLI.
 ### Requirement: refresh-bundled literacy matches cache flatten
 
 The `harness-lifecycle` bundled skill SHALL document that CLI-bundled skills are
-flattened into `{cache}/.bundled/skills/` on sync/`refresh-bundled` and are not
-copied into `ai-specs/skills/`. It SHALL NOT describe `.new` sidecars for
+flattened into `{cache}/.bundled/skills/` on init/sync and are not copied into
+`ai-specs/skills/`. The standalone `ai-specs refresh-bundled` verb is a
+compatibility no-op. The skill SHALL NOT describe `.new` sidecars for
 bundled-skill refresh.
 
 #### Scenario: Skill text describes cache flatten
@@ -44,30 +45,6 @@ contract (`metadata.scope` includes `root`, and intent-specific
 - GIVEN each harness literacy `SKILL.md`
 - WHEN skill frontmatter validation runs
 - THEN validation MUST succeed for `scope` and `auto_invoke`
-
----
-
-### Requirement: Refresh-bundled materializes literacy skills into projects
-
-`refresh-bundled` / init / sync MUST copy the three harness literacy skills into
-consumer `ai-specs/skills/<name>/` using the same lock-aware rules as other
-bundled skills (including `.new` sidecars and user-delete opt-out).
-
-#### Scenario: Fresh project receives literacy skills
-
-- GIVEN a temporary project without prior harness literacy skills
-- WHEN `refresh-bundled` (or init path that installs bundled skills) runs
-- THEN `ai-specs/skills/harness-lifecycle/SKILL.md`,
-  `ai-specs/skills/harness-recipes/SKILL.md`, and
-  `ai-specs/skills/harness-skills-deps/SKILL.md` MUST exist
-
-#### Scenario: User-deleted literacy skill is not force-restored
-
-- GIVEN a project lock that records a harness literacy skill as user-removed
-  (or the existing permanent opt-out mechanism for deleted bundled skills)
-- WHEN `refresh-bundled` runs again
-- THEN the CLI MUST honor the existing bundled-skills opt-out semantics
-  (no silent forced restore beyond current refresh-bundled behavior)
 
 ---
 
@@ -126,12 +103,12 @@ delivery mechanism. They MAY include a one-line path-resolution footnote using
 ### Requirement: Playbook commands stay aligned with the public CLI
 
 Referenced `ai-specs <subcommand>` invocations in the three literacy skills MUST
-correspond to subcommands advertised by `bin/ai-specs` help (or aliases
+correspond to subcommands advertised by the `ai-specs help` output (or aliases
 explicitly documented there, e.g. `add-dep`).
 
 #### Scenario: Unknown subcommand references fail CI
 
-- GIVEN the three harness literacy `SKILL.md` files
-- WHEN the literacy alignment test runs
-- THEN every extracted `ai-specs <cmd>` token MUST be in the known public
-  command set derived from `bin/ai-specs` help
+- **GIVEN** the three harness literacy `SKILL.md` files
+- **WHEN** the literacy alignment test runs
+- **THEN** every extracted `ai-specs <cmd>` token MUST be in the known public
+  command set derived from the `ai-specs help` output

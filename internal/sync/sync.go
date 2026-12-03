@@ -33,7 +33,6 @@ const syncUsage = `Usage: ai-specs sync [path] [--ignore-cli-version] [-v|--verb
 Reconcile a project's ai-specs/ with its root manifest:
   - resolve [root, ...project.subrepos]
   - vendor [[deps]] once in the root workspace
-  - regenerate AGENTS.md auto-invoke table
   - fan out local derived artifacts to every resolved target
   - remove retired recipe commands when ai-specs recorded their ownership
 
@@ -325,7 +324,7 @@ func (r *runner) run(opts options) int {
 		for _, agent := range removed {
 			retired[agent] = true
 		}
-		applyRecipePrune, err = planRecipeArtifactPrune(root, enabled, hooks)
+		applyRecipePrune, err = planRecipeArtifactPrune(root, r.home, enabled, hooks)
 		if err != nil {
 			fmt.Fprintf(r.stderr, "ERROR: cannot prune recipe artifacts: %v\n", err)
 			return 1

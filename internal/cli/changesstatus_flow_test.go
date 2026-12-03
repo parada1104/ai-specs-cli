@@ -82,7 +82,7 @@ func TestChangesStatusFlow(t *testing.T) {
 			t.Fatalf("status = (%d, %q, %q), want a silent report", code, stdout, stderr)
 		}
 		for _, want := range []string{"phase:    open", "product paths diverging: src/app.go",
-			"plan:     none (no artifacts)"} {
+			"plan:     no artifacts, refutations: none"} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("report %q does not contain %q", stdout, want)
 			}
@@ -99,7 +99,7 @@ func TestChangesStatusFlow(t *testing.T) {
 			t.Fatalf("status = (%d, %q, %q), want a silent report", code, stdout, stderr)
 		}
 		for _, want := range []string{"phase:    planned", "odd/tasks/thing.md",
-			"plan:     light (plan only), refutations: none"} {
+			"plan:     plan only, refutations: none"} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("report %q does not contain %q", stdout, want)
 			}
@@ -136,8 +136,12 @@ func TestChangesStatusFlow(t *testing.T) {
 			t.Fatalf("plan section = %q: %v", report["plan"], err)
 		}
 		tier := statusFlowFactNamed(plan, "tier")
-		if tier == nil || !tier.Known || tier.Value != "light" || tier.Source == "" {
-			t.Fatalf("tier fact = %+v, want a known light tier naming its source", tier)
+		if tier != nil {
+			t.Fatalf("tier fact = %+v, want none: odd mode derives no tier", tier)
+		}
+		if artifacts := statusFlowFactNamed(plan, "artifacts"); artifacts == nil || !artifacts.Known ||
+			artifacts.Value != "plan only" || artifacts.Source == "" {
+			t.Fatalf("artifacts fact = %+v, want a known plan-only fact naming its source", artifacts)
 		}
 		// Every reported fact carries a source: a fact nobody can trace is not evidence.
 		for _, section := range []string{"worktree", "plan", "tracker", "review"} {
@@ -258,7 +262,7 @@ func TestChangesStatusFlowAppliesTheProductExclude(t *testing.T) {
 	// The same tree written while it is excluded owes no product checkpoint.
 	if _, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "internal/gates/gates.go"),
 		"plan-build-gate", "--explain"); code != 0 ||
-		stderr != "plan-build-gate: tier none; refutations none\n" {
+		stderr != "plan-build-gate: refutations none\n" {
 		t.Fatalf("gate = (%d, %q), want the silent none tier", code, stderr)
 	}
 }

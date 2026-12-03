@@ -4,7 +4,7 @@
 
 Define how recipes are declared in a project's `ai-specs.toml` manifest.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Recipe instance declaration
 A project MAY declare an installed recipe using a top-level `[recipes.<id>]` table. The table SHALL contain `enabled` (boolean, required). `version` is not required. Sync SHALL materialize the CLI catalog version with no pin fail-close. Legacy `version` keys SHALL be ignored with a WARN and MUST NOT block sync. Floating or `min_version` pins are not supported. The `id` MUST match a recipe in the CLI recipe catalog.
@@ -26,8 +26,9 @@ A project MAY declare an installed recipe using a top-level `[recipes.<id>]` tab
 - **AND** sync SHALL NOT fail
 
 #### Scenario: Unknown recipe ID
-- **WHEN** manifest declares `[recipes.unknown-id]`
-- **THEN** sync SHALL fail with an explicit "recipe not found" error
+- **WHEN** manifest declares `[recipes.unknown-id]` and the catalog has no such recipe
+- **THEN** sync SHALL fail with `recipe unknown-id: recipe.toml not found or not parseable`
+- **AND** `ai-specs recipe add unknown-id` SHALL fail with `Recipe 'unknown-id' not found in catalog/recipes/: recipe directory not found: <path>`
 
 ### Requirement: CLI catalog without pin ceremony
 After a CLI upgrade, enabled recipes SHALL sync to the new catalog without requiring a toml edit.
@@ -139,8 +140,14 @@ rendering is re-enabled later, but they MUST NOT affect `AGENTS.md` on disk whil
 
 The value of `[brief].render` MUST be a TOML boolean (`true` or `false`).
 Non-boolean values (including capitalized `True`/`False` or string `"false"`)
-SHALL be rejected during validation with an explicit error naming `[brief].render`
-and listing the accepted boolean forms.
+SHALL be rejected by `ai-specs doctor` with an ERROR (check `brief-render`) reading
+`[brief].render must be a boolean (true or false); got <type>` and the hint
+`use true or false in lowercase`. Sync still does not reject them: a non-boolean
+value falls back to the fail-safe default, managed `AGENTS.md` rendering enabled,
+but the root sync step SHALL NOT stay silent: it prints
+`  ! <manifest>: [brief].render must be a boolean (true or false); got <type>; brief rendering stays enabled`
+on stderr and still exits 0, so an operator who never runs `doctor` learns that
+the value is ignored.
 
 #### Scenario: Lowercase boolean accepted
 
@@ -148,12 +155,26 @@ and listing the accepted boolean forms.
 - **WHEN** the manifest is validated
 - **THEN** validation SHALL pass
 
-#### Scenario: Invalid boolean rejected
+#### Scenario: Sync warns instead of silently falling back
 
 - **GIVEN** a manifest declaring `[brief] render = "false"` (string)
-- **WHEN** validation runs (doctor or sync preflight)
-- **THEN** validation SHALL fail with an error referencing `[brief].render`
+- **WHEN** `ai-specs sync` runs its root render step
+- **THEN** stderr carries the `[brief].render must be a boolean` notice naming the manifest
+- **AND** rendering proceeds with the fail-safe default and the command exits 0
+
+#### Scenario: Invalid boolean rejected by doctor
+
+- **GIVEN** a manifest declaring `[brief] render = "false"` (string)
+- **WHEN** `ai-specs doctor` runs
+- **THEN** doctor SHALL report an ERROR referencing `[brief].render`
 - **AND** the error MUST indicate that a boolean is required
+
+#### Scenario: Invalid boolean does not fail sync
+
+- **GIVEN** a manifest declaring `[brief] render = "false"` (string)
+- **WHEN** `ai-specs sync` runs
+- **THEN** sync SHALL treat rendering as enabled
+- **AND** sync SHALL NOT fail because of `[brief].render`
 
 #### Scenario: Capitalized True rejected at parse time
 
@@ -161,8 +182,6 @@ and listing the accepted boolean forms.
 - **WHEN** the manifest is parsed
 - **THEN** parsing SHALL fail with a TOML decode error
 - **OR** if caught by doctor, report an explicit boolean-format guidance message
-
----
 
 ### Requirement: render false propagates to subrepo sync targets
 
@@ -217,10 +236,6 @@ carry their own manifest).
 - **THEN** doctor MUST report INFO that managed rendering is disabled
 - **AND** doctor exit code MUST remain 0 unless other checks fail
 
----
-
-## MODIFIED Requirements (from recipe-brief-fragments)
-
 ### Requirement: [brief] table scope reduced to project voice
 
 The manifest `[brief]` table is the project's voice. After this change, `intro` and
@@ -242,7 +257,7 @@ by enabled recipe fragments.
   purpose = "Process and reconcile order events."
   ```
 - **AND** the enabled recipe `worktree-flow` contributes `workflow_rules` fragments
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the AGENTS.md renderer (`internal/sync/agentsrender.go`) renders the manifest
 - **THEN** the output MUST contain `## Workflow Rules` populated by recipe fragments
 - **AND** `intro` and `purpose` MUST appear from the manifest (project voice)
 
@@ -257,10 +272,8 @@ by enabled recipe fragments.
 
 - **GIVEN** a manifest `[brief].context_sources = ["Project-specific source."]`
 - **AND** recipe `vault-canonical-store` contributes a `context_sources` fragment
-- **WHEN** `agents-render.py` renders the manifest (APPEND default)
+- **WHEN** the AGENTS.md renderer renders the manifest (APPEND default)
 - **THEN** the recipe fragment MUST appear BEFORE `"Project-specific source."` in `## Context Sources`
-
----
 
 ### Requirement: <section>_mode = "replace" suppresses recipe fragments per section
 
@@ -282,7 +295,7 @@ The key is optional for every section. When absent, APPEND mode applies by defau
   workflow_rules = ["Only this project-specific rule."]
   ```
 - **AND** an enabled recipe contributes `workflow_rules` fragments
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the AGENTS.md renderer renders the manifest
 - **THEN** `## Workflow Rules` MUST contain ONLY `"Only this project-specific rule."`
 - **AND** NO recipe-contributed `workflow_rules` fragments MUST appear
 
@@ -290,14 +303,14 @@ The key is optional for every section. When absent, APPEND mode applies by defau
 
 - **GIVEN** `workflow_rules_mode = "replace"` is set in `[brief]`
 - **AND** an enabled recipe also contributes `context_sources` fragments
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the AGENTS.md renderer renders the manifest
 - **THEN** `## Context Sources` MUST still include recipe fragments (APPEND default)
 
 #### Scenario: APPEND is the default when no _mode key is present
 
 - **GIVEN** the manifest `[brief]` contains `workflow_rules = ["Extra rule."]` but no `workflow_rules_mode` key
 - **AND** a recipe contributes a `workflow_rules` fragment `"Recipe rule."`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the AGENTS.md renderer renders the manifest
 - **THEN** `## Workflow Rules` MUST contain both `"Recipe rule."` and `"Extra rule."`
 - **AND** `"Recipe rule."` MUST appear BEFORE `"Extra rule."`
 
@@ -305,9 +318,7 @@ The key is optional for every section. When absent, APPEND mode applies by defau
 
 - **GIVEN** the manifest declares `workflow_rules_mode = "merge"`
 - **WHEN** `ai-specs sync` runs
-- **THEN** validation SHALL fail with an explicit error naming `workflow_rules_mode` and listing the valid values (`"append"`, `"replace"`)
-
----
+- **THEN** validation SHALL fail with `[brief].workflow_rules_mode: invalid mode 'merge'; valid values are ['append', 'replace']`
 
 ### Requirement: intro and purpose remain project-only in [brief]
 
@@ -319,16 +330,14 @@ substitution (they are rendered verbatim).
 #### Scenario: intro and purpose rendered verbatim from manifest
 
 - **GIVEN** a manifest `[brief].intro = "This is the {project.name} service."` (contains braces)
-- **WHEN** `agents-render.py` renders the manifest
-- **THEN** the rendered intro MUST be `"This is the {project.name} service."` — no substitution performed
+- **WHEN** the AGENTS.md renderer renders the manifest
+- **THEN** the rendered intro text MUST be `"This is the {project.name} service."` — no substitution performed
 
 #### Scenario: intro absent from manifest — intro section omitted
 
 - **GIVEN** a manifest `[brief]` that does not contain `intro`
-- **WHEN** `agents-render.py` renders the manifest
+- **WHEN** the AGENTS.md renderer renders the manifest
 - **THEN** no intro blockquote section MUST appear in the output
-
----
 
 ### Requirement: mcp_descriptions in [brief] are project overrides
 
@@ -338,31 +347,31 @@ takes precedence over any recipe-declared default for that server.
 
 #### Scenario: Manifest mcp_descriptions overrides recipe default
 
-- **GIVEN** a recipe declares a default description for `trello` server
+- **GIVEN** a recipe declares a default description for the `trello` server (a `[[provides.brief.mcp_descriptions]]` entry with `key = "trello"`)
 - **AND** the manifest `[brief].mcp_descriptions.trello = "Our custom Trello description."`
-- **WHEN** `agents-render.py` renders the MCP section
+- **WHEN** the AGENTS.md renderer renders the MCP section
 - **THEN** the trello server entry MUST use `"Our custom Trello description."`
 
 #### Scenario: Manifest mcp_descriptions for one server does not affect others
 
 - **GIVEN** the manifest `[brief].mcp_descriptions` contains an entry for `trello` only
-- **AND** a recipe declares a default description for `vault` server
-- **WHEN** `agents-render.py` renders the MCP section
+- **AND** a recipe declares a default description for the `vault` server
+- **WHEN** the AGENTS.md renderer renders the MCP section
 - **THEN** the vault server entry MUST use the recipe-declared default (gap-fill)
-
----
 
 ### Requirement: Scaffold template [brief] reduced to intro and purpose
 
-The project manifest scaffold template (`ai-specs.toml.tmpl` or equivalent) SHALL reduce
-`[brief]` to only `intro` and `purpose`, with an explanatory comment directing project
-authors to recipes for contributable sections.
+The project manifest scaffold template (`templates/ai-specs.toml.tmpl`) SHALL carry the
+`[brief]` table only as a commented example limited to `render`, `intro` and `purpose`,
+with an explanatory comment directing project authors to recipes for contributable
+sections.
 
 #### Scenario: New project scaffold does not pre-populate contributable sections
 
 - **GIVEN** a new project initialized with `ai-specs init`
 - **WHEN** the generated `ai-specs.toml` is inspected
-- **THEN** the `[brief]` table MUST contain only `intro` and `purpose` fields (and explanatory comment)
+- **THEN** the `[brief]` table MUST appear only as a commented example
+- **AND** the example MUST contain only `render`, `intro` and `purpose`
 - **AND** it MUST NOT pre-populate `workflow_rules`, `context_sources`, `conflict_policy`,
   `runtime_flow`, or `useful_commands`
 
@@ -370,5 +379,5 @@ authors to recipes for contributable sections.
 
 - **GIVEN** the generated scaffold `ai-specs.toml`
 - **WHEN** a project author reads the `[brief]` section
-- **THEN** a comment MUST direct them to enable recipes to populate contributable sections
+- **THEN** a comment MUST state that enabled recipes contribute the behavioral sections through `[provides.brief]`
 - **AND** the comment MUST mention that `<section>_mode = "replace"` can override recipe fragments

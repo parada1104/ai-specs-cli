@@ -4,9 +4,12 @@
 
 Define how recipes declare configuration schemas and how per-project config values are merged during sync.
 ## Requirements
+
 ### Requirement: Config schema declaration in recipe.toml
 
-A recipe MAY declare a configuration schema in a top-level `[config]` table. Each key in `[config]` SHALL represent a config field. Each field SHALL be declared as a table containing at minimum `required` (boolean). The field MAY also declare `type` (string) and `default` (any).
+A recipe MAY declare a configuration schema in a top-level `[config]` table. Every key in `[config]` SHALL be a table; a non-table value SHALL fail validation. A table that declares `required` SHALL be a config field: `required` MUST be a boolean, and the field MAY also declare `type` (string), `default` (any), `validation` (table), `enum` (array of non-empty strings), and `help_text` (string). Any other key in a field table SHALL fail validation with an error naming the unknown key.
+
+A `[config.X]` table without `required` SHALL be a non-standard section: it is recorded without error and is not a config field. Sections whose name has a declared structured shape (for example `reconcile`) are validated against that shape instead.
 
 #### Scenario: Valid config schema with required field
 - **GIVEN** a `recipe.toml` with `[config.board_id]` where `required = true` and `type = "string"`
@@ -26,9 +29,22 @@ A recipe MAY declare a configuration schema in a top-level `[config]` table. Eac
 - **THEN** validation SHALL pass
 - **AND** the recipe SHALL be treated as having an empty config schema
 
+#### Scenario: Config table without required is a non-standard section
+- **GIVEN** a `recipe.toml` with a `[config.board_isolation]` table that does not declare `required`
+- **WHEN** the recipe is parsed
+- **THEN** validation SHALL pass
+- **AND** the table SHALL be recorded as a non-standard section, not as a config field
+
+#### Scenario: Unknown field key rejected
+- **GIVEN** a `recipe.toml` with `[config.timeout]` where `required = false` and an unsupported key `bogus = 1`
+- **WHEN** the recipe is parsed
+- **THEN** validation SHALL fail with an explicit error naming the unknown key `bogus`
+
 ### Requirement: Config values in manifest
 
 A project MAY provide per-recipe config values in `[recipes.<id>.config]`. Sync SHALL merge these values with recipe defaults. Init workflows MAY propose values for `[recipes.<id>.config]`, but proposed values SHOULD align with the recipe `[config]` schema and SHALL NOT bypass sync-time required-field validation.
+
+Sync SHALL pass the merged config to the recipe's `[[hooks]]` entries (`event` and `action`, both required strings). Hooks run in declaration order and are dispatched by `action`.
 
 #### Scenario: Manifest overrides default
 - **GIVEN** a recipe with `[config.timeout]` where `default = 30`
@@ -59,9 +75,10 @@ A project MAY provide per-recipe config values in `[recipes.<id>.config]`. Sync 
 #### Scenario: Config available to hooks
 - **GIVEN** a recipe with `[config.board_id]` where `required = true`
 - **AND** the manifest provides `board_id` under `[recipes.my-recipe.config]`
-- **AND** the recipe declares an `on-sync` hook with `action = "validate-config"`
-- **WHEN** sync executes the hook
-- **THEN** the merged config values SHALL be accessible to the hook context
+- **AND** the recipe declares a `[[hooks]]` entry with `event = "sync"` and `action = "validate-config"`
+- **WHEN** sync executes the recipe hooks
+- **THEN** the merged config values SHALL be passed to the hook runner
+- **AND** the `validate-config` hook SHALL validate against those merged values
 
 #### Scenario: Init proposes schema-aligned config
 
@@ -86,7 +103,7 @@ A project MAY provide per-recipe config values in `[recipes.<id>.config]`. Sync 
 - **AND** the behavior SHALL NOT weaken sync-time unknown-config warnings
 
 ### Requirement: Config field regex validation declaration
-A config field MAY declare an optional `validation` table containing `regex` (string). The regex SHALL be treated as a format constraint for the merged config value.
+A config field MAY declare an optional `validation` table containing `regex` (string). The regex SHALL be treated as a format constraint for the merged config value. A `regex` that is not a string, or that RE2 cannot compile, SHALL fail at parse time with an explicit error naming the field and the key, never later at sync.
 
 #### Scenario: Valid regex validation declaration
 - **GIVEN** a `recipe.toml` with `[config.board_id]` where `required = true`, `type = "string"`, and `validation.regex = "^[0-9a-fA-F]{24}$"`
@@ -98,6 +115,13 @@ A config field MAY declare an optional `validation` table containing `regex` (st
 - **GIVEN** a `recipe.toml` with `[config.board_id]` where `validation` is not a table (e.g., `validation = "string"`)
 - **WHEN** the recipe is parsed
 - **THEN** validation SHALL fail with an explicit error naming the invalid validation structure
+
+#### Scenario: Non-string or uncompilable regex fails at parse
+
+- **GIVEN** a `recipe.toml` with `[config.f]` whose `validation.regex` is `5`, or a pattern RE2 rejects
+- **WHEN** the recipe is parsed
+- **THEN** validation SHALL fail with a `*ValidationError` naming `.config.f.validation.regex`
+- **AND** no sync step is reached
 
 #### Scenario: Config field without validation parses successfully
 - **GIVEN** a `recipe.toml` with `[config.timeout]` where `required = false`, `type = "integer"`, and no `validation` table
@@ -125,4 +149,3 @@ During sync, the `validate-config` hook SHALL evaluate `validation.regex` agains
 - **AND** the manifest declares `[recipes.my-recipe.config]` with `timeout = 60`
 - **WHEN** sync executes the `validate-config` hook
 - **THEN** sync SHALL validate presence only and SHALL NOT fail
-

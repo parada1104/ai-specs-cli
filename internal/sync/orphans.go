@@ -20,6 +20,9 @@
 package sync
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +35,7 @@ import (
 	"syscall"
 
 	"ai-specs.dev/ai-specs/internal/lock"
+	"ai-specs.dev/ai-specs/internal/projectcache"
 	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/worktree-gate/shared"
 )
@@ -232,7 +236,7 @@ func planRecipeSkillOrphans(recipeRoot, catalogDir string, enabled []materialize
 }
 
 // planRecipeArtifactPrune uses managed ownership, not the skill-hash recipes table.
-func planRecipeArtifactPrune(root string, enabledIDs []string, hooks []any) (func(io.Writer) error, error) {
+func planRecipeArtifactPrune(root, home string, enabledIDs []string, hooks []any) (func(io.Writer) error, error) {
 	lockPath := filepath.Join(root, "ai-specs", ".ai-specs.lock")
 	lk, err := lock.LoadLock(lockPath)
 	if err != nil {
@@ -278,7 +282,7 @@ func planRecipeArtifactPrune(root string, enabledIDs []string, hooks []any) (fun
 		}
 	}
 	return func(out io.Writer) error {
-		return applyRecipeArtifactPrune(root, lockPath, doomed, stale, recipeDir, enabled, out)
+		return applyRecipeArtifactPrune(root, home, lockPath, doomed, stale, recipeDir, enabled, out)
 	}, nil
 }
 
@@ -299,7 +303,7 @@ func managedTargetAbsent(root, rel string) bool {
 	return os.IsNotExist(err)
 }
 
-func applyRecipeArtifactPrune(root, lockPath string, doomed, stale []string, recipeDir func(string, map[string]any) string, enabled map[string]bool, out io.Writer) error {
+func applyRecipeArtifactPrune(root, home, lockPath string, doomed, stale []string, recipeDir func(string, map[string]any) string, enabled map[string]bool, out io.Writer) error {
 	// Retirement is unconditional and runs before the early return: the cleanup
 	// override is not a managed template, a recipe README is no longer a project
 	// artifact, and the vault MCP wrapper is served by `ai-specs mcp vault-fs`,
@@ -334,9 +338,20 @@ func applyRecipeArtifactPrune(root, lockPath string, doomed, stale []string, rec
 			return err
 		}
 		if label, modified := retiredGateLauncherModified(lk.Managed[rel], rel, path); modified {
-			// A user-edited gate launcher cannot be preserved: the CLI serves the
-			// gate now, so the file would be dead weight. Say so once.
-			fmt.Fprintf(out, "  ✓ removed user-modified %s %s (ai-specs now serves it from the CLI)\n", label, rel)
+			// A launcher the user edited (a record always carries a baseline: the
+			// lock drops sha256-less records, so an unrecorded copy is never here)
+			// cannot be preserved in place: the CLI serves the gate now. Its exact bytes
+			// go to the cache-only immutable backup first; if that fails the
+			// launcher and its record stay.
+			backup, err := backupRetiredLauncher(root, home, rel, path)
+			if err != nil {
+				fmt.Fprintf(out, "  ! kept %s %s: cannot back it up before removal: %v\n", label, rel, err)
+				continue
+			}
+			if backup != "" {
+				fmt.Fprintf(out, "  ✓ removed user-modified %s %s (ai-specs now serves it from the CLI)\n", label, rel)
+				fmt.Fprintf(out, "    your copy is saved at %s\n", backup)
+			}
 		}
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
@@ -373,9 +388,9 @@ var retiredGateLaunchers = map[string]string{
 }
 
 // retiredGateLauncherModified reports whether rel is one of the retired gate
-// launchers the CLI now serves, with bytes differing from the recorded baseline:
-// a copy the user edited and that sync is about to remove. The label names it in
-// the notice.
+// launchers the CLI now serves whose bytes are not provably the recorded
+// baseline: edited by the user or unreadable. A vanished file has nothing to
+// lose. The label names it in the notice.
 func retiredGateLauncherModified(record map[string]any, rel, path string) (string, bool) {
 	label, retired := retiredGateLaunchers[rel]
 	if !retired {
@@ -385,11 +400,61 @@ func retiredGateLauncherModified(record map[string]any, rel, path string) (strin
 		return "", false
 	}
 	recorded, _ := record["sha256"].(string)
-	if recorded == "" {
-		return "", false
-	}
 	current, err := lock.Sha256OfFile(path)
-	return label, err == nil && current != recorded
+	if os.IsNotExist(err) {
+		return label, false
+	}
+	return label, err != nil || current != recorded
+}
+
+// backupRetiredLauncher saves the launcher's exact bytes to the cache-only
+// immutable backup the gate refresh uses (projectcache.GateBackupPath, keyed by
+// project and target, content-hash suffix) and returns its path. The key hashes
+// the raw bytes, so a CRLF-only variant never reuses another snapshot. A vanished
+// file returns "".
+func backupRetiredLauncher(root, home, rel, path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	backup := projectcache.GateBackupPath(root, rel, hex.EncodeToString(sum[:]), home)
+	if err := cachePathGuard(home, backup); err != nil {
+		return "", err
+	}
+	if existing, err := os.ReadFile(backup); err == nil && bytes.Equal(existing, data) {
+		return backup, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(backup), 0o755); err != nil {
+		return "", err
+	}
+	// Temp file plus rename: a short write never appears at the content-hash key.
+	tmp, err := os.CreateTemp(filepath.Dir(backup), ".launcher-backup-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp.Name(), backup); err != nil {
+		return "", err
+	}
+	return backup, nil
 }
 
 // orphanScopePrefix mirrors Python _APPLY_SCOPE_MESSAGE_PREFIX. The in-project

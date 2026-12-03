@@ -8,8 +8,8 @@ description: Interactively turn one project convention into a proper Agent Skill
 Goal: take ONE convention the dev wants the agent to respect (commits, an
 architectural rule, testing approach, a deploy workflow, etc.) and formalize
 it as a `SKILL.md` under `ai-specs/skills/`. After `ai-specs sync`, the skill
-appears in the runtime-brief `AGENTS.md` and in each enabled agent's skill
-index; agents load it via `metadata.auto_invoke` in the skill frontmatter.
+is fanned out to each enabled agent's skills directory; agents load it from its
+`description` (the `Trigger:` sentence). `AGENTS.md` carries no skill index.
 
 For **batch** migration of many legacy rules (`.cursor/rules`, `.cursorrules`),
 use `/rules-audit` first to produce an advisory plan.
@@ -74,7 +74,8 @@ agent might be about to take.
    `<project>-frontend-testing`.
 
 3. **Create `ai-specs/skills/<name>/SKILL.md`** with the FULL frontmatter
-   block (this is what makes it appear in AGENTS.md):
+   block (`metadata.scope` and `metadata.auto_invoke` are validated by
+   `ai-specs skills validate`):
 
    ```yaml
    ---
@@ -99,20 +100,20 @@ agent might be about to take.
 
 ---
 
-## Step 5 — Sync AGENTS.md
+## Step 5 — Sync and validate
 
 1. **Read the sync guide:**
    ```
    Read ai-specs/skills/skill-sync/SKILL.md
    ```
 
-2. Run `ai-specs sync`. The runtime-brief `AGENTS.md` should list the new skill
-   in its `<available_skills>` block and reflect project workflow context.
+2. Run `ai-specs sync`. `AGENTS.md` is regenerated from the manifest and
+   recipes; it does not list skills.
 
-3. Verify by grepping `AGENTS.md` for the new skill name and reading
-   `metadata.auto_invoke` in the skill frontmatter. If the skill is missing
-   from `AGENTS.md`, the frontmatter is wrong (most likely missing
-   `metadata.scope` or `metadata.auto_invoke`) — fix and re-run `ai-specs sync`.
+3. Run `ai-specs skills validate` and check that
+   `ai-specs/skills/<name>/SKILL.md` exists. If validation fails, the
+   frontmatter is wrong (most likely missing `metadata.scope` or
+   `metadata.auto_invoke`) — fix and re-run `ai-specs sync`.
 
 ---
 
@@ -121,8 +122,8 @@ agent might be about to take.
 Report back to the dev, briefly:
 
 - ✓ Skill creada: `ai-specs/skills/<name>/SKILL.md`
-- ✓ Skill indexada en `AGENTS.md` (runtime brief)
-- 📦 Para commitear: `ai-specs/skills/<name>/` y `AGENTS.md`
+- ✓ Skill validada con `ai-specs skills validate`
+- 📦 Para commitear: `ai-specs/skills/<name>/`
 - 💡 Si querés formalizar otra convención, corré `/skills-as-rules` de nuevo
 
 **Do NOT** delete or edit existing source files (`.cursorrules`,
@@ -135,7 +136,7 @@ dev decide.
 
 - ❌ Crear varias skills en una sola corrida. Una skill por invocación.
 - ❌ Saltarte el paso interactivo y armar la skill por inferencia.
-- ❌ Frontmatter sin `metadata.scope` o `metadata.auto_invoke` — la skill no
-  entra al runtime brief ni se auto-carga bien; el dev se va a confundir.
+- ❌ Frontmatter sin `metadata.scope` o `metadata.auto_invoke` — la skill
+  no pasa `ai-specs skills validate` ni se auto-carga bien; el dev se va a confundir.
 - ❌ Editar `AGENTS.md` a mano. Es regenerado. Siempre pasar por `skill-sync`.
 - ❌ Tomar decisiones de scope/triggers sin confirmar con el dev.

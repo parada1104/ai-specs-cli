@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.6] — 2026-12-03
+
+### Added
+- `ai-specs changes archive` archives a change locally *before* the pull request instead of at merge
+  time, and `ai-specs changes prepush` proves the archive is in place before a push. In ODD mode the
+  archive keeps only its manifest, and the change's plan carries the merge proof.
+- `ai-specs doctor` warns when an odd-mode repository still carries an `openspec/` tree.
+- ODD mode carries no tier: `gates premerge` grades the spec artifacts and the objective refutations
+  only.
+
+### Changed
+- The test suite no longer depends on Python for the layers ported so far. The black-box CLI tests,
+  the catalog and contract reads, the recipe lifecycle, `recipe add`/`configure`, `recipe
+  materialize`, and the whole interactive layer (`init` TUI, hub TUI, the `recipe add` dependency
+  gates) now run on a Go harness: one binary per package, temp roots resolved through
+  `EvalSymlinks`, and a real pseudo-terminal with no third-party dependency, proven on darwin and
+  linux/amd64.
+- `tests/run.sh` runs every phase even when an earlier one fails and reports once at the end, instead
+  of aborting at the first failure.
+- The canonical specs and the catalog docs were reconciled with the code across the tracker, vault,
+  VCS, worktree, sync, render, lock, release, env, agent-target, external-dirs, recipe-core, skills,
+  literacy, context and plan-build domains.
+- The flow docs scope `depth` and tier vocabulary to openspec, because ODD grades no tier.
+
+### Fixed
+- The worktree gate installed its git hooks non-executable (`0o644`), so git never ran them; the
+  actuator installs them executable instead of the asset being patched around.
+- The parity corpus now reads zero in both gate modes, and the two defects it found are fixed: a
+  doctor false `stale-override` WARN and the hook mode above.
+- The recipe schema oracle (`internal/schema/testdata/schema_golden.json`) is regenerated from the Go
+  parser after the Python driver was retired with `lib/`; `TestGoldenEncodingIsCanonical` pins the
+  committed bytes.
+- `sync` backs up a retired launcher before removing it instead of deleting it under the user.
+- Manifest values that used to fail much later are rejected at the boundary.
+
+### Removed
+- The `pr-gate` GitHub workflow. Its `pull_request_target` event began returning `startup_failure`
+  with zero jobs, and moving it to `pull_request` would have handed the workflow file to the
+  candidate and weakened the boundary it existed for. The grade now runs locally with the evaluator
+  built from the branch the change merges **into**.
+- The repository's own `openspec/` tree in ODD mode, replaced by `odd/changes` and `odd/specs`.
+
+### Testing
+- Encargo 12 (`suite-go`): nine batches retired 29 Python files (106 → 77) and 8,628 Python lines
+  (42,432 → 33,804). `internal/blackbox` holds 314 tests plus the PTY harness, and the remaining
+  Python suite runs green under the new `run.sh`.
+
 ## [0.30.5] — 2026-12-02
 
 ### Added

@@ -2,6 +2,8 @@ package sync
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -184,10 +186,11 @@ func TestSyncPrunesRetiredGateLauncher(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		edit       string
-		wantNotice bool
+		wantNotice string
+		wantBackup bool
 	}{
-		{name: "managed copy", edit: "", wantNotice: false},
-		{name: "user-modified copy", edit: "# locally edited\n", wantNotice: true},
+		{name: "managed copy"},
+		{name: "user-modified copy", edit: "# locally edited\n", wantNotice: "removed user-modified worktree-gate launcher " + cliServedLauncher, wantBackup: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, _ := spineEnv(t)
@@ -204,7 +207,9 @@ func TestSyncPrunesRetiredGateLauncher(t *testing.T) {
 			if err := lock.WriteLock(lockPath, lk); err != nil {
 				t.Fatal(err)
 			}
+			current := body
 			if tc.edit != "" {
+				current = tc.edit
 				spineWrite(t, launcher, tc.edit, 0o755)
 			}
 			rc, stdout, stderr := runCLIServedSync(t, home, project)
@@ -221,11 +226,121 @@ func TestSyncPrunesRetiredGateLauncher(t *testing.T) {
 			if after.Managed[cliServedLauncher] != nil {
 				t.Fatalf("lock record survived: %v", after.Managed[cliServedLauncher])
 			}
-			noticed := strings.Contains(stderr, "removed user-modified worktree-gate launcher "+cliServedLauncher)
-			if noticed != tc.wantNotice {
-				t.Fatalf("notice = %v, want %v; stderr=%q", noticed, tc.wantNotice, stderr)
+			if tc.wantNotice == "" {
+				if strings.Contains(stderr, "removed") {
+					t.Fatalf("unmodified launcher must be removed silently; stderr=%q", stderr)
+				}
+			} else if !strings.Contains(stderr, tc.wantNotice) {
+				t.Fatalf("stderr lacks %q: %q", tc.wantNotice, stderr)
 			}
+			assertLauncherBackup(t, project, home, cliServedLauncher, current, tc.wantBackup)
 		})
+	}
+}
+
+// The lock drops a managed record that has no sha256, so a launcher recorded
+// without a baseline is unrecorded: sync cannot prove it wrote it and leaves
+// the user's bytes alone (never removed, never backed up).
+func TestSyncKeepsUnrecordedRetiredGateLauncher(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spineProject(t, cliServedManifest)
+	launcher := filepath.Join(project, filepath.FromSlash(cliServedLauncher))
+	spineWrite(t, launcher, "# locally edited\n", 0o755)
+	lockPath := filepath.Join(project, "ai-specs/.ai-specs.lock")
+	lk, err := lock.LoadLock(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.SetGateBaseline(lk, cliServedLauncher, "", strPtr("worktree-flow"), strPtr("hooks/worktree-gate.sh"))
+	if err := lock.WriteLock(lockPath, lk); err != nil {
+		t.Fatal(err)
+	}
+	if rc, stdout, stderr := runCLIServedSync(t, home, project); rc != 0 {
+		t.Fatalf("sync rc=%d\n%s\n%s", rc, stdout, stderr)
+	}
+	if got := readFileString(t, launcher); got != "# locally edited\n" {
+		t.Fatalf("unrecorded launcher changed: %q", got)
+	}
+	assertLauncherBackup(t, project, home, cliServedLauncher, "# locally edited\n", false)
+}
+
+// assertLauncherBackup checks the cache-only immutable backup of the launcher's
+// exact bytes (override-ownership: Gate hook provenance and refresh backup).
+func assertLauncherBackup(t *testing.T, project, home, rel, body string, want bool) {
+	t.Helper()
+	raw := sha256.Sum256([]byte(body))
+	backup := projectcache.GateBackupPath(project, rel, hex.EncodeToString(raw[:]), home)
+	data, err := os.ReadFile(backup)
+	if !want {
+		if err == nil {
+			t.Fatalf("unmodified launcher must not be backed up: %s", backup)
+		}
+		return
+	}
+	if err != nil || string(data) != body {
+		t.Fatalf("backup %s = %q (err %v), want %q", backup, data, err, body)
+	}
+}
+
+// A backup that cannot be written keeps the launcher and its lock record.
+func TestSyncKeepsRetiredGateLauncherWhenBackupFails(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spineProject(t, cliServedManifest)
+	launcher := filepath.Join(project, filepath.FromSlash(cliServedLauncher))
+	spineWrite(t, launcher, "# locally edited\n", 0o755)
+	lockPath := filepath.Join(project, "ai-specs/.ai-specs.lock")
+	lk, err := lock.LoadLock(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.SetGateBaseline(lk, cliServedLauncher, lock.Sha256Bytes([]byte("#!/bin/sh\nexit 0\n")), strPtr("worktree-flow"), strPtr("hooks/worktree-gate.sh"))
+	if err := lock.WriteLock(lockPath, lk); err != nil {
+		t.Fatal(err)
+	}
+	// A file where the backups directory belongs makes the backup unwritable.
+	spineWrite(t, projectcache.BackupsRoot(project, home), "not a directory", 0o644)
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\n%s\n%s", rc, stdout, stderr)
+	}
+	if got := readFileString(t, launcher); got != "# locally edited\n" {
+		t.Fatalf("launcher changed: %q", got)
+	}
+	after, err := lock.LoadLock(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Managed[cliServedLauncher] == nil {
+		t.Fatal("lock record must survive a failed backup")
+	}
+	if want := "kept worktree-gate launcher " + cliServedLauncher; !strings.Contains(stderr, want) {
+		t.Fatalf("stderr lacks %q: %q", want, stderr)
+	}
+}
+
+// override-ownership/recipe-overrides-runtime: a file at
+// ai-specs/recipes/<id>/overrides/config.toml is inert. Sync succeeds, the
+// effective config comes only from [recipes.<id>.config], and the file is left
+// untouched.
+func TestSyncIgnoresRecipeOverridesConfigToml(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spineProject(t, cliServedManifest)
+	override := filepath.Join(project, "ai-specs/recipes/worktree-flow/overrides/config.toml")
+	body := "gate_mode = 'always'\nworktrees_dir = '.elsewhere'\n[unclosed\n"
+	spineWrite(t, override, body, 0o644)
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\n%s\n%s", rc, stdout, stderr)
+	}
+	snapshot, found, err := projectcache.ReadRuntimeSnapshot(project, home)
+	if err != nil || !found {
+		t.Fatalf("snapshot: found=%v err=%v", found, err)
+	}
+	if snapshot.GateMode != "ask" || snapshot.WorktreesDir != ".wt" {
+		t.Fatalf("snapshot = %+v, want config only from ai-specs.toml", snapshot)
+	}
+	if got := readFileString(t, override); got != body {
+		t.Fatalf("overrides/config.toml was modified: %q", got)
 	}
 }
 

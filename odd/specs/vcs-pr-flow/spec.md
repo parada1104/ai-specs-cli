@@ -1,4 +1,4 @@
-# vcs-pr-flow Specification: Multi-Provider VCS Flow
+# vcs-pr-flow Specification
 
 ## Purpose
 
@@ -85,7 +85,6 @@ The bound **recipe id** is the provider identity; there is no separate `provider
 The renderer MUST derive the Runtime Flow VCS provider bullet from the bound `vcs-pr-flow` recipe id, not from a `provider` config value.
 If the bound recipe id is unknown to the VCS label table, it MUST emit a `⚠ ai-specs:` warning to stderr and render `VCS PR (custom)`.
 It MUST append `base branch: \`<base_branch>\`` when `base_branch` is configured or defaulted.
-(Previously: The bullet only mapped known recipe ids and appended base branch.)
 
 #### Scenario: GitHub binding renders gh hint
 - GIVEN `bindings.vcs-pr-flow = "git-pr-flow"` and `base_branch = "development"`
@@ -215,15 +214,22 @@ gate.
 
 After a VCS PR/MR is merged, provider merge-workflow skills MUST instruct the
 agent to remove the feature worktree and delete the local feature branch when
-the user requests merge cleanup. Squash and rebase merges MUST use force-delete
-(`git branch -D`) because feature tips are not ancestors of the base branch.
+the user requests merge cleanup. The local branch MAY be deleted with
+`git branch -d`; after a squash or a rebase merge, whose feature tips are not
+ancestors of the base branch, it MUST be deleted with `git branch -D`.
 
 #### Scenario: Squash merge allows local branch cleanup
 
-- GIVEN a feature branch was merged with squash
+- GIVEN a feature branch was merged with squash or rebase
 - WHEN post-merge cleanup runs
-- THEN the skill uses `git branch -D` (not `-d`) for the local branch
+- THEN the skill uses `git branch -D` for the local branch
 - AND removes the worktree from outside the worktree directory
+
+#### Scenario: Merge commit allows the safe delete
+
+- GIVEN a feature branch was merged with a merge commit or a fast-forward
+- WHEN post-merge cleanup runs
+- THEN `git branch -d` is allowed for the local branch
 
 #### Scenario: Provider skills stay aligned on cleanup
 
@@ -400,14 +406,14 @@ MUST surface, in its always-on brief (`[provides.brief].workflow_rules`), both:
    integration branch `{config.base_branch}` is synced in the main worktree
    (`git checkout {config.base_branch}` then `git pull --ff-only`); and
 2. a **post-merge cleanup** rule instructing that the feature worktree and local
-   branch are removed after merge (`git branch -D` after a squash merge), and the
-   remote branch deleted if it still exists.
+   branch are removed after merge (`git branch -d`, or `-D` after a squash or a
+   rebase), and the remote branch deleted if it still exists.
 
 These rules mirror the merge skill's post-merge sequence so the guidance is
-present even when the lazy-loaded merge skill has not been read. The base-sync
-responsibility belongs to the VCS recipe (the merge is what makes the base
-stale); worktree-flow MUST NOT perform base-sync (it never mutates the main
-worktree).
+present even when the lazy-loaded merge skill has not been read. The verified
+cleanup verb `ai-specs worktree-cleanup` also performs the final base sync
+(`git pull --ff-only` on the base branch in the primary worktree, after every pass
+succeeded), so the brief rule covers the case where cleanup is not run.
 
 #### Scenario: Base-sync rule present in every sibling brief
 - GIVEN any of the three VCS sibling recipes
@@ -417,7 +423,7 @@ worktree).
 #### Scenario: Cleanup rule present in every sibling brief
 - GIVEN any of the three VCS sibling recipes
 - WHEN its `workflow_rules` are rendered into the brief
-- THEN the rules MUST include a post-merge worktree/branch cleanup rule
+- THEN the rules MUST include a post-merge worktree/branch cleanup rule allowing `-d`, or `-D` after a squash or a rebase
 
 #### Scenario: Sync uses the resolved remote
 - GIVEN a sibling whose merge skill resolves a remote variable for pushing

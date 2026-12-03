@@ -1,4 +1,4 @@
-# Delta: agent-assisted-recipe-config
+# agent-assisted-recipe-config Specification
 
 ## Purpose
 
@@ -26,7 +26,7 @@ tests and real-runtime agent evals.
 
 ---
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Natural-language entry to assisted configure
 

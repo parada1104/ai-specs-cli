@@ -26,7 +26,7 @@ func TestChangesWorkstreamFlow(t *testing.T) {
 		// No ledger, no item and no archive are demanded: the gate stays silent.
 		if _, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "src/app.go"),
 			"plan-build-gate", "--explain"); code != 0 ||
-			stderr != "plan-build-gate: tier none; refutations none\n" {
+			stderr != "plan-build-gate: refutations none\n" {
 			t.Fatalf("gate = (%d, %q), want the silent none tier", code, stderr)
 		}
 		if entries, err := filepath.Glob(filepath.Join(repo, ".ai-specs", "*")); err != nil || len(entries) != 0 {
@@ -47,7 +47,7 @@ func TestChangesWorkstreamFlow(t *testing.T) {
 		}
 		if _, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "src/app.go"),
 			"plan-build-gate", "--explain"); code != 0 ||
-			stderr != "plan-build-gate: tier none; refutations none\n" {
+			stderr != "plan-build-gate: refutations none\n" {
 			t.Fatalf("gate = (%d, %q), want the silent none tier", code, stderr)
 		}
 	})
@@ -70,7 +70,7 @@ func TestChangesWorkstreamFlow(t *testing.T) {
 		}
 		if _, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "src/app.go"),
 			"plan-build-gate", "--explain"); code != 0 ||
-			stderr != "plan-build-gate: tier none; refutations none\n" {
+			stderr != "plan-build-gate: refutations none\n" {
 			t.Fatalf("gate while declared = (%d, %q), want silence", code, stderr)
 		}
 		if stdout, _, code := flowRun(t, bin, repo, "", "changes", "workstream", "--root", repo, "--end"); code != 0 {

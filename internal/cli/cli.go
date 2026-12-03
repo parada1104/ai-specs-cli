@@ -55,6 +55,8 @@ const (
 	routeSpecsPromote                       // native: `specs promote`, port of lib/_internal/spec_promotion.py (GO-20 U2e U-A)
 	routeChanges                            // native: the `changes` family remainder — usage/help/unknown (I5/P4)
 	routeChangesArchive                     // native: `changes archive`, the mechanical pre-merge archive (I5/P4)
+	routeChangesFinish                      // native: `changes finish`, promote+verify+archive before the PR
+	routeChangesPrepush                     // native: `changes prepush`, the pre-push hook's advisory entry point
 	routeChangesWorkstream                  // native: `changes workstream`, the report and the S16 decision (change-ledger-v2 T3)
 	routeChangesStatus                      // native: `changes status`, the read-only composite (change-ledger-v2 T7)
 	routeChangesNext                        // native: `changes next`, the one next step and its posture (change-ledger-v2 T8)
@@ -213,6 +215,12 @@ func Route(args []string) route {
 	if args[0] == "changes" {
 		if len(args) > 1 && args[1] == "archive" {
 			return route{kind: routeChangesArchive}
+		}
+		if len(args) > 1 && args[1] == "finish" {
+			return route{kind: routeChangesFinish}
+		}
+		if len(args) > 1 && args[1] == "prepush" {
+			return route{kind: routeChangesPrepush}
 		}
 		if len(args) > 1 && args[1] == "workstream" {
 			return route{kind: routeChangesWorkstream}
@@ -425,6 +433,12 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeChangesArchive:
 		// args[0]=changes, args[1]=archive: the verb's own grammar sees args[2:].
 		return runChangesArchive(args[2:], stdout, stderr)
+	case routeChangesFinish:
+		// args[0]=changes, args[1]=finish: the verb's own grammar sees args[2:].
+		return runChangesFinish(args[2:], stdout, stderr)
+	case routeChangesPrepush:
+		// args[0]=changes, args[1]=prepush: the verb's own grammar sees args[2:].
+		return runChangesPrepush(args[2:], stdout, stderr)
 	case routeChangesWorkstream:
 		// args[0]=changes, args[1]=workstream: the verb's own grammar sees args[2:].
 		return runChangesWorkstream(args[2:], stdout, stderr)

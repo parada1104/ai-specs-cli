@@ -39,7 +39,7 @@
      [
       "file",
       "0o600",
-      "3505e2acac45f19c2f9d1077da153cc828a999bb1a673a5b4c2e1614a2d50b2e"
+      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
      ]
     ],
     [
@@ -224,7 +224,7 @@
      [
       "file",
       "0o600",
-      "3505e2acac45f19c2f9d1077da153cc828a999bb1a673a5b4c2e1614a2d50b2e"
+      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
      ]
     ],
     [
@@ -409,7 +409,7 @@
      [
       "file",
       "0o600",
-      "3505e2acac45f19c2f9d1077da153cc828a999bb1a673a5b4c2e1614a2d50b2e"
+      "6f976b2893992b7547d79ce23f38914f7ae3fc6e7267266c7126cd05c4a4ad0b"
      ]
     ],
     [
@@ -579,7 +579,7 @@
    ],
    "rc": 0,
    "stderr": "",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n\n\u2713 sync-agent complete\n",
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n\u2713 sync-agent complete\n",
    "tree": [
     [
      "AGENTS.md",
@@ -602,7 +602,7 @@
      [
       "file",
       "0o600",
-      "3505e2acac45f19c2f9d1077da153cc828a999bb1a673a5b4c2e1614a2d50b2e"
+      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
      ]
     ],
     [
@@ -706,7 +706,7 @@
      [
       "file",
       "0o644",
-      "46baf7ce213b5d148ef0a0cdcd1028a5fb596d4a8996431c63d6b6b876c00e08"
+      "d8e397af03b5b032f21d0aa967086f0c78b33c87b76f2e9898ae0a144df7de02"
      ]
     ],
     [
@@ -795,7 +795,7 @@
      [
       "file",
       "0o600",
-      "3505e2acac45f19c2f9d1077da153cc828a999bb1a673a5b4c2e1614a2d50b2e"
+      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
      ]
     ],
     [
@@ -899,7 +899,7 @@
      [
       "file",
       "0o644",
-      "46baf7ce213b5d148ef0a0cdcd1028a5fb596d4a8996431c63d6b6b876c00e08"
+      "d8e397af03b5b032f21d0aa967086f0c78b33c87b76f2e9898ae0a144df7de02"
      ]
     ],
     [

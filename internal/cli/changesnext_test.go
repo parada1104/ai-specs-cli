@@ -77,7 +77,7 @@ func mergeSizedWork(t *testing.T, repo string) {
 func TestChangesNextFlowAdvisesByDefault(t *testing.T) {
 	bin, _ := smokeSetup(t)
 	t.Setenv("GENTLE_AI_BIN", t.TempDir()+"/gentle-ai-absent")
-	repo := flowRepo(t, "odd", nil)
+	repo := flowRepo(t, "openspec", nil)
 	flowCommitManifest(t, repo)
 	mergeSizedWork(t, repo)
 
@@ -116,9 +116,9 @@ func TestChangesNextFlowAdvisesByDefault(t *testing.T) {
 func TestChangesNextFlowRefusesUnderARequiredPosture(t *testing.T) {
 	bin, _ := smokeSetup(t)
 	t.Setenv("GENTLE_AI_BIN", t.TempDir()+"/gentle-ai-absent")
-	repo := flowRepo(t, "odd", nil)
+	repo := flowRepo(t, "openspec", nil)
 	flowWrite(t, repo, "ai-specs/ai-specs.toml", "[recipes.plan-build-flow]\nenabled = true\n\n"+
-		"[recipes.plan-build-flow.config]\nmode = \"odd\"\nrequire = [\"merge\"]\n")
+		"[recipes.plan-build-flow.config]\nmode = \"openspec\"\nrequire = [\"merge\"]\n")
 	flowCommitManifest(t, repo)
 	mergeSizedWork(t, repo)
 
@@ -150,9 +150,9 @@ func TestChangesNextFlowRefusesUnderARequiredPosture(t *testing.T) {
 func TestChangesNextFlowLeavesAWorkstreamWithoutAPosture(t *testing.T) {
 	bin, _ := smokeSetup(t)
 	t.Setenv("GENTLE_AI_BIN", t.TempDir()+"/gentle-ai-absent")
-	repo := flowRepo(t, "odd", nil)
+	repo := flowRepo(t, "openspec", nil)
 	flowWrite(t, repo, "ai-specs/ai-specs.toml", "[recipes.plan-build-flow]\nenabled = true\n\n"+
-		"[recipes.plan-build-flow.config]\nmode = \"odd\"\nrequire = [\"merge\"]\n")
+		"[recipes.plan-build-flow.config]\nmode = \"openspec\"\nrequire = [\"merge\"]\n")
 	flowCommitManifest(t, repo)
 
 	stdout, stderr, code := nextFlowRun(t, bin, repo)
@@ -176,7 +176,7 @@ func TestChangesNextFlowLeavesAWorkstreamWithoutAPosture(t *testing.T) {
 func TestChangesNextJSONShape(t *testing.T) {
 	bin, _ := smokeSetup(t)
 	t.Setenv("GENTLE_AI_BIN", t.TempDir()+"/gentle-ai-absent")
-	repo := flowRepo(t, "odd", nil)
+	repo := flowRepo(t, "openspec", nil)
 	flowCommitManifest(t, repo)
 	mergeSizedWork(t, repo)
 

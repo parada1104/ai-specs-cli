@@ -161,16 +161,20 @@ class TrelloMcpWorkflowRecipeTests(_CliFixtureMixin, unittest.TestCase):
         )
         self.assertIn("deprecated", (raw["config"]["gate_mode"].get("help_text") or "").lower())
 
-    def test_tracking_declaration_matches_recipe_config(self):
-        config_text = (ROOT / "openspec" / "config.yaml").read_text()
-        board_match = re.search(r"^  board_id:\s*\"([^\"]+)\"", config_text, re.MULTILINE)
-        mode_match = re.search(r"^  gate_mode:\s*(\w+)", config_text, re.MULTILINE)
+    def test_tracking_declaration_names_a_tracker_the_recipe_supports(self):
+        # The declaration moved out of the retired openspec/config.yaml: the
+        # manifest names the tracker, and its recipe config owns board_id and
+        # gate_mode, so no fact has two declarations to cross-check.
         manifest = tomllib.loads((ROOT / "ai-specs" / "ai-specs.toml").read_text())
-        configured = manifest["recipes"]["trello-mcp-workflow"]["config"]
-        self.assertIsNotNone(board_match)
-        self.assertIsNotNone(mode_match)
-        self.assertEqual(board_match.group(1), configured["board_id"])
-        self.assertEqual(mode_match.group(1), configured["gate_mode"])
+        recipe = tomllib.loads((RECIPE_DIR / "recipe.toml").read_text())
+        declared = manifest["tracking"]["tracker"]
+        configured = manifest["recipes"][RECIPE_ID]["config"]
+        self.assertEqual(declared, "trello")
+        self.assertTrue(configured["board_id"])
+        # The expected set is pinned here AND must still match the recipe enum,
+        # so neither a widened enum nor a drifting literal goes unnoticed.
+        self.assertEqual(recipe["config"]["gate_mode"]["enum"], ["off", "warn", "always"])
+        self.assertIn(configured["gate_mode"], recipe["config"]["gate_mode"]["enum"])
 
     def test_recipe_declares_first_class_reconcile_table(self):
         """The declared reconcile block is a first-class table whose exact shape

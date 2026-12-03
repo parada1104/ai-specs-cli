@@ -3040,12 +3040,11 @@ var depInstallPackageMap = map[string][2]string{
 	"jq":     {"jq", "jq"},
 	"direnv": {"direnv", "direnv"},
 	"git":    {"git", "git"},
-	"bb":     {"bb-cli", ""},
 }
 
 // depGuidanceOnly is dep_install._GUIDANCE_ONLY — always guidance, never a
 // blind Node install.
-var depGuidanceOnly = map[string]bool{"npx": true}
+var depGuidanceOnly = map[string]bool{"npx": true, "bb": true}
 
 // depGuidanceDisplay is dep_install.resolve_install_plan's GUIDANCE half for
 // `_print_cli_dep_guidance`'s one line: guidance-only or unknown binaries

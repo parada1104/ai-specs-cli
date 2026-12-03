@@ -650,8 +650,8 @@ func statusIdentityFact(name, value, source, reason string) statusFact {
 	return knownFact(name, value, source)
 }
 
-// statusPlanFacts is the plan capability's fact set: the tier the artifacts infer, the
-// artifacts themselves, the standing declaration and the refutations the verdict proves.
+// statusPlanFacts is the plan capability's fact set: the tier the artifacts infer
+// (openspec only: odd derives none, so the fact is absent), the artifacts themselves, the standing declaration and the refutations the verdict proves.
 func statusPlanFacts(facts gates.WriteFacts, verdict gates.Verdict, loaded planledger.Ledger,
 	ledgerErr error, needed []statusFact) []statusFact {
 	tierFact := unknownFact("tier", statusSourceVerdict,
@@ -687,7 +687,11 @@ func statusPlanFacts(facts gates.WriteFacts, verdict gates.Verdict, loaded planl
 	if rules := verdict.Rules(); rules != "none" {
 		refutations = knownFact("refutations", rules, statusSourceVerdict)
 	}
-	return []statusFact{tierFact, artifacts, planPath, deltaPath, declaration, refutations}
+	rest := []statusFact{artifacts, planPath, deltaPath, declaration, refutations}
+	if facts.Mode == planbuild.ModeOdd {
+		return rest
+	}
+	return append([]statusFact{tierFact}, rest...)
 }
 
 // statusTrackerFacts is the tracker capability's fact set: the provider recipe the
@@ -836,15 +840,19 @@ func statusLines(report statusReport) string {
 		report.TargetSource)
 	fmt.Fprintf(&out, "phase:    %s — %s\n", report.Phase, report.Why)
 	if len(report.Plan) > 0 {
-		tier := statusFactValue(report.Plan, "tier")
-		if tierFact := statusFind(report.Plan, "tier"); tierFact != nil && tierFact.Known {
-			artifacts := statusFactValue(report.Plan, "artifacts")
-			if artifacts == "none" {
-				artifacts = "no artifacts"
-			}
-			tier += " (" + artifacts + ")"
+		artifacts := statusFactValue(report.Plan, "artifacts")
+		if artifacts == "none" {
+			artifacts = "no artifacts"
 		}
-		fmt.Fprintf(&out, "plan:     %s, refutations: %s\n", tier,
+		// Odd reports no tier, so the artifacts lead the line.
+		lead := artifacts
+		if tierFact := statusFind(report.Plan, "tier"); tierFact != nil {
+			lead = statusFactValue(report.Plan, "tier")
+			if tierFact.Known {
+				lead += " (" + artifacts + ")"
+			}
+		}
+		fmt.Fprintf(&out, "plan:     %s, refutations: %s\n", lead,
 			statusFactValue(report.Plan, "refutations"))
 	}
 	if len(report.Tracker) > 0 {

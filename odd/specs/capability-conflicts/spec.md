@@ -8,21 +8,22 @@ Define how the sync pipeline detects and reports conflicts when multiple enabled
 
 ### Requirement: Conflict detection for ambiguous capability bindings
 
-If two or more enabled recipes declare the same capability and that capability is bound (explicitly or via auto-bind), sync SHALL fail with a conflict error unless exactly one binding resolves the ambiguity.
+If two or more enabled recipes declare the same capability and no explicit `[[bindings]]` entry binds it, the ambiguity SHALL be a warning, not an error: sync SHALL emit a warning naming the capability and all of its providers, SHALL NOT auto-bind the capability, and SHALL NOT fail. Sync SHALL fail on a capability conflict only when two explicit `[[bindings]]` tables bind the same capability (a duplicate explicit binding).
 
 #### Scenario: Auto-bind ambiguity prevents binding with warning
 - **GIVEN** two enabled recipes both declare the `"tracker"` capability
 - **AND** the manifest contains no explicit `[[bindings]]` for `"tracker"`
 - **WHEN** sync attempts to resolve bindings
 - **THEN** auto-bind SHALL NOT occur due to ambiguity
-- **AND** sync SHALL emit a warning naming the `"tracker"` capability and both conflicting recipes
-- **AND** sync SHALL NOT fail solely due to the unresolved ambiguity
+- **AND** sync SHALL emit a warning naming the `"tracker"` capability and all providers, both conflicting recipes in this case
+- **AND** sync SHALL NOT fail due to the unresolved ambiguity
 
 #### Scenario: Explicit binding resolves ambiguity
 - **GIVEN** two enabled recipes both declare the `"tracker"` capability
 - **AND** the manifest contains `[[bindings]]` with `capability = "tracker"` and `recipe = "trello-pm"`
 - **WHEN** sync resolves bindings
 - **THEN** sync SHALL bind `"tracker"` to `"trello-pm"`
+- **AND** sync SHALL NOT emit an ambiguity warning for `"tracker"`
 - **AND** sync SHALL NOT fail
 - **AND** the other recipe SHALL NOT be considered bound to `"tracker"`
 
@@ -34,20 +35,17 @@ If two or more enabled recipes declare the same capability and that capability i
 - **THEN** sync SHALL auto-bind `"tracker"` to the enabled recipe
 - **AND** sync SHALL NOT fail
 
-#### Scenario: No conflict when capability is unbound
-- **GIVEN** two enabled recipes both declare the `"tracker"` capability
-- **AND** the manifest contains no explicit `[[bindings]]` for `"tracker"`
-- **AND** auto-bind is prevented by ambiguity
-- **WHEN** sync evaluates whether to fail
-- **THEN** sync SHALL NOT fail if the capability is not required by any other system component
-- **AND** sync SHALL emit a warning about the unresolved ambiguity
+#### Scenario: Duplicate explicit binding fails
+- **GIVEN** the manifest contains two `[[bindings]]` tables with `capability = "tracker"`
+- **WHEN** sync resolves bindings
+- **THEN** sync SHALL fail with the error `duplicate explicit binding for capability 'tracker'`
 
 ### Requirement: Conflict detection ordering
 
-Capability conflict detection SHALL occur before primitive materialization and before hook execution.
+Capability binding resolution SHALL occur before primitive conflict detection, primitive materialization, and hook execution.
 
-#### Scenario: Conflict prevents materialization
-- **GIVEN** a capability conflict exists between two enabled recipes
+#### Scenario: Duplicate explicit binding prevents materialization
+- **GIVEN** the manifest contains a duplicate explicit binding for a capability
 - **WHEN** sync runs
-- **THEN** conflict detection SHALL run first
-- **AND** no primitives from either conflicting recipe SHALL be materialized
+- **THEN** binding resolution SHALL run first and sync SHALL fail
+- **AND** no primitives from any enabled recipe SHALL be materialized

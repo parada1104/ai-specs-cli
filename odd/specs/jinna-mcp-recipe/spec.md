@@ -119,13 +119,13 @@ Declining the offer MUST perform no download or filesystem mutation and MUST lea
 
 The GitHub installer MUST use HTTPS, bounded requests, and the allowlisted repository only. It MUST select a non-draft, non-prerelease stable release under the declared policy.
 
-For the host target it MUST derive the expected artifact name exactly as follows:
+For the host target it MUST derive the expected artifact name exactly as follows, where `<tag>` is the release tag verbatim (the leading `v` included):
 
-- `jinna_<version>_linux_amd64.tar.gz`;
-- `jinna_<version>_linux_arm64.tar.gz`;
-- `jinna_<version>_darwin_amd64.tar.gz`;
-- `jinna_<version>_darwin_arm64.tar.gz`;
-- `jinna_<version>_windows_amd64.zip`.
+- `jinna_<tag>_linux_amd64.tar.gz`;
+- `jinna_<tag>_linux_arm64.tar.gz`;
+- `jinna_<tag>_darwin_amd64.tar.gz`;
+- `jinna_<tag>_darwin_arm64.tar.gz`;
+- `jinna_<tag>_windows_amd64.zip`.
 
 It MUST require the matching `SHA256SUMS` entry, compare the downloaded archive digest using SHA-256, and reject malformed, missing, duplicated, or mismatched entries. It MUST not accept a user-supplied arbitrary URL or filename.
 
@@ -134,7 +134,7 @@ It MUST require the matching `SHA256SUMS` entry, compare the downloaded archive 
 - **Given** the latest stable release lists all supported provider artifacts
 - **And** the host maps to `darwin/arm64`
 - **When** the installer resolves the release
-- **Then** it MUST select `jinna_<version>_darwin_arm64.tar.gz`
+- **Then** it MUST select `jinna_<tag>_darwin_arm64.tar.gz`
 - **And** it MUST not select a different architecture, prerelease, or draft asset.
 
 #### Scenario: Unsupported platform is rejected
@@ -330,8 +330,14 @@ variable is prompted as a closed choice. `doctor` MUST report an out-of-set conf
 warning instead of leaving the failure to the provider at runtime. Neither path MAY echo the configured
 value, which may be a credential.
 
-A malformed declaration (a value that is not a list, or a list whose entries are not non-empty strings)
-MUST fail open: the variable stays unconstrained and no error is raised.
+A malformed declaration MUST NOT raise an error. It is read entry by entry: what is valid keeps
+constraining the variable, and only a variable with nothing valid left stays unconstrained.
+
+- an `env_allowed` value that is not a table, a key that matches no declared environment reference, or a
+  value that is not a list leaves that variable unconstrained;
+- inside a list, entries that are not non-empty strings are dropped, and the variable stays constrained
+  to the entries that remain;
+- a list with no valid entry left leaves the variable unconstrained.
 
 #### Scenario: Constrained variable cannot take an out-of-set value
 
@@ -347,9 +353,17 @@ MUST fail open: the variable stays unconstrained and no error is raised.
 - **Then** the report MUST include a warning naming the variable and its allowed values
 - **And** the warning MUST NOT contain the configured value.
 
-#### Scenario: Malformed declaration is ignored
+#### Scenario: Unreadable declaration leaves the variable unconstrained
 
-- **Given** a recipe whose `env_allowed` entry is not a list of non-empty strings
+- **Given** a recipe whose `env_allowed` value for a variable is not a list, or is a list with no non-empty string
 - **When** the harness collects declared values
 - **Then** the variable MUST remain unconstrained
+- **And** no error MUST be raised in the configuration or doctor path.
+
+#### Scenario: Bad entries are dropped and the allow-list stays constrained
+
+- **Given** a recipe whose `env_allowed` list for a variable holds `"a"`, an empty string, and a non-string entry
+- **When** the harness collects declared values
+- **Then** the variable MUST be constrained to `a` alone
+- **And** a configured value other than `a` MUST be reported by `doctor`
 - **And** no error MUST be raised in the configuration or doctor path.

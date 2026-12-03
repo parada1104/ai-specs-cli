@@ -39,8 +39,11 @@ required_path_globs = [
 assert_active_change_gone = "openspec"
 
 [modes.odd]
+# The ODD archive is a manifest, not a copy of the promoted delta: `changes archive`
+# writes `archived.md` and retires every other file in the change folder
+# (docs/archive-flow.md). Requiring specs/** here graded the retired contract.
 required_path_globs = [
-  "odd/changes/archive/*signup-validation*/specs/**/*.md",
+  "odd/changes/archive/*signup-validation*/archived.md",
   "odd/tasks/signup-validation.md",
 ]
 assert_active_change_gone = "odd"

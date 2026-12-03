@@ -1,4 +1,4 @@
-# Recipe Evals Specification
+# recipe-evals Specification
 
 ## Purpose
 
@@ -24,14 +24,19 @@ so `./tests/run.sh` (`test_*.py` glob) never loads them. A dedicated
 ### Requirement: Opt-in live execution
 
 Live evals SHALL require explicit `EVALS_LIVE=1` plus a supported runtime on
-PATH (`claude`, `opencode`, `pi`, `omp`). Runtime SHALL be selected via
+PATH (`claude`, `cursor-agent`, `opencode`, `pi`, `omp`; `cursor-agent` is found as
+`cursor-agent` or `agent`). Runtime SHALL be selected via
 `EVALS_RUNTIME` or auto-detect. Without the live gate, live modules MUST skip
 rather than fail the dry smoke tier.
 
-Default models (overridable with `EVALS_MODEL`):
+Default models (overridable with `EVALS_MODEL_<RUNTIME>`, hyphens as underscores, or the global `EVALS_MODEL`):
 
 - `claude` → `opus`
-- `opencode` / `pi` / `omp` → `opencode-go/glm-5.2`
+- `cursor-agent` → `composer-2.5`
+- `opencode` / `pi` / `omp` → `cursorapi/composer-2.5`
+
+An override for `opencode`, `pi` or `omp` MUST start with `cursorapi/`, and an override for
+`cursor-agent` MUST NOT; otherwise the harness fails with an explicit error.
 
 #### Scenario: Dry smoke passes offline
 
@@ -81,10 +86,10 @@ LLM-as-judge (AC6) and catalog-packaged eval recipe remain out of scope.
 The live-eval harness SHALL wire a recipe's `[[provides.hooks]]` runtime hooks
 into the fixture's native runtime channel before invoking the agent, so
 scenarios exercise runtime hooks end-to-end (not only the advisory skill/brief
-layer). Wiring SHALL reuse `hooks-render.py` (the same renderer `sync-agent.sh`
-uses), fed by the resolved-hooks JSON from `recipe-materialize`, mapping the
-eval runtime id to the platform agent id (`cursor-agent → cursor`; others
-identity).
+layer). Wiring SHALL re-run `ai-specs sync` with only the runtime's agent enabled
+in `[agents].enabled`, so the native renderer wires that agent's channel and no
+other, mapping the eval runtime id to the platform agent id (`cursor-agent →
+cursor`; others identity).
 
 #### Scenario: Hook wired for a hook-capable runtime
 
@@ -92,7 +97,7 @@ identity).
 - AND the fixture is materialized for the `claude` runtime
 - WHEN the harness wires runtime hooks
 - THEN the fixture `.claude/settings.json` MUST contain a `PreToolUse` entry
-  invoking that hook's materialized script
+  for that hook
 
 #### Scenario: No file-write hook for cursor
 

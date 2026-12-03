@@ -404,8 +404,64 @@ func TestGatesPremergeResolvesTheChangeWithoutASlug(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(stderr, gatesNotePrefix) {
 		t.Fatalf("archived: exit = %d, stderr = %q; want 0 and the note", code, stderr)
 	}
-	if stdout != "premerge-guardian: OK (light)\n" {
-		t.Errorf("stdout = %q, want the OK verdict", stdout)
+	if stdout != "premerge-guardian: OK\n" {
+		t.Errorf("stdout = %q, want the OK verdict with no tier", stdout)
+	}
+}
+
+// oddArchivedChange is an odd repo whose change `ok-change` is archived behind a
+// plan, so the guardian passes.
+func oddArchivedChange(t *testing.T) string {
+	t.Helper()
+	root := gatesGitRepo(t, "feat/ok-change")
+	planBuildWriteMode(t, root, "odd")
+	planBuildWriteOddPlan(t, root, "ok-change")
+	archive := filepath.Join(root, "odd", "changes", "archive", "2026-01-02-ok-change")
+	gatesWrite(t, filepath.Join(archive, "archived.md"), "ok-change\n2026-01-02\nodd/tasks/ok-change.md\n")
+	return root
+}
+
+// S1: the odd verdict names no tier, and the change shows only when it was supplied
+// by name.
+func TestGatesPremergeOddVerdictPrintsNoTier(t *testing.T) {
+	root := oddArchivedChange(t)
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"positional", []string{"gates", "premerge", "ok-change", "--root", root}, "premerge-guardian: OK\n"},
+		{"branch resolved", []string{"gates", "premerge", "--root", root}, "premerge-guardian: OK (change ok-change)\n"},
+		{"override", []string{"gates", "premerge", "--change", "ok-change", "--root", root},
+			"premerge-guardian: OK (change ok-change)\n"},
+	} {
+		code, stdout, stderr := runGatesCLI(t, tc.args...)
+		if code != 0 || stdout != tc.want {
+			t.Errorf("%s = (%d, %q, %q); want 0 and %q", tc.name, code, stdout, stderr, tc.want)
+		}
+		for _, word := range []string{"light", "standard", "full", "tier"} {
+			if strings.Contains(stderr, word) {
+				t.Errorf("%s stderr = %q names the tier word %q", tc.name, stderr, word)
+			}
+		}
+	}
+}
+
+// S2: --tier is openspec vocabulary, so odd refuses any value with the way out.
+func TestGatesPremergeOddRefusesTheTierFlag(t *testing.T) {
+	root := oddArchivedChange(t)
+	const want = "ERROR: --tier is openspec-only: odd mode derives no tier from the artifacts; drop the flag " +
+		"(the change's spec artifacts are graded instead)\n"
+	for _, args := range [][]string{
+		{"gates", "premerge", "ok-change", "--root", root, "--tier", "light"},
+		{"gates", "premerge", "ok-change", "--root", root, "--tier=none"},
+		{"gates", "premerge", "ok-change", "--root", root, "--tier", "deep"},
+	} {
+		code, stdout, stderr := runGatesCLI(t, args...)
+		if code != 2 || stdout != "" ||
+			stderr != want+"Run 'ai-specs gates premerge --help' for usage.\n" {
+			t.Errorf("%q = (%d, %q, %q); want the usage refusal", args, code, stdout, stderr)
+		}
 	}
 }
 
