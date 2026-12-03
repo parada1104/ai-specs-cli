@@ -62,5 +62,19 @@ L5 (evidence): the batch contains no deletable duplicate. `test_brief_render_pol
 one, but its own docstring records that `internal/sync/briefpolicy_test.go` already pins the
 verdict matrix and that what remains in Python is the doctor-level contract
 (`brief-fragments-unused`), which no Go test observes. `test_sync_stamps.py` asserts the
-reconciliation notice text on stderr, which the cited
+reconciliation notice text on stderr and its exact-once count, which the cited
 `TestStampReconcileDefaultsKeepsExplicitUserValue` does not. Both are ported, not deleted.
+
+L6 (evidence): 24 Go tests replace the 7 Python files (654 Python lines).
+`go test -count=1 ./internal/blackbox/` green in 4.4s; `go test -count=1 ./cmd/... ./internal/...`
+green in 1m42s; `go build ./...`, `go vet ./...` and `gofmt -l` clean.
+`ai-specs changes finish --root .` reads `premerge-guardian: OK`. The local `pr-gate`
+reproduction, with the evaluator built from the base branch so the candidate is not graded by
+its own rules (`gates premerge --root <worktree> --change suite-go-1-harness --base 2e80ffea`),
+reads `premerge-guardian: OK (change suite-go-1-harness)`.
+
+L7 (decision): the branch-scope hook reported `98607 authored changed lines in 69 commits`
+because it measures against `origin/main`. That is the whole of `development`'s history, not this
+batch: the work unit is one commit, 1,302 insertions and 734 deletions.
+
+L8 (evidence): PR #691 opened against `development`, not merged, as ordered.
