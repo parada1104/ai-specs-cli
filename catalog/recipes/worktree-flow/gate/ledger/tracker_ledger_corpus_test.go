@@ -127,21 +127,21 @@ type trackerCorpusFile struct {
 
 func trackerCorpusLoad(t *testing.T) (verdicts, bridges, all []trackerCorpusFile) {
 	t.Helper()
-	paths, err := filepath.Glob(filepath.Join("testdata", "tracker-ledger-corpus", "*.json"))
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("tracker corpus: glob = %v, err = %v", paths, err)
+	names := make([]string, 0, len(trackerLedgerCorpusDocs))
+	for name := range trackerLedgerCorpusDocs {
+		names = append(names, name)
 	}
-	sort.Strings(paths)
-	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
+	if len(names) == 0 {
+		t.Fatal("tracker corpus: no documents")
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		raw := []byte(trackerLedgerCorpusDocs[name])
 		var c trackerCorpusCase
 		if err := json.Unmarshal(raw, &c); err != nil {
-			t.Fatalf("parse %s: %v", p, err)
+			t.Fatalf("parse %s: %v", name, err)
 		}
-		f := trackerCorpusFile{name: filepath.Base(p), c: c}
+		f := trackerCorpusFile{name: name, c: c}
 		all = append(all, f)
 		switch c.Kind {
 		case "", "verdict":
