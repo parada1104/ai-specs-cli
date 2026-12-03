@@ -50,8 +50,10 @@ else
     echo "run.sh: FAILED go-gate-module, go-root-module — 'go' not found on PATH" >&2
 fi
 
-phase parity python3 tests/parity/run.py
-phase unittest python3 -m unittest discover -s tests -p 'test_*.py'
+# The CLI suite is Go and shell only. The eval harness keeps its own Python
+# tests because it drives live models, so it is not a hermetic phase:
+#   python3 -m unittest tests.test_eval_runner_primitives \
+#       tests.test_eval_hook_wiring tests.test_eval_assisted_configure_live
 
 echo
 if [ "$phases_failed" -eq 0 ]; then
