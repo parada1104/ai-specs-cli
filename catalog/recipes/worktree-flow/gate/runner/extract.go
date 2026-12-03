@@ -83,7 +83,7 @@ func extractPass1(tokens []string) []string {
 			break
 		}
 		if t == "sed" || t == "perl" {
-			if hasI(tokens[i+1:]) {
+			if hasI(t, tokens[i+1:]) {
 				args := nonFlags(tokens[i+1:])
 				if len(args) > 0 {
 					out = append(out, args[len(args)-1])
@@ -91,7 +91,13 @@ func extractPass1(tokens []string) []string {
 			}
 			break
 		}
-		if t == "cp" || t == "mv" {
+		// install and ln are common words as arguments (npm install, go
+		// install), so they only count in command position.
+		if t == "cp" || t == "mv" || (t == "install" || t == "ln") && commandPosition(tokens[:i]) {
+			if dir, ok := targetDir(tokens[i+1:]); ok {
+				out = append(out, dir)
+				break
+			}
 			args := nonFlags(tokens[i+1:])
 			if len(args) > 0 {
 				out = append(out, args[len(args)-1])
@@ -101,10 +107,74 @@ func extractPass1(tokens []string) []string {
 	}
 	return dedupeStrings(out)
 }
-func hasI(ts []string) bool {
+
+// commandPosition reports whether only wrappers (sudo, env, VAR=x ...) precede
+// the command word.
+func commandPosition(prefix []string) bool {
+	for _, p := range prefix {
+		if p != "sudo" && p != "env" && p != "command" && !strings.Contains(p, "=") {
+			return false
+		}
+	}
+	return true
+}
+
+// targetDir resolves -t DIR, -tDIR, a bundled -rt DIR and --target-directory
+// [=]DIR; the last one wins. A short cluster stops at a flag that takes the
+// rest of the cluster as its argument (install -m/-o/-g, -S suffix).
+func targetDir(ts []string) (string, bool) {
+	dir, found := "", false
+	for i := 0; i < len(ts); i++ {
+		t := ts[i]
+		switch {
+		case strings.HasPrefix(t, "--target-directory="):
+			dir, found = strings.TrimPrefix(t, "--target-directory="), true
+		case t == "--target-directory" && i+1 < len(ts):
+			i++
+			dir, found = ts[i], true
+		case len(t) > 1 && t[0] == '-' && t[1] != '-':
+			for j := 1; j < len(t); j++ {
+				if t[j] == 't' {
+					if j+1 < len(t) {
+						dir, found = t[j+1:], true
+					} else if i+1 < len(ts) {
+						i++
+						dir, found = ts[i], true
+					}
+					break
+				}
+				if strings.IndexByte("SmogBZ", t[j]) >= 0 {
+					break
+				}
+			}
+		}
+	}
+	return dir, found
+}
+
+// hasI reports whether a sed/perl argument list edits in place: --in-place
+// (sed) or a short cluster carrying i (-i, -i.bak, -ni, -pi, -0777pi). The
+// cluster stops at a flag that swallows the rest of the token as its argument
+// (sed -e/-f/-l; perl -e/-E/-M/-m/-I/-F/-C/-x) so -Mstrict is not -i.
+func hasI(tool string, ts []string) bool {
+	stop := "efl"
+	if tool == "perl" {
+		stop = "eEMmIFCx"
+	}
 	for _, t := range ts {
-		if t == "-i" || len(t) > 2 && t[:2] == "-i" {
+		if tool == "sed" && strings.HasPrefix(t, "--in-place") {
 			return true
+		}
+		if len(t) < 2 || t[0] != '-' || t[1] == '-' {
+			continue
+		}
+		for j := 1; j < len(t); j++ {
+			if t[j] == 'i' {
+				return true
+			}
+			if strings.IndexByte(stop, t[j]) >= 0 {
+				break
+			}
 		}
 	}
 	return false
