@@ -1,0 +1,58 @@
+{
+  "label": "a retried local-only open remains non-compliant and does not add a second item",
+  "witness": {
+    "state": "bound"
+  },
+  "change": "reopen-change",
+  "store": {
+    "items": []
+  },
+  "steps": [
+    {
+      "checkpoint": "apply-start",
+      "mode": "always",
+      "write": {
+        "kind": "open"
+      },
+      "expected": {
+        "decision": "block",
+        "reason": "needs-item",
+        "active": true,
+        "conflict": false,
+        "exit": 2,
+        "doctor": "WARN",
+        "write": {
+          "kind": "open",
+          "applied": true,
+          "reason": ""
+        }
+      }
+    },
+    {
+      "checkpoint": "apply-start",
+      "mode": "always",
+      "write": {
+        "kind": "open"
+      },
+      "expected": {
+        "decision": "block",
+        "reason": "needs-item",
+        "active": true,
+        "conflict": false,
+        "exit": 2,
+        "doctor": "WARN",
+        "write": {
+          "kind": "open",
+          "applied": false,
+          "reason": "already-open"
+        }
+      }
+    }
+  ],
+  "store_pin": {
+    "items": 1,
+    "unique_ids": 1,
+    "open_items": 1
+  },
+  "kind": "verdict"
+}
