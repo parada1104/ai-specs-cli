@@ -17,12 +17,12 @@ Thirteenth batch: **6 files, 3,234 Python lines, 133 cases**. Ships as 5 slices.
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S2, S4, S5 | `tests/test_plan_build_flow_recipe.py` -> `internal/blackbox/planbuildflow_recipe_port_test.go` | pending |
-| T2 | S2, S3, S4, S5 | `tests/test_tracker_card_gate_hook.py` -> `internal/blackbox/trackercardgate_port_test.go` | pending |
-| T3 | S2, S4, S7 | `tests/test_tracker_ledger_parity.py` + corpus -> `gate/ledger/` corpus runner | pending |
-| T4 | S2, S3, S4, S5 | `test_tracker_ledger_witness` + `test_tracker_ledger_host` -> two `internal/blackbox` ports | pending |
-| T5 | S2, S3, S4 | `tests/test_ledger_mode_config.py` -> `internal/blackbox/ledger_mode_config_port_test.go` | pending |
-| T6 | S1, S3, S6 | parent: retire the six Python sources, S17, gate, PR, merge | pending |
+| T1 | S2, S4, S5 | `tests/test_plan_build_flow_recipe.py` -> `internal/blackbox/planbuildflow_recipe_port_test.go` | b6d608a2 |
+| T2 | S2, S3, S4, S5 | `tests/test_tracker_card_gate_hook.py` -> `internal/blackbox/trackercardgate_port_test.go` | 5a46d8d7 |
+| T3 | S2, S4, S7 | `tests/test_tracker_ledger_parity.py` + corpus -> `gate/ledger/` corpus runner | 6897cf24 |
+| T4 | S2, S3, S4, S5 | `test_tracker_ledger_witness` + `test_tracker_ledger_host` -> two `internal/blackbox` ports | 84185172 |
+| T5 | S2, S3, S4 | `tests/test_ledger_mode_config.py` -> `internal/blackbox/ledger_mode_config_port_test.go` | e61982e6 |
+| T6 | S1, S3, S6 | parent: retire the six Python sources, S17, gate, PR, merge | 88c992a4 |
 
 ## Census
 
@@ -110,3 +110,23 @@ verb, no third-party dependency, same fixtures; the `.py` and `__pycache__` go a
 
 L6 (decision, Robert): the destination for all four batches is dedicated worktrees under `.worktrees/`, one
 per slice, merged into a per-batch branch and shipped as one PR per batch.
+
+L7 (evidence, T6 verification on `feat/suite-13` after all five slices merged): `gofmt -l` clean; `go vet
+./internal/...` ok; `go test ./cmd/... ./internal/...` ok; `go -C catalog/recipes/worktree-flow/gate test
+./...` ok; S17 `python3 -m unittest discover -s tests -p 'test_*.py'` ok, 506 tests, 1 skip (636 before the
+retirement); root `go test .` ok, which pins `bin/SHA256SUMS` against the embedded assets. `git diff --stat
+development -- catalog/` names 34 corpus JSON copies and one Go test file, nothing else: S7 holds.
+
+L8 (gap, S5): `test_plan_build_flow_recipe.test_readme_and_catalog_pin_recipe_1_8_0` called its CHANGELOG
+slice "unreleased", but it spans most of the file. The Go port pins the `## [0.21.0]` split the file
+supports and asserts the heading exists, which the Python version did not. Recorded as a name that overstated
+its coverage, not as coverage.
+
+L9 (gap, S5): `test_tracker_card_gate_hook` glob and `..` relpath shapes are not ported: they pinned the
+retired bash script's own path handling. The live classifier's path handling is carried by
+`internal/cli/TestTrackerCardGateGradesProductPathsOutsideTheOldFolderList`. Recorded as a gap in the live
+classifier's coverage.
+
+L10 (gap, S5): `test_tracker_ledger_witness.test_witness_survives_resolved_config_temp_deletion` is retired
+because `RESOLVED_CONFIG_TEMP` and the `EXIT` trap belong to the retired shell host and its final assertion
+held for any input. Its bound and `recipe_id` assertions are carried by `TestTrackerLedgerWitnessBoundNamesTheResolvedRecipe`.
