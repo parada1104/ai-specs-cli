@@ -1,0 +1,284 @@
+// Ported from tests/test_capability_baseline.py: the provider-neutral capability
+// baseline read straight from catalog recipe.toml files and docs/capabilities.md.
+package blackbox
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const baselineVCSCapability = "vcs-pr-flow"
+
+// baselineVCSAdapters holds the asset ids that belong to the adapter, not to the capability.
+var baselineVCSAdapters = []struct{ recipe, skill, command string }{
+	{"git-pr-flow", "git-merge-workflow", "pr-create"},
+	{"bitbucket-pr-flow", "bitbucket-merge-workflow", "bb-pr-create"},
+}
+
+// baselineConfigKeys is the shared config surface every vcs-pr-flow adapter exposes.
+var baselineConfigKeys = []string{"base_branch", "expected_owner", "auto_switch_account"}
+
+const baselineJinnaRecipe = "jinna-mcp-recipe"
+
+// baselineRecipes reads every catalog recipe.toml, keyed by recipe dir name.
+func baselineRecipes(t *testing.T) map[string]string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(repoRoot, "catalog", "recipes", "*", "recipe.toml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no catalog recipes found (err=%v)", err)
+	}
+	recipes := map[string]string{}
+	for _, path := range paths {
+		recipes[filepath.Base(filepath.Dir(path))] = ReadFile(t, path)
+	}
+	return recipes
+}
+
+var (
+	baselineConfigHeader = regexp.MustCompile(`(?m)^\[\[?config\.([A-Za-z0-9_-]+)[.\]]`)
+	baselineConfigTable  = regexp.MustCompile(`(?m)^\[config\.([A-Za-z0-9_-]+)\]$`)
+	baselineRequiredKey  = regexp.MustCompile(`(?m)^required\s*=`)
+	baselineMCPID        = regexp.MustCompile(`(?m)^\[\[provides\.mcp\]\]\nid = "([^"]+)"`)
+)
+
+// baselineConfigKeySet is the set of keys under the recipe's [config] table.
+func baselineConfigKeySet(text string) map[string]bool {
+	keys := map[string]bool{}
+	for _, m := range baselineConfigHeader.FindAllStringSubmatch(text, -1) {
+		keys[m[1]] = true
+	}
+	return keys
+}
+
+// baselineConfigFieldKeys lists the config entries that are standard fields:
+// those carrying `required`, the schema's own detection rule.
+func baselineConfigFieldKeys(t *testing.T, text string) map[string]bool {
+	t.Helper()
+	keys := map[string]bool{}
+	for _, m := range baselineConfigTable.FindAllStringSubmatch(text, -1) {
+		if baselineRequiredKey.MatchString(tomlSection(t, text, "[config."+m[1]+"]")) {
+			keys[m[1]] = true
+		}
+	}
+	return keys
+}
+
+// baselineProvideIDs lists the ids a recipe provides in one [provides] array.
+func baselineProvideIDs(t *testing.T, text string, array *regexp.Regexp) map[string]bool {
+	t.Helper()
+	ids := map[string]bool{}
+	for _, pair := range providedPairs(t, text, array) {
+		ids[pair[0]] = true
+	}
+	return ids
+}
+
+// baselineProviders lists the recipes declaring capability, sorted.
+func baselineProviders(recipes map[string]string, capability string) []string {
+	var out []string
+	for id, text := range recipes {
+		if slices.Contains(capabilityIDs(text), capability) {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestCapabilityBaselineGitAndBitbucketBothProvideVcsPrFlow(t *testing.T) {
+	providers := baselineProviders(baselineRecipes(t), baselineVCSCapability)
+	for _, adapter := range baselineVCSAdapters {
+		if !slices.Contains(providers, adapter.recipe) {
+			t.Errorf("%s must declare capability %s", adapter.recipe, baselineVCSCapability)
+		}
+	}
+}
+
+func TestCapabilityBaselineEveryProviderExposesSharedConfigKeys(t *testing.T) {
+	recipes := baselineRecipes(t)
+	providers := baselineProviders(recipes, baselineVCSCapability)
+	if len(providers) == 0 {
+		t.Fatal("no provider discovered for vcs-pr-flow")
+	}
+	for _, id := range providers {
+		fields := baselineConfigFieldKeys(t, recipes[id])
+		var missing []string
+		for _, key := range baselineConfigKeys {
+			if !fields[key] {
+				missing = append(missing, key)
+			}
+		}
+		if len(missing) > 0 {
+			t.Errorf("%s is missing shared baseline config keys %v", id, missing)
+		}
+	}
+}
+
+func TestCapabilityBaselineKeysAreSharedAcrossAllProviders(t *testing.T) {
+	recipes := baselineRecipes(t)
+	var shared map[string]bool
+	for _, id := range baselineProviders(recipes, baselineVCSCapability) {
+		keys := baselineConfigFieldKeys(t, recipes[id])
+		if shared == nil {
+			shared = keys
+			continue
+		}
+		for key := range shared {
+			if !keys[key] {
+				delete(shared, key)
+			}
+		}
+	}
+	for _, key := range baselineConfigKeys {
+		if !shared[key] {
+			t.Errorf("baseline key %s must be common to every vcs-pr-flow provider", key)
+		}
+	}
+}
+
+func TestCapabilityBaselineAdapterAssetIDsStayProviderSpecific(t *testing.T) {
+	recipes := baselineRecipes(t)
+	commands := map[string]string{}
+	skills := map[string]string{}
+	for _, adapter := range baselineVCSAdapters {
+		text := recipes[adapter.recipe]
+		if !baselineProvideIDs(t, text, providesCommands)[adapter.command] {
+			t.Errorf("%s command %s not provided", adapter.recipe, adapter.command)
+		}
+		if !baselineProvideIDs(t, text, providesSkills)[adapter.skill] {
+			t.Errorf("%s skill %s not provided", adapter.recipe, adapter.skill)
+		}
+		commands[adapter.recipe] = adapter.command
+		skills[adapter.recipe] = adapter.skill
+	}
+	distinct := func(m map[string]string) int {
+		seen := map[string]bool{}
+		for _, v := range m {
+			seen[v] = true
+		}
+		return len(seen)
+	}
+	if distinct(commands) != len(commands) {
+		t.Errorf("adapter command ids must stay distinct: %v", commands)
+	}
+	if distinct(skills) != len(skills) {
+		t.Errorf("adapter skill ids must stay distinct: %v", skills)
+	}
+}
+
+func TestCapabilityBaselineCapabilityIDIsNeverPromotedIntoAnAssetID(t *testing.T) {
+	recipes := baselineRecipes(t)
+	for _, id := range baselineProviders(recipes, baselineVCSCapability) {
+		if baselineProvideIDs(t, recipes[id], providesCommands)[baselineVCSCapability] ||
+			baselineProvideIDs(t, recipes[id], providesSkills)[baselineVCSCapability] {
+			t.Errorf("%s must not reuse the capability id as a command/skill id", id)
+		}
+	}
+}
+
+func baselineJinna(t *testing.T) string {
+	t.Helper()
+	text, ok := baselineRecipes(t)[baselineJinnaRecipe]
+	if !ok {
+		t.Fatalf("catalog recipe %s not found", baselineJinnaRecipe)
+	}
+	return text
+}
+
+func TestJinnaStandaloneRemainsMCPOnly(t *testing.T) {
+	var ids []string
+	for _, m := range baselineMCPID.FindAllStringSubmatch(baselineJinna(t), -1) {
+		ids = append(ids, m[1])
+	}
+	if fmt.Sprint(ids) != "[jinna]" {
+		t.Errorf("provides.mcp ids = %v, want [jinna]", ids)
+	}
+}
+
+func TestJinnaStandaloneDoesNotDeclareTrackerCapability(t *testing.T) {
+	if slices.Contains(capabilityIDs(baselineJinna(t)), "tracker") {
+		t.Error("jinna-mcp-recipe must not declare tracker in this phase")
+	}
+}
+
+func TestJinnaStandaloneDeclaresNoLedgerAdapterConfig(t *testing.T) {
+	text := baselineJinna(t)
+	if baselineConfigKeySet(text)["reconcile"] {
+		t.Error("jinna config must not declare reconcile")
+	}
+	if baselineConfigFieldKeys(t, text)["ledger_mode"] {
+		t.Error("jinna config must not declare the ledger_mode field")
+	}
+}
+
+var (
+	baselineHeading    = regexp.MustCompile(`^(#{2,6})\s+(.*)$`)
+	baselineAnyHeading = regexp.MustCompile(`^(#{1,6})\s+`)
+)
+
+// baselineSection returns the body of the first heading whose title mentions
+// "baseline", up to the next heading of the same or a higher level.
+func baselineSection(text string) (string, bool) {
+	lines := strings.Split(text, "\n")
+	start, level := -1, 0
+	for i, line := range lines {
+		if m := baselineHeading.FindStringSubmatch(line); m != nil && strings.Contains(strings.ToLower(m[2]), "baseline") {
+			start, level = i, len(m[1])
+			break
+		}
+	}
+	if start < 0 {
+		return "", false
+	}
+	var body []string
+	for _, line := range lines[start+1:] {
+		if m := baselineAnyHeading.FindStringSubmatch(line); m != nil && len(m[1]) <= level {
+			break
+		}
+		body = append(body, line)
+	}
+	return strings.Join(body, "\n"), true
+}
+
+func baselineDoc(t *testing.T) (text, section string) {
+	t.Helper()
+	text = ReadFile(t, filepath.Join(repoRoot, "docs", "capabilities.md"))
+	section, ok := baselineSection(text)
+	if !ok {
+		t.Fatal("docs/capabilities.md must document a capability baseline")
+	}
+	return text, section
+}
+
+func TestCapabilityBaselineDocHasABaselineContractSection(t *testing.T) {
+	baselineDoc(t)
+}
+
+func TestCapabilityBaselineDocSectionUsesVcsPrFlowAsThePrecedent(t *testing.T) {
+	_, section := baselineDoc(t)
+	requireContains(t, section, baselineVCSCapability)
+}
+
+func TestCapabilityBaselineDocSectionNamesEverySharedConfigKey(t *testing.T) {
+	_, section := baselineDoc(t)
+	for _, key := range baselineConfigKeys {
+		requireContains(t, section, "`"+key+"`")
+	}
+}
+
+func TestCapabilityBaselineDocKeepsAdapterAssetIDsOutOfTheCapabilityContract(t *testing.T) {
+	_, section := baselineDoc(t)
+	for _, adapter := range baselineVCSAdapters {
+		requireContains(t, section, "`"+adapter.command+"`")
+		requireContains(t, section, "`"+adapter.skill+"`")
+	}
+}
+
+func TestCapabilityBaselineDocPreservesTheTrackerLedgerSection(t *testing.T) {
+	text, _ := baselineDoc(t)
+	requireContains(t, text, "## Tracker lifecycle: the Tracker Ledger")
+}
