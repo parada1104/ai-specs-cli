@@ -28,6 +28,35 @@
 | T2 | S3-S5 | worker | one |
 | T3 | S6-S7 | worker | one |
 
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-skills-cli/plan.md)
+
+````markdown
+## Tasks
+
+| ID | Spec | Tarea | Ruta | Commit |
+|----|------|-------|------|--------|
+| T1 | S1, S2 | Delta for skills-commands (list four sections, value-flag exit 1, remove, add-dep); S1 sweep across all six domains | worker | pending |
+| T2 | S3, S4, S5 | Deltas for skill-registry-artifact, skill-source-precedence, skill-frontmatter-contract | worker | pending |
+| T3 | S6, S7 | Deltas for context-precedence and harness-cli-literacy | worker | pending |
+
+## Verification
+
+- **S1: PASS** — `grep -rLE "lib/_internal|lib/[a-z-]+\.sh|skills-add\.sh|bin/ai-specs" odd/changes/specs-skills-cli/specs`, lists all six deltas (none names a deleted script)
+- **S2: PASS** — `grep -n "ERROR: --id requires a value" odd/changes/specs-skills-cli/specs/skills-commands/spec.md`, matches the value-flag requirement
+- **S3: PASS** — `grep -n "Skill registry artifact and writer are retired" odd/changes/specs-skills-cli/specs/skill-registry-artifact/spec.md`, matches the retirement requirement
+- **S4: PASS** — `grep -n "bundled skill not found: <src path>" odd/changes/specs-skills-cli/specs/skill-source-precedence/spec.md`, matches the re-scoped failure
+- **S5: PASS** — `grep -n "ai-specs skills validate" odd/changes/specs-skills-cli/specs/skill-frontmatter-contract/spec.md`, matches the validator statement
+- **S6: PASS** — `grep -n "catalog/skills/context-precedence/SKILL.md" odd/changes/specs-skills-cli/specs/context-precedence/spec.md`, matches the new path
+- **S7: PASS** — `grep -n "REMOVED Requirements" odd/changes/specs-skills-cli/specs/harness-cli-literacy/spec.md`, matches the removal block
+
+## Log
+
+
+- **L2** — batch-1 half; T1-T3 land in one PR (`feat/specs-skills-cli`). The `## Verification` rows are
+  presence greps on the deltas; the real proof is `ai-specs specs promote specs-skills-cli --root .` (needs
+  `--allow-removed` for the S7 REMOVED block), run by the parent.
+````
+
 ## Log
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar-specs-codigo.md

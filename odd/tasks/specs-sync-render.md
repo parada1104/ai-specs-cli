@@ -45,6 +45,44 @@
 | T2 | S6-S7 | worker | one |
 | T3 | S8-S12 | worker | one |
 
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-sync-render/plan.md)
+
+````markdown
+## Tasks
+
+| ID | Spec | Domains | Route | Commit |
+|----|------|---------|-------|--------|
+| T1 | S1-S5 | sync-hooks, sync-lock, sync-output-verbosity, runtime-brief-rendering, rules-audit, upgrade-command, cli-version-contract (S1 restatements) | worker | pending |
+| T2 | S6-S7 | runtime-hook-distribution, runtime-brief-rendering | worker | pending |
+| T3 | S8-S12 | rules-audit, release-materialization, upgrade-command, cli-version-contract, runtime-hook-distribution (H1) | worker | pending |
+
+## Verification
+
+| Spec | Check |
+|------|-------|
+| S1 | `grep -rnE "agents-render\.py\|recipe-materialize\.py\|rules-inventory\.py\|refresh-bundled\.py\|lib/(sync\|sync-agent)\.sh" odd/specs/{sync-hooks,sync-lock,sync-output-verbosity,runtime-hook-distribution,runtime-brief-rendering,rules-audit,release-materialization,upgrade-command,cli-version-contract}/spec.md` prints nothing after promotion |
+| S2 | `go test ./internal/sync/...` (step.go and sync.go carry the status-after-cleanup behavior the replaced errexit requirements now describe) |
+| S3 | `go test ./internal/sync/ -run TestRecipeHooksMarkerBytes` |
+| S4 | `go test ./internal/lock/...` |
+| S5 | `go test ./internal/sync/ -run 'TestAgentRunNestedSuppressesFraming\|TestSyncOneAgentClaudeFullFanout'` |
+| S6 | `go test ./internal/sync/ -run 'CLIServed\|TestRenderHooksWiresCLICommandPerAgent\|TestSyncWritesRuntimeSnapshot'` |
+| S7 | `go test ./internal/sync/ -run 'Brief\|AgentsRender'` and `go test ./internal/cli/ -run Init` |
+| S8 | `go test ./internal/rulesaudit/... ./internal/cli/...` |
+| S9 | `python3 -m unittest tests.test_release_materialization` |
+| S10 | `go test ./internal/upgrade/...` |
+| S11 | `go test ./internal/cliversion/...` |
+| S12 | `head -1 odd/specs/runtime-hook-distribution/spec.md` prints `# runtime-hook-distribution Specification` after promotion |
+
+## Log
+
+
+L2: deltas for the nine batch-1 domains written under `odd/changes/specs-sync-render/specs/`
+(23 MODIFIED in runtime-brief-rendering, 8 in upgrade-command, 6 in sync-output-verbosity, 5 in rules-audit,
+4 in runtime-hook-distribution, 2 each in sync-lock and cli-version-contract, 1 each in sync-hooks and
+release-materialization; ADDED: `CLI-served recipe hooks wire the CLI verb`, `Binary install upgrade`).
+Not promoted, not committed.
+````
+
 ## Log
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar-specs-codigo.md

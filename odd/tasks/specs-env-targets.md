@@ -24,6 +24,32 @@
 |----|------|-------|--------|
 | T1 | S1-S6 | worker | one |
 
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-env-targets/plan.md)
+
+````markdown
+## Tasks
+
+| ID | Spec | Task | Route | Commit |
+|----|------|------|-------|--------|
+| T1 | S1-S6 | Reconcile the five env/target domain specs with the code (deltas under `specs/`; the S6 H1 is edited directly in the canonical file) | worker | pending |
+
+## Verification
+
+| Spec | Check |
+|------|-------|
+| S1 | `go test ./internal/sync/ -run TestMCPRender`; `python3 -m unittest tests.test_sync_pipeline` |
+| S2 | `go test ./internal/sync/ -run TestAgentPlatform`; `python3 -m unittest tests.test_sync_pipeline` |
+| S3 | `go test ./internal/sync/ -run TestAgentPlatform`; `python3 -m unittest tests.test_sync_pipeline` |
+| S4 | `python3 -m unittest tests.test_playwright_ui_flow_recipes` |
+| S5 | `python3 -m unittest tests.test_external_dirs` |
+| S6 | `head -1 odd/specs/mcp-env-rendering/spec.md` prints `# mcp-env-rendering Specification` |
+
+## Log
+
+
+- **L2** — Wrote the deltas for `mcp-env-rendering`, `omp-agent-target`, `pi-agent-target`, `ui-browser-testing`, and `external-dirs-layout`.
+````
+
 ## Log
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar-specs-codigo.md

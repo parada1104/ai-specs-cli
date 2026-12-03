@@ -37,6 +37,31 @@
 | T1 | S1-S5 | worker | one |
 | T2 | S6-S11 | worker | one |
 
+### Archived plan snapshot (absorbed from odd/changes/archive/2026-12-02-specs-recipe-core/plan.md)
+
+````markdown
+## Tasks
+
+| ID | Spec | Tarea | Ruta | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S1, S2, S3, S4, S5 | Restate and correct the recipe-cli, recipe-cli-deps, recipe-config and recipe-schema requirements | specs/recipe-cli, specs/recipe-cli-deps, specs/recipe-config, specs/recipe-schema | pending |
+| T2 | S1, S6, S7, S8, S9, S10, S11 | Restate and correct the recipe-manifest-contract, recipe-brief-fragments, recipe-evals, project-recipe-cache and jinna-mcp-recipe requirements | specs/recipe-manifest-contract, specs/recipe-brief-fragments, specs/recipe-evals, specs/project-recipe-cache, specs/jinna-mcp-recipe | pending |
+
+## Verification
+
+- **S1: PASS** — `grep -c "internal/deps/plan.go" odd/changes/specs-recipe-core/specs/recipe-cli-deps/spec.md`, exit 0
+- **S2: PASS** — `grep -c "No recipes available." odd/changes/specs-recipe-core/specs/recipe-cli/spec.md`, exit 0
+- **S3: PASS** — `grep -c "<cache>/commands/<id>.md" odd/changes/specs-recipe-core/specs/recipe-schema/spec.md`, exit 0
+- **S4: PASS** — `grep -c "non-standard section" odd/changes/specs-recipe-core/specs/recipe-config/spec.md`, exit 0
+- **S5: PASS** — `grep -c "github-release" odd/changes/specs-recipe-core/specs/recipe-cli-deps/spec.md`, exit 0
+- **S6: PASS** — `grep -c "recipe directory not found" odd/changes/specs-recipe-core/specs/recipe-manifest-contract/spec.md`, exit 0
+- **S7: PASS** — `grep -c "Keyless mcp_descriptions" odd/changes/specs-recipe-core/specs/recipe-brief-fragments/spec.md`, exit 0
+- **S8: PASS** — `grep -c "created_at" odd/changes/specs-recipe-core/specs/project-recipe-cache/spec.md`, exit 0
+- **S9: PASS** — `grep -c "composer-2.5" odd/changes/specs-recipe-core/specs/recipe-evals/spec.md`, exit 0
+- **S10: PASS** — `grep -c "jinna_<tag>" odd/changes/specs-recipe-core/specs/jinna-mcp-recipe/spec.md`, exit 0
+- **S11: FAIL** — `grep -c "^# recipe-evals Specification$" odd/specs/recipe-evals/spec.md`, exit 1: the H1 sits outside every requirement block, so the promoter cannot rewrite it; it needs a direct edit of the canonical file
+````
+
 ## Log
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/07-conciliar-specs-codigo.md
