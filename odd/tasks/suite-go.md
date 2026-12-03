@@ -49,6 +49,11 @@ plan (`odd/tasks/suite-go-<n>-<area>.md`) and its own PR.
   dependency ever becomes genuinely necessary, the work stops and Robert decides first.
 - S16. The six `recipe_add` `tty_*` tests, which never exercised an interactive path, SHALL gain
   real PTY tests for the dependency-gate prompts they are named after.
+- S17. A batch that retires a Python test SHALL run the remaining Python suite
+  (`python3 -m unittest discover -s tests -p 'test_*.py'`) as part of its verification. The Go
+  suite and the local `pr-gate` reproduction cannot see a Python test that reads another Python
+  test file, so retiring one can break the other silently. Known pre-existing Python failures are
+  recorded, not treated as regressions.
 
 ## Census
 
