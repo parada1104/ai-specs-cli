@@ -88,3 +88,69 @@ func TestExtractPass1Scrub(t *testing.T) {
 		})
 	}
 }
+
+// TestExtractPass1WriterForms pins the in-place editors (sed/perl, bundled
+// short flags) and the target-directory forms (-t DIR) of cp/mv/install/ln:
+// a protected-branch shell write through any of them must yield the real
+// destination, never the source.
+func TestExtractPass1WriterForms(t *testing.T) {
+	cases := []struct {
+		cmd  string
+		want []string
+	}{
+		// in-place editors
+		{"sed -i s/x/y/ file", []string{"file"}},
+		{"sed -i.bak s/x/y/ file", []string{"file"}},
+		{"sed -ni s/x/y/p file", []string{"file"}},
+		{"sed --in-place=.bak s/x/y/ file", []string{"file"}},
+		{"sed --in-place s/x/y/ file", []string{"file"}},
+		{"perl -i -pe s/x/y/ file", []string{"file"}},
+		{"perl -pi -e s/x/y/ file", []string{"file"}},
+		{"perl -i.bak -pe s/x/y/ file", []string{"file"}},
+		{"perl -pi.bak -e s/x/y/ file", []string{"file"}},
+		{"perl -0777pi -e s/x/y/ file", []string{"file"}},
+		{"perl -lpi -e s/x/y/ file", []string{"file"}},
+		// not in-place: no candidate
+		{"sed -n p file", nil},
+		{"sed -e s/x/y/ file", nil},
+		{"perl -pe s/x/y/ file", nil},
+		{"perl -Mstrict script.pl", nil},
+		{"perl -e print file", nil},
+		// cp / mv / install / ln: last non-flag is the destination
+		{"mv src DIR", []string{"DIR"}},
+		{"cp src DIR", []string{"DIR"}},
+		{"install src DEST", []string{"DEST"}},
+		{"install -m 755 src DEST", []string{"DEST"}},
+		{"ln -s target LINK", []string{"LINK"}},
+		{"sudo ln -sf target LINK", []string{"LINK"}},
+		// -t DIR / --target-directory resolve DIR, not the source
+		{"mv -t DIR src", []string{"DIR"}},
+		{"cp -t DIR src", []string{"DIR"}},
+		{"cp -rt DIR src", []string{"DIR"}},
+		{"cp -tDIR src", []string{"DIR"}},
+		{"cp --target-directory=DIR src", []string{"DIR"}},
+		{"cp --target-directory DIR src", []string{"DIR"}},
+		{"mv --target-directory=DIR a b", []string{"DIR"}},
+		{"install -t DIR src", []string{"DIR"}},
+		{"install -m 644 -t DIR src", []string{"DIR"}},
+		{"install --target-directory=DIR src", []string{"DIR"}},
+		{"ln -t DIR src", []string{"DIR"}},
+		{"ln -st DIR src", []string{"DIR"}},
+		{"ln --target-directory=DIR src", []string{"DIR"}},
+		// install/ln are only writers in command position, never as an argument
+		{"npm install foo", nil},
+		{"go install ./...", nil},
+		{"git ln foo", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.cmd, func(t *testing.T) {
+			tokens, ok := splitPOSIX(tc.cmd)
+			if !ok {
+				t.Fatalf("tokenize %q failed", tc.cmd)
+			}
+			if got := extractPass1(tokens); !equalStrings(got, tc.want) {
+				t.Fatalf("extractPass1(%q) = %#v want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}
