@@ -89,8 +89,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - name: Run worktree gate corpus (Go)
+        run: go test -count=1 -run 'TestWtCorpPort' ./internal/blackbox/
       - name: Run worktree gate parity corpus
-        run: python3 -m unittest tests.test_worktree_gate_parity tests.test_worktree_gate_hook -q
+        run: python3 -m unittest tests.test_worktree_gate_hook -q
 
   checksum:
     name: Emit and verify SHA256SUMS
