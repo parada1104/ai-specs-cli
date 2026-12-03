@@ -23,8 +23,8 @@ metadata:
 
 This repo is two things at once:
 
-- **The product**: `lib/`, `bin/ai-specs`, `catalog/`, `bundled-skills/`,
-  `bundled-commands/`, `tests/`, `openspec/` — the CLI's own source code.
+- **The product**: `bin/ai-specs`, `catalog/`, `bundled-skills/`,
+  `bundled-commands/`, `tests/` — the CLI's own source code.
 - **A project**: `ai-specs/ai-specs.toml`, `ai-specs/.ai-specs.lock`,
   `ai-specs/commands/`, `ai-specs/skills/` (local ones), `AGENTS.md`, and every
   gitignored generated agent config (`.claude/`, `.cursor/`, `.opencode/`,
@@ -38,9 +38,9 @@ evidence, not a deliverable of the change.
 
 ## The rule
 
-- **Product changes** — anything you wrote by hand under `lib/`, `bin/`,
-  `tests/`, `catalog/`, `bundled-skills/`, `bundled-commands/`, `openspec/` —
-  belong in the feature branch. Commit them.
+- **Product changes** — anything you wrote by hand under `bin/`, `tests/`,
+  `catalog/`, `bundled-skills/`, `bundled-commands/` — belong in the feature
+  branch. Commit them.
 - **Project-state changes** — anything the CLI itself generates or mutates by
   running `sync`/`init`/`doctor`/`refresh-bundled` against `ai-specs/` (the
   lock, bundled-managed files under `ai-specs/commands/`, `AGENTS.md`, any
