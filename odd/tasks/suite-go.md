@@ -139,6 +139,8 @@ because the remaining unported tests still import them.
 | T3 | S2, S11, S12 | Grade locally, open PR 1, no merge | inline | one |
 | T4 | S2, S4 | Port the batch-2 catalog and contract tests onto the harness | worker | one |
 | T5 | S2, S11, S12 | Grade locally, open PR 2 stacked on PR 1, no merge | inline | one |
+| T6 | S2, S4 | Port the batch-3 recipe tests onto the harness | worker | one |
+| T7 | S2, S11, S12 | Grade locally, open PR 3 stacked on PR 2, no merge | inline | one |
 
 ## Coverage table
 
