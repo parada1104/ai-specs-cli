@@ -134,17 +134,17 @@ reviewable. Route is inline unless a batch splits into genuinely independent uni
 | 3 | Recipe lifecycle (config write, init, entrypoint parity) | 3 | `suite-go-3-recipes.md` | #693 |
 | 4 | Recipe add and configure | 2 | `suite-go-4-recipes.md` | #694 |
 | 5 | Recipe materialize (72 cases) | 1 | `suite-go-5-materialize.md` | #695 |
-| 6 | **PTY harness + the six `recipe_add` TTY paths** | 1 (+gap) | `suite-go-6-pty.md` | 6 |
-| 7 | `test_init_tui` (23 cases) | 1 | `suite-go-7-init-tui.md` | 7 |
-| 8 | `test_hub_tui` (15 cases) | 1 | `suite-go-8-hub-tui.md` | 8 |
-| 9 | Skills and deps | 11 | — | 9 |
-| 10 | Sync and render | 15 | — | 10 |
-| 11 | Doctor and rules audit | 6 | — | 11 |
-| 12 | Worktree and gate | 11 | — | 12 |
-| 13 | Tracker and plan-build | 8 | — | 13 |
-| 14 | Provider recipes | 7 | — | 14 |
-| 15 | Install, upgrade, launcher | 15 | — | 15 |
-| 16 | Goldens, parity, evals, Python retirement | 9 | — | 16 |
+| 6 | **PTY harness + the six `recipe_add` TTY paths** | 1 (+gap) | `suite-go-6-pty.md` | #696 |
+| 7 | `test_init_tui` (23 cases) | 1 | `suite-go-7-init-tui.md` | #697 |
+| 8 | `test_hub_tui` (15 cases) — **NEXT** | 1 | `suite-go-8-hub-tui.md` | — |
+| 9 | Skills and deps | 11 | — | — |
+| 10 | Sync and render | 15 | — | — |
+| 11 | Doctor and rules audit | 6 | — | — |
+| 12 | Worktree and gate | 11 | — | — |
+| 13 | Tracker and plan-build | 8 | — | — |
+| 14 | Provider recipes | 7 | — | — |
+| 15 | Install, upgrade, launcher | 15 | — | — |
+| 16 | Goldens, parity, evals, Python retirement | 9 | — | — |
 
 Batches 6-8 are the interactive layer and are deliberately sequenced right after batch 5, as
 Robert ordered (S13). Batch 16 closes S1: it retires `parity.py`, moves the goldens to Go corpus,
@@ -237,3 +237,76 @@ than the stated one. This is a count discrepancy, not a coverage one: nothing is
 L10 (evidence): `go.mod` carries a single `require`, and it is the repository's own nested gate
 module pinned by `replace`. There is no third-party dependency and no `go.sum`, so S15 is
 satisfied by construction as long as the PTY harness stays on `syscall`.
+
+## Handoff (2026-12-03)
+
+### Where the program stands
+
+| | |
+|---|---|
+| Batches merged | **1-7** (#691, #692, #693, #694, #695, #696, #697) |
+| Go black-box tests | **281** in `internal/blackbox`, plus the PTY harness |
+| Python ported and retired | **19 files** (106 → 87) |
+| Python lines retired | 42,432 → **36,603** |
+| `tests/run.sh` | **all 5 phases green** since encargo 13 (`RUNSH_EXIT=0`, 1575 Python tests) |
+| Parity corpus | **`failing: 0`** in both gate modes since encargo 13 |
+| CI | **no `pr-gate`**: retired in #702; `release-binaries.yml` untouched |
+
+Encargo 13 (`odd/tasks/suite-sana.md`) is closed except for the escalated PR #700, which Robert
+decided to close instead of merge — the CI gate was retired rather than redirected.
+
+### Next batch: 8, `test_hub_tui`
+
+`tests/test_hub_tui.py`, 488 lines, **15** `def test_`. It is the last file of the interactive layer,
+so S13/S14 apply with no discussion: it must be driven through `RunPTY`, never piped and never
+retired without a replacement.
+
+The PTY harness is already in place and verified on darwin and linux (`internal/blackbox/pty*.go`):
+`RunPTY(t, PTYSpec{Argv, Dir, Home, TmpDir, Env, Stages, Timeout})` with `PTYStage{Marker, Payload}`,
+a real controlling terminal, and the resume-after-consumed-needle correction. `recipe_add_tty_test.go`
+and `init_tui_pty_test.go` are the two worked examples.
+
+### The criteria in force
+
+S1-S17 live in `## Specs` above. The ones a fresh session must not miss:
+
+- **S2** every ported assertion survives; none relaxed.
+- **S4** a duplicate is deleted only with the Go test that carries the behaviour named.
+- **S7** a test whose name claims coverage it lacks is recorded as a gap, not counted.
+- **S13-S15** interactive coverage is mandatory, PTY-driven, with no third-party dependency.
+- **S17** every batch that retires a Python test also runs `python3 -m unittest discover -s tests -p 'test_*.py'`. The Go suite and the local gate **cannot** see a Python test that reads another Python test file.
+
+Standing merge criteria: head frozen and MERGEABLE; `go test ./cmd/... ./internal/...` green with a
+real exit code; local `gates premerge` with the evaluator built from the base; coverage map in the
+PR; merge commit, no squash; post-merge tree verification. Marker per batch: `MERGEADO suite-go lote <n>`.
+
+### Lessons this program paid for
+
+1. **A test's name is not its cause.** `test_skill_never_recommends_delete_branch` failed on
+   whitespace — the prose was reflowed mid-phrase, not lost. `test_sync_plan_build_hook` was a stale
+   golden. Deducing from names cost time twice; read the assertion.
+2. **Isolation beats argument for goldens.** Rebuild the assets at the golden's capture commit and
+   run the *current* binary: an empty diff proves the expectation is stale, not the code.
+3. **Never re-capture a golden from the live binary.** Parity then compares Go to Go and measures
+   nothing. Each accepted delta needs a Go test or a canonical spec; otherwise it is a suspected
+   regression and stays red.
+4. **Resolve temp roots, do not normalize them.** `Path(td).resolve()` / `EvalSymlinks` removed 9 of
+   30 parity failures at the source and lets ported tests assert exact output.
+5. **`set -e` in a test runner hides phases.** Dropping it exposed that the Python suite had not run
+   in months. Keep `pipefail`; do not use `set -u` with arrays on macOS bash 3.2.
+6. **A counter declared as `()` expands to empty**, so `[ "" -eq 0 ]` errors and a green run reports
+   failure. Declare counters as `0`.
+7. **Retiring a Python file can break another Python file.** `tests/test_u2d_native_route_guard.py`
+   reads every module it lists. That is why S17 exists.
+8. **Editing an embedded asset needs `bin/SHA256SUMS`** in the same change (R-c). A mode-only change
+   is a false positive, and the right answer is to fix the layer that matters — the actuator — not
+   to touch the asset. Digests are toolchain-pinned: regenerate with go1.24.13 via
+   `scripts/build-cli.sh`, verify with `scripts/verify-cli-sums.sh`.
+9. **`gofmt -l` exits 0 while listing unformatted files** — capture its output and fail on non-empty.
+10. **Trust-model changes are not batch work.** #700 was correct and proven, and still not mine to
+    merge: moving a gate's workflow from the base branch to the candidate is a product decision.
+11. **Validate your own probe before concluding.** The first pr-gate probe was invalid YAML (a plain
+    scalar containing `: `); without an independent parser check it would have produced a confident,
+    wrong report that Actions was broken repo-wide.
+12. **Delegation discipline held.** Every worker that refused to touch a delta it could not justify
+    was right; the three fixtures they left red turned out to be two real Go defects.
