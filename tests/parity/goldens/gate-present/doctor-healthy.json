@@ -40,7 +40,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -56,7 +56,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -64,7 +64,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -72,7 +72,7 @@
      [
       "file",
       "0o644",
-      "5dc0575d6a92f1bccdc0af919c5cbb1d7e8b7fdc4be5afb6fb5f3084d1a833b4"
+      "dac3c9ae494aad41dc654de0ca89ac74a9ad9c891ee694ff102c5adbfd6344ef"
      ]
     ],
     [
@@ -108,11 +108,27 @@
      ]
     ],
     [
+     ".git/hooks/post-checkout",
+     [
+      "file",
+      "0o755",
+      "bb6949d39a1411c4bf29562f22ef12a69bfb970cbff4b68c19b5cb2eab6690f9"
+     ]
+    ],
+    [
      ".git/hooks/post-merge",
      [
       "file",
       "0o755",
-      "c238415873f3768232b6f3858b8afbf1cc1c4f7d9293a90b3ee99c7069b7d98f"
+      "f8751c1bc71d7eb089d8ca3add563c086d1811bb1482ed70e3356b0cbed76182"
+     ]
+    ],
+    [
+     ".git/hooks/pre-push",
+     [
+      "file",
+      "0o755",
+      "1f59bf7ed46d2439a9a8942d6d0fa6edc7dd3d41eca96e596de86ecab3a7fa39"
      ]
     ],
     [
@@ -144,7 +160,7 @@
      [
       "file",
       "0o644",
-      "6fac76c80a7fef4e4bea3eb1f572e64fa9e1ff7b7b538aa6e0b1a92f5cf4de24"
+      "0d4c0f20cab04533ec35a4e305afcd741a19a914d389a794829734d62518e370"
      ]
     ],
     [
@@ -152,7 +168,7 @@
      [
       "file",
       "0o644",
-      "d77aef23f9c15f0a1aebd728e95d8dfd94deef981f589b67ce1b463f2a554daf"
+      "fb538da85e4c610ed64a831f49f26467891f7fe5a023ad89be7e6f1fe7f679ef"
      ]
     ],
     [
@@ -200,7 +216,7 @@
      [
       "file",
       "0o600",
-      "02ab0344daf2fe19938669b013071ec96e16e974b50f56fb68dd78b1d064f21c"
+      "c3974a762e1331c8df8e4177b011e35e552426abe8b24d4cf465186672f2052a"
      ]
     ],
     [
@@ -225,102 +241,6 @@
       "dir",
       "0o755",
       ""
-     ]
-    ],
-    [
-     "ai-specs/recipes",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context/README.md",
-     [
-      "file",
-      "0o644",
-      "be158790ebf019fa734c8e0f6aeb4c436d328120f7c522b7319cf9a4d7201db0"
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "0c81e80e0a230a8371bba51f9a9d04d26caa693e832a77f6851625f1f840354c"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "834dd869e320b761c5a1acab9e3ec4d9d139c863cbb88bfbb87bc83ff1bb6a9f"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh",
-     [
-      "file",
-      "0o755",
-      "0abee150b409855d6876cdd3f590d798084adb63caddf86dd8e69d3a64110320"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
-     [
-      "file",
-      "0o755",
-      "5ce092d0267fa1f3371f86819012a88dc33e3b56fcaca5cf25efe83c9fda6c0b"
      ]
     ],
     [
@@ -371,7 +291,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -387,7 +307,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -395,7 +315,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -403,7 +323,7 @@
      [
       "file",
       "0o644",
-      "5dc0575d6a92f1bccdc0af919c5cbb1d7e8b7fdc4be5afb6fb5f3084d1a833b4"
+      "dac3c9ae494aad41dc654de0ca89ac74a9ad9c891ee694ff102c5adbfd6344ef"
      ]
     ],
     [
@@ -439,11 +359,27 @@
      ]
     ],
     [
+     ".git/hooks/post-checkout",
+     [
+      "file",
+      "0o755",
+      "bb6949d39a1411c4bf29562f22ef12a69bfb970cbff4b68c19b5cb2eab6690f9"
+     ]
+    ],
+    [
      ".git/hooks/post-merge",
      [
       "file",
       "0o755",
-      "c238415873f3768232b6f3858b8afbf1cc1c4f7d9293a90b3ee99c7069b7d98f"
+      "f8751c1bc71d7eb089d8ca3add563c086d1811bb1482ed70e3356b0cbed76182"
+     ]
+    ],
+    [
+     ".git/hooks/pre-push",
+     [
+      "file",
+      "0o755",
+      "1f59bf7ed46d2439a9a8942d6d0fa6edc7dd3d41eca96e596de86ecab3a7fa39"
      ]
     ],
     [
@@ -475,7 +411,7 @@
      [
       "file",
       "0o644",
-      "6fac76c80a7fef4e4bea3eb1f572e64fa9e1ff7b7b538aa6e0b1a92f5cf4de24"
+      "0d4c0f20cab04533ec35a4e305afcd741a19a914d389a794829734d62518e370"
      ]
     ],
     [
@@ -483,7 +419,7 @@
      [
       "file",
       "0o644",
-      "d77aef23f9c15f0a1aebd728e95d8dfd94deef981f589b67ce1b463f2a554daf"
+      "fb538da85e4c610ed64a831f49f26467891f7fe5a023ad89be7e6f1fe7f679ef"
      ]
     ],
     [
@@ -531,7 +467,7 @@
      [
       "file",
       "0o600",
-      "02ab0344daf2fe19938669b013071ec96e16e974b50f56fb68dd78b1d064f21c"
+      "c3974a762e1331c8df8e4177b011e35e552426abe8b24d4cf465186672f2052a"
      ]
     ],
     [
@@ -559,102 +495,6 @@
      ]
     ],
     [
-     "ai-specs/recipes",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context/README.md",
-     [
-      "file",
-      "0o644",
-      "be158790ebf019fa734c8e0f6aeb4c436d328120f7c522b7319cf9a4d7201db0"
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "0c81e80e0a230a8371bba51f9a9d04d26caa693e832a77f6851625f1f840354c"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "834dd869e320b761c5a1acab9e3ec4d9d139c863cbb88bfbb87bc83ff1bb6a9f"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh",
-     [
-      "file",
-      "0o755",
-      "0abee150b409855d6876cdd3f590d798084adb63caddf86dd8e69d3a64110320"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
-     [
-      "file",
-      "0o755",
-      "5ce092d0267fa1f3371f86819012a88dc33e3b56fcaca5cf25efe83c9fda6c0b"
-     ]
-    ],
-    [
      "ai-specs/skills",
      [
       "dir",
@@ -670,7 +510,7 @@
    ],
    "rc": 0,
    "stderr": "",
-   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  5 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  OK     worktree-gate    Go binary 0.25.0 at <TEMP>/cache/bin/worktree-gate/0.25.0/darwin-arm64/worktree-gate; selftest passed (cache <CACHE_KB> KiB)\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 18 OK, 1 INFO, 1 WARN, 0 ERROR\n",
+   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  5 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  OK     worktree-gate    CLI at <TEMP>/dist/ai-specs serves worktree-gate; selftest passed\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 18 OK, 1 INFO, 1 WARN, 0 ERROR\n",
    "tree": [
     [
      ".claude",
@@ -701,7 +541,7 @@
      [
       "file",
       "0o644",
-      "5d03f61d9a318ac7e0cd75e4116540332432943fd15fa61a925400d60136b3cd"
+      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
      ]
     ],
     [
@@ -717,7 +557,7 @@
      [
       "file",
       "0o644",
-      "fd86f718aa3f5ca123695b53d37dd06d3e954a0ce5fc3c28e7582263bbd73174"
+      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
      ]
     ],
     [
@@ -725,7 +565,7 @@
      [
       "file",
       "0o644",
-      "e2d16428aa0897fdbb5431d70eb6a6af3f649188ad7ae4665294f0820e8ace88"
+      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
      ]
     ],
     [
@@ -733,7 +573,7 @@
      [
       "file",
       "0o644",
-      "5dc0575d6a92f1bccdc0af919c5cbb1d7e8b7fdc4be5afb6fb5f3084d1a833b4"
+      "dac3c9ae494aad41dc654de0ca89ac74a9ad9c891ee694ff102c5adbfd6344ef"
      ]
     ],
     [
@@ -769,11 +609,27 @@
      ]
     ],
     [
+     ".git/hooks/post-checkout",
+     [
+      "file",
+      "0o755",
+      "bb6949d39a1411c4bf29562f22ef12a69bfb970cbff4b68c19b5cb2eab6690f9"
+     ]
+    ],
+    [
      ".git/hooks/post-merge",
      [
       "file",
       "0o755",
-      "c238415873f3768232b6f3858b8afbf1cc1c4f7d9293a90b3ee99c7069b7d98f"
+      "f8751c1bc71d7eb089d8ca3add563c086d1811bb1482ed70e3356b0cbed76182"
+     ]
+    ],
+    [
+     ".git/hooks/pre-push",
+     [
+      "file",
+      "0o755",
+      "1f59bf7ed46d2439a9a8942d6d0fa6edc7dd3d41eca96e596de86ecab3a7fa39"
      ]
     ],
     [
@@ -805,7 +661,7 @@
      [
       "file",
       "0o644",
-      "6fac76c80a7fef4e4bea3eb1f572e64fa9e1ff7b7b538aa6e0b1a92f5cf4de24"
+      "0d4c0f20cab04533ec35a4e305afcd741a19a914d389a794829734d62518e370"
      ]
     ],
     [
@@ -813,7 +669,7 @@
      [
       "file",
       "0o644",
-      "d77aef23f9c15f0a1aebd728e95d8dfd94deef981f589b67ce1b463f2a554daf"
+      "fb538da85e4c610ed64a831f49f26467891f7fe5a023ad89be7e6f1fe7f679ef"
      ]
     ],
     [
@@ -861,7 +717,7 @@
      [
       "file",
       "0o600",
-      "02ab0344daf2fe19938669b013071ec96e16e974b50f56fb68dd78b1d064f21c"
+      "c3974a762e1331c8df8e4177b011e35e552426abe8b24d4cf465186672f2052a"
      ]
     ],
     [
@@ -886,102 +742,6 @@
       "dir",
       "0o755",
       ""
-     ]
-    ],
-    [
-     "ai-specs/recipes",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context/README.md",
-     [
-      "file",
-      "0o644",
-      "be158790ebf019fa734c8e0f6aeb4c436d328120f7c522b7319cf9a4d7201db0"
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "0c81e80e0a230a8371bba51f9a9d04d26caa693e832a77f6851625f1f840354c"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "834dd869e320b761c5a1acab9e3ec4d9d139c863cbb88bfbb87bc83ff1bb6a9f"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh",
-     [
-      "file",
-      "0o755",
-      "0abee150b409855d6876cdd3f590d798084adb63caddf86dd8e69d3a64110320"
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
-     [
-      "file",
-      "0o755",
-      "5ce092d0267fa1f3371f86819012a88dc33e3b56fcaca5cf25efe83c9fda6c0b"
      ]
     ],
     [

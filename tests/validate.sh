@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 checks_ran=0
-checks_failed=()
+checks_failed=0
 failed_names=""
 
 check() {

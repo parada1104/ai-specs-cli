@@ -75,7 +75,11 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     self_test = "--self-test" in args
     with tempfile.TemporaryDirectory(prefix="ai-specs-parity-") as td:
-        root = Path(td)
+        # Resolve at the source: macOS reports /var/folders/... while every path
+        # the CLI resolves back out of the filesystem is /private/var/folders/...,
+        # so an unresolved root turns the whole corpus into a false red. Fixing it
+        # here means the legs compare real paths instead of normalizing later.
+        root = Path(td).resolve()
         go_cli = None if self_test else parity.build_go_binary(root)
         if go_cli is None and not self_test:
             sys.stderr.write(_GO_REQUIRED_MSG)

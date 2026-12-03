@@ -61,7 +61,7 @@ func (d *Doctor) checkStaleTemplateOverrides() {
 		cfgTable, _ := entry.Table("config")
 		mergedCfg := projectOwnedRecipeConfig(d.Root, data, rid, cfgTable)
 		for _, tpl := range recipe.Templates {
-			if tpl.Condition != "not_exists" {
+			if tpl.Condition != "not_exists" || templateServesCLI(rid, tpl.Target) {
 				continue
 			}
 			src := pyJoin(recipeDir, tpl.Source)
@@ -108,6 +108,26 @@ func (d *Doctor) checkStaleTemplateOverrides() {
 			d.add(WARN, "stale-override", message, "rm "+tpl.Target+" && ai-specs sync")
 		}
 	}
+}
+
+// templateServesCLI mirrors sync's worktreeTemplateServesCLI for the two hooks
+// sync generates itself. They are never governed templates, so the lock holds
+// no record for them and grading them against the catalog always misfires.
+//
+// Deliberately narrower than the sync predicate, which also skips the retired
+// worktree-cleanup.sh override: doctor reports that one through its own check in
+// checks_gate.go, so suppressing it here would hide a real warning.
+// shortcut: duplicated from the unexported sync predicate; if the shared targets
+// ever change, both copies must change, but this one never gains the retired one.
+func templateServesCLI(recipeID, target string) bool {
+	if recipeID != "worktree-flow" {
+		return false
+	}
+	switch posixAsPosix(target) {
+	case ".git/hooks/post-merge", ".git/hooks/post-checkout":
+		return true
+	}
+	return false
 }
 
 // loadManagedOverrides mirrors the lock read both override checks perform:

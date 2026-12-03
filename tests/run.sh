@@ -19,7 +19,7 @@ export AI_SPECS_VENDOR_FIXTURE_ROOT="${AI_SPECS_VENDOR_FIXTURE_ROOT:-$ROOT/tests
 export AI_SPECS_GATE_OFFLINE=1
 
 phases_ran=0
-phases_failed=()
+phases_failed=0
 failed_names=""
 
 phase() {

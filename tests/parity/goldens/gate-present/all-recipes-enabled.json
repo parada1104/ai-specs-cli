@@ -9,7 +9,7 @@
    ],
    "rc": 1,
    "stderr": "! CANONICAL_VAULT_PATH has no value in ai-specs.env — run ai-specs configure-recipes\n! OPENPROJECT_API_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n! OPENPROJECT_AUTH has no value in ai-specs.env — run ai-specs configure-recipes\n! OPENPROJECT_BASE_URL has no value in ai-specs.env — run ai-specs configure-recipes\n! TRELLO_API_KEY has no value in ai-specs.env — run ai-specs configure-recipes\n! TRELLO_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n  ! capability ambiguity: capability.id='vcs-pr-flow' declared by bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow. Add an explicit [[bindings]] entry to resolve.\n  ! tag overlap: recipes bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow share tag 'vcs' (same capability category).\n  ! tag overlap: recipes jinna-mcp-recipe, playwright-mcp share tag 'mcp' (same capability category).\n  ! tag overlap: recipes session-context, worktree-flow share tag 'infra' (same capability category).\n  ! recipe 'OpenProject Provider MCP': provider jinna is unresolved; run ai-specs configure-recipes interactively to install it\n  ✗ recipe 'Trello MCP Workflow': missing required config field 'board_id'\n",
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow, jinna-mcp-recipe, plan-build-flow, playwright-mcp, playwright-ui-flow, session-context, tdd-flow, trello-mcp-workflow\n  ▸ recipe bitbucket-pr-flow\n    ✓ bundled skill bitbucket-merge-workflow\n    ✓ command bb-pr-create\n  ▸ recipe git-pr-flow\n    ✓ bundled skill git-merge-workflow\n    ✓ command pr-create\n  ▸ recipe gitlab-mr-flow\n    ✓ bundled skill gitlab-merge-workflow\n    ✓ command mr-create\n  ▸ recipe jinna-mcp-recipe\n    ✓ bundled skill jinna-mcp-recipe\n  ▸ recipe plan-build-flow\n    ✓ bundled skill plan-build-flow\n    ✓ hook script ai-specs/recipes/plan-build-flow/hooks/plan-build-gate.sh\n  ▸ recipe playwright-mcp\n    ✓ bundled skill playwright-mcp\n  ▸ recipe playwright-ui-flow\n    ✓ bundled skill ui-browser-testing\n    ✓ bundled skill playwright-cli\n    ✓ command ui-smoke\n  ▸ recipe session-context\n    ✓ bundled skill session-bootstrap\n    ✓ bundled skill context-precedence\n  ▸ recipe tdd-flow\n    ✓ bundled skill tdd-flow\n    ✓ command tdd\n  ▸ recipe trello-mcp-workflow\n",
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow, jinna-mcp-recipe, plan-build-flow, playwright-mcp, playwright-ui-flow, session-context, tdd-flow, trello-mcp-workflow\n  ▸ recipe bitbucket-pr-flow\n    ✓ bundled skill bitbucket-merge-workflow\n    ✓ command bb-pr-create\n  ▸ recipe git-pr-flow\n    ✓ bundled skill git-merge-workflow\n    ✓ command pr-create\n  ▸ recipe gitlab-mr-flow\n    ✓ bundled skill gitlab-merge-workflow\n    ✓ command mr-create\n  ▸ recipe jinna-mcp-recipe\n    ✓ bundled skill jinna-mcp-recipe\n  ▸ recipe plan-build-flow\n    ✓ bundled skill plan-build-flow\n  ▸ recipe playwright-mcp\n    ✓ bundled skill playwright-mcp\n  ▸ recipe playwright-ui-flow\n    ✓ bundled skill ui-browser-testing\n    ✓ bundled skill playwright-cli\n    ✓ command ui-smoke\n  ▸ recipe session-context\n    ✓ bundled skill session-bootstrap\n    ✓ bundled skill context-precedence\n  ▸ recipe tdd-flow\n    ✓ bundled skill tdd-flow\n    ✓ command tdd\n  ▸ recipe trello-mcp-workflow\n",
    "tree": [
     [
      ".envrc",
@@ -48,7 +48,7 @@
      [
       "file",
       "0o600",
-      "9005fbc2af1e0b041dc0cc98642b8139ac42e5b170703411a22cca65671e8985"
+      "e569e75263b459b1fe32a51367572d6b12fc087e5ba698d1d26d1436b6545ee4"
      ]
     ],
     [
@@ -73,174 +73,6 @@
       "dir",
       "0o755",
       ""
-     ]
-    ],
-    [
-     "ai-specs/recipes",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/bitbucket-pr-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/bitbucket-pr-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "b8d0259d3cd7e33339005825823376defde20156f0cc65aee4dfd8c0904ac025"
-     ]
-    ],
-    [
-     "ai-specs/recipes/git-pr-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/git-pr-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "438024ea7f4a3e8928a84648bf507798ea1f5e14c008db1dd1df164dadd3c79e"
-     ]
-    ],
-    [
-     "ai-specs/recipes/gitlab-mr-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/gitlab-mr-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "32cec634312bd4e0a9266631b011cc5a4ae0b0f2057d123c395cf34bc43f8a17"
-     ]
-    ],
-    [
-     "ai-specs/recipes/jinna-mcp-recipe",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/jinna-mcp-recipe/README.md",
-     [
-      "file",
-      "0o644",
-      "ab772398c1bd634c03501191d9086c42242d6eed9a2038786211a7f42a1bc2c9"
-     ]
-    ],
-    [
-     "ai-specs/recipes/plan-build-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/plan-build-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "cf3c690b5077b7d9a848a9f3d361cf39b7bb8d21ab396274797d76bf260856c2"
-     ]
-    ],
-    [
-     "ai-specs/recipes/plan-build-flow/hooks",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/plan-build-flow/hooks/plan-build-gate.sh",
-     [
-      "file",
-      "0o755",
-      "4a726442b0168f80611f76038ea77d3825c315355af2736a6651ba2c05fbaa98"
-     ]
-    ],
-    [
-     "ai-specs/recipes/playwright-mcp",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/playwright-mcp/README.md",
-     [
-      "file",
-      "0o644",
-      "8da0b8bf3fe7f5e3e3a0ee55a5513448d6dd1d991b9aa0bffa0b1ca8da8d8834"
-     ]
-    ],
-    [
-     "ai-specs/recipes/playwright-ui-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/playwright-ui-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "e30a381ca707049e8fc649de8b22e48722dee915507c087143ff8e131751e504"
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/session-context/README.md",
-     [
-      "file",
-      "0o644",
-      "be158790ebf019fa734c8e0f6aeb4c436d328120f7c522b7319cf9a4d7201db0"
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow",
-     [
-      "dir",
-      "0o755",
-      ""
-     ]
-    ],
-    [
-     "ai-specs/recipes/tdd-flow/README.md",
-     [
-      "file",
-      "0o644",
-      "0c81e80e0a230a8371bba51f9a9d04d26caa693e832a77f6851625f1f840354c"
      ]
     ],
     [
