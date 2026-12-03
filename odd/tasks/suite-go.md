@@ -136,8 +136,8 @@ reviewable. Route is inline unless a batch splits into genuinely independent uni
 | 5 | Recipe materialize (72 cases) | 1 | `suite-go-5-materialize.md` | #695 |
 | 6 | **PTY harness + the six `recipe_add` TTY paths** | 1 (+gap) | `suite-go-6-pty.md` | #696 |
 | 7 | `test_init_tui` (23 cases) | 1 | `suite-go-7-init-tui.md` | #697 |
-| 8 | `test_hub_tui` (15 cases) — **NEXT** | 1 | `suite-go-8-hub-tui.md` | — |
-| 9 | Skills and deps | 11 | — | — |
+| 8 | `test_hub_tui` (15 cases) | 1 | `suite-go-8-hub-tui.md` | #704 |
+| 9 | Skills and deps — **NEXT** | 11 | — | — |
 | 10 | Sync and render | 15 | — | — |
 | 11 | Doctor and rules audit | 6 | — | — |
 | 12 | Worktree and gate | 11 | — | — |
@@ -175,7 +175,8 @@ because the remaining unported tests still import them.
 | T13 | S13, S14, S15 | Go PTY harness in `internal/blackbox` (syscall, darwin/linux, skip elsewhere) | inline | one |
 | T14 | S14, S15 | Port `test_pty_harness.py` (the coalesced-chunk regression) and the six `recipe_add` TTY paths as real PTY tests | worker | one |
 | T15 | S13 | Port `test_init_tui.py` onto the PTY harness | worker | one |
-| T16 | S13 | Port `test_hub_tui.py` onto the PTY harness | worker | one |
+| T16 | S13 | Port `test_hub_tui.py` onto the PTY harness | worker | ef5645ef |
+| T17 | S13, S17 | Verify batch 8, retire the Python source, grade locally, open PR 8 | inline | ef5645ef |
 
 ## Coverage table
 
@@ -195,7 +196,28 @@ Grows one block per landed batch.
 | `test_sync_stamps.py` | `TestSyncKeepsExplicitConfigValueAndReportsIt` | byte-identical manifest and the notice counted EXACTLY once per run |
 | `test_brief_render_policy.py` | `TestDoctorWarnsOnDeadRecipeFragments`, `TestDoctorIgnoresRecipeWithoutBriefFragments` | the doctor-level `brief-fragments-unused` contract |
 
+### Batch 8
+
+15 Go tests replace `tests/test_hub_tui.py` (488 Python lines), all through `RunPTY`. The Python file
+was already a black-box PTY file, so the port is a transport translation: same markers, same menu
+index order, same keystrokes, same absence checks. The manifest check got stricter (exact emitted
+`[recipes.conv-pick-recipe]`, since the package has no TOML parser). Package total 281 -> 296.
+
+| Python test | Go test(s) | Note |
+|---|---|---|
+| `TestCommandMenu` (6 cases) | `TestHubTuiMenuPromptReturnsEachAction`, `TestHubTuiMenuNoneMapsToQuit`, `TestHubTuiMenuHasExactTwelveEntries`, `TestHubTuiMenuAgentsInMenu`, `TestHubTuiRecipesSubmenuConfigureAliasStillDispatches`, `TestHubTuiConfigureRecipesVisibleInMainMenu` | exact twelve titles, Ctrl-C quits with exit 0, submenu alias still dispatches |
+| `TestStatusPanelRender.test_render_contains_summary_and_title` | `TestHubTuiStatusPanelRenderContainsSummaryAndTitle` | `Summary:` plus the VERSION the isolated home carries |
+| `TestDelegateRunnerResume.test_loop_runs_then_input_then_quit` | `TestHubTuiDelegateRunnerResumesThenQuits` | menu drawn at least twice after a delegated action |
+| `TestHubPTYE2E` (4 cases) | `TestHubTuiQuitImmediately`, `TestHubTuiVersionInlineThenQuit`, `TestHubTuiDoctorDelegatesAndResumes`, `TestHubTuiOfferInitDecline` | incl. the uninitialized project declining init and writing no manifest |
+| `TestPauseOnlySite.test_aborted_pause_returns_zero` | `TestHubTuiAbortedPauseReturnsZero` | Ctrl-D at the pause exits cleanly; the one-`tui.Pause` half stays in `internal/hub/invariants_test.go` |
+| `TestRecipeAddPicker.test_add_uses_pick_one_not_text` | `TestHubTuiRecipeAddUsesPicker` | declared gap: prompt construction is not observable; picker id and manifest are |
+| `TestSkillsSubmenuPTY.test_skills_shows_categorized_headers` | `TestHubTuiSkillsShowsCategorizedHeaders` | bundled/local/vendored headers |
+
+The PTY harness also ran green on linux/amd64 for the first time (43 tests, 0 skip), which closes the
+platform risk batch 6 left open.
+
 ## Log
+
 
 L1 (verbatim): «Lee y ejecuta el encargo completo en .git/encargos/12-suite-tests-a-go.md (pasar la suite de tests de Python a Go, por lotes). Nota de orden: el PR #689 (limpieza de odd/ y openspec/) se está mergeando ahora en otra sesión; haz primero el inventario y el plan, y crea tu worktree desde origin/development solo cuando #689 ya esté en development (git log origin/development | grep '#689'). Cierra cada lote con LOTE LISTO suite-go <n> y al final LISTO suite-go.»
 
@@ -244,27 +266,27 @@ satisfied by construction as long as the PTY harness stays on `syscall`.
 
 | | |
 |---|---|
-| Batches merged | **1-7** (#691, #692, #693, #694, #695, #696, #697) |
-| Go black-box tests | **281** in `internal/blackbox`, plus the PTY harness |
-| Python ported and retired | **19 files** (106 → 87) |
-| Python lines retired | 42,432 → **36,603** |
-| `tests/run.sh` | **all 5 phases green** since encargo 13 (`RUNSH_EXIT=0`, 1575 Python tests) |
+| Batches merged | **1-8** (#691, #692, #693, #694, #695, #696, #697, #704) |
+| Go black-box tests | **296** in `internal/blackbox`, plus the PTY harness |
+| Python ported and retired | **20 files** (106 → 86) |
+| Python lines retired | 42,432 → **36,115** |
+| `tests/run.sh` | **all 5 phases green** since encargo 13 (`RUNSH_EXIT=0`, 1560 Python tests) |
 | Parity corpus | **`failing: 0`** in both gate modes since encargo 13 |
 | CI | **no `pr-gate`**: retired in #702; `release-binaries.yml` untouched |
+| PTY on linux/amd64 | **green** (43 tests, 0 skip) in a `--platform linux/amd64` container |
 
 Encargo 13 (`odd/tasks/suite-sana.md`) is closed except for the escalated PR #700, which Robert
 decided to close instead of merge — the CI gate was retired rather than redirected.
 
-### Next batch: 8, `test_hub_tui`
+### Next batch: 9, skills and deps
 
-`tests/test_hub_tui.py`, 488 lines, **15** `def test_`. It is the last file of the interactive layer,
-so S13/S14 apply with no discussion: it must be driven through `RunPTY`, never piped and never
-retired without a replacement.
+Batch 8 closed the interactive layer: `test_hub_tui` is on `RunPTY` and the harness is proven on
+darwin **and** linux/amd64 (43 PTY tests, 0 skip, in a `--platform linux/amd64` container).
 
-The PTY harness is already in place and verified on darwin and linux (`internal/blackbox/pty*.go`):
-`RunPTY(t, PTYSpec{Argv, Dir, Home, TmpDir, Env, Stages, Timeout})` with `PTYStage{Marker, Payload}`,
-a real controlling terminal, and the resume-after-consumed-needle correction. `recipe_add_tty_test.go`
-and `init_tui_pty_test.go` are the two worked examples.
+Batch 9 is the skills and deps group. Its file count in the roadmap (**11**) is the original census
+and must be re-measured against `tests/` before it is planned, the way batch 8 measured 15 cases
+where the assignment said 32. `test_u2d_native_route_guard.py` reads every module it lists, so S17
+applies to it more than to any other batch.
 
 ### The criteria in force
 
