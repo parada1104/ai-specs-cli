@@ -111,4 +111,4 @@ sarif="$(ls "$RESULTS"/qodana.sarif* 2>/dev/null | head -1 || true)"
 [ -n "$sarif" ] || { echo "ERROR: no SARIF produced under $RESULTS." >&2; exit 1; }
 
 # --- report new issues -------------------------------------------------------
-python3 "$(dirname "${BASH_SOURCE[0]}")/sarif_new_issues.py" "$sarif"
+go run "$(dirname "${BASH_SOURCE[0]}")/../sarifnew" "$sarif"

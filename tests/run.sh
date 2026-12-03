@@ -40,7 +40,7 @@ phase vault-fs-mcp bash "$ROOT/tests/test_vault_fs_mcp.sh"
 
 if command -v go >/dev/null 2>&1; then
     phase go-gate-module go -C catalog/recipes/worktree-flow/gate test ./...
-    phase go-root-module go test ./cmd/... ./internal/...
+    phase go-root-module go test ./cmd/... ./internal/... ./ai-specs/skills/qodana-pr-review/sarifnew
 else
     # A missing toolchain is a failed phase, not a silent skip: the suite must
     # never report green while the Go tests were not measured.
