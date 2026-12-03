@@ -141,6 +141,9 @@ because the remaining unported tests still import them.
 | T5 | S2, S11, S12 | Grade locally, open PR 2 stacked on PR 1, no merge | inline | one |
 | T6 | S2, S4 | Port the batch-3 recipe tests onto the harness | worker | one |
 | T7 | S2, S11, S12 | Grade locally, open PR 3 stacked on PR 2, no merge | inline | one |
+| T8 | S2, S4 | Port the batch-4 recipe tests (`recipe_add`, `recipe_configure`) | worker | one |
+| T9 | S2, S11, S12 | Grade locally, open PR 4 on `development`, no merge | inline | one |
+| T10 | S2, S4 | Port `recipe_materialize` alone (1,430 lines, 72 cases) | worker | one |
 
 ## Coverage table
 
