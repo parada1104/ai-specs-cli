@@ -601,6 +601,11 @@ func writeTextFileMode(path, text string, perm os.FileMode) error {
 		}
 		return nil
 	}
+	// A symlink stays a link: rename onto its resolved target. A dangling link
+	// fails to resolve and keeps today's behaviour (a regular file replaces it).
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
 	// CreateTemp opens the file 0600; chmod below covers a stricter perm only.
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {

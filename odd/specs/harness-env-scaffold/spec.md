@@ -221,7 +221,9 @@ including when it already existed with looser permissions, and SHALL never
 expose the new contents through the old file's mode at any point during the
 write: the writer SHALL create an owner-only temporary file in the target's
 directory and rename it into place, so the contents become reachable only
-through an inode that was created `0600`.
+through an inode that was created `0600`. When `ai-specs.env` is a symlink, the
+file SHALL keep being a symlink and its resolved target SHALL receive the
+contents, through a temporary file in the resolved target's directory.
 
 #### Scenario: An existing world-readable env file is tightened
 
@@ -236,6 +238,14 @@ through an inode that was created `0600`.
 - **THEN** the target is a different inode created `0600`
 - **AND** the old inode still holds the previous bytes and the previous mode
 - **AND** no temporary file is left in the directory
+
+#### Scenario: A symlinked env file keeps its link
+
+- **GIVEN** `ai-specs.env` is a symlink to `real.env`
+- **WHEN** any write path rewrites it
+- **THEN** `ai-specs.env` is still a symlink
+- **AND** `real.env` holds the new contents at mode `0600`
+- **AND** no temporary file is left in either directory
 
 ### Requirement: Doctor reports a loose env file without changing it
 

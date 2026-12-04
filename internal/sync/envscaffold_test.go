@@ -1710,6 +1710,40 @@ func TestWriteTextFileModeIsAtomic(t *testing.T) {
 	})
 }
 
+// A symlinked ai-specs.env (a worktree pointing at the main checkout's file)
+// must stay a link: the rename lands on the resolved target, not on the link.
+func TestWriteHarnessEnvKeepsSymlink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.env")
+	link := filepath.Join(dir, "ai-specs.env")
+	if err := os.WriteFile(real, []byte("OLD=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.env", link); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := WriteHarnessEnv(dir, map[string]string{"NEW": "2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("ai-specs.env lstat = %v, %v; want it to stay a symlink", fi, err)
+	}
+	raw, _ := os.ReadFile(real)
+	if !strings.Contains(string(raw), "NEW=2") {
+		t.Errorf("real.env = %q, want it to receive NEW=2", raw)
+	}
+	if fi, err := os.Stat(real); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("real.env stat = %v, %v; want mode 600", fi, err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 2 {
+		t.Errorf("directory holds %d entries, want 2 (no temp file left)", len(entries))
+	}
+}
+
 // ---------------------------------------------------------------------------
 // U7-3 (S1-S7): the offer's optional scope. nil keeps the aggregate map every
 // pre-U7 caller saw; a non-nil slice restricts collection, prompts and
