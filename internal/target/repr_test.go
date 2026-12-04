@@ -1,59 +1,41 @@
 package target
 
 import (
-	"bytes"
+	"encoding/json"
 	"os"
-	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
-// TestPyReprStringDifferential pins pyReprString against python3 repr()
-// directly: every case must render byte-identically to the Python authority.
-// Probe-pinned set: quote switching (contains ' but no "), backslash, control
-// chars (< 0x20, 0x7f-0x9f), non-printable Unicode (NBSP, U+2028), and
-// printable non-ASCII (raw, incl. non-BMP emoji).
+// TestPyReprStringDifferential pins pyReprString against Python repr() frozen
+// in testdata/repr_string_golden.json: every case must render byte-identically
+// to the Python authority. Probe-pinned set: quote switching (contains ' but no
+// "), backslash, control chars (< 0x20, 0x7f-0x9f), non-printable Unicode
+// (NBSP, U+2028), and printable non-ASCII (raw, incl. non-BMP emoji).
 func TestPyReprStringDifferential(t *testing.T) {
-	cases := []string{
-		"plain",
-		"it's",
-		`say "hi"`,
-		`both '"`,
-		"back\\slash",
-		"\x01",
-		"\x1f",
-		"\x7f",
-		"\u0085",
-		"\u009f",
-		"\t",
-		"\n",
-		"\r",
-		"caf\u00e9",
-		"\U0001f44d",
-		"\u00a0",
-		"\u2028",
-		"a\rb",
-		"tab\there",
-		"",
-	}
-	py, err := exec.LookPath("python3")
+	raw, err := os.ReadFile(filepath.Join("testdata", "repr_string_golden.json"))
 	if err != nil {
-		t.Skipf("python3 not available: %v", err)
+		t.Fatalf("golden repr_string_golden.json: %v", err)
 	}
-	for _, in := range cases {
-		cmd := exec.Command(py, "-c", "import sys; print(repr(sys.argv[1]))", in)
-		cmd.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONDONTWRITEBYTECODE=1")
-		var out, errb bytes.Buffer
-		cmd.Stdout = &out
-		cmd.Stderr = &errb
-		if err := cmd.Run(); err != nil {
-			t.Fatalf("python3 repr(%q): %v\nstderr: %s", in, err, errb.String())
-		}
-		want := strings.TrimRight(out.String(), "\n")
-		if got := pyReprString(in); got != want {
-			t.Errorf("pyReprString(%q) = %s, want %s", in, got, want)
+	var golden struct {
+		Python string `json:"python"`
+		Cases  []struct {
+			Input string `json:"input"`
+			Repr  string `json:"repr"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &golden); err != nil {
+		t.Fatalf("golden repr_string_golden.json unparsable: %v", err)
+	}
+	if golden.Python == "" || len(golden.Cases) != 20 {
+		t.Fatalf("golden repr_string_golden.json: python=%q cases=%d, want a provenance and 20 cases", golden.Python, len(golden.Cases))
+	}
+	for _, c := range golden.Cases {
+		if got := pyReprString(c.Input); got != c.Repr {
+			t.Errorf("pyReprString(%q) = %s, want %s", c.Input, got, c.Repr)
 		}
 	}
 }
@@ -68,23 +50,13 @@ func buildNested(depth int) []any {
 	return v.([]any)
 }
 
-// TestPyReprNestedDepthDifferential pins nested-list repr against python3 at
-// a depth where Python succeeds (probe: Python 3.14 succeeds to ~69709 and
-// raises RecursionError at ~69710 on the default 8 MiB stack).
+// TestPyReprNestedDepthDifferential pins nested-list repr at a depth where
+// Python succeeds (probe: Python 3.14 succeeds to ~69709 and raises
+// RecursionError at ~69710 on the default 8 MiB stack). Python's repr of a
+// depth-N nest of single-element lists is N "[" + "None" + N "]".
 func TestPyReprNestedDepthDifferential(t *testing.T) {
-	py, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skipf("python3 not available: %v", err)
-	}
 	const depth = 1000
-	cmd := exec.Command(py, "-c", "x=None\n"+string(bytes.Repeat([]byte("x=[x]\n"), depth))+"print(repr(x))")
-	var out, errb bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &errb
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("python3 nested repr: %v\nstderr: %s", err, errb.String())
-	}
-	want := strings.TrimRight(out.String(), "\n")
+	want := strings.Repeat("[", depth) + "None" + strings.Repeat("]", depth)
 	got, err := pyRepr(buildNested(depth))
 	if err != nil {
 		t.Fatalf("pyRepr depth %d: unexpected error: %v", depth, err)

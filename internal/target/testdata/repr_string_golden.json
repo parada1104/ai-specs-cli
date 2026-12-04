@@ -1,0 +1,86 @@
+{
+ "_comment": "Captured once from Python 3.14.7 (tomllib/json stdlib); regenerate only by re-running the original differential against a Python interpreter. Intent: pyReprString(input) must equal repr(input) byte for byte. Input is stored in the entry (JSON-escaped) because it is the exact string measured.",
+ "python": "3.14.7",
+ "cases": [
+  {
+   "input": "plain",
+   "repr": "'plain'"
+  },
+  {
+   "input": "it's",
+   "repr": "\"it's\""
+  },
+  {
+   "input": "say \"hi\"",
+   "repr": "'say \"hi\"'"
+  },
+  {
+   "input": "both '\"",
+   "repr": "'both \\'\"'"
+  },
+  {
+   "input": "back\\slash",
+   "repr": "'back\\\\slash'"
+  },
+  {
+   "input": "\u0001",
+   "repr": "'\\x01'"
+  },
+  {
+   "input": "\u001f",
+   "repr": "'\\x1f'"
+  },
+  {
+   "input": "\u007f",
+   "repr": "'\\x7f'"
+  },
+  {
+   "input": "\u0085",
+   "repr": "'\\x85'"
+  },
+  {
+   "input": "\u009f",
+   "repr": "'\\x9f'"
+  },
+  {
+   "input": "\t",
+   "repr": "'\\t'"
+  },
+  {
+   "input": "\n",
+   "repr": "'\\n'"
+  },
+  {
+   "input": "\r",
+   "repr": "'\\r'"
+  },
+  {
+   "input": "caf\u00e9",
+   "repr": "'caf\u00e9'"
+  },
+  {
+   "input": "\ud83d\udc4d",
+   "repr": "'\ud83d\udc4d'"
+  },
+  {
+   "input": "\u00a0",
+   "repr": "'\\xa0'"
+  },
+  {
+   "input": "\u2028",
+   "repr": "'\\u2028'"
+  },
+  {
+   "input": "a\rb",
+   "repr": "'a\\rb'"
+  },
+  {
+   "input": "tab\there",
+   "repr": "'tab\\there'"
+  },
+  {
+   "input": "",
+   "repr": "''"
+  }
+ ]
+}

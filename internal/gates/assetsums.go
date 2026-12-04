@@ -8,6 +8,8 @@ package gates
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/config"
@@ -43,6 +45,21 @@ func assetSumsRule(root, base string) (sumsFile string, assetRoots []string) {
 	return sumsFile, assetRoots
 }
 
+// inNestedModule reports whether a directory below assetRoot, down to the
+// file's own, holds a go.mod: go:embed excludes nested Go modules, so such a
+// file never reaches the binary and has no digest. It reads the working tree.
+func inNestedModule(repoRoot, assetRoot, path string) bool {
+	if path == assetRoot {
+		return false
+	}
+	for dir := filepath.Dir(path); dir != assetRoot && dir != "."; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(dir), "go.mod")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // assetSumsRefutation is R-c: the diff changes a path under a declared asset
 // root while it neither adds nor modifies the declared sums file.
 func assetSumsRefutation(repoRoot, base string, diff []planbuild.DiffEntry, rule string) []string {
@@ -58,7 +75,7 @@ func assetSumsRefutation(repoRoot, base string, diff []planbuild.DiffEntry, rule
 	first, count := firstMatch(diff, func(entry planbuild.DiffEntry) bool {
 		for _, assetRoot := range assetRoots {
 			if entry.Path == assetRoot || strings.HasPrefix(entry.Path, assetRoot+"/") {
-				return true
+				return !inNestedModule(repoRoot, assetRoot, entry.Path)
 			}
 		}
 		return false

@@ -79,3 +79,18 @@ func TestAssetSumsIsNotGradedWhenTheProjectDeclaresNothing(t *testing.T) {
 		t.Fatalf("assetSumsRule = %q, %q, want no rule", file, roots)
 	}
 }
+
+func TestAssetSumsExemptsFilesInANestedGoModule(t *testing.T) {
+	root, base := assetSumsRepo(t, true)
+	writeFile(t, filepath.Join(root, "catalog", "recipes", "worktree-flow", "gate", "go.mod"), "module gate\n")
+	commitPaths(t, root, "catalog/recipes/worktree-flow/gate/runner/x_test.go", "catalog/recipes/worktree-flow/gate/go.mod")
+	if blockers := refutations(root, "odd", "thing", &base); len(blockers) != 0 {
+		t.Fatalf("nested-module file: Refutations = %q, want none", blockers)
+	}
+
+	commitPaths(t, root, "catalog/recipes/jinna-mcp-recipe/recipe.toml")
+	joined := joinedBlockers(refutations(root, "odd", "thing", &base))
+	if !strings.Contains(joined, "catalog/recipes/jinna-mcp-recipe/recipe.toml") || strings.Contains(joined, "gate/") {
+		t.Fatalf("real asset must still be reported alone, got %q", joined)
+	}
+}

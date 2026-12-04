@@ -1808,7 +1808,7 @@ func globStarNames(dir string) []string {
 // death (rc 1, no other output). macOS `mktemp -t` ignores TMPDIR, so the
 // live trigger is unreachable on this platform; the behavior is pinned by a
 // PATH-stubbed mktemp in the unit tests (the same seam
-// test_sync_run_step_errexit.py established for the S1 spine).
+// spine_test.go established for the S1 spine).
 func (r *runner) mktempCapture(args ...string) (string, string, bool) {
 	cmd := exec.Command("mktemp", args...)
 	cmd.Env = r.env

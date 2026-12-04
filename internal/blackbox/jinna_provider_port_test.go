@@ -825,20 +825,14 @@ func TestJinnaPortProviderRuntimeRendering(t *testing.T) {
 
 // --- CatalogRecipeTests -----------------------------------------------------
 
-// jinnaPortDesignPath is the archived design document. It moves into this
-// package's testdata with the rest of openspec/ (program S9).
+// jinnaPortDesign reads the archived design document kept in testdata.
 func jinnaPortDesign(t *testing.T) string {
 	t.Helper()
-	for _, path := range []string{
-		filepath.Join("testdata", "jinna_mcp_recipe_design.md"),
-		filepath.Join(repoRoot, "openspec", "changes", "archive", "2026-09-11-jinna-mcp-recipe", "design.md"),
-	} {
-		if data, err := os.ReadFile(path); err == nil {
-			return string(data)
-		}
+	data, err := os.ReadFile(filepath.Join("testdata", "jinna_mcp_recipe_design.md"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("the jinna-mcp-recipe design document is in neither testdata nor openspec/")
-	return ""
+	return string(data)
 }
 
 func jinnaPortTable(t *testing.T, tbl *toml.Table, key string) *toml.Table {

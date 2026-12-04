@@ -43,7 +43,7 @@ const (
 	// TextKillToStart is Ctrl-U: delete from the start to the cursor.
 	TextKillToStart
 	// TextCtrlD is Ctrl-D: prompt_toolkit's meaning — abort on an empty line,
-	// delete forward otherwise. tests/test_init_tui.py clears the default with
+	// delete forward otherwise. internal/blackbox/init_tui_pty_test.go clears the default with
 	// Ctrl-A Ctrl-K before EOF, so the empty case is the one PTY drives.
 	TextCtrlD
 	// TextAbort is Ctrl-C or a bare ESC: the abort every prompt here shares.

@@ -52,7 +52,7 @@ PR mode: only problems introduced by this branch are reported.
 |------|------|
 | `scripts/qodana-pr-review.sh` | Resolves CLI + token, ensures baseline, runs PR-mode scan, prints report |
 | `sarifnew/` (Go program, `go run`) | Reports `baselineState == "new"` results; `--accept` moves selected ones to the baseline |
-| `tests/test_qodana_pr_review_report.py` | Contract tests for the reporter (repo `tests/`) |
+| `internal/blackbox/qodana_pr_review_port_test.go` | Contract tests for the reporter (repo `tests/`) |
 
 ## Flow
 

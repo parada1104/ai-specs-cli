@@ -1,0 +1,42 @@
+{
+ "_comment": "Captured once from Python 3.14.7 (tomllib/json stdlib); regenerate only by re-running the original differential against a Python interpreter. Intent: DateTime.PyRepr/PyStr must equal repr()/str() of the tomllib object for each literal (`a = <literal>`).",
+ "cases": {
+  "07:32:00": {
+   "repr": "datetime.time(7, 32)",
+   "str": "07:32:00"
+  },
+  "07:32:00.123456789": {
+   "repr": "datetime.time(7, 32, 0, 123456)",
+   "str": "07:32:00.123456"
+  },
+  "1979-05-27": {
+   "repr": "datetime.date(1979, 5, 27)",
+   "str": "1979-05-27"
+  },
+  "1979-05-27 07:32:00": {
+   "repr": "datetime.datetime(1979, 5, 27, 7, 32)",
+   "str": "1979-05-27 07:32:00"
+  },
+  "1979-05-27T00:32:00.999999-07:00": {
+   "repr": "datetime.datetime(1979, 5, 27, 0, 32, 0, 999999, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=61200)))",
+   "str": "1979-05-27 00:32:00.999999-07:00"
+  },
+  "1979-05-27T07:32:00": {
+   "repr": "datetime.datetime(1979, 5, 27, 7, 32)",
+   "str": "1979-05-27 07:32:00"
+  },
+  "1979-05-27T07:32:00+05:30": {
+   "repr": "datetime.datetime(1979, 5, 27, 7, 32, tzinfo=datetime.timezone(datetime.timedelta(seconds=19800)))",
+   "str": "1979-05-27 07:32:00+05:30"
+  },
+  "1979-05-27T07:32:00-00:30": {
+   "repr": "datetime.datetime(1979, 5, 27, 7, 32, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=84600)))",
+   "str": "1979-05-27 07:32:00-00:30"
+  },
+  "1979-05-27T07:32:00Z": {
+   "repr": "datetime.datetime(1979, 5, 27, 7, 32, tzinfo=datetime.timezone.utc)",
+   "str": "1979-05-27 07:32:00+00:00"
+  }
+ },
+ "python": "3.14.7"
+}

@@ -113,3 +113,28 @@ or generated files SHALL NOT be used to make the gate pass.
 - **WHEN** the gate is evaluated
 - **THEN** the isolated result MUST be the pass/fail signal
 - **AND** the dogfood lock MUST remain unchanged
+
+### Requirement: Asset roots exclude nested Go modules
+
+The `bin/SHA256SUMS` trust-root rule SHALL grade only files that `go:embed` can
+actually embed. A file under a declared asset root (`asset_roots`) SHALL be
+exempt when a directory between that root and the file carries its own
+`go.mod`: `go:embed` structurally excludes nested Go modules, so such a file
+can never reach the binary and no digest can exist for it. Every other file
+under an asset root SHALL still require the regenerated sums in the same
+commit.
+
+#### Scenario: A changed nested-module file needs no trust-root change
+
+- **GIVEN** a branch that changes a file under `catalog/recipes/worktree-flow/gate/`
+- **AND** that directory carries its own `go.mod`
+- **WHEN** the premerge guardian grades the branch
+- **THEN** no `bin/SHA256SUMS` change is demanded for that path
+
+#### Scenario: A changed catalog asset still demands the sums
+
+- **GIVEN** a branch that changes `catalog/recipes/jinna-mcp-recipe/recipe.toml`
+- **AND** no `go.mod` sits between `catalog/` and that file
+- **WHEN** the premerge guardian grades the branch
+- **THEN** the branch is blocked until `bin/SHA256SUMS` is regenerated in the
+  same commit

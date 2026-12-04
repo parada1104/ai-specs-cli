@@ -401,20 +401,14 @@ func TestBitbucketPrFlowPortSkillDeletesFeatureRemoteBranchAfterMerge(t *testing
 
 var bbprAbsHostPath = regexp.MustCompile(`(?m)(/Users/|/home/|/opt/homebrew/)`)
 
-// bbprApplyProgress reads the archived apply-progress. It prefers the Go testdata
-// copy so the file can move there (program S9) without touching this test.
+// bbprApplyProgress reads the archived apply-progress kept in testdata.
 func bbprApplyProgress(t *testing.T) string {
 	t.Helper()
-	for _, p := range []string{
-		filepath.Join("testdata", "bitbucket-bb-cli-alignment-apply-progress.md"),
-		filepath.Join(repoRoot, "openspec", "changes", "archive", "2026-09-07-bitbucket-bb-cli-alignment", "apply-progress.md"),
-	} {
-		if data, err := os.ReadFile(p); err == nil {
-			return string(data)
-		}
+	data, err := os.ReadFile(filepath.Join("testdata", "bitbucket-bb-cli-alignment-apply-progress.md"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("missing bitbucket-bb-cli-alignment apply-progress.md (testdata copy or openspec archive)")
-	return ""
+	return string(data)
 }
 
 func TestBitbucketPrFlowPortApplyProgressOmitsAbsoluteHostAndWorktreePaths(t *testing.T) {
