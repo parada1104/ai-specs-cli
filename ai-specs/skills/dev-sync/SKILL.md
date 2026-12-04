@@ -91,10 +91,10 @@ git status --short                                       # unchanged by the 2nd 
 rm -rf "$bin_dir"                                         # scratch build dir
 ```
 
-For the project's Python tests (no pytest installed):
+For the project's tests:
 
 ```bash
-PYTHONPATH=tests "$(mise which python3)" -m unittest
+./tests/run.sh
 ```
 
 ## Non-goals

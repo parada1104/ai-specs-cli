@@ -469,3 +469,75 @@ func TestIsRelativeTo(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckEnabledAgentsRecipeMcp pins that MCP presets contributed by an
+// enabled recipe count: no mcp WARN, and the per-agent MCP check runs.
+func TestCheckEnabledAgentsRecipeMcp(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	writeManifest(t, root, "[agents]\nenabled = [\"claude\"]\n[recipes.demo]\nenabled = true\n")
+	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo", "\n[[provides.mcp]]\nid = \"preset\"\ncommand = \"npx\"\n"))
+	d := New(root, home)
+	d.checkEnabledAgents()
+	for _, c := range d.Checks {
+		if c.Name == "mcp" {
+			t.Errorf("unexpected mcp check: %+v", c)
+		}
+	}
+	last := d.Checks[len(d.Checks)-1]
+	if last != (Check{ERROR, "mcp-claude", ".mcp.json missing", "ai-specs sync"}) {
+		t.Errorf("mcp-claude = %+v", last)
+	}
+}
+
+// TestCheckEnabledAgentsDisabledRecipeMcpStillWarns pins that a disabled
+// recipe's presets do not count.
+func TestCheckEnabledAgentsDisabledRecipeMcpStillWarns(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	writeManifest(t, root, "[recipes.demo]\nenabled = false\n")
+	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo", "\n[[provides.mcp]]\nid = \"preset\"\ncommand = \"npx\"\n"))
+	d := New(root, home)
+	d.checkEnabledAgents()
+	if len(d.Checks) == 0 || d.Checks[0] != (Check{WARN, "mcp", "no [mcp.*] entries declared", "add MCP servers to ai-specs.toml if needed"}) {
+		t.Errorf("checks = %+v", d.Checks)
+	}
+}
+
+const jinnaMcpPreset = "\n[[provides.mcp]]\nid = \"jinna\"\ncommand = \"{dep:jinna}\"\n"
+
+// TestCheckEnabledAgentsUnresolvedProviderMcpStillWarns pins that a preset
+// whose provider does not resolve is not rendered by sync, so it contributes
+// nothing and the mcp WARN applies.
+func TestCheckEnabledAgentsUnresolvedProviderMcpStillWarns(t *testing.T) {
+	f := newDepFixture(t)
+	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.demo]\nenabled = true\n")
+	writeCatalogRecipe(t, f.home, "demo", catalogRecipe("demo", "\n"+providerDep()+jinnaMcpPreset))
+	d := New(f.root, f.home)
+	d.checkEnabledAgents()
+	if len(d.Checks) == 0 || d.Checks[0] != (Check{WARN, "mcp", "no [mcp.*] entries declared", "add MCP servers to ai-specs.toml if needed"}) {
+		t.Errorf("checks = %+v", d.Checks)
+	}
+	for _, c := range d.Checks {
+		if c.Name == "mcp-claude" {
+			t.Errorf("unexpected per-agent check: %+v", c)
+		}
+	}
+}
+
+// TestCheckEnabledAgentsResolvedProviderMcpCounts pins the counterpart: a
+// resolvable provider keeps the preset counted.
+func TestCheckEnabledAgentsResolvedProviderMcpCounts(t *testing.T) {
+	f := newDepFixture(t)
+	f.stageManagedRelease()
+	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.demo]\nenabled = true\n")
+	writeCatalogRecipe(t, f.home, "demo", catalogRecipe("demo", "\n"+providerDep()+jinnaMcpPreset))
+	d := New(f.root, f.home)
+	d.checkEnabledAgents()
+	for _, c := range d.Checks {
+		if c.Name == "mcp" {
+			t.Errorf("unexpected mcp check: %+v", c)
+		}
+	}
+	if last := d.Checks[len(d.Checks)-1]; last.Name != "mcp-claude" {
+		t.Errorf("last = %+v", last)
+	}
+}

@@ -138,7 +138,10 @@ reviewable. Route is inline unless a batch splits into genuinely independent uni
 | 7 | `test_init_tui` (23 cases) | 1 | `suite-go-7-init-tui.md` | #697 |
 | 8 | `test_hub_tui` (15 cases) | 1 | `suite-go-8-hub-tui.md` | #704 |
 | 9 | Skills and deps (re-measured: 9 files, 101 cases) | 9 | `suite-go-9-skills-deps.md` | #705, #706, #707 |
-| 10 | Sync and render — **NEXT** | 15 | — | — |
+| 10 | Sync and render (re-measured: 17 files, 11,117 lines) | 17 | `suite-go-10-sync-render.md` | #713-#724, #726, #728, #729 |
+| 11 | Doctor and rules audit (re-measured: 6 files, 3,089 lines, 149 cases) | 8 | `suite-go-11-doctor.md` | #731-#734 |
+| 12 | Worktree and gate (re-measured: 11 files, 4,814 lines, 232 cases) | 11 | `suite-go-12-worktree.md` | #735-#743 |
+| 13 | Tracker and plan-build — **NEXT** | 8 | — | — |
 | 10 | Sync and render | 15 | — | — |
 | 11 | Doctor and rules audit | 6 | — | — |
 | 12 | Worktree and gate | 11 | — | — |
@@ -180,6 +183,11 @@ because the remaining unported tests still import them.
 | T17 | S13, S17 | Verify batch 8, retire the Python source, grade locally, open PR 8 | inline | ef5645ef |
 | T18 | S1-S4, S17 | Batch 9 census and three slices | worker | 15076c71, 29e435b3, 97de9cc0 |
 | T19 | S5, S11 | Verify each slice on its merged head, grade, merge PRs 9A-9C | inline | 9bccbd3e, a3e8a0b3, d47a384f |
+| T20 | S1-S4, S17 | Batch 10: 13 slices across 17 files | worker waves | #713-#724, #726, #728, #729 |
+| T21 | S4 | Fix the temp leak the port found, with its RED test | inline | #722 |
+| T22 | S1-S4, S17 | Batch 11: doctor, rules audit and the two unassigned files | worker waves | #731-#734 |
+| T23 | S1-S4, S17 | Batch 12: worktree and gate, seven slices | worker waves | #735-#743 |
+| T24 | S4 | Fix the gate write-form bypasses, RED first, out of batch scope | inline | #740 |
 
 ## Coverage table
 
@@ -246,7 +254,126 @@ Two things the batch leaves deliberately open: the `testing-foundation` sentence
 `S9` (`openspec/` deletion), which L4 mis-assigned to this batch — none of the three `openspec/`
 readers is in this group, so S9 closes where those tests land.
 
+### Batch 10
+
+The largest batch of the program: **17 files, 11,117 Python lines and ~377 cases**, shipped as 13 slices
+and one product fix in **15 pull requests** (#713-#724, #726, #728, #729). Python went 77 -> 60 files and
+33,804 -> 22,691 lines; `internal/blackbox` went 314 -> 593 tests, and 306 test functions were added
+across the program's packages.
+
+Slices: ownership and containment (41 cases, **all ports**), retired-agent leftovers (23), the AGENTS.md
+brief lifecycle (36), per-harness hooks and MCP ownership (52, including 16 Node-boundary cases),
+scaffolds and capture (28), `sync_pipeline` in four sub-slices (13 + 22 + 20 + 29 = 84), `external_dirs`
+in two (14 + 31 = 45), and `agents_render_brief_fragments` in two (32 + 32 = 64).
+
+## A product defect the port found
+
+`test_resolved_config_only_mode_writes_json_and_leaves_no_recipe_mcp_temp` named a contract it never
+checked: Python's `invoke()` built a fresh `TMPDIR` per call and the glob searched the project's parent
+directory, so it never saw the CLI's temp dir. Ported against a shared `TMPDIR`, the standalone
+`sync-agent --all` left **two** `ai-specs-recipe-mcp-*.json` files behind: `buildAgentRun` protects the
+capture temp with `defer removeIfSet`, but the temp `materialize` creates when no `--recipe-mcp` is given
+is stored in `a.recipeMCP`, read later in `runBody`, and nothing removed it. Fixed in #722 with the RED
+test that caught it, **before** the file was retired, so the suite never went green on a defect.
+
+## Census corrections
+
+- The gitignore harness-env and `.pi`/`.omp` lines were called a gap; `TestGitignoreDifferential` compares
+  the whole artifact against its golden, which contains them. What was unpinned is the `sync -v` wiring.
+- The MCP/codex half of `hooks_render` was called "mirrored name for name"; true only for the render layer.
+  `mcp-block` had zero hits in any Go test, and no Go test ran `sync` with the codex agent.
+- `init_test.go`'s head said the end-to-end differential lived in `test_init_native.py` — and it did. The
+  Go tests pinned the writers, not the verb.
+- Two cases were already carried by a golden ported hours earlier in the same batch (10N's classic-init
+  golden closed two of 10J's cases).
+
+## Coupling that ordered the work
+
+`test_sync_skills_ownership` imported `_hook_recipe_toml` from `test_hooks_render`, so ownership had to
+retire before hooks; `tests/fixtures/sync-workspace` is read by `test_sync_pipeline` and
+`test_false_success_fixes`, so it dies only when both are gone (it stays: Go tests read it now). Twice the
+merge order alone decided whether a retirement was correct or a silent coverage loss, and once deleting
+before merging development would have broken the Python suite on an import.
+
+### Batch 11
+
+6 files, 3,089 lines, 149 cases — plus the two files batch 10 left unassigned (`test_cli_version`,
+`test_docs_drift_fixes`). Four PRs (#731-#734). Python went 60 -> 52 files and 33,804 -> ? lines;
+`internal/blackbox` grew by 57 test functions.
+
+The batch found three Python tests that passed **by accident**: a PATH canary whose stub wrote to a
+`$CANARY_DIR` the harness never set (it could never fire), `test_stale_commands_reports_warn` matching
+"stale" from an unrelated `brief-provenance` row while doctor reported the command as OK, and two cases that
+accepted zero matching rows. All three are corrected in the port.
+
+Seven `doctor` cases are recorded as name-overstates gaps, not coverage (program S7): five `PlatformGet`
+cases that only assert a check exists, `test_severity_labels_present`, and the conditional
+actionable-guidance case. One tracker case (`T15`) is vacuous in Python for the same reason and is recorded
+the same way.
+
+Finding, reported and NOT fixed: `internal/doctor/cliversion.go:88` carries its own `compareVersions` beside
+`internal/cliversion`'s `CompareVersions`, plus its own `parseToolPolicy`, `checkPolicy` and
+`readInstalledVersion`. A 500,529-input differential shows 73 disagreements, all with an int64-overflow
+operand no test can reach; Python's unbounded ints match neither. One authoritative grader per behaviour is
+AGENTS.md policy, so reconciling them is a product decision with its own PR.
+
+### Batch 12
+
+11 files, 4,814 lines, 232 cases, shipped as 7 slices in 9 PRs (#735-#743). Python went 52 -> 41 files and
+16,451 -> 14,228 lines; `internal/blackbox` reached 775 tests.
+
+It carried a coupling no earlier batch had: `.github/workflows/release-binaries.yml` ran two of these Python
+modules by name, and `test_worktree_gate_release_phase4` asserted that line. Retiring them needed a Go
+corpus runner and a workflow edit in the same change. The coupling was recorded in the plan, in the test and
+in the commit before it could bite — and it did bite: the Python suite failed on exactly that assertion after
+12A's retirement landed, which is what S17 exists for. Slice 12B moved the assertion with the workflow.
+
+**A product defect found by porting, fixed in a separate change:** `perl -pi`, `perl -i.bak`, `sed -ni`,
+`sed --in-place` and every `-t`/`--target-directory` form of `cp`/`mv`, plus `install` and `ln` (which the
+extractor did not know at all), slipped past the worktree gate on protected branches. RED first: 24 failing
+subtests. Robert ordered it out of the batch (S7 forbids `catalog/` changes there) into PR #740, with
+`bin/SHA256SUMS` regenerated in the same change and `install`/`ln` gated only in command position so
+`npm install` and `go install` stay free.
+
+Three more vacuous Python assertions surfaced: the no-fetch test read a child's stderr that the CLI captures
+(now a trace file required to be non-empty), a submodule path prefix check that is true by construction
+(kept and recorded), and a submodule-scope prefix assertion with the same shape.
+
+**A process failure of my own:** slice 12B reported its two Python modules ready to delete and I never ran the
+deletion, leaving `test_worktree_gate_parity.py` and `test_worktree_gate_metrics.py` orphaned while the rest
+of the batch retired theirs. Found by checking instead of trusting the report; retired in #741 with the
+arithmetic confirming it (749 - 11 = 738).
+
+## Lessons this program paid for (updated through batch 12)
+
+The twelve in the 2026-12-03 handoff still hold. These are new since:
+
+13. **The census is a hypothesis, not a measurement.** Not one batch since 8 had the inherited count right, and
+    the errors went both ways: 11 files that were 9, 15 that were 17 and 11,117 lines, 6 that were 3,089. Re-measure
+    before planning, every time.
+14. **A Go test that pins a mechanism is not a Go test that pins the contract.** Batch 10's slice A ported **41**
+    cases of write-safety that the census called covered, because every incumbent Go test exercised `runBody`,
+    `agentWriteGuard` or `ContainWrite` in-process and never drove `sync` through the process boundary.
+15. **A test name can declare a contract the test never checks.** Found repeatedly: `leaves_no_recipe_mcp_temp`
+    (which hid a real temp-file leak), a PATH canary whose stub wrote to an unset variable, `stale_commands_reports`
+    matching text from an unrelated row, a no-fetch test reading stderr the CLI captures, and assertions that pass
+    with zero matching rows. Port the assertion, never the shape of it.
+16. **Merge order is part of correctness.** Three times a retirement was only safe because `development` was merged
+    first: `test_sync_skills_ownership` imported a helper from `test_hooks_render`; `sync-workspace` had two
+    readers; `test_external_dirs` was half-ported when its other reader retired. Deleting before merging is a
+    silent coverage loss.
+17. **A workflow that names a Python module couples the retirement to CI.** `release-binaries.yml` ran two of the
+    gate modules by name and a test asserted that line. The plan recorded it, the suite caught it, and the
+    assertion had to move with the workflow in the same PR.
+18. **Check your own reports.** A worker said "ready to delete" and I never ran the deletion; two modules sat
+    orphaned until a count did not add up. Verify claims by counting, not by reading the summary.
+19. **Vacuous by construction is still a gap.** A prefix check that holds for every input, or a negative that
+    cannot fail, is recorded under S7 and never counted as coverage.
+
+
 ## Log
+
+
 
 
 
@@ -297,11 +424,11 @@ satisfied by construction as long as the PTY harness stays on `syscall`.
 
 | | |
 |---|---|
-| Batches merged | **1-9** (#691, #692, #693, #694, #695, #696, #697, #704; 9 = #705, #706, #707) |
-| Go black-box tests | **314** in `internal/blackbox`, plus the PTY harness |
-| Python ported and retired | **29 files** (106 → 77) |
-| Python lines retired | 42,432 → **33,804** |
-| `tests/run.sh` | **all 5 phases green** (`RUNSH_EXIT=0`, 1459 Python tests left) |
+| Batches merged | **1-12** (#691-#697, #704; 9 = #705-#707; 10 = #713-#724, #726, #728, #729; 11 = #731-#734; 12 = #735-#743) |
+| Go black-box tests | **775** in `internal/blackbox`, plus the PTY harness |
+| Python ported and retired | **65 files** (106 → 41); 636 Python tests left of 1853 |
+| Python lines retired | 42,432 → **14,228** |
+| `tests/run.sh` | **all 5 phases green**, `RUNSH_EXIT=0`, **11m29s**, 1056 Python tests left |
 | Parity corpus | **`failing: 0`** in both gate modes since encargo 13 |
 | CI | **no `pr-gate`**: retired in #702; `release-binaries.yml` untouched |
 | PTY on linux/amd64 | **green** (43 tests, 0 skip) in a `--platform linux/amd64` container |
@@ -309,16 +436,29 @@ satisfied by construction as long as the PTY harness stays on `syscall`.
 Encargo 13 (`odd/tasks/suite-sana.md`) is closed except for the escalated PR #700, which Robert
 decided to close instead of merge — the CI gate was retired rather than redirected.
 
-### Next batch: 10, sync and render
+### Next batch: 13, tracker and plan-build — HANDOFF
 
-Batch 9 closed the skills group in three slices. The roadmap's **15 files** for batch 10 is the
-original census and must be re-measured before planning, as batches 8 and 9 both had to.
+Batches 1-12 are merged. Batch 13 is the tracker and plan-build group; its roadmap row says **8 files** and
+that number is the original census, so it MUST be re-measured before planning. Every batch since 8 found the
+inherited count wrong or meaningless (11 files that were 9; 15 that were 17 and 11,117 lines; 6 that were
+3,089 lines).
 
-The four files batch 9 deliberately left behind belong to it: `test_runtime_brief_baseline` (468/9)
-and `test_runtime_brief_ownership` (440/18) for brief rendering, plus `test_sync_skills_ownership`
-(868/38) and `test_sync_agent_leftovers` (408/14) for sync containment and agent pruning.
-`test_sync_skills_ownership` imports a helper from `test_hooks_render`, so retiring it changes what
-`test_hooks_render` can import — S17 applies with force there.
+The 41 files still in Python:
+
+`behavior_goldens`, `bitbucket_pr_flow_recipe`, `blackbox_target`, `change_paths`,
+`cli_release_trust_root`, `eval_assisted_configure_live`, `eval_hook_wiring`, `eval_runner_primitives`,
+`gitlab_mr_flow_recipe`, `hub`, `install_binary_entry`, `install_dist_copy`, `install_legacy_lib_dirt`,
+`install_narrow_checkout`, `install_no_lib_chmod`, `install_no_python`, `jinna_consumer_recipe`,
+`jinna_provider_recipe`, `jinna_runtime_boundaries`, `launcher_flip`, `launcher_self_heal`,
+`ledger_mode_config`, `parity_harness`, `plan_build_flow_recipe`, `playwright_ui_flow_recipes`,
+`qodana_pr_review_report`, `recipe_remove`, `release_materialization`, `repo_topology`,
+`tracker_card_gate_hook`, `tracker_ledger_host`, `tracker_ledger_parity`, `tracker_ledger_witness`,
+`trello_mcp_workflow_recipe`, `u2d_native_route_guard`, `upgrade`, `upgrade_mode_dirt`, `upgrade_notices`,
+`upgrade_output`, `upgrade_scenario`, `vault_canonical_store_recipe`.
+
+Remaining roadmap rows, all with inherited counts to re-measure: 13 tracker and plan-build (8),
+14 provider recipes (7), 15 install, upgrade, launcher (15), 16 goldens, parity, evals and Python retirement
+(9).
 
 ### The criteria in force
 
@@ -364,3 +504,32 @@ PR; merge commit, no squash; post-merge tree verification. Marker per batch: `ME
     wrong report that Actions was broken repo-wide.
 12. **Delegation discipline held.** Every worker that refused to touch a delta it could not justify
     was right; the three fixtures they left red turned out to be two real Go defects.
+
+## Program closed (2026-12-03)
+
+Batches 13-16 are merged: #745 (tracker and plan-build), #746 (provider recipes), #747 (install,
+upgrade, launcher) and this batch's PR (goldens, parity and the Python retirement). Batches 1-12
+merged earlier, so the program is complete.
+
+| | before batch 13 | after batch 16 |
+|---|---|---|
+| CLI test modules in Python | 41 | **0** (3 eval-harness modules remain, by decision) |
+| Python test lines | 14,228 | 0 for the CLI suite |
+| `tests/run.sh` phases | 5, two of them `python3` | **3, none of them `python3`** |
+| Go black-box tests | 775 | **1,162** |
+| Parity corpus | Python runner, 48s | Go runner, 70 live comparisons, 11.5s |
+
+The parity and behavior goldens stay frozen and are read-only for the Go runner: there is no
+`-update` flag and the corpus is hashed before and after the run.
+
+### Still pending, deliberately
+
+Robert's scope decision for this batch was the common denominator: `run.sh` and `validate.sh` become
+Go and shell only, and the Python CLI suite reaches zero. What remains is a later change if he asks:
+
+- `tests/evals/` (4,398 lines) and the three `tests/test_eval_*.py` modules that test its primitives.
+  They keep their own command and are not part of `run.sh`.
+- The `internal/*/testdata/*_ref.py` oracle files (~22) and the six Go tests that skip silently when
+  `python3` is absent (`internal/toml`, `internal/target`, the gate's tokenizer and identity tests,
+  `internal/sync`'s materialize and vendor-skill tests). Those tests read green without measuring
+  anything on a machine without Python; freezing them into goldens is the follow-up.

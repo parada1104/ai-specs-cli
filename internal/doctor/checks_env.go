@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strings"
 
+	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
@@ -150,6 +151,8 @@ type mcpEnvDeclaration struct {
 	declared     map[string]string
 	allowedKeys  []string
 	allowed      map[string][]string
+	// optional marks the referenced variables the preset lists in env_optional.
+	optional map[string]bool
 }
 
 // mcpEnvDeclarations mirrors env_scaffold._mcp_env_declarations: one entry per
@@ -195,6 +198,7 @@ func mcpEnvDeclarations(projectRoot, home string) []mcpEnvDeclaration {
 				continue
 			}
 			declared := map[string]string{}
+			optional := map[string]bool{}
 			var declaredKeys []string
 			for _, key := range envTbl.Keys() {
 				value, _ := envTbl.Get(key)
@@ -207,6 +211,7 @@ func mcpEnvDeclarations(projectRoot, home string) []mcpEnvDeclaration {
 					continue
 				}
 				declared[key] = match[1]
+				optional[match[1]] = schema.EnvOptional(preset.Config["env_optional"], match[1])
 				declaredKeys = append(declaredKeys, key)
 			}
 			if len(declared) == 0 {
@@ -248,6 +253,7 @@ func mcpEnvDeclarations(projectRoot, home string) []mcpEnvDeclaration {
 				declared:     declared,
 				allowedKeys:  allowedKeys,
 				allowed:      allowed,
+				optional:     optional,
 			})
 		}
 	}
@@ -261,7 +267,11 @@ func collectEnvVars(projectRoot, home string) map[string]string {
 	for _, decl := range mcpEnvDeclarations(projectRoot, home) {
 		for _, key := range decl.declaredKeys {
 			variable := decl.declared[key]
-			purpose := "required by " + decl.presetID + " (" + decl.recipeID + ")"
+			verb := "required by "
+			if decl.optional[variable] {
+				verb = "optional for "
+			}
+			purpose := verb + decl.presetID + " (" + decl.recipeID + ")"
 			existing, ok := collected[variable]
 			if !ok {
 				collected[variable] = purpose
@@ -273,6 +283,20 @@ func collectEnvVars(projectRoot, home string) map[string]string {
 		}
 	}
 	return collected
+}
+
+// requiredEnvVars is the set of variables with at least one declaration that
+// does not list them in env_optional.
+func requiredEnvVars(projectRoot, home string) map[string]bool {
+	required := map[string]bool{}
+	for _, decl := range mcpEnvDeclarations(projectRoot, home) {
+		for _, variable := range decl.declared {
+			if !decl.optional[variable] {
+				required[variable] = true
+			}
+		}
+	}
+	return required
 }
 
 // collectEnvAllowed mirrors env_scaffold.collect_env_allowed: {VAR_NAME:
@@ -289,10 +313,24 @@ func collectEnvAllowed(projectRoot, home string) map[string][]string {
 	return collected
 }
 
+// checkHarnessEnvPerms warns when ai-specs.env (secrets) grants group/other
+// access. It only reports: the fix is the user's `chmod 600`.
+func (d *Doctor) checkHarnessEnvPerms() {
+	path := harnessEnvPath(d.Root)
+	fi, err := os.Stat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o077 == 0 {
+		return
+	}
+	d.add(WARN, "harness-env-perms",
+		fmt.Sprintf("ai-specs.env is accessible to group/other (mode %o)", fi.Mode().Perm()),
+		"chmod 600 "+path)
+}
+
 // checkHarnessEnvLayout is doctor._check_harness_env_layout. The legacy
 // `_load_env_scaffold()` None guard is unreachable for a compiled binary (the
 // module is not loadable), so only the empty-declaration early return remains.
 func (d *Doctor) checkHarnessEnvLayout() {
+	defer d.checkHarnessEnvPerms()
 	varsMap := collectEnvVars(d.Root, d.Home)
 	if len(varsMap) == 0 {
 		return
@@ -328,8 +366,9 @@ func (d *Doctor) checkHarnessEnvLayout() {
 	}
 
 	present := loadHarnessEnv(d.Root)
+	required := requiredEnvVars(d.Root, d.Home)
 	var missing []string
-	for variable := range varsMap {
+	for variable := range required {
 		if strings.TrimSpace(present[variable]) == "" {
 			missing = append(missing, variable)
 		}
@@ -341,7 +380,7 @@ func (d *Doctor) checkHarnessEnvLayout() {
 			"run ai-specs configure-recipes to set harness env values")
 	} else {
 		d.add(OK, "harness-env",
-			fmt.Sprintf("ai-specs.env has %d required MCP env key(s)", len(varsMap)))
+			fmt.Sprintf("ai-specs.env has %d required MCP env key(s)", len(required)))
 	}
 
 	allowedMap := collectEnvAllowed(d.Root, d.Home)

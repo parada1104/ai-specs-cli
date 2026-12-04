@@ -43,7 +43,7 @@ this skill owns product release policy (VERSION, CHANGELOG, promote, tag).
 
 Before the version bump (step 1 of the ritual), the isolated
 clean-materialization gate must pass. Evidence is
-`tests/test_release_materialization.py` (isolated temp consumer project
+`internal/blackbox/release_materialization_port_test.go` (isolated temp consumer project
 + in-tree CLI), not this repo's dogfood `ai-specs/.ai-specs.lock`. Do
 **not** treat a stale dogfood lock as release evidence.
 

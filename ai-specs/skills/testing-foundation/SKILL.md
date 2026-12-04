@@ -25,7 +25,7 @@ trust each change.
 
 Use these commands from the repository root:
 
-- `./tests/run.sh` runs the Python unittest suite.
+- `./tests/run.sh` runs the Go test suite (root and nested gate modules) and the vault fs shell test.
 - `./tests/validate.sh` runs syntax checks and then `./tests/run.sh`.
 
 `./tests/validate.sh` is the default final verification command for normal

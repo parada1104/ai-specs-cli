@@ -19,7 +19,7 @@ harnesses.
 curl -fsSL https://raw.githubusercontent.com/parada1104/ai-specs-cli/main/install.sh | bash
 ```
 
-Requires: `bash`, `git`, `python3` (3.11+ for `tomllib`).
+Requires: `bash`, `git`.
 
 ## Quick start
 
@@ -244,8 +244,8 @@ tests/              ← test suite
 ## Development
 
 Testing foundation exists at `tests/`. Run `./tests/run.sh` to execute the full
-Python test suite, or `./tests/validate.sh` for syntax checks followed by the
-test suite. The `skill-sync` bundled skill validates and normalises SKILL.md
+Go and shell test suite, or `./tests/validate.sh` for syntax checks followed by
+the test suite. The `skill-sync` bundled skill validates and normalises SKILL.md
 frontmatter across all project skills.
 
 ## License

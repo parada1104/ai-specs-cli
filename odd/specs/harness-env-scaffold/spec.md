@@ -188,3 +188,86 @@ Failures MUST NOT abort recipe configuration.
 - **THEN** configuration MUST still complete
 - **AND** the user MUST see non-fatal guidance to install/allow direnv
 - **AND** no install MUST be offered or attempted
+
+### Requirement: Optional recipe variables never demand a value
+
+A recipe environment variable declared optional SHALL NOT be demanded by
+`configure-recipes` and SHALL NOT produce a `missing/empty in ai-specs.env`
+warning from `doctor` when it has no value. Optionality SHALL be declared in the
+recipe, not inferred from prose, and SHALL apply to any optional variable, never
+to a named one. The declaration SHALL be one authoritative predicate used by
+both the env scaffold and the doctor checks.
+
+#### Scenario: An optional variable with no value is silent
+
+- **GIVEN** an enabled recipe declaring a variable optional with a default
+- **AND** `ai-specs.env` carries no value for it
+- **WHEN** `doctor` runs
+- **THEN** no `harness-env` warning names that variable
+- **AND** `configure-recipes` does not prompt for it
+
+#### Scenario: A required variable still warns
+
+- **GIVEN** the same recipe also declaring a required variable
+- **AND** `ai-specs.env` carries no value for it
+- **WHEN** `doctor` runs
+- **THEN** the warning names that variable and not the optional one
+
+### Requirement: The env file is owner-only on every write
+
+Every write path to `ai-specs.env` — `configure-recipes`, `recipe add`, the init
+wizard, `gateway up` and the legacy migration — SHALL leave the file at `0600`,
+including when it already existed with looser permissions, and SHALL never
+expose the new contents through the old file's mode at any point during the
+write: the writer SHALL create an owner-only temporary file in the target's
+directory and rename it into place, so the contents become reachable only
+through an inode that was created `0600`. When `ai-specs.env` is a symlink, the
+file SHALL keep being a symlink and its resolved target SHALL receive the
+contents, through a temporary file in the resolved target's directory.
+
+#### Scenario: An existing world-readable env file is tightened
+
+- **GIVEN** `ai-specs.env` exists with mode `0644`
+- **WHEN** any write path rewrites it
+- **THEN** its mode is `0600` afterwards
+
+#### Scenario: The new contents never land on the old inode
+
+- **GIVEN** `ai-specs.env` exists with mode `0644` and a hard link to its inode
+- **WHEN** any write path rewrites it
+- **THEN** the target is a different inode created `0600`
+- **AND** the old inode still holds the previous bytes and the previous mode
+- **AND** no temporary file is left in the directory
+
+#### Scenario: A symlinked env file keeps its link
+
+- **GIVEN** `ai-specs.env` is a symlink to `real.env`
+- **WHEN** any write path rewrites it
+- **THEN** `ai-specs.env` is still a symlink
+- **AND** `real.env` holds the new contents at mode `0600`
+- **AND** no temporary file is left in either directory
+
+### Requirement: Doctor reports a loose env file without changing it
+
+`doctor` SHALL warn when an existing `ai-specs.env` is accessible beyond its
+owner, SHALL name the exact fix (`chmod 600`), and SHALL NOT change the file's
+permissions itself.
+
+#### Scenario: Doctor names the fix and leaves the file alone
+
+- **GIVEN** `ai-specs.env` exists with mode `0644`
+- **WHEN** `doctor` runs
+- **THEN** a warning names the path and `chmod 600`
+- **AND** the file's mode is still `0644` afterwards
+
+### Requirement: Root-module formatting is checked
+
+The repository's validation SHALL check that every Go package of the root module
+is gofmt-clean, not only the nested gate module, so formatting drift cannot
+accumulate outside the gate.
+
+#### Scenario: An unformatted root-module file fails validation
+
+- **GIVEN** a root-module Go file that `gofmt -l` lists
+- **WHEN** `tests/validate.sh` runs
+- **THEN** the `gofmt` check fails and names the file

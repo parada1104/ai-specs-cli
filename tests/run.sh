@@ -40,7 +40,7 @@ phase vault-fs-mcp bash "$ROOT/tests/test_vault_fs_mcp.sh"
 
 if command -v go >/dev/null 2>&1; then
     phase go-gate-module go -C catalog/recipes/worktree-flow/gate test ./...
-    phase go-root-module go test ./cmd/... ./internal/...
+    phase go-root-module go test ./cmd/... ./internal/... ./ai-specs/skills/qodana-pr-review/sarifnew
 else
     # A missing toolchain is a failed phase, not a silent skip: the suite must
     # never report green while the Go tests were not measured.
@@ -50,8 +50,10 @@ else
     echo "run.sh: FAILED go-gate-module, go-root-module — 'go' not found on PATH" >&2
 fi
 
-phase parity python3 tests/parity/run.py
-phase unittest python3 -m unittest discover -s tests -p 'test_*.py'
+# The CLI suite is Go and shell only. The eval harness keeps its own Python
+# tests because it drives live models, so it is not a hermetic phase:
+#   python3 -m unittest tests.test_eval_runner_primitives \
+#       tests.test_eval_hook_wiring tests.test_eval_assisted_configure_live
 
 echo
 if [ "$phases_failed" -eq 0 ]; then

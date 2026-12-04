@@ -1,10 +1,6 @@
 package runner
 
-import (
-	"encoding/json"
-	"os/exec"
-	"testing"
-)
+import "testing"
 
 func TestSplitPOSIXRepresentativePythonParity(t *testing.T) {
 	cases := []struct {
@@ -26,26 +22,8 @@ func TestSplitPOSIXRepresentativePythonParity(t *testing.T) {
 	}
 }
 
-func TestSplitPOSIXPythonOracleAvailable(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 unavailable")
-	}
-	input := "echo 'hello world'"
-	cmd := exec.Command("python3", "-c", "import json, shlex, sys; print(json.dumps(shlex.split(sys.argv[1])))", input)
-	var out []byte
-	var err error
-	if out, err = cmd.Output(); err != nil {
-		t.Fatal(err)
-	}
-	var want []string
-	if err := json.Unmarshal(out, &want); err != nil {
-		t.Fatal(err)
-	}
-	got, ok := splitPOSIX(input)
-	if !ok || !equalStrings(got, want) {
-		t.Fatalf("got %#v,%v want %#v", got, ok, want)
-	}
-}
+// The single-input shlex oracle check that lived here was deleted: its input is
+// covered by TestSplitPOSIXRepresentativePythonParity above, which carries it.
 
 func equalStrings(a, b []string) bool {
 	if len(a) != len(b) {

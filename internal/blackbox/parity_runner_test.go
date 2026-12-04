@@ -1,0 +1,645 @@
+package blackbox
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+// The parity runner compares the FROZEN goldens under tests/parity/goldens
+// against a live run of the Go binary: full emitted tree (paths, modes, content
+// hashes, symlink targets), exit code and normalized stdout/stderr of every
+// step. The goldens are read-only: there is deliberately no update path, so the
+// comparison can never degrade into Go compared with Go.
+
+const (
+	parityGateAbsent  = "gate-absent"
+	parityGatePresent = "gate-present"
+)
+
+func parityGoldensDir() string { return filepath.Join(repoRoot, "tests", "parity", "goldens") }
+
+// ── Normalization registry ───────────────────────────────────────────────
+// Each rule is a named, justified transformation applied identically to the
+// golden side and the live side, anchored to one surface.
+
+type parityCtx struct {
+	projectRoot, home, scratch string
+	argv                       []string
+}
+
+func (c parityCtx) verb(prefix ...string) bool {
+	if len(c.argv) < len(prefix) {
+		return false
+	}
+	for i, p := range prefix {
+		if c.argv[i] != p {
+			return false
+		}
+	}
+	return true
+}
+
+type parityNorm struct {
+	id            string
+	surfaces      []string
+	justification string
+	fn            func(text string, ctx parityCtx) string
+}
+
+const (
+	parityHelpHubPrefix  = "  hub [path] Interactive status + command menu (also bare "
+	parityHelpTailAnchor = "\n  help Show this help"
+)
+
+var (
+	parityVarFolders    = regexp.MustCompile(`/(?:private/)?var/folders/[^\s"']+`)
+	parityRandomTemp    = regexp.MustCompile(`(ai-specs-(?:recipe-mcp|vendor)-)[A-Za-z0-9_]+`)
+	parityCacheKey      = regexp.MustCompile(`(cache/projects/)[0-9a-f]+(-project)`)
+	parityISOTimestamp  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?`)
+	parityCloneStatus   = regexp.MustCompile(`(?m)^(fatal: [^\n]*\n)  ✗ exit status \d+\n`)
+	parityTrackerLedger = regexp.MustCompile(`(?m)^(  ERROR  tracker-ledger   ).*the tracker ledger is failing open.*$`)
+	parityBareVersion   = regexp.MustCompile(`(?m)^0\.\d+\.\d+$`)
+	parityGateStamp     = regexp.MustCompile(`(?m)^(  OK +worktree-gate +Go binary )(\d+\.\d+\.\d+)` +
+		`( at <TEMP>/cache/bin/worktree-gate/)(\d+\.\d+\.\d+)(/[^/\n]+/worktree-gate; selftest passed )`)
+)
+
+var parityVersionStamps = []struct {
+	re   *regexp.Regexp
+	repl string
+}{
+	{regexp.MustCompile(`installed \d+\.\d+\.\d+`), "installed <CLI_VERSION>"},
+	{regexp.MustCompile(`last sync \d+\.\d+\.\d+`), "last sync <CLI_VERSION>"},
+	{regexp.MustCompile(`version: \d+\.\d+\.\d+`), "version: <CLI_VERSION>"},
+	{regexp.MustCompile(`cli_version = "\d+\.\d+\.\d+"`), `cli_version = "<CLI_VERSION>"`},
+	{regexp.MustCompile(`"cli_version": "\d+\.\d+\.\d+"`), `"cli_version": "<CLI_VERSION>"`},
+	{regexp.MustCompile(`stamped_gate_version="\d+\.\d+\.\d+"`), `stamped_gate_version="<CLI_VERSION>"`},
+}
+
+// The Cursor deny wrapper line the Go renderer emits. The frozen tree hashes
+// were computed over a canonicalized wrapper, so this exact line maps to a marker.
+const (
+	parityGoDenyLine = `  printf '{"permission":"deny","agent_message":"%s"}' "$(printf %s "$out" | LC_ALL=C awk 'BEGIN{esc["\\"]="\\\\";esc["\""]="\\\"";esc["\r"]="\\r";esc["\t"]="\\t";esc["\b"]="\\b";esc["\f"]="\\f";for(i=1;i<32;i++){c=sprintf("%c",i);if(!(c in esc))esc[c]=sprintf("\\u%04x",i)}} {line=$0;if(NR>1)printf "%s","\\n";for(i=1;i<=length(line);i++){c=substr(line,i,1);printf "%s",((c in esc)?esc[c]:c)}}')"` + "\n"
+	parityDenyMarker = "<T7-CURSOR-DENY-LINE>"
+)
+
+// Help lines for verbs added after the goldens were frozen.
+var parityNewHelpLines = []struct{ id, line, why string }{
+	{"N14-gate-help-verb",
+		"  worktree-gate [gate args...]  Run the worktree gate (arguments passed through unchanged)\n",
+		"gate-into-cli: the gate is a CLI verb the frozen help never listed."},
+	{"N17-changes-workstream-help-verb",
+		"  changes workstream --root <repo-root>  Report a change or a workstream, or declare the workstream (--reason, --end)\n",
+		"change-ledger-v2 T3: a verb the frozen goldens predate."},
+	{"N18-changes-status-help-verb",
+		"  changes status --root <repo-root>  Report the phase and what the worktree owes, composed read-only\n",
+		"change-ledger-v2 T7: a verb the frozen goldens predate."},
+	{"N19-changes-next-help-verb",
+		"  changes next --root <repo-root>  Print the one next step, its checkpoint and its posture\n",
+		"change-ledger-v2 T8: a verb the frozen goldens predate."},
+	{"N20-changes-target-help-verb",
+		"  changes target --root <repo-root>  Record the branch this worktree integrates into (--set overrides)\n",
+		"change-ledger-v2 T8b: a verb the frozen goldens predate."},
+}
+
+var parityNorms = parityBuildNorms()
+
+func parityBuildNorms() []parityNorm {
+	all := []string{"stdout", "stderr", "tree"}
+	norms := []parityNorm{
+		{"N1-temp-paths", all,
+			"each leg runs in its own throwaway roots; absolute temp paths are harness artifacts",
+			func(text string, c parityCtx) string {
+				for _, p := range []string{c.projectRoot, c.home, c.scratch} {
+					if p != "" {
+						text = strings.ReplaceAll(text, p, "<TEMP>")
+					}
+				}
+				return parityVarFolders.ReplaceAllString(text, "<TEMP>")
+			}},
+		{"N2-help-heredoc-cmdsubst", []string{"stdout"},
+			"the frozen help carries a collapsed command-substitution region of the retired heredoc; the Go help prints the literal name, so both collapse the same region",
+			func(text string, _ parityCtx) string {
+				start := strings.Index(text, parityHelpHubPrefix)
+				if start < 0 {
+					return text
+				}
+				end := strings.Index(text[start:], parityHelpTailAnchor)
+				if end < 0 {
+					return text
+				}
+				return text[:start] + parityHelpHubPrefix + "<HELP_CMD_SUBST>" + text[start+end:]
+			}},
+		{"N3-harness-tempfile-names", all,
+			"random suffix of the CLI's own tempfile prefixes is a per-run artifact",
+			func(text string, _ parityCtx) string { return parityRandomTemp.ReplaceAllString(text, "${1}<RANDOM>") }},
+		{"N4-cache-project-key", all,
+			"the per-project cache key hashes the project's absolute path, which differs per leg",
+			func(text string, _ parityCtx) string {
+				return parityCacheKey.ReplaceAllString(text, "${1}<PROJECT_KEY>${2}")
+			}},
+		{"N5-iso-timestamps", all,
+			"wall-clock instants record when a leg ran, not what it did",
+			func(text string, _ parityCtx) string { return parityISOTimestamp.ReplaceAllString(text, "<ISO_TS>") }},
+		{"N6-help-stderr-cmdsubst", []string{"stderr"},
+			"the frozen help stderr is the constant of the retired heredoc channel; scoped to the help verb",
+			func(text string, c parityCtx) string {
+				if c.verb("help") {
+					return "<HELP_CMD_SUBST_STDERR>\n"
+				}
+				return text
+			}},
+		{"N9-vendor-clone-failure-status", []string{"stderr"},
+			"sync only: the native `  ✗ exit status N` line after git's `fatal:` line; the frozen stderr was stored without it",
+			func(text string, c parityCtx) string {
+				if !c.verb("sync") {
+					return text
+				}
+				return parityCloneStatus.ReplaceAllString(text, "${1}")
+			}},
+		{"N10-t7-cursor-deny-line", []string{"tree"},
+			"the generated Cursor wrapper must not invoke python3; the frozen tree hashes cover the canonicalized wrapper",
+			func(text string, _ parityCtx) string {
+				return strings.ReplaceAll(text, parityGoDenyLine, parityDenyMarker+"\n")
+			}},
+		{"N11-vendor-add-clone-failure-status", []string{"stderr"},
+			"add-dep and skills add only: same status-line wrapper as N9",
+			func(text string, c parityCtx) string {
+				if !c.verb("add-dep") && !c.verb("skills", "add") {
+					return text
+				}
+				return parityCloneStatus.ReplaceAllString(text, "${1}")
+			}},
+		{"N13-version-stamps", all,
+			"CLI version stamps move with every release; the goldens were captured at an older version",
+			func(text string, c parityCtx) string {
+				for _, v := range parityVersionStamps {
+					text = v.re.ReplaceAllString(text, v.repl)
+				}
+				if c.verb("doctor") {
+					text = parityGateStamp.ReplaceAllStringFunc(text, func(m string) string {
+						g := parityGateStamp.FindStringSubmatch(m)
+						if g[2] != g[4] {
+							return m
+						}
+						return g[1] + "<CLI_VERSION>" + g[3] + "<CLI_VERSION>" + g[5]
+					})
+				}
+				return text
+			}},
+		{"N13b-bare-version-line", []string{"stdout"},
+			"the bare `version` verb prints one semver line that moves with every release",
+			func(text string, _ parityCtx) string {
+				return parityBareVersion.ReplaceAllString(text, "<CLI_VERSION>")
+			}},
+	}
+	for _, h := range parityNewHelpLines {
+		h := h
+		norms = append(norms, parityNorm{h.id, []string{"stdout"}, h.why,
+			func(text string, c parityCtx) string {
+				if !c.verb("help") {
+					return text
+				}
+				return strings.ReplaceAll(text, h.line, "")
+			}})
+	}
+	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
+		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",
+		func(text string, c parityCtx) string {
+			if !c.verb("doctor") {
+				return text
+			}
+			return parityTrackerLedger.ReplaceAllString(text, "${1}<TRACKER_LEDGER_FAIL_OPEN>")
+		}})
+}
+
+func parityApply(surface, text string, ctx parityCtx) string {
+	for _, n := range parityNorms {
+		for _, s := range n.surfaces {
+			if s == surface {
+				text = n.fn(text, ctx)
+				break
+			}
+		}
+	}
+	return text
+}
+
+// ── Tree snapshot ────────────────────────────────────────────────────────
+
+type parityEntry struct{ kind, mode, payload string }
+
+func parityMode(m fs.FileMode) string {
+	bits := uint32(m.Perm())
+	if m&fs.ModeSetuid != 0 {
+		bits |= 0o4000
+	}
+	if m&fs.ModeSetgid != 0 {
+		bits |= 0o2000
+	}
+	if m&fs.ModeSticky != 0 {
+		bits |= 0o1000
+	}
+	return fmt.Sprintf("0o%o", bits)
+}
+
+// paritySnapshot maps rel path -> (kind, mode, payload). payload is "" for
+// dirs, the sha256 of the surface-normalized content for UTF-8 files (raw bytes
+// otherwise) and the normalized target for symlinks. .git/index and
+// .git/logs/ are excluded: they are git's own stat cache and wall-clock reflog.
+func paritySnapshot(t *testing.T, root string, ctx parityCtx) map[string]parityEntry {
+	t.Helper()
+	out := map[string]parityEntry{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || path == root {
+			return nil // an unreadable directory keeps its own entry and has no children
+		}
+		rel, _ := filepath.Rel(root, path)
+		if rel == ".git/index" || strings.HasPrefix(rel, ".git/logs/") {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			t.Fatalf("lstat %s: %v", path, err)
+		}
+		mode := parityMode(info.Mode())
+		switch {
+		case info.Mode()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				t.Fatalf("readlink %s: %v", path, err)
+			}
+			out[rel] = parityEntry{"symlink", mode, parityApply("tree", target, ctx)}
+		case info.IsDir():
+			out[rel] = parityEntry{"dir", mode, ""}
+		case info.Mode().IsRegular():
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("reading %s: %v", path, err)
+			}
+			if utf8.Valid(raw) {
+				raw = []byte(parityApply("tree", string(raw), ctx))
+			}
+			sum := sha256.Sum256(raw)
+			out[rel] = parityEntry{"file", mode, hex.EncodeToString(sum[:])}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking %s: %v", root, err)
+	}
+	return out
+}
+
+// ── Legs ─────────────────────────────────────────────────────────────────
+
+type parityStepResult struct {
+	argv   []string
+	rc     int
+	stdout string
+	stderr string
+	tree   map[string]parityEntry
+}
+
+type parityLeg struct{ steps []parityStepResult }
+
+func parityStageEntry(t *testing.T, src, dest string) {
+	t.Helper()
+	info, err := os.Lstat(src)
+	if err != nil {
+		t.Fatalf("staging %s: %v", src, err)
+	}
+	switch {
+	case info.Mode()&fs.ModeSymlink != 0:
+		target, err := os.Readlink(src)
+		if err != nil {
+			t.Fatalf("readlink %s: %v", src, err)
+		}
+		if err := os.Symlink(target, dest); err != nil {
+			t.Fatalf("symlink %s: %v", dest, err)
+		}
+	case info.IsDir():
+		mustMkdir(t, dest)
+		parityChmod(t, dest, 0o755)
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			t.Fatalf("reading %s: %v", src, err)
+		}
+		for _, e := range entries {
+			parityStageEntry(t, filepath.Join(src, e.Name()), filepath.Join(dest, e.Name()))
+		}
+	default:
+		data, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatalf("reading %s: %v", src, err)
+		}
+		mode := os.FileMode(0o644)
+		if info.Mode()&0o100 != 0 {
+			mode = 0o755
+		}
+		if err := os.WriteFile(dest, data, mode); err != nil {
+			t.Fatalf("writing %s: %v", dest, err)
+		}
+		parityChmod(t, dest, mode)
+	}
+}
+
+// parityStageHome stages the install entries as real copies with canonical
+// modes (0755 dirs, 0644 files, 0755 executables), so output mode differences
+// measure CLI behavior and not checkout permissions. lib is never staged.
+func parityStageHome(t *testing.T, source, base string) string {
+	t.Helper()
+	home := filepath.Join(base, "cli-home")
+	mustMkdir(t, home)
+	for _, entry := range installEntries {
+		if entry == "lib" {
+			continue
+		}
+		src := filepath.Join(source, entry)
+		if _, err := os.Lstat(src); err != nil {
+			continue
+		}
+		parityStageEntry(t, src, filepath.Join(home, entry))
+	}
+	mustMkdir(t, filepath.Join(home, "cache"))
+	return home
+}
+
+// parityScratch is a resolved temp dir whose read-only fixture dirs are made
+// removable before the temp cleanup runs.
+func parityScratch(t *testing.T) string {
+	t.Helper()
+	dir := TempDir(t)
+	t.Cleanup(func() { parityMakeWritable(dir) })
+	return dir
+}
+
+func parityMakeWritable(path string) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return
+	}
+	_ = os.Chmod(path, 0o755)
+	entries, _ := os.ReadDir(path)
+	for _, e := range entries {
+		parityMakeWritable(filepath.Join(path, e.Name()))
+	}
+}
+
+func parityRunLeg(t *testing.T, cli string, fx parityFixture, scratch, gateBin string) parityLeg {
+	t.Helper()
+	home := parityStageHome(t, repoRoot, filepath.Join(scratch, "home"))
+	project := filepath.Join(scratch, "project")
+	mustMkdir(t, project)
+	fx.setup(t, project)
+	env := []string{
+		"PATH=" + os.Getenv("PATH"),
+		"AI_SPECS_NO_NETWORK=1", "AI_SPECS_GATE_OFFLINE=1", "LC_ALL=C", "LANG=C",
+		"HOME=" + filepath.Join(scratch, "user-home"), "TMPDIR=" + scratch, "AI_SPECS_HOME=" + home,
+	}
+	if gateBin != "" {
+		env = append(env, "WORKTREE_GATE_BIN="+gateBin)
+		mustMkdir(t, filepath.Join(home, "dist"))
+		if err := os.Symlink(gateBin, filepath.Join(home, "dist", "ai-specs")); err != nil {
+			t.Fatalf("linking the gate binary: %v", err)
+		}
+	}
+	mustMkdir(t, filepath.Join(scratch, "user-home"))
+	ctx := parityCtx{projectRoot: project, home: home, scratch: scratch}
+	var leg parityLeg
+	for _, step := range fx.steps {
+		ctx.argv = step.argv
+		argv := append([]string{}, step.argv...)
+		if !step.noRoot {
+			argv = append(argv, project)
+		}
+		runCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		cmd := exec.CommandContext(runCtx, cli, argv...)
+		cmd.Dir = project
+		cmd.Env = env
+		cmd.Stdin = strings.NewReader(step.stdin)
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		_ = cmd.Run() // a non-zero exit is a result
+		cancel()
+		rc := -1
+		if cmd.ProcessState != nil {
+			rc = cmd.ProcessState.ExitCode()
+		}
+		leg.steps = append(leg.steps, parityStepResult{
+			argv: step.argv, rc: rc,
+			stdout: parityApply("stdout", stdout.String(), ctx),
+			stderr: parityApply("stderr", stderr.String(), ctx),
+			tree:   paritySnapshot(t, project, ctx),
+		})
+	}
+	return leg
+}
+
+// ── Goldens ──────────────────────────────────────────────────────────────
+
+func parityGoldenPath(dir, fixture, mode string) string {
+	return filepath.Join(dir, mode, fixture+".json")
+}
+
+type parityGoldenFile struct {
+	Fixture        string `json:"fixture"`
+	GateMode       string `json:"gate_mode"`
+	LegacyLauncher string `json:"legacy_launcher"`
+	Steps          []struct {
+		Argv   []string `json:"argv"`
+		Rc     int      `json:"rc"`
+		Stdout string   `json:"stdout"`
+		Stderr string   `json:"stderr"`
+		Tree   [][]any  `json:"tree"`
+	} `json:"steps"`
+}
+
+func parityReadGoldenFile(dir, fixture, mode string) (parityGoldenFile, error) {
+	var g parityGoldenFile
+	path := parityGoldenPath(dir, fixture, mode)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return g, fmt.Errorf("parity: no golden for fixture %q in gate mode %q (%s); the corpus is frozen, restore it from git", fixture, mode, path)
+	}
+	if err := json.Unmarshal(data, &g); err != nil {
+		return g, fmt.Errorf("parity: golden %s is not valid: %v", path, err)
+	}
+	return g, nil
+}
+
+func parityTreeFromJSON(items [][]any) map[string]parityEntry {
+	tree := map[string]parityEntry{}
+	for _, item := range items {
+		v := item[1].([]any)
+		tree[item[0].(string)] = parityEntry{v[0].(string), v[1].(string), v[2].(string)}
+	}
+	return tree
+}
+
+func parityTreeToJSON(tree map[string]parityEntry) [][]any {
+	rels := make([]string, 0, len(tree))
+	for rel := range tree {
+		rels = append(rels, rel)
+	}
+	sort.Strings(rels)
+	out := make([][]any, 0, len(rels))
+	for _, rel := range rels {
+		e := tree[rel]
+		out = append(out, []any{rel, []any{e.kind, e.mode, e.payload}})
+	}
+	return out
+}
+
+// parityLoadGolden loads the frozen leg. The frozen text already carries the
+// normalizations of its time; the current rules are re-applied on both sides so
+// version-like values can be canonicalized without rewriting golden bytes.
+func parityLoadGolden(dir, fixture, mode string) (parityLeg, error) {
+	g, err := parityReadGoldenFile(dir, fixture, mode)
+	if err != nil {
+		return parityLeg{}, err
+	}
+	var leg parityLeg
+	for _, s := range g.Steps {
+		ctx := parityCtx{argv: s.Argv}
+		leg.steps = append(leg.steps, parityStepResult{
+			argv: s.Argv, rc: s.Rc,
+			stdout: parityApply("stdout", s.Stdout, ctx),
+			stderr: parityApply("stderr", s.Stderr, ctx),
+			tree:   parityTreeFromJSON(s.Tree),
+		})
+	}
+	return leg, nil
+}
+
+// ── Comparison ───────────────────────────────────────────────────────────
+
+func parityTreeDelta(golden, live map[string]parityEntry) []string {
+	rels := map[string]bool{}
+	for rel := range golden {
+		rels[rel] = true
+	}
+	for rel := range live {
+		rels[rel] = true
+	}
+	sorted := make([]string, 0, len(rels))
+	for rel := range rels {
+		sorted = append(sorted, rel)
+	}
+	sort.Strings(sorted)
+	var lines []string
+	for _, rel := range sorted {
+		a, inA := golden[rel]
+		b, inB := live[rel]
+		switch {
+		case !inA:
+			lines = append(lines, fmt.Sprintf("    live extra path: %s -> %v", rel, b))
+		case !inB:
+			lines = append(lines, fmt.Sprintf("    live missing path: %s (golden=%v)", rel, a))
+		case a != b:
+			lines = append(lines, fmt.Sprintf("    live changed: %s\n      golden=%v\n      live=%v", rel, a, b))
+		}
+	}
+	return lines
+}
+
+// parityDiff is the readable per-fixture delta report; empty means zero deltas.
+func parityDiff(golden, live parityLeg) []string {
+	if len(golden.steps) != len(live.steps) {
+		return []string{fmt.Sprintf("  step count differs: golden=%d live=%d", len(golden.steps), len(live.steps))}
+	}
+	var deltas []string
+	for i, a := range golden.steps {
+		b := live.steps[i]
+		head := fmt.Sprintf("  step %d: `%s`", i, strings.Join(b.argv, " "))
+		if a.rc != b.rc {
+			deltas = append(deltas, fmt.Sprintf("%s exit code: golden=%d live=%d", head, a.rc, b.rc))
+		}
+		if a.stdout != b.stdout {
+			deltas = append(deltas, fmt.Sprintf("%s stdout differs:\n    golden=%q\n    live  =%q", head, a.stdout, b.stdout))
+		}
+		if a.stderr != b.stderr {
+			deltas = append(deltas, fmt.Sprintf("%s stderr differs:\n    golden=%q\n    live  =%q", head, a.stderr, b.stderr))
+		}
+		deltas = append(deltas, parityTreeDelta(a.tree, b.tree)...)
+	}
+	return deltas
+}
+
+// parityCompare runs the live leg for one fixture and diffs it against the
+// frozen golden. mutate is a control-only hook that alters the live results.
+func parityCompare(t *testing.T, goldens, cli string, fx parityFixture, mode, gateBin string, mutate func(*parityLeg)) ([]string, string) {
+	t.Helper()
+	note := "legacy-vs-go | " + mode
+	golden, err := parityLoadGolden(goldens, fx.name, mode)
+	if err != nil {
+		return []string{"harness error: " + err.Error()}, note
+	}
+	live := parityRunLeg(t, cli, fx, parityScratch(t), gateBin)
+	if mutate != nil {
+		mutate(&live)
+	}
+	return parityDiff(golden, live), note
+}
+
+// parityRunCorpus runs fixtures sequentially and returns the failure count and a report.
+func parityRunCorpus(t *testing.T, goldens, cli string, fixtures []parityFixture, mode, gateBin string) (int, string) {
+	t.Helper()
+	lines := []string{"differential parity harness", "gate mode: " + mode, ""}
+	failures := 0
+	for _, fx := range fixtures {
+		deltas, note := parityCompare(t, goldens, cli, fx, mode, gateBin, nil)
+		if len(deltas) > 0 {
+			failures++
+			lines = append(lines, fmt.Sprintf("✗ %s [%s] — %d delta(s):", fx.name, note, len(deltas)))
+			lines = append(lines, deltas...)
+		} else {
+			lines = append(lines, fmt.Sprintf("✓ %s [%s] — zero deltas", fx.name, note))
+		}
+		lines = append(lines, "")
+	}
+	lines = append(lines, fmt.Sprintf("fixtures: %d, failing: %d", len(fixtures), failures))
+	return failures, strings.Join(lines, "\n")
+}
+
+// ── Gate-present build ───────────────────────────────────────────────────
+
+// parityBuildGate builds pkg into dest (CGO_ENABLED=0) and probes
+// `worktree-gate --selftest`: the gate is served by the CLI itself, so the
+// pinned WORKTREE_GATE_BIN is a CLI build. A failure is returned loudly.
+func parityBuildGate(pkg, dest string) error {
+	build := exec.Command("go", "build", "-o", dest, pkg)
+	build.Dir = repoRoot
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("parity: worktree-gate build failed\n%s", out)
+	}
+	probe := exec.Command(dest, "worktree-gate", "--selftest")
+	probe.Stderr = io.Discard
+	if out, err := probe.Output(); err != nil {
+		return fmt.Errorf("parity: worktree-gate CLI probe failed: %v\n%s", err, out)
+	}
+	return nil
+}
+
+func parityGateBinary(t *testing.T) string {
+	t.Helper()
+	dest := filepath.Join(TempDir(t), "worktree-gate")
+	if err := parityBuildGate("./cmd/ai-specs", dest); err != nil {
+		t.Fatal(err)
+	}
+	return dest
+}

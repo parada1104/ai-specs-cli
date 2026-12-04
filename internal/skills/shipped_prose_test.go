@@ -329,14 +329,19 @@ func TestOrcaRequiredSectionsAreInStyleGuideOrder(t *testing.T) {
 	}
 }
 
-// The sentence on the `./tests/run.sh` line changes in batch 16, when program S1
-// removes Python from run.sh; update this assertion with the catalog asset then.
+// Batch 16 moved the suite to Go and shell; a prose claim that it is Python is
+// the defect this pin exists for. It reads the real README, not an asset.
+func TestReadmeDoesNotCallTheSuitePython(t *testing.T) {
+	requireAbsent(t, shippedAsset(t, "README.md"), "Python test suite")
+}
+
+// The sentence on the `./tests/run.sh` line is Go and shell since batch 16.
 func TestTestingFoundationSkillDefinesMVPPolicyCommandsLayersAndDeferredTooling(t *testing.T) {
 	text := shippedAsset(t, "catalog", "skills", "testing-foundation", "SKILL.md")
 	requireContains(t, text,
 		"# Testing Foundation",
 		"Testing is part of the ai-specs MVP as a cross-cutting quality foundation.",
-		"`./tests/run.sh` runs the Python unittest suite.",
+		"`./tests/run.sh` runs the Go test suite (root and nested gate modules) and the vault fs shell test.",
 		"`./tests/validate.sh` runs syntax checks and then `./tests/run.sh`.",
 		"Unit tests for pure parsing, normalization, rendering, and validation logic.",
 		"Integration-style CLI or sync tests for generated files and command flows.",

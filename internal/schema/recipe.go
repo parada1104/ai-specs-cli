@@ -756,6 +756,11 @@ func parseMcp(raw any, context string) ([]*McpPreset, error) {
 				config[k] = v
 			}
 		}
+		if raw, ok := config["env_optional"]; ok {
+			if err := validateEnvOptional(raw, itemCtx); err != nil {
+				return nil, err
+			}
+		}
 		out = append(out, &McpPreset{ID: mcpID, Config: config})
 	}
 	return out, nil

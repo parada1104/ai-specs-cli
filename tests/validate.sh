@@ -27,14 +27,14 @@ check() {
     fi
 }
 
-# lib/ was deleted in GO-20 U2e T5 (PR4b); the Python and shell surface that
-# remains is the test suite and the launcher itself.
-check python-compile python3 -m py_compile tests/*.py
+# lib/ was deleted in GO-20 U2e T5 (PR4b); the shell surface that remains is the
+# launcher, the vault fs test script and this file. There is no Python here: the
+# CLI test suite is Go, and the eval harness's Python tests run on their own.
 check shell-syntax bash -n bin/ai-specs tests/*.sh
 
 gofmt_clean() {
     local out
-    out="$(gofmt -l catalog/recipes/worktree-flow/gate)"
+    out="$(gofmt -l catalog/recipes/worktree-flow/gate cmd internal ./*.go)"
     if [ -n "$out" ]; then
         echo "unformatted Go files:" >&2
         echo "$out" >&2

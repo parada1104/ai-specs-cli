@@ -162,8 +162,8 @@ func TestEnvScaffoldExampleBytes(t *testing.T) {
 	if stdout != wantStdout {
 		t.Errorf("stdout = %q, want %q", stdout, wantStdout)
 	}
-	// Both required variables have no value in ai-specs.env: sorted warnings
-	// on stderr (the Python twin produces exactly these lines).
+	// Both variables are undeclared-as-optional, hence required: sorted
+	// warnings on stderr (the Python twin produces exactly these lines).
 	wantStderr := "! OPENPROJECT_AUTH has no value in ai-specs.env — run ai-specs configure-recipes\n" +
 		"! TRELLO_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n"
 	if stderr != wantStderr {
@@ -1602,6 +1602,148 @@ func TestWriteHarnessEnvIsOwnerOnly(t *testing.T) {
 	}
 }
 
+// TestWriteHarnessEnvTightensExistingMode pins S4: re-writing an env file that
+// already exists with a looser mode leaves it 0600 and still merges its content.
+func TestWriteHarnessEnvTightensExistingMode(t *testing.T) {
+	t.Parallel()
+	root, _ := newEnvScaffoldWorkspace(t, "cfg-none", "", false)
+	path := HarnessEnvPath(root)
+	if err := os.WriteFile(path, []byte("OLD_KEY=keep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil { // umask may have narrowed it
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(path)
+	t.Logf("mode before: %o", before.Mode().Perm())
+
+	if _, err := WriteHarnessEnv(root, map[string]string{"NEW_KEY": "v"}); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("mode after: %o", fi.Mode().Perm())
+	if got := fi.Mode().Perm(); got != 0o600 {
+		t.Errorf("ai-specs.env mode = %o, want 600", got)
+	}
+	raw, _ := os.ReadFile(path)
+	got := ParseDotenv(string(raw))
+	if got["OLD_KEY"] != "keep" || got["NEW_KEY"] != "v" {
+		t.Errorf("merged content = %v, want OLD_KEY=keep and NEW_KEY=v", got)
+	}
+}
+
+// TestWriteTextFileModeIsAtomic pins that a secrets write never exposes the new
+// bytes through a looser mode. The window itself cannot be observed
+// deterministically, so the test proves its cause is gone: the target is
+// REPLACED by a rename (new inode), and a hard link to the old inode keeps the
+// old bytes and the old 0644 mode — the new contents never entered that inode.
+func TestWriteTextFileModeIsAtomic(t *testing.T) {
+	t.Parallel()
+	for _, seed := range []os.FileMode{0o600, 0o644, 0o640, 0o604, 0o666} {
+		t.Run(strconv.FormatUint(uint64(seed), 8), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "ai-specs.env")
+			alias := filepath.Join(dir, "old-inode")
+			if err := os.WriteFile(path, []byte("OLD=1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, seed); err != nil { // umask may narrow the create
+				t.Fatal(err)
+			}
+			if err := os.Link(path, alias); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.Stat(path)
+
+			if err := writeTextFileMode(path, "NEW=2\n", 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			after, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if os.SameFile(before, after) {
+				t.Error("target kept its inode: the write was in place, not an atomic rename")
+			}
+			if got := after.Mode().Perm(); got != 0o600 {
+				t.Errorf("mode = %o, want 600", got)
+			}
+			if raw, _ := os.ReadFile(path); string(raw) != "NEW=2\n" {
+				t.Errorf("content = %q, want NEW=2", raw)
+			}
+			if raw, _ := os.ReadFile(alias); string(raw) != "OLD=1\n" {
+				t.Errorf("old inode content = %q, want it untouched", raw)
+			}
+			if fi, _ := os.Stat(alias); fi.Mode().Perm() != seed {
+				t.Errorf("old inode mode = %o, want %o", fi.Mode().Perm(), seed)
+			}
+			entries, _ := os.ReadDir(dir)
+			if len(entries) != 2 {
+				t.Errorf("directory holds %d entries, want 2 (no temp file left)", len(entries))
+			}
+		})
+	}
+
+	t.Run("new file", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "ai-specs.env")
+		if err := writeTextFileMode(path, "NEW=2\n", 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("new file stat = %v, %v; want mode 600", fi, err)
+		}
+	})
+
+	t.Run("write error keeps message", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "missing", "ai-specs.env")
+		err := writeTextFileMode(path, "x", 0o600)
+		if err == nil || !strings.HasPrefix(err.Error(), "cannot write "+path+": ") {
+			t.Errorf("err = %v, want prefix %q", err, "cannot write "+path+": ")
+		}
+	})
+}
+
+// A symlinked ai-specs.env (a worktree pointing at the main checkout's file)
+// must stay a link: the rename lands on the resolved target, not on the link.
+func TestWriteHarnessEnvKeepsSymlink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.env")
+	link := filepath.Join(dir, "ai-specs.env")
+	if err := os.WriteFile(real, []byte("OLD=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.env", link); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := WriteHarnessEnv(dir, map[string]string{"NEW": "2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("ai-specs.env lstat = %v, %v; want it to stay a symlink", fi, err)
+	}
+	raw, _ := os.ReadFile(real)
+	if !strings.Contains(string(raw), "NEW=2") {
+		t.Errorf("real.env = %q, want it to receive NEW=2", raw)
+	}
+	if fi, err := os.Stat(real); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("real.env stat = %v, %v; want mode 600", fi, err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 2 {
+		t.Errorf("directory holds %d entries, want 2 (no temp file left)", len(entries))
+	}
+}
+
 // ---------------------------------------------------------------------------
 // U7-3 (S1-S7): the offer's optional scope. nil keeps the aggregate map every
 // pre-U7 caller saw; a non-nil slice restricts collection, prompts and
@@ -1872,4 +2014,60 @@ func TestOfferHarnessEnvScopeGate(t *testing.T) {
 			t.Errorf("aggregate selects = %#v, want OPENPROJECT_AUTH", selects)
 		}
 	})
+}
+
+// envOptionalRecipe is envFixtureRecipe with OPENPROJECT_AUTH declared optional
+// (kept separate: the differential corpus freezes envFixtureRecipe's bytes).
+const envOptionalRecipe = `[recipe]
+id = "opt-fixture"
+name = "Opt Fixture"
+description = "d"
+version = "1.0.0"
+
+[[provides.mcp]]
+id = "optpreset"
+command = "npx"
+env = { TRELLO_TOKEN = "$TRELLO_TOKEN", OPENPROJECT_AUTH = "$OPENPROJECT_AUTH" }
+env_optional = ["OPENPROJECT_AUTH"]
+`
+
+// An optional variable with no value is silent and still listed (labelled
+// optional, with its default) in the example; a required one still warns.
+func TestEnvScaffoldOptionalVariableIsSilent(t *testing.T) {
+	root, home := newEnvScaffoldWorkspace(t, "opt-fixture", envOptionalRecipe, true)
+	rc, _, stderr := runEnvStep(t, root, home)
+	if rc != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
+	}
+	wantStderr := "! TRELLO_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n"
+	if stderr != wantStderr {
+		t.Errorf("stderr =\n%q\nwant\n%q", stderr, wantStderr)
+	}
+	want := envOracleExampleHeader + "\n" +
+		"OPENPROJECT_AUTH=basic  # optional for optpreset (opt-fixture) " + envOracleHelpOpenProject + "\n" +
+		"TRELLO_TOKEN=  # required by optpreset (opt-fixture) " + envOracleHelpTrelloToken + "\n"
+	raw, err := os.ReadFile(filepath.Join(root, "ai-specs.env.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != want {
+		t.Errorf("example bytes =\n%q\nwant\n%q", string(raw), want)
+	}
+}
+
+// The prompt asks only for required variables; a variable one preset leaves
+// optional but another requires stays required.
+func TestEnvScaffoldPromptSkipsOptionalVariables(t *testing.T) {
+	root, home := newEnvScaffoldWorkspace(t, "opt-fixture", envOptionalRecipe, true)
+	var out bytes.Buffer
+	got, err := promptEnvVars(root, home, nil, &scriptedEnvPrompts{confirm: true}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["OPENPROJECT_AUTH"]; ok || len(got) != 1 {
+		t.Errorf("prompted values = %#v, want only TRELLO_TOKEN", got)
+	}
+	if strings.Contains(out.String(), "OPENPROJECT_AUTH —") {
+		t.Errorf("banner lists the optional variable:\n%s", out.String())
+	}
 }

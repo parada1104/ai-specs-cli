@@ -1,0 +1,426 @@
+{
+ "_comment": "Captured once from Python 3.14.7 (tomllib/json stdlib); regenerate only by re-running the original differential against a Python interpreter. Intent: Go Parse must accept exactly what tomllib.loads accepts (and json.dumps can serialise) and yield an equal value; the inputs stay on disk, keyed by path relative to internal/toml. Entries under ../../catalog/ are live product assets whose content changes legitimately, so they freeze the verdict only (no value): do not restore their values.",
+ "cases": {
+  "../../catalog/recipes/bitbucket-pr-flow/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/git-pr-flow/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/gitlab-mr-flow/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/jinna-mcp-recipe/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/mcp-gateway/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/plan-build-flow/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/playwright-mcp/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/playwright-ui-flow/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/session-context/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/tdd-flow/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/trello-mcp-workflow/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/vault-canonical-store/recipe.toml": {
+   "rejected": false
+  },
+  "../../catalog/recipes/worktree-flow/recipe.toml": {
+   "rejected": false
+  },
+  "../../tests/fixtures/recipes/test-cmd-conflict-a/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "provides": {
+     "commands": [
+      {
+       "id": "shared-cmd",
+       "path": "commands/shared.md"
+      }
+     ]
+    },
+    "recipe": {
+     "description": "Declares a conflicting command.",
+     "id": "test-cmd-conflict-a",
+     "name": "Test Cmd Conflict A",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-cmd-conflict-b/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "provides": {
+     "commands": [
+      {
+       "id": "shared-cmd",
+       "path": "commands/shared.md"
+      }
+     ]
+    },
+    "recipe": {
+     "description": "Also declares the same conflicting command.",
+     "id": "test-cmd-conflict-b",
+     "name": "Test Cmd Conflict B",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-conflict-a/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "provides": {
+     "skills": [
+      {
+       "id": "shared-skill",
+       "source": "bundled"
+      }
+     ]
+    },
+    "recipe": {
+     "description": "Declares a conflicting primitive.",
+     "id": "test-conflict-a",
+     "name": "Test Conflict A",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-conflict-b/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "provides": {
+     "skills": [
+      {
+       "id": "shared-skill",
+       "source": "bundled"
+      }
+     ]
+    },
+    "recipe": {
+     "description": "Also declares the same conflicting primitive.",
+     "id": "test-conflict-b",
+     "name": "Test Conflict B",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-fixture/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "provides": {
+     "commands": [
+      {
+       "id": "test-command",
+       "path": "commands/test-command.md"
+      }
+     ],
+     "docs": [
+      {
+       "source": "docs/test-doc.md",
+       "target": "docs/test-doc-output.md"
+      }
+     ],
+     "mcp": [
+      {
+       "args": [
+        "-y",
+        "@test/mcp-server"
+       ],
+       "command": "npx",
+       "id": "test-mcp"
+      }
+     ],
+     "skills": [
+      {
+       "id": "test-skill",
+       "source": "bundled"
+      }
+     ],
+     "templates": [
+      {
+       "condition": "not_exists",
+       "source": "templates/test-template.md",
+       "target": "docs/test-template-output.md"
+      }
+     ]
+    },
+    "recipe": {
+     "author": "ai-specs",
+     "description": "A minimal recipe fixture for integration tests.",
+     "id": "test-fixture",
+     "license": "MIT",
+     "name": "Test Fixture Recipe",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-mcp-conflict-a/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "provides": {
+     "mcp": [
+      {
+       "command": "npx",
+       "id": "shared-mcp"
+      }
+     ]
+    },
+    "recipe": {
+     "description": "Declares a conflicting MCP preset.",
+     "id": "test-mcp-conflict-a",
+     "name": "Test MCP Conflict A",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-mcp-conflict-b/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "provides": {
+     "mcp": [
+      {
+       "command": "npx",
+       "id": "shared-mcp"
+      }
+     ]
+    },
+    "recipe": {
+     "description": "Also declares the same conflicting MCP preset.",
+     "id": "test-mcp-conflict-b",
+     "name": "Test MCP Conflict B",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-tracker-ledger-conflict/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "capabilities": [
+     {
+      "id": "tracker"
+     }
+    ],
+    "recipe": {
+     "description": "Internal fixture declaring the tracker capability to create an ambiguous binding.",
+     "id": "test-tracker-ledger-conflict",
+     "name": "Test Tracker Ledger Conflict",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/recipes/test-tracker-ledger/recipe.toml": {
+   "rejected": false,
+   "value": {
+    "capabilities": [
+     {
+      "id": "tracker"
+     }
+    ],
+    "recipe": {
+     "description": "Internal fixture declaring the tracker capability for witness tests.",
+     "id": "test-tracker-ledger",
+     "name": "Test Tracker Ledger",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "../../tests/fixtures/target-resolve/multi-target/ai-specs/ai-specs.toml": {
+   "rejected": false,
+   "value": {
+    "agents": {
+     "enabled": [
+      "claude"
+     ]
+    },
+    "project": {
+     "name": "fixture-multi",
+     "subrepos": [
+      "packages/a",
+      "packages/a",
+      "./packages/b",
+      ""
+     ]
+    }
+   }
+  },
+  "../../tests/fixtures/target-resolve/root-only/ai-specs/ai-specs.toml": {
+   "rejected": false,
+   "value": {
+    "agents": {
+     "enabled": [
+      "claude"
+     ]
+    },
+    "project": {
+     "name": "fixture-root",
+     "subrepos": []
+    }
+   }
+  },
+  "testdata/01-sections.toml": {
+   "rejected": false,
+   "value": {
+    "agents": {
+     "enabled": [
+      "claude",
+      "cursor"
+     ]
+    },
+    "project": {
+     "enabled": true,
+     "name": "fixture",
+     "ratio": 0.5,
+     "retries": 3,
+     "subrepos": [
+      "packages/a",
+      "packages/b"
+     ]
+    },
+    "recipes": {
+     "worktree-flow": {
+      "config": {
+       "base_branch": "development",
+       "gate_mode": "ask"
+      },
+      "enabled": true
+     }
+    },
+    "title": "ai-specs"
+   }
+  },
+  "testdata/02-strings.toml": {
+   "rejected": false,
+   "value": {
+    "basic": "a\"b\\cé",
+    "deps": {
+     "ids": [
+      "alpha"
+     ],
+     "servers": [
+      {
+       "args": [
+        "-y",
+        "@scope/pkg"
+       ],
+       "name": "one",
+       "nested": {
+        "a": 1,
+        "b": "x",
+        "c": [
+         true,
+         false
+        ]
+       }
+      },
+      {
+       "empty": [],
+       "name": "two"
+      }
+     ]
+    },
+    "literal": "no \\escapes \\here",
+    "literal_multi": "raw \\n text\n",
+    "multi": "line one\nline two continued"
+   }
+  },
+  "testdata/03-numbers-keys.toml": {
+   "rejected": false,
+   "value": {
+    "binary": 10,
+    "dotted": {
+     "key": "leaf",
+     "quoted sub": 2
+    },
+    "exp": 5e+22,
+    "hex": 3735928559,
+    "literal key": "ok",
+    "neg": -17,
+    "neg_exp": -0.02,
+    "octal": 493,
+    "provides": {
+     "templates": [
+      {
+       "meta": {
+        "deep": true
+       },
+       "source": "a.md"
+      },
+      {
+       "source": "b.md"
+      }
+     ]
+    },
+    "quoted key": "ok",
+    "recipes": {
+     "dotted.id": {
+      "enabled": false
+     }
+    },
+    "with_underscores": 1000000
+   }
+  },
+  "testdata/04-crlf.toml": {
+   "rejected": false,
+   "value": {
+    "agents": {
+     "desc": "line one\nline two continued",
+     "enabled": [
+      "claude"
+     ],
+     "literal": "raw \\n text\n"
+    },
+    "deps": {
+     "servers": [
+      {
+       "args": [
+        "-y",
+        "@scope/pkg"
+       ],
+       "name": "one"
+      },
+      {
+       "name": "two",
+       "nested": {
+        "a": 1,
+        "b": "x"
+       }
+      }
+     ]
+    },
+    "project": {
+     "name": "fixture-crlf",
+     "subrepos": [
+      "packages/a",
+      "packages/b"
+     ]
+    },
+    "title": "crlf-fixture"
+   }
+  },
+  "testdata/05-crlf-strings.toml": {
+   "rejected": false,
+   "value": {
+    "project": {
+     "desc": "line one\nline two\n",
+     "joined": "first second",
+     "name": "fixture-crlf-strings",
+     "raw": "kept\nliteral\n"
+    },
+    "title": "crlf-strings"
+   }
+  }
+ },
+ "python": "3.14.7"
+}

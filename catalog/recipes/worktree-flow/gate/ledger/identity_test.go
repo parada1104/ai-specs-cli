@@ -325,61 +325,6 @@ func TestActiveChangeSlugs(t *testing.T) {
 	}
 }
 
-// TestResolveChangeDirMatchesPythonHelper asserts the Go resolution order equals
-// tests/_change_paths.py::change_dir (read-only reference) for the same fixture
-// trees. It is skipped when python3 or the helper is unavailable, so the Go suite
-// stays runnable on its own.
-func TestResolveChangeDirMatchesPythonHelper(t *testing.T) {
-	// The test process runs in the package dir (gate/ledger), so the repo root
-	// is five levels up.
-	helper := filepath.Join("..", "..", "..", "..", "..", "tests", "_change_paths.py")
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 not on PATH")
-	}
-	if _, err := os.Stat(helper); err != nil {
-		t.Skipf("change-path helper not found: %v", err)
-	}
-	helper, err = filepath.Abs(helper)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	trees := []struct {
-		name  string
-		dirs  []string
-		slugs []string
-	}{
-		{"active wins", []string{"changes/slug", "changes/archive/2026-03-03-slug"}, []string{"slug", "absent"}},
-		{"latest dated wins", []string{"changes/archive/2026-01-01-slug", "changes/archive/2026-03-03-slug"}, []string{"slug"}},
-		{"malformed date ignored", []string{"changes/archive/2026-99-99-slug", "changes/archive/2026-01-01-slug"}, []string{"slug"}},
-		{"legacy undated", []string{"changes/archive/slug"}, []string{"slug"}},
-		{"fallback", nil, []string{"absent"}},
-		{"suffix not a slug match", []string{"changes/archive/2026-01-01-other"}, []string{"absent"}},
-	}
-	script := "import sys, pathlib\n" +
-		"sys.path.insert(0, sys.argv[1])\n" +
-		"import _change_paths\n" +
-		"print(_change_paths.change_dir(pathlib.Path(sys.argv[2]), sys.argv[3]))\n"
-
-	for _, tc := range trees {
-		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			for _, rel := range tc.dirs {
-				if err := os.MkdirAll(filepath.Join(root, "openspec", filepath.FromSlash(rel)), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			for _, slug := range tc.slugs {
-				want := ResolveChangeDir(root, slug)
-				out, err := exec.Command(python, "-c", script, filepath.Dir(helper), root, slug).Output()
-				if err != nil {
-					t.Fatalf("python helper: %v", err)
-				}
-				if got := strings.TrimSpace(string(out)); got != want {
-					t.Fatalf("slug %q: go=%q python=%q", slug, want, got)
-				}
-			}
-		})
-	}
-}
+// The Python-helper parity test was deleted: tests/_change_paths.py no longer
+// exists, so it could never measure anything. internal/tracker's
+// TestChangeDirResolutionOrder carries the production resolver.

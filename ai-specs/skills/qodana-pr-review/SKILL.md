@@ -51,8 +51,8 @@ PR mode: only problems introduced by this branch are reported.
 | File | Role |
 |------|------|
 | `scripts/qodana-pr-review.sh` | Resolves CLI + token, ensures baseline, runs PR-mode scan, prints report |
-| `scripts/sarif_new_issues.py` | Reports `baselineState == "new"` results; `--accept` moves selected ones to the baseline |
-| `tests/test_qodana_pr_review_report.py` | Contract tests for the reporter (repo `tests/`) |
+| `sarifnew/` (Go program, `go run`) | Reports `baselineState == "new"` results; `--accept` moves selected ones to the baseline |
+| `internal/blackbox/qodana_pr_review_port_test.go` | Contract tests for the reporter (repo `tests/`) |
 
 ## Flow
 
@@ -83,7 +83,7 @@ PR mode: only problems introduced by this branch are reported.
    - **Fix now** → fix the selected issues, then re-run step 2 to confirm.
    - **Send to baseline** → accept the selected issue numbers:
      ```bash
-     python3 ai-specs/skills/qodana-pr-review/scripts/sarif_new_issues.py \
+     go run ai-specs/skills/qodana-pr-review/sarifnew \
        --accept 2,3 .qodana/results/qodana.sarif.json .qodana/baseline.sarif.json
      ```
      Re-run step 2; accepted issues now count as `UNCHANGED`. Mention them
@@ -118,7 +118,7 @@ Agent → ask_user_question: "¿Qué hacemos con cada issue nuevo?"
 User: arreglar #1, baseline #2
 
 Agent: fixes #1 (handles the error), then
-  python3 .../sarif_new_issues.py --accept 2 .qodana/results/qodana.sarif.json .qodana/baseline.sarif.json
+  go run ai-specs/skills/qodana-pr-review/sarifnew --accept 2 .qodana/results/qodana.sarif.json .qodana/baseline.sarif.json
   re-runs the scan → "0 new issue(s)", commits the fix,
   then (after user OK) gh pr create --base development --head <branch>
 ```
