@@ -399,6 +399,19 @@ func parityMakeWritable(path string) {
 	}
 }
 
+// parityShimPath puts exit-0 stubs for the tools doctor probes (direnv, npx) ahead
+// of the host PATH, so those rows read the same on any machine.
+func parityShimPath(t *testing.T, scratch string) string {
+	t.Helper()
+	dir := filepath.Join(scratch, "shims")
+	mustMkdir(t, dir)
+	for _, tool := range []string{"direnv", "npx"} {
+		WriteFile(t, filepath.Join(dir, tool), "#!/bin/sh\nexit 0\n")
+		parityChmod(t, filepath.Join(dir, tool), 0o755)
+	}
+	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
 func parityRunLeg(t *testing.T, cli string, fx parityFixture, scratch, gateBin string) parityLeg {
 	t.Helper()
 	home := parityStageHome(t, repoRoot, filepath.Join(scratch, "home"))
@@ -406,7 +419,7 @@ func parityRunLeg(t *testing.T, cli string, fx parityFixture, scratch, gateBin s
 	mustMkdir(t, project)
 	fx.setup(t, project)
 	env := []string{
-		"PATH=" + os.Getenv("PATH"),
+		"PATH=" + parityShimPath(t, scratch),
 		"AI_SPECS_NO_NETWORK=1", "AI_SPECS_GATE_OFFLINE=1", "LC_ALL=C", "LANG=C",
 		"HOME=" + filepath.Join(scratch, "user-home"), "TMPDIR=" + scratch, "AI_SPECS_HOME=" + home,
 	}
