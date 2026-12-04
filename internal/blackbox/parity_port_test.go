@@ -163,6 +163,27 @@ func TestParityNormalizations(t *testing.T) {
 	})
 }
 
+func TestParityTreeSymlinkMode(t *testing.T) {
+	delta := func(g, l parityEntry) []string {
+		return parityTreeDelta(map[string]parityEntry{"CLAUDE.md": g}, map[string]parityEntry{"CLAUDE.md": l})
+	}
+	t.Run("symlink_mode_only_difference_is_not_a_delta", func(t *testing.T) {
+		if d := delta(parityEntry{"symlink", "0o755", "AGENTS.md"}, parityEntry{"symlink", "0o777", "AGENTS.md"}); len(d) != 0 {
+			t.Fatalf("unexpected deltas: %v", d)
+		}
+	})
+	t.Run("symlink_target_difference_is_still_a_delta", func(t *testing.T) {
+		if d := delta(parityEntry{"symlink", "0o755", "AGENTS.md"}, parityEntry{"symlink", "0o777", "OTHER.md"}); len(d) == 0 {
+			t.Fatal("target change not reported")
+		}
+	})
+	t.Run("file_mode_difference_is_still_a_delta", func(t *testing.T) {
+		if d := delta(parityEntry{"file", "0o755", "abc"}, parityEntry{"file", "0o777", "abc"}); len(d) == 0 {
+			t.Fatal("file mode change not reported")
+		}
+	})
+}
+
 func TestParityNormalizationRegistryIsJustified(t *testing.T) {
 	seen := map[string]bool{}
 	for _, n := range parityNorms {

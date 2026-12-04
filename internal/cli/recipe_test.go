@@ -649,7 +649,11 @@ func TestRecipeAddDifferentialAgainstShell(t *testing.T) {
 			}
 			proj := filepath.Join(t.TempDir(), "proj")
 			buildRecipeAddFixture(t, tc.fixture, proj)
-			tokens := skillsTokenSet(proj, "<DIR>", home, "<HOME>", root, "<ROOT>")
+			tokens := skillsTokenSet(proj, "<DIR>", home, "<HOME>")
+			// Tokenize <ROOT> only before a slash: a short checkout root (/src in CI) would
+			// otherwise match inside the relative fixture source "t/src". skillsTokenSet is
+			// bypassed for it because EvalSymlinks would re-add the slash-less spelling.
+			tokens = append(tokens, skillsToken{root + "/", "<ROOT>/"})
 			input := tokens.tree(t, proj)
 
 			args := make([]string, 0, len(tc.args))
