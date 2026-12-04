@@ -8,8 +8,9 @@ package gates
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
+	"os/exec"
+	"path"
+	"slices"
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/config"
@@ -45,15 +46,42 @@ func assetSumsRule(root, base string) (sumsFile string, assetRoots []string) {
 	return sumsFile, assetRoots
 }
 
-// inNestedModule reports whether a directory below assetRoot, down to the
-// file's own, holds a go.mod: go:embed excludes nested Go modules, so such a
-// file never reaches the binary and has no digest. It reads the working tree.
-func inNestedModule(repoRoot, assetRoot, path string) bool {
-	if path == assetRoot {
+// baseModuleDirs lists the directories under assetRoot that carry a go.mod in the
+// revision the diff starts from (`git merge-base base HEAD`). The name is compared
+// as a git tree path, so it is case-sensitive on every filesystem, and neither the
+// working tree nor this diff can add one. Any git failure yields no directory, so
+// nothing is exempted.
+func baseModuleDirs(repoRoot, base, assetRoot string) map[string]bool {
+	dirs := map[string]bool{}
+	if strings.HasPrefix(base, "-") {
+		return dirs
+	}
+	mergeBase, err := exec.Command("git", "-C", repoRoot, "merge-base", base, "HEAD").Output()
+	if err != nil {
+		return dirs
+	}
+	tree, err := exec.Command("git", "-C", repoRoot, "ls-tree", "-r", "--name-only", "-z",
+		strings.TrimSpace(string(mergeBase)), "--", assetRoot).Output()
+	if err != nil {
+		return dirs
+	}
+	for _, name := range strings.Split(string(tree), "\x00") {
+		if path.Base(name) == "go.mod" {
+			dirs[path.Dir(name)] = true
+		}
+	}
+	return dirs
+}
+
+// inNestedModule reports whether a directory below assetRoot, down to the file's
+// own, is in moduleDirs: go:embed excludes nested Go modules, so such a file never
+// reaches the binary and has no digest. A path with a `..` segment is never exempt.
+func inNestedModule(moduleDirs map[string]bool, assetRoot, file string) bool {
+	if file == assetRoot || slices.Contains(strings.Split(file, "/"), "..") {
 		return false
 	}
-	for dir := filepath.Dir(path); dir != assetRoot && dir != "."; dir = filepath.Dir(dir) {
-		if _, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(dir), "go.mod")); err == nil {
+	for dir := path.Dir(file); dir != assetRoot && dir != "."; dir = path.Dir(dir) {
+		if moduleDirs[dir] {
 			return true
 		}
 	}
@@ -72,10 +100,26 @@ func assetSumsRefutation(repoRoot, base string, diff []planbuild.DiffEntry, rule
 			return nil
 		}
 	}
+	moduleDirs := map[string]map[string]bool{}
+	for _, assetRoot := range assetRoots {
+		moduleDirs[assetRoot] = baseModuleDirs(repoRoot, base, assetRoot)
+	}
+	// A go.mod the diff adds or deletes changes which files go:embed sees, so it is
+	// an asset change itself and its directory stops being exempt for this diff.
+	for _, entry := range diff {
+		if path.Base(entry.Path) == "go.mod" && entry.Status != "M" {
+			for _, dirs := range moduleDirs {
+				delete(dirs, path.Dir(entry.Path))
+			}
+		}
+	}
 	first, count := firstMatch(diff, func(entry planbuild.DiffEntry) bool {
 		for _, assetRoot := range assetRoots {
 			if entry.Path == assetRoot || strings.HasPrefix(entry.Path, assetRoot+"/") {
-				return !inNestedModule(repoRoot, assetRoot, entry.Path)
+				if path.Base(entry.Path) == "go.mod" && entry.Status != "M" {
+					return true
+				}
+				return !inNestedModule(moduleDirs[assetRoot], assetRoot, entry.Path)
 			}
 		}
 		return false
