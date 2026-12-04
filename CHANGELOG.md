@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.7] — 2026-12-04
+
+### Added
+- Recipes can declare an optional environment variable (`env_optional` on `[[provides.mcp]]`).
+  `ai-specs doctor` no longer warns `missing/empty in ai-specs.env` for it and `configure-recipes`
+  no longer asks for a value.
+- `ai-specs doctor` counts the MCP servers that enabled recipes contribute, and runs the per-agent
+  MCP configuration check for them.
+- `ai-specs doctor` warns `harness-env-perms` when `ai-specs.env` is accessible beyond its owner, and
+  names the `chmod 600` fix without changing the file itself.
+
+### Changed
+- The test suite is Go and shell only. `tests/run.sh` and `tests/validate.sh` no longer invoke Python:
+  the parity corpus runs as a Go runner over the same 70 frozen goldens, the remaining CLI modules
+  (tracker, plan-build, provider recipes, install, upgrade, launcher, hub, behavior) are ported, and
+  the per-package Python oracle drivers are gone.
+- `ai-specs.env` is written atomically: an owner-only temporary file in the same directory is renamed
+  into place, so new values are never reachable through an older, looser mode. A symlinked file stays
+  a symlink and its resolved target receives the contents.
+- `tests/validate.sh` checks `gofmt` across the whole root module, not only the nested gate module.
+- The qodana SARIF filter ships as a small Go program inside the skill instead of a Python script.
+
+### Fixed
+- The worktree gate could be bypassed by four write shapes: `perl -pi`, `perl -i.bak`,
+  `sed -ni`/`--in-place`, and `cp`/`mv`/`install`/`ln` with `-t`.
+- The premerge guardian demanded `bin/SHA256SUMS` for files inside a nested Go module, which
+  `go:embed` cannot embed. It exempts them now, and adding or deleting a `go.mod` under an asset root
+  is itself an asset change.
+- `README.md` no longer claims the test suite is Python.
+
+### Removed
+- The legacy `openspec/` tree and the last Python oracle layers (`tests/parity/`, `tests/behavior/`
+  and the per-package `*_ref.py` drivers).
+
 ## [0.30.6] — 2026-12-03
 
 ### Added
