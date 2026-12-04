@@ -437,3 +437,24 @@ ERROR).
 - **GIVEN** a project with `mode = "openspec"` and a live `openspec/config.yaml`
 - **WHEN** `ai-specs doctor` runs
 - **THEN** no `openspec-residual` finding is reported
+
+### Requirement: Doctor counts MCP servers contributed by recipes
+
+The MCP readiness check SHALL count the servers an enabled recipe contributes,
+not only the project manifest's `[mcp.*]` entries. A project whose only MCP
+servers come from recipes SHALL NOT report `no [mcp.*] entries declared`, and
+the per-agent MCP configuration check SHALL run in that case.
+
+#### Scenario: A recipe-only project is not reported as having no MCP
+
+- **GIVEN** a project whose `ai-specs.toml` declares no `[mcp.*]` table
+- **AND** one enabled recipe declares an MCP server
+- **WHEN** `doctor` runs
+- **THEN** no `mcp` warning claims no entries are declared
+- **AND** the per-agent MCP configuration check reports its result
+
+#### Scenario: A project with neither manifest nor recipe MCP still warns
+
+- **GIVEN** a project with no `[mcp.*]` table and no recipe MCP
+- **WHEN** `doctor` runs
+- **THEN** the `no [mcp.*] entries declared` warning still appears

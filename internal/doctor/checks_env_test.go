@@ -23,6 +23,16 @@ func setNoDirenvOnPath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 }
 
+// writeOwnerOnlyEnv writes ai-specs.env at 0600 so the perms check stays quiet.
+func writeOwnerOnlyEnv(t *testing.T, root, body string) {
+	t.Helper()
+	path := filepath.Join(root, harnessEnvName)
+	writeFile(t, path, body)
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func canonicalEnvrc() string {
 	return "# .envrc — direnv entry for this project\n\n" +
 		managedStart + "\n" + managedBody + "\n" + managedEnd + "\n"
@@ -202,7 +212,7 @@ func TestCheckHarnessEnvLayoutOK(t *testing.T) {
 	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo",
 		"\n[[provides.mcp]]\nid = \"demo-preset\"\nenv = { DEMO_KEY = \"$DEMO_KEY\", DEMO_TOKEN = \"$DEMO_TOKEN\" }\n"))
 	writeFile(t, filepath.Join(root, ".envrc"), canonicalEnvrc())
-	writeFile(t, filepath.Join(root, harnessEnvName), "DEMO_KEY=aaa\nDEMO_TOKEN=bbb\n")
+	writeOwnerOnlyEnv(t, root, "DEMO_KEY=aaa\nDEMO_TOKEN=bbb\n")
 	setDirenvOnPath(t)
 
 	d := New(root, home)
@@ -221,7 +231,7 @@ func TestCheckHarnessEnvLayoutStaleEnvrc(t *testing.T) {
 	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo",
 		"\n[[provides.mcp]]\nid = \"demo-preset\"\nenv = { DEMO_KEY = \"$DEMO_KEY\" }\n"))
 	writeFile(t, filepath.Join(root, ".envrc"), managedStart+"\nold body\n"+managedEnd+"\n")
-	writeFile(t, filepath.Join(root, harnessEnvName), "DEMO_KEY=aaa\n")
+	writeOwnerOnlyEnv(t, root, "DEMO_KEY=aaa\n")
 	setDirenvOnPath(t)
 
 	d := New(root, home)
@@ -242,7 +252,7 @@ func TestCheckHarnessEnvLayoutInvalidValue(t *testing.T) {
 		"\n[[provides.mcp]]\nid = \"demo-preset\"\n"+
 			"env = { DEMO_MODE = \"$DEMO_MODE\" }\nenv_allowed = { DEMO_MODE = [\"on\", \"off\"] }\n"))
 	writeFile(t, filepath.Join(root, ".envrc"), canonicalEnvrc())
-	writeFile(t, filepath.Join(root, harnessEnvName), "DEMO_MODE=maybe\n")
+	writeOwnerOnlyEnv(t, root, "DEMO_MODE=maybe\n")
 	setDirenvOnPath(t)
 
 	d := New(root, home)
@@ -255,4 +265,67 @@ func TestCheckHarnessEnvLayoutInvalidValue(t *testing.T) {
 			"invalid value for DEMO_MODE in ai-specs.env (allowed: on, off)",
 			"run ai-specs configure-recipes to pick a valid value"},
 	})
+}
+
+// S5: a group/other-readable ai-specs.env is warned about with the exact fix,
+// and the check never changes the file's mode.
+func TestCheckHarnessEnvPermsWarnsWithoutFixing(t *testing.T) {
+	root := t.TempDir()
+	writeManifest(t, root, "[project]\nname = \"x\"\n")
+	path := filepath.Join(root, harnessEnvName)
+	writeFile(t, path, "DEMO_KEY=aaa\n")
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := New(root, t.TempDir())
+	d.checkHarnessEnvLayout()
+	assertChecks(t, d, []Check{
+		{WARN, "harness-env-perms", "ai-specs.env is accessible to group/other (mode 644)", "chmod 600 " + harnessEnvPath(d.Root)},
+	})
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("mode after check: %o", fi.Mode().Perm())
+	if got := fi.Mode().Perm(); got != 0o644 {
+		t.Errorf("mode after check = %o, want 644 (doctor must not fix)", got)
+	}
+}
+
+// An owner-only or absent ai-specs.env raises no permissions warning.
+func TestCheckHarnessEnvPermsQuietWhenSafe(t *testing.T) {
+	root := t.TempDir()
+	writeManifest(t, root, "[project]\nname = \"x\"\n")
+	d := New(root, t.TempDir())
+	d.checkHarnessEnvLayout()
+	assertChecks(t, d, []Check{})
+	path := filepath.Join(root, harnessEnvName)
+	writeFile(t, path, "DEMO_KEY=aaa\n")
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.checkHarnessEnvLayout()
+	assertChecks(t, d, []Check{})
+}
+
+// requiredEnvVars follows env_optional: an optional-only variable is not
+// required, one a second preset leaves required stays required.
+func TestRequiredEnvVarsHonoursEnvOptional(t *testing.T) {
+	root := t.TempDir()
+	home := t.TempDir()
+	writeManifest(t, root, "[recipes.demo-a]\nenabled = true\n[recipes.demo-b]\nenabled = true\n")
+	writeCatalogRecipe(t, home, "demo-a", catalogRecipe("demo-a",
+		"\n[[provides.mcp]]\nid = \"preset-a\"\n"+
+			"env = { OPT_ONLY = \"$OPT_ONLY\", SHARED = \"$SHARED\", REQ = \"$REQ\" }\n"+
+			"env_optional = [\"OPT_ONLY\", \"SHARED\"]\n"))
+	writeCatalogRecipe(t, home, "demo-b", catalogRecipe("demo-b",
+		"\n[[provides.mcp]]\nid = \"preset-b\"\nenv = { SHARED = \"$SHARED\" }\n"))
+
+	required := requiredEnvVars(root, home)
+	if required["OPT_ONLY"] || !required["SHARED"] || !required["REQ"] || len(required) != 2 {
+		t.Errorf("requiredEnvVars = %+v, want SHARED and REQ only", required)
+	}
+	if got := collectEnvVars(root, home)["OPT_ONLY"]; got != "optional for preset-a (demo-a)" {
+		t.Errorf("OPT_ONLY purpose = %q", got)
+	}
 }

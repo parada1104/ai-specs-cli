@@ -162,8 +162,8 @@ func TestEnvScaffoldExampleBytes(t *testing.T) {
 	if stdout != wantStdout {
 		t.Errorf("stdout = %q, want %q", stdout, wantStdout)
 	}
-	// Both required variables have no value in ai-specs.env: sorted warnings
-	// on stderr (the Python twin produces exactly these lines).
+	// Both variables are undeclared-as-optional, hence required: sorted
+	// warnings on stderr (the Python twin produces exactly these lines).
 	wantStderr := "! OPENPROJECT_AUTH has no value in ai-specs.env — run ai-specs configure-recipes\n" +
 		"! TRELLO_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n"
 	if stderr != wantStderr {
@@ -1602,6 +1602,39 @@ func TestWriteHarnessEnvIsOwnerOnly(t *testing.T) {
 	}
 }
 
+// TestWriteHarnessEnvTightensExistingMode pins S4: re-writing an env file that
+// already exists with a looser mode leaves it 0600 and still merges its content.
+func TestWriteHarnessEnvTightensExistingMode(t *testing.T) {
+	t.Parallel()
+	root, _ := newEnvScaffoldWorkspace(t, "cfg-none", "", false)
+	path := HarnessEnvPath(root)
+	if err := os.WriteFile(path, []byte("OLD_KEY=keep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil { // umask may have narrowed it
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(path)
+	t.Logf("mode before: %o", before.Mode().Perm())
+
+	if _, err := WriteHarnessEnv(root, map[string]string{"NEW_KEY": "v"}); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("mode after: %o", fi.Mode().Perm())
+	if got := fi.Mode().Perm(); got != 0o600 {
+		t.Errorf("ai-specs.env mode = %o, want 600", got)
+	}
+	raw, _ := os.ReadFile(path)
+	got := ParseDotenv(string(raw))
+	if got["OLD_KEY"] != "keep" || got["NEW_KEY"] != "v" {
+		t.Errorf("merged content = %v, want OLD_KEY=keep and NEW_KEY=v", got)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // U7-3 (S1-S7): the offer's optional scope. nil keeps the aggregate map every
 // pre-U7 caller saw; a non-nil slice restricts collection, prompts and
@@ -1872,4 +1905,60 @@ func TestOfferHarnessEnvScopeGate(t *testing.T) {
 			t.Errorf("aggregate selects = %#v, want OPENPROJECT_AUTH", selects)
 		}
 	})
+}
+
+// envOptionalRecipe is envFixtureRecipe with OPENPROJECT_AUTH declared optional
+// (kept separate: the differential corpus freezes envFixtureRecipe's bytes).
+const envOptionalRecipe = `[recipe]
+id = "opt-fixture"
+name = "Opt Fixture"
+description = "d"
+version = "1.0.0"
+
+[[provides.mcp]]
+id = "optpreset"
+command = "npx"
+env = { TRELLO_TOKEN = "$TRELLO_TOKEN", OPENPROJECT_AUTH = "$OPENPROJECT_AUTH" }
+env_optional = ["OPENPROJECT_AUTH"]
+`
+
+// An optional variable with no value is silent and still listed (labelled
+// optional, with its default) in the example; a required one still warns.
+func TestEnvScaffoldOptionalVariableIsSilent(t *testing.T) {
+	root, home := newEnvScaffoldWorkspace(t, "opt-fixture", envOptionalRecipe, true)
+	rc, _, stderr := runEnvStep(t, root, home)
+	if rc != 0 {
+		t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
+	}
+	wantStderr := "! TRELLO_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n"
+	if stderr != wantStderr {
+		t.Errorf("stderr =\n%q\nwant\n%q", stderr, wantStderr)
+	}
+	want := envOracleExampleHeader + "\n" +
+		"OPENPROJECT_AUTH=basic  # optional for optpreset (opt-fixture) " + envOracleHelpOpenProject + "\n" +
+		"TRELLO_TOKEN=  # required by optpreset (opt-fixture) " + envOracleHelpTrelloToken + "\n"
+	raw, err := os.ReadFile(filepath.Join(root, "ai-specs.env.example"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != want {
+		t.Errorf("example bytes =\n%q\nwant\n%q", string(raw), want)
+	}
+}
+
+// The prompt asks only for required variables; a variable one preset leaves
+// optional but another requires stays required.
+func TestEnvScaffoldPromptSkipsOptionalVariables(t *testing.T) {
+	root, home := newEnvScaffoldWorkspace(t, "opt-fixture", envOptionalRecipe, true)
+	var out bytes.Buffer
+	got, err := promptEnvVars(root, home, nil, &scriptedEnvPrompts{confirm: true}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["OPENPROJECT_AUTH"]; ok || len(got) != 1 {
+		t.Errorf("prompted values = %#v, want only TRELLO_TOKEN", got)
+	}
+	if strings.Contains(out.String(), "OPENPROJECT_AUTH —") {
+		t.Errorf("banner lists the optional variable:\n%s", out.String())
+	}
 }

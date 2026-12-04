@@ -45,6 +45,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"ai-specs.dev/ai-specs/internal/schema"
 )
 
 const (
@@ -203,6 +205,8 @@ type mcpEnvDeclaration struct {
 	declared     map[string]string
 	allowedKeys  []string
 	allowed      map[string][]string
+	// optional marks the referenced variables the preset lists in env_optional.
+	optional map[string]bool
 }
 
 // mcpEnvDeclarations mirrors env_scaffold._mcp_env_declarations over the
@@ -253,6 +257,8 @@ func mcpEnvDeclarations(projectRoot, home string, recipeIDs []string) []mcpEnvDe
 				continue
 			}
 			declared := map[string]string{}
+			optional := map[string]bool{}
+			optionalRaw, _ := preset.config.get("env_optional")
 			var declaredKeys []string
 			for _, key := range envObj.keys {
 				value, _ := envObj.get(key)
@@ -265,6 +271,7 @@ func mcpEnvDeclarations(projectRoot, home string, recipeIDs []string) []mcpEnvDe
 					continue
 				}
 				declared[key] = match[1]
+				optional[match[1]] = schema.EnvOptional(optionalRaw, match[1])
 				declaredKeys = append(declaredKeys, key)
 			}
 			if len(declared) == 0 {
@@ -305,6 +312,7 @@ func mcpEnvDeclarations(projectRoot, home string, recipeIDs []string) []mcpEnvDe
 				declared:     declared,
 				allowedKeys:  allowedKeys,
 				allowed:      allowed,
+				optional:     optional,
 			})
 		}
 	}
@@ -317,6 +325,26 @@ func mcpEnvDeclarations(projectRoot, home string, recipeIDs []string) []mcpEnvDe
 type envVarEntry struct {
 	name    string
 	purpose string
+	// optional is true only when every declaring preset lists the variable in
+	// env_optional; one required declaration makes it required.
+	optional bool
+}
+
+const (
+	purposeRequired = "required by "
+	purposeOptional = "optional for "
+)
+
+// requiredEnvEntries keeps the entries the user must supply: the only ones
+// the prompt asks for and the missing-value warning names.
+func requiredEnvEntries(entries []envVarEntry) []envVarEntry {
+	var out []envVarEntry
+	for _, entry := range entries {
+		if !entry.optional {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 func collectEnvVarsInOrder(projectRoot, home string, recipeIDs []string) []envVarEntry {
@@ -325,12 +353,20 @@ func collectEnvVarsInOrder(projectRoot, home string, recipeIDs []string) []envVa
 	for _, decl := range mcpEnvDeclarations(projectRoot, home, recipeIDs) {
 		for _, key := range decl.declaredKeys {
 			variable := decl.declared[key]
-			purpose := "required by " + decl.presetID + " (" + decl.recipeID + ")"
+			verb, optional := purposeRequired, decl.optional[variable]
+			if optional {
+				verb = purposeOptional
+			}
+			purpose := verb + decl.presetID + " (" + decl.recipeID + ")"
 			i, seen := index[variable]
 			if !seen {
 				index[variable] = len(ordered)
-				ordered = append(ordered, envVarEntry{name: variable, purpose: purpose})
+				ordered = append(ordered, envVarEntry{name: variable, purpose: purpose, optional: optional})
 				continue
+			}
+			if ordered[i].optional && !optional {
+				ordered[i].optional = false
+				ordered[i].purpose = purposeRequired + strings.TrimPrefix(ordered[i].purpose, purposeOptional)
 			}
 			if !strings.Contains(ordered[i].purpose, decl.recipeID) {
 				ordered[i].purpose += "; also " + decl.presetID + " (" + decl.recipeID + ")"
@@ -374,12 +410,12 @@ func collectEnvAllowed(projectRoot, home string, recipeIDs []string) map[string]
 // missingRequiredValues mirrors env_scaffold.missing_required_values (:266):
 // the required MCP env vars with no non-empty value in ai-specs.env, sorted.
 func missingRequiredValues(projectRoot, home string) []string {
-	required := CollectEnvVars(projectRoot, home, nil)
+	required := requiredEnvEntries(collectEnvVarsInOrder(projectRoot, home, nil))
 	configured := LoadHarnessEnv(projectRoot)
 	var missing []string
-	for variable := range required {
-		if strings.TrimSpace(configured[variable]) == "" {
-			missing = append(missing, variable)
+	for _, entry := range required {
+		if strings.TrimSpace(configured[entry.name]) == "" {
+			missing = append(missing, entry.name)
 		}
 	}
 	sort.Strings(missing)
@@ -560,6 +596,14 @@ func writeTextFileMode(path, text string, perm os.FileMode) error {
 	if err := os.WriteFile(path, []byte(text), perm); err != nil {
 		return fmt.Errorf("cannot write %s: %w", path, err)
 	}
+	// os.WriteFile applies perm only on creation; tighten a pre-existing file.
+	if perm != 0o666 {
+		if fi, err := os.Stat(path); err == nil && fi.Mode().Perm() != perm {
+			if err := os.Chmod(path, perm); err != nil {
+				return fmt.Errorf("cannot chmod %s: %w", path, err)
+			}
+		}
+	}
 	return nil
 }
 
@@ -632,7 +676,7 @@ type EnvOfferPrompts interface {
 // belongs to. Answers come back verbatim; the never-wipe rule lives in
 // write_env's blank check, not in the prompt.
 func promptEnvVars(projectRoot, home string, recipeIDs []string, prompts EnvOfferPrompts, stdout io.Writer) (map[string]string, error) {
-	varsMap := collectEnvVarsInOrder(projectRoot, home, recipeIDs)
+	varsMap := requiredEnvEntries(collectEnvVarsInOrder(projectRoot, home, recipeIDs))
 	if len(varsMap) == 0 {
 		return map[string]string{}, nil
 	}
@@ -777,7 +821,7 @@ func WriteHarnessEnv(projectRoot string, varValues map[string]string) (string, e
 	// world-readable on a shared machine; the port creates it 0600 instead. This
 	// is a deliberate divergence in the SAFER direction — no other byte and no
 	// other file changes — and the mode is pinned by a test. An existing file
-	// keeps the mode it already has (os.WriteFile does not chmod it).
+	// with a looser mode is tightened to 0600 by writeTextFileMode.
 	if err := writeTextFileMode(target, formatDotenv(merged, header), 0o600); err != nil {
 		return "", err
 	}
@@ -960,7 +1004,7 @@ func OfferHarnessEnv(projectRoot, home string, recipeIDs []string, prompts EnvOf
 		fmt.Fprintf(stdout, "Legacy harness env migration skipped: %v\n", err)
 	}
 
-	if len(CollectEnvVars(root, home, recipeIDs)) == 0 {
+	if len(requiredEnvEntries(collectEnvVarsInOrder(root, home, recipeIDs))) == 0 {
 		return
 	}
 

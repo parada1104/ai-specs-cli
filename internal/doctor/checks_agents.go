@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 
+	"ai-specs.dev/ai-specs/internal/deps"
+	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
@@ -14,7 +16,8 @@ import (
 // checkEnabledAgents is doctor._check_enabled_agents.
 //
 // Order is frozen: the `mcp` WARN (only when the manifest declares no
-// [mcp.*] entries), then `agents`, then per enabled agent in manifest order.
+// [mcp.*] entries and no enabled recipe contributes an MCP preset), then
+// `agents`, then per enabled agent in manifest order.
 func (d *Doctor) checkEnabledAgents() {
 	data := d.manifestData()
 	var agents *toml.Table
@@ -28,7 +31,7 @@ func (d *Doctor) checkEnabledAgents() {
 		}
 	}
 
-	mcpCount := mcpServerCount(data)
+	mcpCount := mcpServerCount(data) + d.recipeMcpCount(data)
 	if mcpCount == 0 {
 		d.add(WARN, "mcp", "no [mcp.*] entries declared",
 			"add MCP servers to ai-specs.toml if needed")
@@ -69,6 +72,52 @@ func mcpServerCount(data *toml.Table) int {
 		return 0
 	}
 	return len(mcp.Keys())
+}
+
+// recipeMcpCount counts the [[provides.mcp]] presets of enabled recipes read
+// from the catalog that sync would render: a preset whose command is the
+// "{dep:jinna}" marker counts only when that provider resolves (sync omits it
+// otherwise, so no per-agent file exists).
+func (d *Doctor) recipeMcpCount(data *toml.Table) int {
+	if data == nil {
+		return 0
+	}
+	recipes, ok := data.Table("recipes")
+	if !ok || recipes == nil {
+		return 0
+	}
+	count := 0
+	for _, id := range recipes.Keys() {
+		entry, ok := recipes.Table(id)
+		if !ok {
+			continue
+		}
+		if enabled, isBool := entry.Bool("enabled"); !isBool || !enabled {
+			continue
+		}
+		if recipe, err := readCatalogRecipe(d.Home, id); err == nil {
+			for _, preset := range recipe.MCP {
+				if d.presetRenders(recipe, preset) {
+					count++
+				}
+			}
+		}
+	}
+	return count
+}
+
+// presetRenders mirrors sync's provider-marker rule: an unresolved or
+// undeclared jinna provider drops the server.
+func (d *Doctor) presetRenders(recipe *schema.Recipe, preset *schema.McpPreset) bool {
+	if cmd, _ := preset.Config["command"].(string); cmd != "{dep:jinna}" {
+		return true
+	}
+	for _, dep := range recipe.CliDeps {
+		if dep.Binary == "jinna" {
+			return deps.CheckOne(dep, recipe.ID, d.Home).OK
+		}
+	}
+	return false
 }
 
 // checkAgentOutputs is doctor._check_agent_outputs: instructions symlink,
