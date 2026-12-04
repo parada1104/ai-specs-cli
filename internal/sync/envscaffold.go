@@ -591,18 +591,51 @@ func writeTextFile(path, text string) error {
 }
 
 // writeTextFileMode is writeTextFile with an explicit mode, for the one file
-// that holds secrets: ai-specs.env.
+// that holds secrets: ai-specs.env. Any perm other than 0666 is written
+// atomically: a 0600 temp file in the same directory is renamed over the
+// target, so the new bytes are never reachable through a looser mode.
 func writeTextFileMode(path, text string, perm os.FileMode) error {
-	if err := os.WriteFile(path, []byte(text), perm); err != nil {
+	if perm == 0o666 {
+		if err := os.WriteFile(path, []byte(text), perm); err != nil {
+			return fmt.Errorf("cannot write %s: %w", path, err)
+		}
+		return nil
+	}
+	// A symlink stays a link: rename onto its resolved target. A dangling link
+	// fails to resolve and keeps today's behaviour (a regular file replaces it).
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	// CreateTemp opens the file 0600; chmod below covers a stricter perm only.
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
 		return fmt.Errorf("cannot write %s: %w", path, err)
 	}
-	// os.WriteFile applies perm only on creation; tighten a pre-existing file.
-	if perm != 0o666 {
-		if fi, err := os.Stat(path); err == nil && fi.Mode().Perm() != perm {
-			if err := os.Chmod(path, perm); err != nil {
-				return fmt.Errorf("cannot chmod %s: %w", path, err)
-			}
+	tmpName := tmp.Name()
+	fail := func(err error) error {
+		tmp.Close()
+		os.Remove(tmpName)
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	if _, err := tmp.WriteString(text); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fail(err)
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return fmt.Errorf("cannot write %s: %w", path, err)
+	}
+	if perm != 0o600 {
+		if err := os.Chmod(tmpName, perm); err != nil {
+			os.Remove(tmpName)
+			return fmt.Errorf("cannot chmod %s: %w", path, err)
 		}
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		os.Remove(tmpName)
+		return fmt.Errorf("cannot write %s: %w", path, err)
 	}
 	return nil
 }

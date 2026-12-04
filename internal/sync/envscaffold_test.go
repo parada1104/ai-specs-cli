@@ -1635,6 +1635,115 @@ func TestWriteHarnessEnvTightensExistingMode(t *testing.T) {
 	}
 }
 
+// TestWriteTextFileModeIsAtomic pins that a secrets write never exposes the new
+// bytes through a looser mode. The window itself cannot be observed
+// deterministically, so the test proves its cause is gone: the target is
+// REPLACED by a rename (new inode), and a hard link to the old inode keeps the
+// old bytes and the old 0644 mode — the new contents never entered that inode.
+func TestWriteTextFileModeIsAtomic(t *testing.T) {
+	t.Parallel()
+	for _, seed := range []os.FileMode{0o600, 0o644, 0o640, 0o604, 0o666} {
+		t.Run(strconv.FormatUint(uint64(seed), 8), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "ai-specs.env")
+			alias := filepath.Join(dir, "old-inode")
+			if err := os.WriteFile(path, []byte("OLD=1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, seed); err != nil { // umask may narrow the create
+				t.Fatal(err)
+			}
+			if err := os.Link(path, alias); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.Stat(path)
+
+			if err := writeTextFileMode(path, "NEW=2\n", 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			after, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if os.SameFile(before, after) {
+				t.Error("target kept its inode: the write was in place, not an atomic rename")
+			}
+			if got := after.Mode().Perm(); got != 0o600 {
+				t.Errorf("mode = %o, want 600", got)
+			}
+			if raw, _ := os.ReadFile(path); string(raw) != "NEW=2\n" {
+				t.Errorf("content = %q, want NEW=2", raw)
+			}
+			if raw, _ := os.ReadFile(alias); string(raw) != "OLD=1\n" {
+				t.Errorf("old inode content = %q, want it untouched", raw)
+			}
+			if fi, _ := os.Stat(alias); fi.Mode().Perm() != seed {
+				t.Errorf("old inode mode = %o, want %o", fi.Mode().Perm(), seed)
+			}
+			entries, _ := os.ReadDir(dir)
+			if len(entries) != 2 {
+				t.Errorf("directory holds %d entries, want 2 (no temp file left)", len(entries))
+			}
+		})
+	}
+
+	t.Run("new file", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "ai-specs.env")
+		if err := writeTextFileMode(path, "NEW=2\n", 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("new file stat = %v, %v; want mode 600", fi, err)
+		}
+	})
+
+	t.Run("write error keeps message", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "missing", "ai-specs.env")
+		err := writeTextFileMode(path, "x", 0o600)
+		if err == nil || !strings.HasPrefix(err.Error(), "cannot write "+path+": ") {
+			t.Errorf("err = %v, want prefix %q", err, "cannot write "+path+": ")
+		}
+	})
+}
+
+// A symlinked ai-specs.env (a worktree pointing at the main checkout's file)
+// must stay a link: the rename lands on the resolved target, not on the link.
+func TestWriteHarnessEnvKeepsSymlink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.env")
+	link := filepath.Join(dir, "ai-specs.env")
+	if err := os.WriteFile(real, []byte("OLD=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.env", link); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := WriteHarnessEnv(dir, map[string]string{"NEW": "2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("ai-specs.env lstat = %v, %v; want it to stay a symlink", fi, err)
+	}
+	raw, _ := os.ReadFile(real)
+	if !strings.Contains(string(raw), "NEW=2") {
+		t.Errorf("real.env = %q, want it to receive NEW=2", raw)
+	}
+	if fi, err := os.Stat(real); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("real.env stat = %v, %v; want mode 600", fi, err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 2 {
+		t.Errorf("directory holds %d entries, want 2 (no temp file left)", len(entries))
+	}
+}
+
 // ---------------------------------------------------------------------------
 // U7-3 (S1-S7): the offer's optional scope. nil keeps the aggregate map every
 // pre-U7 caller saw; a non-nil slice restricts collection, prompts and
