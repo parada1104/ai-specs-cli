@@ -19,10 +19,10 @@ const ArchiveManifestName = "archived.md"
 
 // ArchiveDomain is one canonical domain a change promoted into.
 type ArchiveDomain struct {
-	Domain     string
-	Promotion  string
-	Modified   []string
-	Removed    []string
+	Domain    string
+	Promotion string
+	Modified  []string
+	Removed   []string
 }
 
 // ArchiveManifest is the whole record: the change, its date, the promotion

@@ -34,7 +34,7 @@ check shell-syntax bash -n bin/ai-specs tests/*.sh
 
 gofmt_clean() {
     local out
-    out="$(gofmt -l catalog/recipes/worktree-flow/gate)"
+    out="$(gofmt -l catalog/recipes/worktree-flow/gate cmd internal ./*.go)"
     if [ -n "$out" ]; then
         echo "unformatted Go files:" >&2
         echo "$out" >&2
