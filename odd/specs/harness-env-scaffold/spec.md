@@ -188,3 +188,52 @@ Failures MUST NOT abort recipe configuration.
 - **THEN** configuration MUST still complete
 - **AND** the user MUST see non-fatal guidance to install/allow direnv
 - **AND** no install MUST be offered or attempted
+
+### Requirement: Optional recipe variables never demand a value
+
+A recipe environment variable declared optional SHALL NOT be demanded by
+`configure-recipes` and SHALL NOT produce a `missing/empty in ai-specs.env`
+warning from `doctor` when it has no value. Optionality SHALL be declared in the
+recipe, not inferred from prose, and SHALL apply to any optional variable, never
+to a named one. The declaration SHALL be one authoritative predicate used by
+both the env scaffold and the doctor checks.
+
+#### Scenario: An optional variable with no value is silent
+
+- **GIVEN** an enabled recipe declaring a variable optional with a default
+- **AND** `ai-specs.env` carries no value for it
+- **WHEN** `doctor` runs
+- **THEN** no `harness-env` warning names that variable
+- **AND** `configure-recipes` does not prompt for it
+
+#### Scenario: A required variable still warns
+
+- **GIVEN** the same recipe also declaring a required variable
+- **AND** `ai-specs.env` carries no value for it
+- **WHEN** `doctor` runs
+- **THEN** the warning names that variable and not the optional one
+
+### Requirement: The env file is owner-only on every write
+
+Every write path to `ai-specs.env` — `configure-recipes`, `recipe add`, the init
+wizard, `gateway up` and the legacy migration — SHALL leave the file at `0600`,
+including when it already existed with looser permissions.
+
+#### Scenario: An existing world-readable env file is tightened
+
+- **GIVEN** `ai-specs.env` exists with mode `0644`
+- **WHEN** any write path rewrites it
+- **THEN** its mode is `0600` afterwards
+
+### Requirement: Doctor reports a loose env file without changing it
+
+`doctor` SHALL warn when an existing `ai-specs.env` is accessible beyond its
+owner, SHALL name the exact fix (`chmod 600`), and SHALL NOT change the file's
+permissions itself.
+
+#### Scenario: Doctor names the fix and leaves the file alone
+
+- **GIVEN** `ai-specs.env` exists with mode `0644`
+- **WHEN** `doctor` runs
+- **THEN** a warning names the path and `chmod 600`
+- **AND** the file's mode is still `0644` afterwards
