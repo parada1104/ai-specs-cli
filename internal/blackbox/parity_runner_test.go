@@ -540,6 +540,16 @@ func parityLoadGolden(dir, fixture, mode string) (parityLeg, error) {
 
 // ── Comparison ───────────────────────────────────────────────────────────
 
+// parityNormEntry drops the permission bits of a symlink on both sides: they
+// are a platform artefact (Linux reports 0777, Darwin 0755). Kind and target
+// stay compared; regular files and dirs keep their mode.
+func parityNormEntry(e parityEntry) parityEntry {
+	if e.kind == "symlink" {
+		e.mode = ""
+	}
+	return e
+}
+
 func parityTreeDelta(golden, live map[string]parityEntry) []string {
 	rels := map[string]bool{}
 	for rel := range golden {
@@ -555,8 +565,13 @@ func parityTreeDelta(golden, live map[string]parityEntry) []string {
 	sort.Strings(sorted)
 	var lines []string
 	for _, rel := range sorted {
+		// .git is fixture scaffolding (layout depends on the git binary); the CLI never writes it.
+		if rel == ".git" || strings.HasPrefix(rel, ".git/") {
+			continue
+		}
 		a, inA := golden[rel]
 		b, inB := live[rel]
+		a, b = parityNormEntry(a), parityNormEntry(b)
 		switch {
 		case !inA:
 			lines = append(lines, fmt.Sprintf("    live extra path: %s -> %v", rel, b))
