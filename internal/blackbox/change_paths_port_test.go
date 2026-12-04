@@ -56,23 +56,13 @@ func TestChangePathsPortGuardAcceptsACleanArtifact(t *testing.T) {
 	}
 }
 
-// The target is found wherever the change lives (active or archived), so restoring the
-// folder does not redden the suite.
+// The real archived artifact, kept in testdata, resolves and is clean.
 func TestChangePathsPortRealBitbucketArtifactResolvesAndIsClean(t *testing.T) {
-	changes := filepath.Join(repoRoot, "openspec", "changes")
-	candidates := []string{filepath.Join(changes, changePathsSlug, "apply-progress.md")}
-	archived, err := filepath.Glob(filepath.Join(changes, "archive", "*"+changePathsSlug, "apply-progress.md"))
-	if err != nil {
+	path := filepath.Join("testdata", changePathsSlug+"-apply-progress.md")
+	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
-	candidates = append(candidates, archived...)
-	for _, path := range candidates {
-		if _, err := os.Stat(path); err == nil {
-			if err := checkApplyProgress(path); err != nil {
-				t.Fatal(err)
-			}
-			return
-		}
+	if err := checkApplyProgress(path); err != nil {
+		t.Fatal(err)
 	}
-	t.Fatalf("missing apply-progress.md for %s under %s", changePathsSlug, changes)
 }

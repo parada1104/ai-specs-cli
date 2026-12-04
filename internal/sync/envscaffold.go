@@ -735,7 +735,7 @@ func isSecretVar(variable string) bool {
 // existing ai-specs.env and write it with the Python's header and formatDotenv's
 // sorted, quoted lines. The merge never destroys: a blank/whitespace answer is
 // skipped, so a re-prompt with Enter cannot wipe a non-empty secret (the file's
-// own docstring rule, pinned by tests/test_env_scaffold.py); a non-blank answer
+// own docstring rule, pinned by envscaffold_test.go); a non-blank answer
 // replaces the previous value — that is the re-prompt that UPDATES a secret;
 // every other existing key keeps its own value. The project-root .env is never
 // touched: only ai-specs.env is written.

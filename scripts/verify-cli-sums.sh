@@ -16,7 +16,7 @@
 # committed digests?
 #
 # It is a SIBLING of scripts/verify-gate-sums.sh, not a parameter added to it:
-# that script is pinned by a test (tests/test_worktree_gate_release_phase4.py)
+# that script is pinned by a test (internal/blackbox/worktree_gate_config_port_test.go)
 # and by the gate's release documents, and its two-argument contract is not worth
 # churning for an asset prefix. The shared logic is the handful of lines below.
 #

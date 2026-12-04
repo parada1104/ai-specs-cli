@@ -3,11 +3,9 @@ package toml
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -18,10 +16,31 @@ import (
 
 // --- Differential harness -------------------------------------------------
 //
-// Byte-identity of parsed values is checked against python3 stdlib tomllib:
-// both sides are marshaled to JSON and compared after a JSON round-trip.
+// Byte-identity of parsed values is checked against goldens frozen from
+// Python's stdlib tomllib (see each golden's "python" field): the Go side is
+// marshaled to JSON and compared after a JSON round-trip.
 
-const pyDiffScript = `import sys,json,tomllib; d=tomllib.loads(sys.stdin.read()); print(json.dumps(d, sort_keys=True))`
+// loadGolden reads a versioned golden and fails when it is missing, unparsable
+// or lacks its Python provenance; there is no skip path.
+func loadGolden(t *testing.T, name string, into any) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatalf("golden %s: %v", name, err)
+	}
+	var head struct {
+		Python string `json:"python"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		t.Fatalf("golden %s unparsable: %v", name, err)
+	}
+	if head.Python == "" {
+		t.Fatalf("golden %s has no python provenance", name)
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		t.Fatalf("golden %s unparsable: %v", name, err)
+	}
+}
 
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
@@ -32,19 +51,6 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatalf("json encode: %v", err)
 	}
 	return buf.Bytes()
-}
-
-func pyParse(t *testing.T, data []byte) (stdout string, err error) {
-	t.Helper()
-	cmd := exec.Command("python3", "-c", pyDiffScript)
-	cmd.Stdin = bytes.NewReader(data)
-	var out, stderr bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &stderr
-	if cmdErr := cmd.Run(); cmdErr != nil {
-		return "", fmt.Errorf("python3 tomllib: %v: %s", cmdErr, strings.TrimSpace(stderr.String()))
-	}
-	return strings.TrimSpace(out.String()), nil
 }
 
 func diffCases(t *testing.T) []struct{ name, path string } {
@@ -79,27 +85,47 @@ func diffCases(t *testing.T) []struct{ name, path string } {
 }
 
 func TestParseDifferentialCorpus(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skipf("python3 not available: %v", err)
+	var golden struct {
+		Cases map[string]struct {
+			Rejected bool            `json:"rejected"`
+			Error    string          `json:"error"`
+			Value    json.RawMessage `json:"value"`
+		} `json:"cases"`
 	}
+	loadGolden(t, "parse_corpus_golden.json", &golden)
 	cases := diffCases(t)
 	if len(cases) < 3 {
 		t.Fatalf("expected at least the 3 testdata corpus files, got %d", len(cases))
 	}
+	onDisk := map[string]bool{}
+	for _, c := range cases {
+		onDisk[c.path] = true
+		if _, ok := golden.Cases[c.path]; !ok {
+			t.Errorf("corpus file %s has no golden entry", c.path)
+		}
+	}
+	for path := range golden.Cases {
+		if !onDisk[path] {
+			t.Errorf("golden entry %s has no corpus file", path)
+		}
+	}
 	for _, c := range cases {
 		c := c
+		g, ok := golden.Cases[c.path]
+		if !ok {
+			continue
+		}
 		t.Run(c.name, func(t *testing.T) {
 			data, err := os.ReadFile(c.path)
 			if err != nil {
 				t.Fatalf("read %s: %v", c.path, err)
 			}
-			pyOut, pyErr := pyParse(t, data)
 			table, goErr := Parse(data)
 
-			if pyErr != nil {
+			if g.Rejected {
 				// Invalid TOML: the Go parser must refuse it too.
 				if goErr == nil {
-					t.Fatalf("python3 tomllib rejected %s (%v) but Go Parse accepted it", c.path, pyErr)
+					t.Fatalf("python tomllib rejected %s (%s) but Go Parse accepted it", c.path, g.Error)
 				}
 				return
 			}
@@ -107,16 +133,27 @@ func TestParseDifferentialCorpus(t *testing.T) {
 				t.Fatalf("Go Parse failed on %s: %v", c.path, goErr)
 			}
 
+			if strings.HasPrefix(c.path, "../../catalog/") {
+				// Live product asset: only the accepted verdict is frozen.
+				if len(g.Value) != 0 {
+					t.Fatalf("golden entry %s must freeze the verdict only, found a value", c.path)
+				}
+				return
+			}
+			if len(g.Value) == 0 {
+				t.Fatalf("golden entry %s has no frozen value", c.path)
+			}
 			var want, got any
-			if err := json.Unmarshal([]byte(pyOut), &want); err != nil {
-				t.Fatalf("unmarshal python side: %v", err)
+			if err := json.Unmarshal(g.Value, &want); err != nil {
+				t.Fatalf("unmarshal golden side: %v", err)
 			}
 			if err := json.Unmarshal(mustJSON(t, table.Any()), &got); err != nil {
 				t.Fatalf("unmarshal go side: %v", err)
 			}
 			if !reflect.DeepEqual(got, want) {
 				gj, _ := json.Marshal(got)
-				t.Fatalf("value mismatch for %s\ngo:     %s\npython: %s", c.path, gj, pyOut)
+				wj, _ := json.Marshal(want)
+				t.Fatalf("value mismatch for %s\ngo:     %s\npython: %s", c.path, gj, wj)
 			}
 		})
 	}
@@ -279,15 +316,17 @@ func TestParseDateTimes(t *testing.T) {
 	}
 }
 
-const pyDateTimeScript = `import sys,json,tomllib; v=tomllib.loads(sys.stdin.read())["a"]; print(json.dumps([repr(v), str(v)]))`
-
-// TestDateTimePythonParity pins PyRepr/PyStr against the real tomllib objects:
-// every datetime/date/time literal is read by both readers and the Go repr/str
-// match CPython's exactly.
+// TestDateTimePythonParity pins PyRepr/PyStr against the repr/str of the real
+// tomllib objects frozen in datetime_golden.json: every datetime/date/time
+// literal is read by the Go parser and the Go repr/str match CPython's exactly.
 func TestDateTimePythonParity(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skipf("python3 not available: %v", err)
+	var golden struct {
+		Cases map[string]struct {
+			Repr string `json:"repr"`
+			Str  string `json:"str"`
+		} `json:"cases"`
 	}
+	loadGolden(t, "datetime_golden.json", &golden)
 	literals := []string{
 		"1979-05-27T07:32:00Z",
 		"1979-05-27T07:32:00",
@@ -299,8 +338,15 @@ func TestDateTimePythonParity(t *testing.T) {
 		"07:32:00",
 		"07:32:00.123456789",
 	}
+	if len(golden.Cases) != len(literals) {
+		t.Fatalf("golden has %d cases, test has %d literals", len(golden.Cases), len(literals))
+	}
 	for _, lit := range literals {
 		t.Run(lit, func(t *testing.T) {
+			want, ok := golden.Cases[lit]
+			if !ok {
+				t.Fatalf("no golden entry for %q", lit)
+			}
 			doc := "a = " + lit + "\n"
 			root, err := Parse([]byte(doc))
 			if err != nil {
@@ -311,21 +357,11 @@ func TestDateTimePythonParity(t *testing.T) {
 			if !isDT {
 				t.Fatalf("a = %T, want DateTime", got)
 			}
-			cmd := exec.Command("python3", "-c", pyDateTimeScript)
-			cmd.Stdin = strings.NewReader(doc)
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("python3: %v", err)
+			if got := dt.PyRepr(); got != want.Repr {
+				t.Fatalf("PyRepr = %q, python repr = %q", got, want.Repr)
 			}
-			var want []string
-			if err := json.Unmarshal(bytes.TrimSpace(out), &want); err != nil {
-				t.Fatalf("decode python %q: %v", out, err)
-			}
-			if got := dt.PyRepr(); got != want[0] {
-				t.Fatalf("PyRepr = %q, python repr = %q", got, want[0])
-			}
-			if got := dt.PyStr(); got != want[1] {
-				t.Fatalf("PyStr = %q, python str = %q", got, want[1])
+			if got := dt.PyStr(); got != want.Str {
+				t.Fatalf("PyStr = %q, python str = %q", got, want.Str)
 			}
 		})
 	}
@@ -359,16 +395,15 @@ func TestParseBigIntegers(t *testing.T) {
 	}
 }
 
-const pyBigIntScript = `import sys,json,tomllib; print(json.dumps(tomllib.loads(sys.stdin.read())["a"]))`
-
 // TestBigIntPythonParity pins that a wide integer reads and renders exactly like
-// Python's arbitrary-precision int, in every base. json.dumps emits the exact
-// decimal digits, which is what internal/toml's BigInt carries and what the
-// TOML literal writer emits.
+// Python's arbitrary-precision int, in every base. The golden holds the exact
+// decimal digits json.dumps emitted, which is what internal/toml's BigInt
+// carries and what the TOML literal writer emits.
 func TestBigIntPythonParity(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skipf("python3 not available: %v", err)
+	var golden struct {
+		Cases map[string]string `json:"cases"`
 	}
+	loadGolden(t, "bigint_golden.json", &golden)
 	literals := []string{
 		"9223372036854775807",
 		"9223372036854775808",
@@ -379,8 +414,15 @@ func TestBigIntPythonParity(t *testing.T) {
 		"0o1777777777777777777777",
 		"0b1000000000000000000000000000000000000000000000000000000000000000",
 	}
+	if len(golden.Cases) != len(literals) {
+		t.Fatalf("golden has %d cases, test has %d literals", len(golden.Cases), len(literals))
+	}
 	for _, lit := range literals {
 		t.Run(lit, func(t *testing.T) {
+			want, ok := golden.Cases[lit]
+			if !ok {
+				t.Fatalf("no golden entry for %q", lit)
+			}
 			doc := "a = " + lit + "\n"
 			root, err := Parse([]byte(doc))
 			if err != nil {
@@ -396,14 +438,8 @@ func TestBigIntPythonParity(t *testing.T) {
 			default:
 				t.Fatalf("a = %T, want int64 or BigInt", v)
 			}
-			cmd := exec.Command("python3", "-c", pyBigIntScript)
-			cmd.Stdin = strings.NewReader(doc)
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("python3: %v", err)
-			}
-			if got := strings.TrimSpace(string(out)); got != goDec {
-				t.Fatalf("decimal: go=%q python=%q", goDec, got)
+			if want != goDec {
+				t.Fatalf("decimal: go=%q python=%q", goDec, want)
 			}
 		})
 	}

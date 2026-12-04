@@ -466,13 +466,9 @@ func TestRecipeDepSkillDifferential(t *testing.T) {
 }
 
 // TestSyncVendoredSkillsStepIsNative drives the whole sync spine with a
-// PATH-shadowed `python3` that logs every invocation, and requires the vendored
-// skills step to run without executing vendor-skills.py.
+// PATH-shadowed `python3` that logs every invocation and exits 127, and
+// requires the vendored skills step to run without spawning it.
 func TestSyncVendoredSkillsStepIsNative(t *testing.T) {
-	realPython, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skipf("python3 not available: %v", err)
-	}
 	root := gitignoreRepoRoot(t)
 
 	dir := t.TempDir()
@@ -481,8 +477,7 @@ func TestSyncVendoredSkillsStepIsNative(t *testing.T) {
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatalf("mkdir bin: %v", err)
 	}
-	wrapper := "#!/bin/bash\nprintf '%s\\n' \"$*\" >> " + shellSingleQuote(logPath) +
-		"\nexec " + shellSingleQuote(realPython) + " \"$@\"\n"
+	wrapper := "#!/bin/sh\nprintf 'STUB-CALLED %s\\n' \"$*\" >> " + shellSingleQuote(logPath) + "\nexit 127\n"
 	if err := os.WriteFile(filepath.Join(binDir, "python3"), []byte(wrapper), 0o755); err != nil {
 		t.Fatalf("write python3 shadow: %v", err)
 	}
@@ -513,9 +508,8 @@ func TestSyncVendoredSkillsStepIsNative(t *testing.T) {
 	}
 
 	// Prove the shadow records invocations before relying on its silence.
-	probe := exec.Command("python3", "-c", "pass")
-	if out, err := probe.CombinedOutput(); err != nil {
-		t.Fatalf("probe shadow: %v\n%s", err, out)
+	if err := exec.Command("python3", "-c", "pass").Run(); err == nil {
+		t.Fatal("the failing shadow must exit non-zero")
 	}
 	if log, err := os.ReadFile(logPath); err != nil || len(log) == 0 {
 		t.Fatalf("shadow probe logged nothing (%v): %q", err, log)
@@ -538,7 +532,5 @@ func TestSyncVendoredSkillsStepIsNative(t *testing.T) {
 		}
 		t.Fatalf("read python3 invocation log: %v", err)
 	}
-	if logged := string(log); strings.Contains(logged, "vendor-skills.py") {
-		t.Errorf("sync still execs vendor-skills.py; log:\n%s", logged)
-	}
+	t.Errorf("sync spawned python3; log:\n%s", log)
 }

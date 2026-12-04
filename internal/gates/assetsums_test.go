@@ -79,3 +79,83 @@ func TestAssetSumsIsNotGradedWhenTheProjectDeclaresNothing(t *testing.T) {
 		t.Fatalf("assetSumsRule = %q, %q, want no rule", file, roots)
 	}
 }
+
+// baseWith commits files into the baseline and returns the new base revision.
+func baseWith(t *testing.T, root string, rels ...string) string {
+	t.Helper()
+	commitPaths(t, root, rels...)
+	return strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
+}
+
+func TestAssetSumsExemptsFilesInABaseNestedGoModule(t *testing.T) {
+	root, _ := assetSumsRepo(t, true)
+	base := baseWith(t, root, "catalog/recipes/worktree-flow/gate/go.mod")
+	commitPaths(t, root, "catalog/recipes/worktree-flow/gate/runner/x_test.go", "catalog/recipes/worktree-flow/gate/go.mod")
+	if blockers := refutations(root, "odd", "thing", &base); len(blockers) != 0 {
+		t.Fatalf("nested-module file: Refutations = %q, want none", blockers)
+	}
+}
+
+func TestAssetSumsStillReportsAPlainAssetBesideANestedModule(t *testing.T) {
+	root, _ := assetSumsRepo(t, true)
+	base := baseWith(t, root, "catalog/recipes/worktree-flow/gate/go.mod")
+	commitPaths(t, root, "catalog/recipes/worktree-flow/gate/x.go", "catalog/recipes/jinna-mcp-recipe/recipe.toml")
+	joined := joinedBlockers(refutations(root, "odd", "thing", &base))
+	if !strings.Contains(joined, "catalog/recipes/jinna-mcp-recipe/recipe.toml") || strings.Contains(joined, "gate/") {
+		t.Fatalf("real asset must still be reported alone, got %q", joined)
+	}
+}
+
+func TestAssetSumsAddedGoModDoesNotExemptItselfOrItsSiblings(t *testing.T) {
+	root, base := assetSumsRepo(t, true)
+	commitPaths(t, root, "catalog/recipes/jinna-mcp-recipe/go.mod", "catalog/recipes/jinna-mcp-recipe/recipe.toml")
+	joined := joinedBlockers(refutations(root, "odd", "thing", &base))
+	for _, want := range []string{"R-c:", "catalog/recipes/jinna-mcp-recipe/go.mod", "and 1 more"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("blocker %q does not contain %q", joined, want)
+		}
+	}
+}
+
+func TestAssetSumsDeletedGoModDoesNotExemptItsSiblings(t *testing.T) {
+	root, _ := assetSumsRepo(t, true)
+	base := baseWith(t, root, "catalog/g/go.mod", "catalog/g/x.go")
+	gitRun(t, root, "rm", "-q", "catalog/g/go.mod")
+	commitPaths(t, root, "catalog/g/y.go")
+	joined := joinedBlockers(refutations(root, "odd", "thing", &base))
+	for _, want := range []string{"R-c:", "catalog/g/go.mod", "and 1 more"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("blocker %q does not contain %q", joined, want)
+		}
+	}
+}
+
+func TestAssetSumsUntrackedGoModDoesNotExempt(t *testing.T) {
+	root, base := assetSumsRepo(t, true)
+	commitPaths(t, root, "catalog/recipes/jinna-mcp-recipe/recipe.toml")
+	writeFile(t, filepath.Join(root, "catalog", "recipes", "jinna-mcp-recipe", "go.mod"), "module x\n")
+	joined := joinedBlockers(refutations(root, "odd", "thing", &base))
+	if !strings.Contains(joined, "R-c:") || !strings.Contains(joined, "catalog/recipes/jinna-mcp-recipe/recipe.toml") {
+		t.Fatalf("untracked go.mod must not exempt the asset change, got %q", joined)
+	}
+}
+
+func TestAssetSumsGoModNameIsCaseSensitive(t *testing.T) {
+	root, _ := assetSumsRepo(t, true)
+	base := baseWith(t, root, "catalog/a/GO.MOD")
+	commitPaths(t, root, "catalog/a/x.txt")
+	joined := joinedBlockers(refutations(root, "odd", "thing", &base))
+	if !strings.Contains(joined, "R-c:") || !strings.Contains(joined, "catalog/a/x.txt") {
+		t.Fatalf("GO.MOD must not exempt, got %q", joined)
+	}
+}
+
+func TestInNestedModuleRefusesDotDotSegments(t *testing.T) {
+	mods := map[string]bool{"catalog/a": true}
+	if !inNestedModule(mods, "catalog", "catalog/a/x") {
+		t.Fatal("control: catalog/a/x must be exempt")
+	}
+	if inNestedModule(mods, "catalog", "catalog/a/../../evil/x") {
+		t.Fatal("a path with a .. segment must never be exempt")
+	}
+}

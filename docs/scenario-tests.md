@@ -39,3 +39,6 @@ pinned by `internal/blackbox`'s release-trust port.
 Copy the repository into a Space (Linux container, or a macOS VM whose `HOME` is
 symlinked), install git/curl/go/python3, then run `bash
 tests/scenarios/upgrade_from_0_24.sh`. A shallow clone exits 77 and is skipped.
+
+## Eval harness (optional, outside the suite)
+The `tests/test_eval_*.py` modules and `tests/evals/` stay Python: they drive live models, are an optional tool, and are NOT part of `tests/run.sh`. See `tests/evals/README.md` to run them.
