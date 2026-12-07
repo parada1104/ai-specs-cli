@@ -32,6 +32,8 @@ type section struct {
 }
 
 // splitLines splits keeping no terminators; a trailing newline yields no extra line.
+// shortcut: CRLF is folded to LF, so a CRLF proposal/design embedded in a plan comes
+// back with LF endings (text intact, backup keeps the bytes); keep \r if a CRLF repo needs it.
 func splitLines(s string) []string {
 	s = strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
 	if s == "" {

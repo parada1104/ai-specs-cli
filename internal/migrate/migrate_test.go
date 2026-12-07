@@ -463,3 +463,92 @@ func TestBridgedChangeComesBackActiveAndVerbatim(t *testing.T) {
 		t.Errorf("ODD plan not kept beside it: %q", got)
 	}
 }
+
+// Verifier B1: a proposal or design answered "file" must survive the round trip.
+func TestRoundTripKeepsFilesAnsweredFile(t *testing.T) {
+	root := fixture(t, map[string]string{
+		"ai-specs/ai-specs.toml":                manifest("openspec"),
+		"openspec/changes/c1/tasks.md":          "# c1\n\n## Specs\n\n- S1 x\n\n## Tasks\n\n- [ ] T1\n\n## Log\n\n- L1\n",
+		"openspec/changes/c1/proposal.md":       "# Proposal: c1\n\nREAL INTENT.\n",
+		"openspec/changes/c1/design.md":         "# Design: c1\n\n# Second H1\n\nREAL DESIGN.\n",
+		"openspec/changes/c1/specs/eng/spec.md": "## ADDED Requirements\n\n### Requirement: B\n\nY.\n",
+	})
+	if _, err := Run(root, ToOdd, true, map[string]string{"proposal:c1/proposal.md": "file", "design:c1/design.md": "file"}); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "add", "-A")
+	git(t, root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "odd")
+	if _, err := Run(root, ToSDD, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, root, "openspec/changes/c1/proposal.md"); got != "# Proposal: c1\n\nREAL INTENT.\n" {
+		t.Errorf("proposal lost: %q", got)
+	}
+	if got := read(t, root, "openspec/changes/c1/design.md"); got != "# Design: c1\n\n# Second H1\n\nREAL DESIGN.\n" {
+		t.Errorf("design lost: %q", got)
+	}
+}
+
+// Verifier B2: a plan's own ## Design plus a design.md must both survive.
+func TestRoundTripKeepsNativeDesignSection(t *testing.T) {
+	tasks := "# c1\n\n## Specs\n\n- S1 x\n\n## Tasks\n\n- [ ] T1\n\n## Design\n\nNATIVE.\n\n## Log\n\n- L1\n"
+	root := fixture(t, map[string]string{
+		"ai-specs/ai-specs.toml":                manifest("openspec"),
+		"openspec/changes/c1/tasks.md":          tasks,
+		"openspec/changes/c1/design.md":         "# Design: c1\n\nFILE.\n",
+		"openspec/changes/c1/specs/eng/spec.md": "## ADDED Requirements\n\n### Requirement: B\n\nY.\n",
+	})
+	if _, err := Run(root, ToOdd, true, map[string]string{"design:c1/design.md": "embed"}); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "add", "-A")
+	git(t, root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "odd")
+	if _, err := Run(root, ToSDD, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, root, "openspec/changes/c1/design.md"); got != "# Design: c1\n\nFILE.\n" {
+		t.Errorf("design.md: %q", got)
+	}
+	if got := read(t, root, "openspec/changes/c1/tasks.md"); got != tasks {
+		t.Errorf("tasks.md lost its own ## Design:\n%s", got)
+	}
+}
+
+func TestSymlinksAreRefused(t *testing.T) {
+	t.Run("source tree is a symlink", func(t *testing.T) {
+		files := sddLegacy()
+		root := fixture(t, files)
+		real := filepath.Join(t.TempDir(), "openspec")
+		if err := os.Rename(filepath.Join(root, "openspec"), real); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(root, "openspec")); err != nil {
+			t.Fatal(err)
+		}
+		git(t, root, "add", "-A")
+		git(t, root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "link")
+		_, err := Run(root, ToOdd, true, legacyAnswers)
+		if err == nil || !strings.Contains(err.Error(), "openspec/ is a symlink") {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("target path crosses a symlink", func(t *testing.T) {
+		root := fixture(t, sddLegacy())
+		outside := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "odd"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(root, "odd", "changes")); err != nil {
+			t.Fatal(err)
+		}
+		git(t, root, "add", "-A")
+		git(t, root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "link")
+		_, err := Run(root, ToOdd, true, legacyAnswers)
+		if err == nil || !strings.Contains(err.Error(), "never writes through a symlink") {
+			t.Fatalf("got %v", err)
+		}
+		if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+			t.Fatalf("wrote outside the repository: %v", entries)
+		}
+	})
+}

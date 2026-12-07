@@ -122,6 +122,17 @@ type plan struct {
 	// sources keeps, per generated plan, the OpenSpec change files it came
 	// from, so a conflict with an existing ODD plan can merge them verbatim.
 	sources map[string][]namedFile
+	// readErr is the first source file that could not be read: an unreadable
+	// file must refuse the migration, never become an empty copy.
+	readErr error
+}
+
+func (p *plan) read(base, rel string) []byte {
+	data, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(rel)))
+	if err != nil && p.readErr == nil {
+		p.readErr = refuse("cannot read %s: %v; nothing was written", filepath.Join(base, filepath.FromSlash(rel)), err)
+	}
+	return data
 }
 
 type namedFile struct {
@@ -226,6 +237,12 @@ func Run(root, to string, apply bool, answers map[string]string) (*Report, error
 		err = planToOdd(root, p)
 	} else {
 		err = planToSDD(root, p)
+	}
+	if err == nil {
+		err = p.readErr
+	}
+	if err == nil {
+		err = checkTargetPaths(root, p)
 	}
 	if err != nil {
 		return fail(report, err)
@@ -377,6 +394,11 @@ func preflight(root string, src, dst layout) error {
 	if _, err := os.Stat(filepath.Join(root, ".gitmodules")); err == nil {
 		return refuse("multi-repo topology (.gitmodules present): the migration cannot split planning artifacts across submodules; migrate each repository on its own")
 	}
+	for _, dir := range []string{src.dir, dst.dir} {
+		if info, err := os.Lstat(filepath.Join(root, dir)); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			return refuse("%s/ is a symlink: the migration only moves a real directory tree", dir)
+		}
+	}
 	mode := planbuild.ResolveRepo(root)
 	srcFiles := countFiles(filepath.Join(root, src.dir))
 	switch {
@@ -427,7 +449,7 @@ func planToOdd(root string, p *plan) error {
 		parts := strings.Split(rel, "/")
 		switch {
 		case parts[0] == "specs" || (parts[0] == "changes" && len(parts) > 2 && parts[1] == "archive"):
-			p.add("odd/"+rel, mustRead(base, rel))
+			p.add("odd/"+rel, p.read(base, rel))
 			p.act("copy", "openspec/"+rel, "odd/"+rel, "")
 		case parts[0] == "changes" && len(parts) > 2:
 			slug := parts[1]
@@ -436,7 +458,7 @@ func planToOdd(root string, p *plan) error {
 			}
 			changes[slug] = append(changes[slug], strings.Join(parts[2:], "/"))
 		case rel == "config.yaml":
-			content := mustRead(base, rel)
+			content := p.read(base, rel)
 			doc := "# OpenSpec project config (migrated)\n\n" +
 				"Kept verbatim by `ai-specs migrate --to odd`: ODD has no config.yaml. " +
 				"`ai-specs migrate --to sdd` restores it from the block below.\n\n" +
@@ -462,7 +484,7 @@ func planToOdd(root string, p *plan) error {
 			p.add(to, []byte(doc))
 			p.act("context", "openspec/config.yaml", to, "inventory kept verbatim; ODD has no config.yaml")
 		default:
-			carryUnmapped(p, "openspec/"+rel, "odd/"+rel, mustRead(base, rel))
+			carryUnmapped(p, "openspec/"+rel, "odd/"+rel, p.read(base, rel))
 		}
 	}
 	for _, slug := range slugs {
@@ -551,13 +573,13 @@ func changeToOdd(base, slug string, files []string, p *plan) error {
 			mdExtras = append(mdExtras, rel)
 		default:
 			to := "odd/changes/" + slug + "/" + rel
-			p.add(to, mustRead(folder, rel))
+			p.add(to, p.read(folder, rel))
 			p.act("copy", src+rel, to, "no ODD counterpart; kept beside the deltas")
 			p.report.Unmapped = append(p.report.Unmapped, src+rel+" -> "+to+" (copied as is)")
 		}
 	}
 	for _, rel := range deltas {
-		content := mustRead(folder, rel)
+		content := p.read(folder, rel)
 		to := "odd/changes/" + slug + "/" + rel
 		if strings.HasSuffix(rel, ".md") {
 			text := string(content)
@@ -685,7 +707,7 @@ func changeToOdd(base, slug string, files []string, p *plan) error {
 		if fileOrEmbed(p, "extra", slug, name, "is not part of the OpenSpec change contract and has no plan section.") == "embed" {
 			embeds = append(embeds, name)
 		} else {
-			p.add("odd/changes/"+slug+"/"+name, []byte(mustRead(folder, name)))
+			p.add("odd/changes/"+slug+"/"+name, []byte(p.read(folder, name)))
 			p.act("copy", src+name, "odd/changes/"+slug+"/"+name, "")
 		}
 	}
@@ -739,10 +761,10 @@ func planToSDD(root string, p *plan) error {
 		parts := strings.Split(rel, "/")
 		switch {
 		case parts[0] == "specs":
-			p.add("openspec/"+rel, mustRead(base, rel))
+			p.add("openspec/"+rel, p.read(base, rel))
 			p.act("copy", "odd/"+rel, "openspec/"+rel, "")
 		case parts[0] == "changes" && len(parts) > 2 && parts[1] == "archive":
-			p.add("openspec/"+rel, mustRead(base, rel))
+			p.add("openspec/"+rel, p.read(base, rel))
 			p.act("copy", "odd/"+rel, "openspec/"+rel, "")
 			if len(parts) > 3 {
 				if m := archiveEntryRe.FindStringSubmatch(parts[2]); m != nil {
@@ -756,9 +778,9 @@ func planToSDD(root string, p *plan) error {
 			}
 			changeFiles[slug] = append(changeFiles[slug], strings.Join(parts[2:], "/"))
 		case parts[0] == "tasks" && len(parts) == 2 && strings.HasSuffix(rel, ".md"):
-			plans[strings.TrimSuffix(parts[1], ".md")] = string(mustRead(base, rel))
+			plans[strings.TrimSuffix(parts[1], ".md")] = string(p.read(base, rel))
 		case rel == "openspec-config.md":
-			content := string(mustRead(base, rel))
+			content := string(p.read(base, rel))
 			lines := splitLines(content)
 			restored := false
 			for i := range lines {
@@ -774,7 +796,7 @@ func planToSDD(root string, p *plan) error {
 				p.act("copy", "odd/"+rel, "openspec/"+rel, "no config block found; copied as is")
 			}
 		default:
-			carryUnmapped(p, "odd/"+rel, "openspec/"+rel, mustRead(base, rel))
+			carryUnmapped(p, "odd/"+rel, "openspec/"+rel, p.read(base, rel))
 		}
 	}
 	for slug := range plans {
@@ -823,7 +845,7 @@ func planToSDD(root string, p *plan) error {
 			}
 		}
 		for _, rel := range changeFiles[slug] {
-			content := mustRead(filepath.Join(base, "changes", slug), rel)
+			content := p.read(filepath.Join(base, "changes", slug), rel)
 			p.add(folder+rel, content)
 			op := "copy"
 			if strings.HasPrefix(rel, "specs/") && strings.HasSuffix(rel, ".md") {
@@ -847,10 +869,15 @@ func planToChange(slug, planText string, hasPlan bool, p *plan) {
 	restored := map[string]bool{}
 	if hasPlan {
 		sections := splitSections(planText)
+		embeddedDesign := false
+		if i := findSection(sections, migratedSection); i >= 0 {
+			embeddedDesign = strings.Contains("\n"+sections[i].Body, "\n### design.md\n")
+		}
+		_, designFile := p.files[folder+"design.md"]
 		var keep []section
 		for _, s := range sections {
 			switch {
-			case strings.EqualFold(s.Title, "Design"):
+			case strings.EqualFold(s.Title, "Design") && !embeddedDesign && !designFile:
 				p.add(folder+"design.md", []byte(fromSectionBody(s.Body, "# Design: "+slug)))
 				p.act("design", from+"#Design", folder+"design.md", "")
 				restored["design.md"] = true
@@ -875,7 +902,7 @@ func planToChange(slug, planText string, hasPlan bool, p *plan) {
 		}
 	}
 	for _, name := range []string{"proposal.md", "design.md"} {
-		if restored[name] {
+		if _, real := p.files[folder+name]; restored[name] || real {
 			continue
 		}
 		kind := strings.TrimSuffix(name, ".md")
@@ -927,6 +954,26 @@ func restoreEmbedded(body, folder, from string, p *plan, restored map[string]boo
 
 // ---- apply ------------------------------------------------------------------
 
+// checkTargetPaths refuses a target path that crosses a symlink already in the
+// tree: writing through it would create files outside the repository.
+func checkTargetPaths(root string, p *plan) error {
+	for _, rel := range p.order {
+		parts := strings.Split(rel, "/")
+		cur := root
+		for _, part := range parts {
+			cur = filepath.Join(cur, part)
+			info, err := os.Lstat(cur)
+			if err != nil {
+				break
+			}
+			if info.Mode()&fs.ModeSymlink != 0 {
+				return refuse("%s crosses the symlink %s: the migration never writes through a symlink", rel, cur)
+			}
+		}
+	}
+	return nil
+}
+
 // reconcileConflicts skips target files that already hold the same bytes and
 // asks about every one that holds different bytes.
 func reconcileConflicts(root string, p *plan) {
@@ -977,8 +1024,12 @@ func applyPlan(root string, src, dst layout, p *plan, declare bool) (string, err
 	if common == "" {
 		return "", refuse("cannot resolve the Git common directory for the backup")
 	}
-	backup := filepath.Join(common, "ai-specs", "migrate-backup", time.Now().UTC().Format("20060102T150405Z")+"-to-"+dst.name)
-	if err := os.MkdirAll(backup, 0o755); err != nil {
+	parent := filepath.Join(common, "ai-specs", "migrate-backup")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", err
+	}
+	backup, err := os.MkdirTemp(parent, time.Now().UTC().Format("20060102T150405Z")+"-to-"+dst.name+"-")
+	if err != nil {
 		return "", err
 	}
 	manifest := planbuild.ManifestPath(root)
@@ -998,8 +1049,13 @@ func applyPlan(root string, src, dst layout, p *plan, declare bool) (string, err
 		moved = true
 	}
 	var written []string
+	previous := map[string][]byte{} // bytes of target files a merge answer rewrites
 	rollback := func(cause error) (string, error) {
 		for i := len(written) - 1; i >= 0; i-- {
+			if old, ok := previous[written[i]]; ok {
+				_ = os.WriteFile(written[i], old, 0o644)
+				continue
+			}
 			_ = os.Remove(written[i])
 		}
 		_ = os.WriteFile(manifest, original, 0o644)
@@ -1014,6 +1070,9 @@ func applyPlan(root string, src, dst layout, p *plan, declare bool) (string, err
 		path := filepath.Join(root, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return rollback(err)
+		}
+		if old, err := os.ReadFile(path); err == nil {
+			previous[path] = old
 		}
 		if err := os.WriteFile(path, p.files[rel], 0o644); err != nil {
 			return rollback(err)
@@ -1117,14 +1176,6 @@ var deltaSectionRe = regexp.MustCompile(`(?mi)^##[ \t]+(added|modified|removed|r
 func countFiles(base string) int {
 	files, _ := listFiles(base)
 	return len(files)
-}
-
-func mustRead(base, rel string) []byte {
-	data, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(rel)))
-	if err != nil {
-		return nil
-	}
-	return data
 }
 
 func isDir(path string) bool {
