@@ -193,3 +193,20 @@ func TestGradedPathExemptsAgentConfiguration(t *testing.T) {
 		}
 	}
 }
+
+// R1 grades a committed move like R-a does: a pure move of the canonical tree
+// never traps a later write, while a hand write to the canonical tree is refused.
+func TestWriteVerdictAllowsACommittedPureMoveButRefusesAHandWrite(t *testing.T) {
+	root := writeRepo(t, map[string]string{"openspec/specs/cap/spec.md": "# cap\n"})
+	commitPath(t, root, "src/app.go", "feat: product work")
+	gitRun(t, root, "mv", "openspec", "odd") // openspec/specs/** -> odd/specs/**
+	gitRun(t, root, "commit", "-q", "-m", "chore: move the canonical tree")
+
+	if verdict := WriteFactsFor(root, planbuild.ModeOdd, "thing", "src/app.go").Verdict(); !verdict.Allowed() {
+		t.Fatalf("Verdict = %+v, want a pure move to leave later writes alone", verdict)
+	}
+	refused := WriteFactsFor(root, planbuild.ModeOdd, "thing", "odd/specs/cap/spec.md").Verdict()
+	if got, want := refused.Rules(), "R1"; got != want {
+		t.Fatalf("Rules() = %q, want %q for a hand write to the canonical tree", got, want)
+	}
+}

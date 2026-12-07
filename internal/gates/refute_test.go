@@ -546,3 +546,111 @@ func TestRefuteRaPassesForAnArchivedChange(t *testing.T) {
 		})
 	}
 }
+
+// commitContent writes one file with the given content and commits it.
+func commitContent(t *testing.T, root, rel, content, message string) {
+	t.Helper()
+	writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), content)
+	gitRun(t, root, "add", "-A")
+	gitRun(t, root, "commit", "-q", "-m", message)
+}
+
+// moveSpec commits a canonical spec under from, takes the base there, then moves
+// it to the same domain under to with content (unchanged when content is empty).
+func moveSpec(t *testing.T, from, to, content string) (root, base string) {
+	t.Helper()
+	root, _ = refuteRepo(t)
+	const original = "# cap\n\n### Requirement: one\n"
+	commitContent(t, root, from+"/cap/spec.md", original, "docs: the canonical spec")
+	base = strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
+	gitRun(t, root, "rm", "-q", from+"/cap/spec.md")
+	if content == "" {
+		content = original
+	}
+	commitContent(t, root, to+"/cap/spec.md", content, "docs: move the canonical tree")
+	return root, base
+}
+
+// A pure move between the canonical trees changes no rule: the added path has
+// the blob the diff deletes from the other tree, so R-a has nothing to refute.
+func TestRefuteRaPassesAPureMoveBetweenCanonicalTrees(t *testing.T) {
+	for _, dirs := range [][2]string{{"openspec/specs", "odd/specs"}, {"odd/specs", "openspec/specs"}} {
+		for _, mode := range []string{planbuild.ModeOdd, planbuild.ModeOpenspec} {
+			t.Run(dirs[0]+"->"+dirs[1]+"/"+mode, func(t *testing.T) {
+				root, base := moveSpec(t, dirs[0], dirs[1], "")
+				if blockers := refutations(root, mode, "thing", &base); len(blockers) != 0 {
+					t.Fatalf("Refutations = %q, want none for a pure move", blockers)
+				}
+			})
+		}
+	}
+}
+
+// One changed byte makes the move a content change: R-a blocks with its message.
+func TestRefuteRaBlocksAMoveThatChangesTheContent(t *testing.T) {
+	for _, dirs := range [][2]string{{"openspec/specs", "odd/specs"}, {"odd/specs", "openspec/specs"}} {
+		t.Run(dirs[0]+"->"+dirs[1], func(t *testing.T) {
+			root, base := moveSpec(t, dirs[0], dirs[1], "# cap\n\n### Requirement: two\n")
+			blockers := refutations(root, planbuild.ModeOdd, "thing", &base)
+			if !strings.HasPrefix(joinedBlockers(blockers), "R-a:") ||
+				!strings.Contains(joinedBlockers(blockers), "carries no delta") {
+				t.Fatalf("Refutations = %q, want R-a for a move that changes a line", blockers)
+			}
+		})
+	}
+}
+
+// A move pairs one deleted blob with one added path: a new spec beside a pure
+// move, or a second copy of the moved blob, still has no counterpart and blocks.
+func TestRefuteRaBlocksASpecWithoutACounterpartBesideAMove(t *testing.T) {
+	for _, tc := range []struct{ name, rel, content string }{
+		{"new spec", "odd/specs/other/spec.md", "# other\n"},
+		{"copy", "odd/specs/copy/spec.md", "# cap\n\n### Requirement: one\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, base := moveSpec(t, "openspec/specs", "odd/specs", "")
+			commitContent(t, root, tc.rel, tc.content, "docs: one more spec")
+			blockers := refutations(root, planbuild.ModeOdd, "thing", &base)
+			if !strings.HasPrefix(joinedBlockers(blockers), "R-a:") {
+				t.Fatalf("Refutations = %q, want R-a for a spec with no deleted counterpart", blockers)
+			}
+		})
+	}
+}
+
+// A deletion with no counterpart in the other tree is graded as before.
+func TestRefuteRaBlocksADeletedCanonicalSpecWithoutCounterpart(t *testing.T) {
+	root, _ := refuteRepo(t)
+	commitContent(t, root, "odd/specs/cap/spec.md", "# cap\n", "docs: the canonical spec")
+	base := strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
+	gitRun(t, root, "rm", "-q", "odd/specs/cap/spec.md")
+	gitRun(t, root, "commit", "-q", "-m", "docs: drop the spec")
+	blockers := refutations(root, planbuild.ModeOdd, "thing", &base)
+	if !strings.Contains(joinedBlockers(blockers), "R-a:") ||
+		!strings.Contains(joinedBlockers(blockers), "odd/specs/cap/spec.md") {
+		t.Fatalf("Refutations = %q, want R-a naming the deleted spec", blockers)
+	}
+}
+
+// The diff reaches the working tree, so an uncommitted move is graded by the
+// bytes on disk: unchanged it passes, and an unstaged edit after `git mv` blocks.
+func TestRefuteRaGradesAnUncommittedMoveByTheWorkingTree(t *testing.T) {
+	for _, tc := range []struct {
+		name, edit string
+		blocks     bool
+	}{{"pure", "", false}, {"edited", "# cap\n\n### Requirement: two\n", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _ := refuteRepo(t)
+			commitContent(t, root, "openspec/specs/cap/spec.md", "# cap\n\n### Requirement: one\n", "docs: spec")
+			base := strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
+			gitRun(t, root, "mv", "openspec", "odd")
+			if tc.edit != "" {
+				writeFile(t, filepath.Join(root, "odd", "specs", "cap", "spec.md"), tc.edit)
+			}
+			blockers := refutations(root, planbuild.ModeOdd, "thing", &base)
+			if got := strings.HasPrefix(joinedBlockers(blockers), "R-a:"); got != tc.blocks {
+				t.Fatalf("Refutations = %q, want blocking %v", blockers, tc.blocks)
+			}
+		})
+	}
+}

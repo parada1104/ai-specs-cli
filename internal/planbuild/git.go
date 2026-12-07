@@ -35,6 +35,11 @@ var riskTrailerRe = regexp.MustCompile(`(?i)^item[ \t]+[1-6][ \t]+\(\s*\S[^)]*\)
 type DiffEntry struct {
 	Status string // git's status letter: A added, M modified, D deleted, T type change
 	Path   string
+	// Blob is git's content id of the side that answers for this path: the base
+	// blob of a deletion, the working-tree blob of an addition, empty otherwise or
+	// when git cannot hash it. Equal blobs are equal bytes, so a caller can prove
+	// a move without reading either file.
+	Blob string
 }
 
 // Adds reports whether the diff contributes this path: an added or modified
@@ -61,20 +66,43 @@ func DiffEntries(root, base string) ([]DiffEntry, bool) {
 	if mergeBase == "" {
 		return nil, false
 	}
-	out, err := gitText(root, "diff", "--name-status", "-z", "--no-renames", mergeBase)
+	out, err := gitText(root, "diff", "--raw", "--no-abbrev", "-z", "--no-renames", mergeBase)
 	if err != nil {
 		return nil, false
 	}
-	// -z prints `<status> NUL <path> NUL` per entry; a path never contains NUL.
+	// -z prints `:<old mode> <new mode> <old blob> <new blob> <status> NUL <path> NUL`
+	// per entry; a path never contains NUL.
 	fields := strings.Split(out, "\x00")
 	var entries []DiffEntry
 	for i := 0; i+1 < len(fields); i += 2 {
-		if fields[i] == "" || fields[i+1] == "" {
+		meta := strings.Fields(fields[i])
+		if len(meta) != 5 || meta[4] == "" || fields[i+1] == "" {
 			continue
 		}
-		entries = append(entries, DiffEntry{Status: fields[i][:1], Path: fields[i+1]})
+		entry := DiffEntry{Status: meta[4][:1], Path: fields[i+1]}
+		switch entry.Status {
+		case "D":
+			entry.Blob = meta[2]
+		case "A":
+			entry.Blob = addedBlob(root, entry.Path, meta[3])
+		}
+		entries = append(entries, entry)
 	}
 	return entries, true
+}
+
+// addedBlob is the content id of an added path. git reports the blob only when the
+// working file is known to match the index; otherwise the file itself is hashed.
+// A path git cannot hash has no blob, so it can never be paired as a move.
+func addedBlob(root, rel, reported string) string {
+	if strings.Trim(reported, "0") != "" {
+		return reported
+	}
+	out, err := gitText(root, "hash-object", "--", rel)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
 }
 
 // DiffLines counts the changed lines of every path the branch changes against base:

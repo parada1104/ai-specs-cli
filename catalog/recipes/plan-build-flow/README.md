@@ -222,7 +222,9 @@ requires `## Log` with `L1`; light keeps it optional.
   archive passes unless its diff contradicts the declaration, graded at the
   pre-merge guardian and in CI, in both modes and without reading the ODD plan. **R-a** blocks when the branch changes
   `odd/specs/**` or `openspec/specs/**` and the change carries no delta (write the
-  delta and run `ai-specs specs promote`). **R-b** blocks when the branch changes
+  delta and run `ai-specs specs promote`); a pure move between the two canonical
+  trees — an added spec with the exact blob of a spec the same diff deletes from
+  the other tree — changes no rule and does not count. **R-b** blocks when the branch changes
   a path the project declares in `[recipes.plan-build-flow.config]
   high_risk_paths` of `ai-specs/ai-specs.toml` — an opt-in array of path patterns
   read by the CLI and deliberately not declared in the recipe schema, so write it
