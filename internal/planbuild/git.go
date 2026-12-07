@@ -84,7 +84,7 @@ func DiffEntries(root, base string) ([]DiffEntry, bool) {
 		case "D":
 			entry.Blob = meta[2]
 		case "A":
-			entry.Blob = addedBlob(root, entry.Path, meta[3])
+			entry.Blob = addedBlob(root, entry.Path, meta[1], meta[3])
 		}
 		entries = append(entries, entry)
 	}
@@ -93,10 +93,14 @@ func DiffEntries(root, base string) ([]DiffEntry, bool) {
 
 // addedBlob is the content id of an added path. git reports the blob only when the
 // working file is known to match the index; otherwise the file itself is hashed.
-// A path git cannot hash has no blob, so it can never be paired as a move.
-func addedBlob(root, rel, reported string) string {
+// Only a regular file is hashed: hashing follows a symlink to its target, so a link
+// or a submodule has no blob. A path without a blob can never be paired as a move.
+func addedBlob(root, rel, mode, reported string) string {
 	if strings.Trim(reported, "0") != "" {
 		return reported
+	}
+	if mode != "100644" && mode != "100755" {
+		return ""
 	}
 	out, err := gitText(root, "hash-object", "--", rel)
 	if err != nil {

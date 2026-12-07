@@ -7,6 +7,7 @@ package gates
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -652,5 +653,64 @@ func TestRefuteRaGradesAnUncommittedMoveByTheWorkingTree(t *testing.T) {
 				t.Fatalf("Refutations = %q, want blocking %v", blockers, tc.blocks)
 			}
 		})
+	}
+}
+
+// Moves pair one deletion with one addition across the two trees only: several
+// identical specs moved together pass, a missing copy or a same-tree move blocks.
+func TestRefuteRaPairsMovesOneToOneAndAcrossTreesOnly(t *testing.T) {
+	const spec = "# cap\n\n### Requirement: one\n"
+	for _, tc := range []struct {
+		name   string
+		act    func(t *testing.T, root string)
+		blocks bool
+	}{
+		{"two identical moved", func(t *testing.T, root string) { gitRun(t, root, "mv", "openspec", "odd") }, false},
+		{"two deleted one added", func(t *testing.T, root string) {
+			gitRun(t, root, "rm", "-q", "-r", "openspec")
+			writeFile(t, filepath.Join(root, "odd", "specs", "a", "spec.md"), spec)
+		}, true},
+		{"same-tree move", func(t *testing.T, root string) {
+			gitRun(t, root, "mv", "openspec/specs/a", "openspec/specs/c")
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _ := refuteRepo(t)
+			writeFile(t, filepath.Join(root, "openspec", "specs", "a", "spec.md"), spec)
+			writeFile(t, filepath.Join(root, "openspec", "specs", "b", "spec.md"), spec)
+			gitRun(t, root, "add", "-A")
+			gitRun(t, root, "commit", "-q", "-m", "specs")
+			base := strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
+			tc.act(t, root)
+			gitRun(t, root, "add", "-A")
+			gitRun(t, root, "commit", "-q", "-m", "move")
+			blockers := refutations(root, planbuild.ModeOdd, "thing", &base)
+			if got := strings.HasPrefix(joinedBlockers(blockers), "R-a:"); got != tc.blocks {
+				t.Fatalf("Refutations = %q, want blocking %v", blockers, tc.blocks)
+			}
+		})
+	}
+}
+
+// A symlink is not the spec it points to: an intent-to-add link whose target has
+// the deleted spec's bytes is not a move, so R-a still blocks.
+func TestRefuteRaDoesNotPairASymlinkWithTheSpecItPointsTo(t *testing.T) {
+	root, _ := refuteRepo(t)
+	const spec = "# cap\n\n### Requirement: one\n"
+	commitContent(t, root, "openspec/specs/cap/spec.md", spec, "docs: spec")
+	base := strings.TrimSpace(gitOutput(t, root, "rev-parse", "HEAD"))
+	writeFile(t, filepath.Join(root, "elsewhere.md"), spec)
+	gitRun(t, root, "rm", "-q", "openspec/specs/cap/spec.md")
+	link := filepath.Join(root, "odd", "specs", "cap", "spec.md")
+	writeFile(t, link, "")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "elsewhere.md"), link); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, root, "add", "-N", "odd/specs/cap/spec.md")
+	if blockers := refutations(root, planbuild.ModeOdd, "thing", &base); !strings.HasPrefix(joinedBlockers(blockers), "R-a:") {
+		t.Fatalf("Refutations = %q, want R-a for a symlink posing as a move", blockers)
 	}
 }
