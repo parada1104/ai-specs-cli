@@ -19,6 +19,7 @@ Commands:
   recipe configure <id> [path]  Inspect or apply recipe config non-interactively
   configure-recipes [path]    Configure recipe config, CLI deps, harness env
   upgrade [--dry-run] [--force] Upgrade the global installation safely
+  migrate --to odd|sdd [--apply] [--json]  Migrate planning artifacts between OpenSpec and ODD (dry run by default)
   specs promote <slug> --root <planning-root>  Compose change delta specs into canonical specs
   gates premerge <slug> --root <planning-root>  Check the pre-merge archive/artifact gates
   gateway up [--root <dir>] [--yes]             Install and start the managed MetaMCP gateway
