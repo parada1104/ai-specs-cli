@@ -81,7 +81,7 @@ var jinnaPortFullTOML = strings.Replace(jinnaPortMarkerTOML,
 		"install_url = \""+jinnaPortReleasesURL+"\"\n", 1)
 
 var jinnaPortBundledSkills = []string{
-	"harness-lifecycle", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync",
+	"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync",
 }
 
 var (

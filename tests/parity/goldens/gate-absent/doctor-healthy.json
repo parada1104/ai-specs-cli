@@ -64,7 +64,7 @@
      [
       "file",
       "0o644",
-      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
+      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
      ]
     ],
     [
@@ -216,7 +216,7 @@
      [
       "file",
       "0o600",
-      "c3974a762e1331c8df8e4177b011e35e552426abe8b24d4cf465186672f2052a"
+      "bd2a60aa81eb838284ea906acac62354c6c5b096b30d118f03abe39822d9d8d0"
      ]
     ],
     [
@@ -315,7 +315,7 @@
      [
       "file",
       "0o644",
-      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
+      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
      ]
     ],
     [
@@ -467,7 +467,7 @@
      [
       "file",
       "0o600",
-      "c3974a762e1331c8df8e4177b011e35e552426abe8b24d4cf465186672f2052a"
+      "bd2a60aa81eb838284ea906acac62354c6c5b096b30d118f03abe39822d9d8d0"
      ]
     ],
     [
@@ -510,7 +510,7 @@
    ],
    "rc": 1,
    "stderr": "",
-   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  5 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  ERROR  worktree-gate    ai-specs CLI is missing or not executable at <TEMP>/dist/ai-specs; the gate is failing open  (reinstall ai-specs via install.sh)\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 17 OK, 1 INFO, 1 WARN, 1 ERROR\n",
+   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-migrate present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  5 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  ERROR  worktree-gate    ai-specs CLI is missing or not executable at <TEMP>/dist/ai-specs; the gate is failing open  (reinstall ai-specs via install.sh)\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 18 OK, 1 INFO, 1 WARN, 1 ERROR\n",
    "tree": [
     [
      ".claude",
@@ -565,7 +565,7 @@
      [
       "file",
       "0o644",
-      "0d0bdf155281007b8979b1204684587840d5006355580e23147684658a435454"
+      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
      ]
     ],
     [
@@ -717,7 +717,7 @@
      [
       "file",
       "0o600",
-      "c3974a762e1331c8df8e4177b011e35e552426abe8b24d4cf465186672f2052a"
+      "bd2a60aa81eb838284ea906acac62354c6c5b096b30d118f03abe39822d9d8d0"
      ]
     ],
     [
