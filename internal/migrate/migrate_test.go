@@ -124,12 +124,10 @@ func TestToOddMapsALegacyChange(t *testing.T) {
 	if report.Backup == "" || read(t, report.Backup, "openspec/changes/levels/tasks.md") != legacyTasks || !strings.Contains(read(t, report.Backup, "ai-specs.toml"), "mode = \"openspec\"") {
 		t.Fatalf("backup incomplete at %q", report.Backup)
 	}
-	rNotice := false
 	for _, w := range report.Warnings {
-		rNotice = rNotice || strings.Contains(w, "R-a: this moves 1 canonical spec file(s) from openspec/specs to odd/specs unchanged")
-	}
-	if !rNotice {
-		t.Errorf("R-a notice missing: %v", report.Warnings)
+		if strings.Contains(w, "R-a") {
+			t.Errorf("a pure canonical move needs no R-a warning (R-a pairs it since #760): %s", w)
+		}
 	}
 	if phase(plan) != phase(legacyTasks) {
 		t.Errorf("phase changed: %s vs %s", phase(plan), phase(legacyTasks))
@@ -551,4 +549,25 @@ func TestSymlinksAreRefused(t *testing.T) {
 			t.Fatalf("wrote outside the repository: %v", entries)
 		}
 	})
+}
+
+// Since #760 R-a pairs a deleted canonical spec with a byte-identical addition in
+// the other tree; a spec the target already held is a deletion with no counterpart.
+func TestCanonicalMoveWarnsOnlyForUnpairedDeletions(t *testing.T) {
+	files := sddLegacy()
+	files["odd/specs/engine/spec.md"] = files["openspec/specs/engine/spec.md"]
+	root := fixture(t, files)
+	report, err := Run(root, ToOdd, false, legacyAnswers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notices []string
+	for _, w := range report.Warnings {
+		if strings.Contains(w, "R-a") {
+			notices = append(notices, w)
+		}
+	}
+	if len(notices) != 1 || !strings.Contains(notices[0], "R-a: 1 canonical spec file(s) leave openspec/specs without a byte-identical addition") || !strings.Contains(notices[0], "odd/specs/engine/spec.md") {
+		t.Fatalf("notices: %v", notices)
+	}
 }

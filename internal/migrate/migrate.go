@@ -262,7 +262,7 @@ func Run(root, to string, apply bool, answers map[string]string) (*Report, error
 	p.act("mode", planbuild.ManifestRelPath, "", modeNote)
 	report.Actions = p.actions
 	staleBrief(root, src, report)
-	canonicalMoveNotice(src, dst, report)
+	canonicalMoveNotice(src, p, report)
 	if len(p.aborted) > 0 {
 		return fail(report, refuse("aborted by the answer to %s; nothing was written", strings.Join(p.aborted, ", ")))
 	}
@@ -301,23 +301,26 @@ func staleBrief(root string, src layout, report *Report) {
 	}
 }
 
-// canonicalMoveNotice states up front that the R-a refutation will report the
-// migration branch: moving canonical specs between trees is a change of
-// location, but R-a grades every canonical spec change without a delta, and the
-// migration never fabricates a delta or an archive to silence an approved rule.
-func canonicalMoveNotice(src, dst layout, report *Report) {
-	n := 0
+// canonicalMoveNotice warns about canonical specs that leave the source tree
+// with no byte-identical addition in the target: R-a pairs a pure move between
+// the canonical trees (PR #760) but still refutes a deletion with no
+// counterpart, which is what a spec the target already held becomes.
+func canonicalMoveNotice(src layout, p *plan, report *Report) {
+	var unpaired []string
 	for _, a := range report.Actions {
-		if a.Op == "copy" && strings.HasPrefix(a.From, src.dir+"/specs/") {
-			n++
+		if a.Op != "copy" || !strings.HasPrefix(a.From, src.dir+"/specs/") {
+			continue
+		}
+		if _, written := p.files[a.To]; !written {
+			unpaired = append(unpaired, a.To)
 		}
 	}
-	if n == 0 {
+	if len(unpaired) == 0 {
 		return
 	}
-	report.Warnings = append(report.Warnings, fmt.Sprintf("R-a: this moves %d canonical spec file(s) from %s/specs to %s/specs unchanged (a rename of location, not of contract), "+
-		"but `gates premerge` and `changes status/next` grade any canonical spec change without a delta (R-a/R1) and will report the migration branch. "+
-		"The migration does not fabricate a delta or an archive to silence that rule; merging the migration is the project's decision.", n, src.dir, dst.dir))
+	report.Warnings = append(report.Warnings, fmt.Sprintf("R-a: %d canonical spec file(s) leave %s/specs without a byte-identical addition in this branch's diff, because the target already holds them (%s); "+
+		"`gates premerge` and `changes status/next` grade that as a canonical spec change without a delta. The migration does not fabricate a delta or an archive to silence the rule.",
+		len(unpaired), src.dir, strings.Join(unpaired, ", ")))
 }
 
 // checkAnswers rejects an answer that names no asked question or an option the

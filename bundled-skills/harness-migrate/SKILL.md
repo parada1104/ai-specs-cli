@@ -78,10 +78,12 @@ complete — the command never invents intent, scope or design.
    - `ai-specs changes status --root .` and `ai-specs changes next --root .`.
    - `ai-specs gates premerge --root .` (an active change still owes its
      promote/archive steps; that is the flow working, not a migration defect).
-     On the migration branch itself, R-a/R1 reports the moved canonical specs
-     as a canonical change without a delta: the plan warns about it, the
-     command never fakes a delta or an archive to silence it, and whether to
-     merge is the project's decision. Relay that warning; do not work around it.
+     The moved canonical specs are byte-identical, so R-a/R1 pairs them as a
+     pure move and does not block. Only a spec the target already held leaves
+     the source tree with no counterpart; the plan names it in an `R-a:`
+     warning, the command never fakes a delta or an archive to silence it, and
+     whether to merge is the project's decision. Relay that warning; do not
+     work around it.
    - Back to SDD: complete every generated skeleton (`proposal.md`,
      `design.md`) with the user before relying on the change.
 8. **Report** what moved, what was not mapped, the answers given, the backup
