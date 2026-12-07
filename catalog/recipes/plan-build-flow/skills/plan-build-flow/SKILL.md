@@ -554,7 +554,10 @@ refutes it, graded at the pre-merge guardian and in CI, never at the gate:
   change carries no delta, active or archived. That is a promotion bypass.
   Exit: write the delta under `<mode>/changes/<change>/specs/` and run
   `ai-specs specs promote`. The blocker names the canonical spec, the change and
-  the delta path.
+  the delta path. A pure move between the two canonical trees does not count:
+  an added spec whose git blob equals a spec the same diff deletes from the
+  other tree, one deletion per addition. A changed byte, a copy, or a deletion
+  with no counterpart still blocks.
 - **R-b** — the branch changes a path the project declares as high-risk. The
   list is opt-in and project-owned: `[recipes.plan-build-flow.config]
   high_risk_paths` in `ai-specs/ai-specs.toml`, an array of path patterns where a
