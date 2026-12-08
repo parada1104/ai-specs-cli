@@ -124,6 +124,38 @@ func TestTrackerLedgerEnclosingChangesTrackerRefusesBeforeAnyWrite(t *testing.T)
 	}
 }
 
+// The other ledger write verbs share the refusal: the gate's machine write and the
+// plan ledger's workstream record refuse before any IO, and the outer ledger is intact.
+func TestTrackerLedgerEnclosingLedgerWriteVerbsRefuseBeforeAnyWrite(t *testing.T) {
+	rig := tlwNewRig(t)
+	outer := tleOuter(t, rig)
+	state := filepath.Join(outer, ".git", "ai-specs", "ledger", "state.json")
+	before := tleRead(state)
+	nested := tleNested(t, outer, tlwNonTracker+tleWorktreeFlow)
+
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"worktree-gate", "--ledger", "--checkpoint", "pr-review", "--project-root", nested,
+			"--write", `{"kind":"close"}`}, 2, "worktree-gate: refusing to write the ledger: "},
+		{[]string{"changes", "workstream", "--root", nested, "--reason", "probe"}, 1, "refusing to write the ledger: "},
+	} {
+		res := RunWith(t, nested, Options{
+			Home: rig.home, TmpDir: rig.tmp, NoProjectPath: true,
+			Env: map[string]string{"AI_SPECS_ALLOW_INTERNAL_TEST_RECIPES": "1"},
+		}, tc.args...)
+		if res.Code != tc.code || !strings.Contains(res.Stderr, tc.want+tleReason(nested, outer)) {
+			t.Fatalf("%v = (%d, stderr %q), want %d with %q\nstdout:\n%s",
+				tc.args, res.Code, res.Stderr, tc.code, tc.want+tleReason(nested, outer), res.Stdout)
+		}
+		if got := tleRead(state); got != before {
+			t.Fatalf("%v changed the outer ledger state:\nwas: %+v\nnow: %+v", tc.args, before, got)
+		}
+	}
+}
+
 // The control: a nested project with its own repository keeps its own witness.
 func TestTrackerLedgerEnclosingNestedProjectWithItsOwnRepositoryKeepsItsOwnWitness(t *testing.T) {
 	rig := tlwNewRig(t)

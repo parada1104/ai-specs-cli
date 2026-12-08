@@ -94,9 +94,7 @@ func TestChangesTrackerLinkRefusesTheIntegrationBranch(t *testing.T) {
 
 	code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(),
 		"tracker", "--root", repo, "--checkpoint", "pr-review", "--link", "card-9")
-	want := "changes tracker: refusing to --link on the integration branch " + branch +
-		": a row there never closes, because cleanup never removes the integration branch; " +
-		"link the item from the change worktree's --root instead\n"
+	want := trackerIntegrationRefusal("link", branch)
 	if code != 2 || stdout != "" || stderr != want {
 		t.Fatalf("link on integration = (%d, %q, %q), want (2, \"\", %q)", code, stdout, stderr, want)
 	}
@@ -277,26 +275,41 @@ func declareTrackerIntegrationBranch(t *testing.T, repo, branch string) {
 	}
 }
 
-// ledger-unbound S8 (L7): the declared integration branch owes the ledger nothing,
-// so the read-only report says so and answers record nothing there.
+// trackerIntegrationRefusal is the refusal of an answer on the declared integration branch.
+func trackerIntegrationRefusal(action, branch string) string {
+	return "changes tracker: refusing to --" + action + " on the integration branch " + branch +
+		": it owes the tracker ledger nothing, and a row there never closes because cleanup " +
+		"never removes that branch; answer from the change worktree's --root instead\n"
+}
+
+// ledger-unbound S8 (L7): the declared integration branch owes the ledger nothing, so
+// the read-only report says so, and an explicit answer is refused (exit 2) rather than
+// silently dropped; nothing is recorded either way.
 func TestChangesTrackerIntegrationBranchOwesNothing(t *testing.T) {
-	for _, args := range [][]string{
-		{"--checkpoint", "work-start"},
-		{"--checkpoint", "pre-merge", "--skip"},
-		{"--checkpoint", "pre-merge", "--decide", "continue"},
+	for _, tc := range []struct {
+		args           []string
+		code           int
+		stdout, stderr func(branch string) string
+	}{
+		{[]string{"--checkpoint", "work-start"}, 0,
+			func(string) string { return "owed: nothing (integration branch)\n" }, func(string) string { return "" }},
+		{[]string{"--checkpoint", "pre-merge", "--skip"}, 2,
+			func(string) string { return "" }, func(b string) string { return trackerIntegrationRefusal("skip", b) }},
+		{[]string{"--checkpoint", "pre-merge", "--decide", "continue"}, 2,
+			func(string) string { return "" }, func(b string) string { return trackerIntegrationRefusal("decide", b) }},
 	} {
 		repo, common, branch := trackerGateFixtureRepo(t)
 		bindTrackerLedger(t, common, branch, false)
 		declareTrackerIntegrationBranch(t, repo, branch)
 		before := readLedgerBytes(t, common)
 
-		code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(), append([]string{"tracker", "--root", repo}, args...)...)
-		want := "owed: nothing (integration branch)\n"
-		if code != 0 || stdout != want || stderr != "" {
-			t.Fatalf("%v = (%d, %q, %q), want (0, %q, %q)", args, code, stdout, stderr, want, "")
+		code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(), append([]string{"tracker", "--root", repo}, tc.args...)...)
+		if code != tc.code || stdout != tc.stdout(branch) || stderr != tc.stderr(branch) {
+			t.Fatalf("%v = (%d, %q, %q), want (%d, %q, %q)", tc.args, code, stdout, stderr,
+				tc.code, tc.stdout(branch), tc.stderr(branch))
 		}
 		if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
-			t.Fatalf("%v rewrote the ledger on the integration branch", args)
+			t.Fatalf("%v rewrote the ledger on the integration branch", tc.args)
 		}
 	}
 }

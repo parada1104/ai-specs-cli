@@ -281,8 +281,8 @@ after its item closed opens a new item.
 The ledger owes **no item on the declared integration branch**
 (`[recipes.worktree-flow.config] integration_branch`): every checkpoint grades `allow`
 (`integration-branch`) there, `doctor` shows no missing-item WARN, `ai-specs changes
-tracker` reports `owed: nothing (integration branch)`, and `--link` is refused there
-(exit 2). Link the card from the change worktree's `--root`.
+tracker` reports `owed: nothing (integration branch)`, and `--link`, `--skip` and
+`--decide` are refused there (exit 2). Link the card from the change worktree's `--root`.
 
 Dormancy is visible through **`doctor` only** — the `tracker-ledger` check renders
 `unbound` (INFO; WARN `run ai-specs sync` when the manifest enables a tracker recipe or

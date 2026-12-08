@@ -179,8 +179,8 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
   is not a change is never asked for an item, and neither is the declared
   integration branch (`[recipes.worktree-flow.config] integration_branch`): every
   checkpoint grades it `allow` (`integration-branch`), `doctor` stays OK there,
-  `changes tracker` reports `owed: nothing (integration branch)`, and `--link` is
-  refused (exit 2), because cleanup never closes a row on that branch.
+  `changes tracker` reports `owed: nothing (integration branch)`, and `--link`, `--skip`
+  and `--decide` are refused (exit 2), because cleanup never closes a row on that branch.
 - **Dormancy is `doctor` only.** A `tracker-ledger` check reports `unbound` (INFO, or WARN `run ai-specs sync` when the manifest enables a tracker recipe or declares tracking, because the ledger then records nothing; `changes status` prints a `warning:` line for the same case),
   `ambiguous` / `declared-not-bound` / missing witness / recorded conflict (WARN),
   and infrastructure failure (ERROR). The runtime brief gains no dormancy line.
