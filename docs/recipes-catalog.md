@@ -367,6 +367,22 @@ change's size; in `openspec` an unpromoted or unresolved Standard delta blocks
 the pre-archive and pre-merge checks, and Light and changes without deltas are
 unaffected.
 
+`ai-specs migrate --to odd|sdd [--root <dir>] [--apply] [--answer <id>=<option>]... [--json]`
+migrates a whole project between the OpenSpec layout and the ODD layout, in either direction:
+canonical specs, change deltas (a bare `## Requirements` heading can become `## ADDED Requirements`),
+plans (`tasks.md` ⇄ `odd/tasks/<change>.md`, `design.md` ⇄ `## Design`, `proposal.md` and other notes
+kept verbatim under `## Migrated from OpenSpec`), the archive, and the declared mode. The default is a
+dry run. Points it cannot decide alone are printed as `questions[]` (id, context, options,
+recommendation); `--apply` exits 3 and writes nothing until each one has an explicit answer. Nothing is
+deleted: the previous tree moves into `<git-common-dir>/ai-specs/migrate-backup/<UTC>-to-<target>/`.
+It refuses (exit 1) on a mode that does not match the source, uncommitted changes in the paths it
+touches, an `abort` answer, or a multi-repo topology; a migrated tree is "nothing to do" (exit 0).
+Back to OpenSpec, a missing `proposal.md`/`design.md` is a marked skeleton to complete, never invented
+content. The bundled `harness-migrate` skill drives it with the user. Canonical specs move
+byte-identical, so R-a pairs each deletion with its addition in the other tree and the migration
+branch passes it; a spec the target tree already held is a deletion with no counterpart, which the
+plan names in an `R-a:` warning (the command never fabricates a delta or an archive to silence it).
+
 `ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]` moves canonical
 domains from `openspec/specs/<domain>` to `odd/specs/<domain>` as a pure rename (`spec.md` bytes are
 never edited). It requires `[recipes.plan-build-flow.config] mode = "odd"`, is idempotent (a domain

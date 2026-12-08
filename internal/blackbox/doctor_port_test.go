@@ -229,7 +229,7 @@ func TestDocPortHealthyInitProject(t *testing.T) {
 	docPortWantRow(t, res.Stdout, "OK", "agents-md", "AGENTS.md found")
 	docPortWantRow(t, res.Stdout, "WARN", "agents", "no agents enabled")
 	docPortWantRow(t, res.Stdout, "WARN", "mcp", "no [mcp.*] entries declared")
-	for _, skill := range []string{"harness-lifecycle", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync"} {
+	for _, skill := range []string{"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync"} {
 		docPortWantRow(t, res.Stdout, "OK", "bundled-skill", ".bundled/skills/"+skill+" present")
 	}
 	for _, command := range []string{"rules-audit", "skills-as-rules"} {

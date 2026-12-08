@@ -141,9 +141,10 @@ before apply/production work:
 ai-specs changes tracker --root "$PWD" --link <card-id> --url https://trello.com/c/...
 ```
 
-The only documented exemption is `openspec/changes/<slug>/tracker.none`
-(conceptual name `tracker:none`) with a one-line reason — log it; this is rare.
-The recorded decline (`--skip`) is the other answer, and it is remembered.
+The exemption is the recorded decline (`--skip`), and it is remembered. In
+openspec mode only, the legacy `openspec/changes/<slug>/tracker.none` file
+(conceptual name `tracker:none`) with a one-line reason is also read — log it;
+this is rare. odd mode has no such file.
 
 **The ledger records the item; the artifact only presents it.** The `## Tracker`
 section is **artifact sugar only** — presentation, never authority: it **never
@@ -469,7 +470,7 @@ New structured change or feature request.
    - Create the card in `default_list` using `trello_add_card_to_list(..., boardId: <board_id>)`.
    - Post the initial linking comment (same structure as step 2) using `trello_add_comment` with card idBoard validation.
 4. **Record the link** through the CLI: `ai-specs changes tracker --root "$PWD" --link <card-id> --url <url>`. A `## Tracker` section may restate it, but the ledger row is the link.
-5. **Only omit a card** by writing `openspec/changes/<slug>/tracker.none` with a one-line reason; log the exemption (stderr and/or `.recipe/trello-mcp-workflow/warnings.log`). This is rare — declining card creation without `tracker.none` is not a free pass.
+5. **Only omit a card** by recording the decline (`ai-specs changes tracker --root "$PWD" --skip`), or, in openspec mode only, by writing `openspec/changes/<slug>/tracker.none` with a one-line reason; log the exemption (stderr and/or `.recipe/trello-mcp-workflow/warnings.log`). This is rare — declining card creation without `tracker.none` is not a free pass.
 
 ### Templates
 

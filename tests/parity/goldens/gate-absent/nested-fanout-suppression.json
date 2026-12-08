@@ -300,6 +300,22 @@
      ]
     ],
     [
+     "sub-a/ai-specs/skills/harness-migrate",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/harness-migrate/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "e6d2d918ef7500d8e9eb9a16892d3ab6902c5626eae50e8e15440af435935598"
+     ]
+    ],
+    [
      "sub-a/ai-specs/skills/harness-recipes",
      [
       "dir",
@@ -545,6 +561,22 @@
       "file",
       "0o644",
       "f055e7e2adb853dc2926f840a85ca11a87b06f0326597b795ff47106d3c3493b"
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/harness-migrate",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/harness-migrate/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "e6d2d918ef7500d8e9eb9a16892d3ab6902c5626eae50e8e15440af435935598"
      ]
     ],
     [
@@ -951,6 +983,22 @@
      ]
     ],
     [
+     "sub-a/ai-specs/skills/harness-migrate",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/harness-migrate/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "e6d2d918ef7500d8e9eb9a16892d3ab6902c5626eae50e8e15440af435935598"
+     ]
+    ],
+    [
      "sub-a/ai-specs/skills/harness-recipes",
      [
       "dir",
@@ -1196,6 +1244,22 @@
       "file",
       "0o644",
       "f055e7e2adb853dc2926f840a85ca11a87b06f0326597b795ff47106d3c3493b"
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/harness-migrate",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/harness-migrate/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "e6d2d918ef7500d8e9eb9a16892d3ab6902c5626eae50e8e15440af435935598"
      ]
     ],
     [

@@ -9,7 +9,7 @@
    ],
    "rc": 1,
    "stderr": "",
-   "stdout": "ai-specs status \u2014 10 error(s)\n  version: 0.24.0\n  target: <TEMP>\n  Summary: 2 OK, 2 INFO, 2 WARN, 10 ERROR\n\nCommands:\n  Sync          Reconcile manifest \u2192 bundled + vendor + AGENTS.md + agents\n  Doctor        Full project health report (read-only)\n  Agents        Select which AI agents to enable\n  Skills        List / inspect project skills by origin\n  Recipes       List / add / remove catalog recipes\n  Configure recipes  Set up recipe config, CLI deps, env vars\n  Rules audit   Inventory legacy rules for migration\n  Upgrade       Upgrade the global ai-specs installation\n  Version       Print the CLI version\n  Help          Show ai-specs command help\n  Init wizard   Re-run interactive onboarding\n  Quit          Exit the hub\n",
+   "stdout": "ai-specs status — 11 error(s)\n  version: 0.24.0\n  target: <TEMP>\n  Summary: 2 OK, 2 INFO, 2 WARN, 11 ERROR\n\nCommands:\n  Sync          Reconcile manifest → bundled + vendor + AGENTS.md + agents\n  Doctor        Full project health report (read-only)\n  Agents        Select which AI agents to enable\n  Skills        List / inspect project skills by origin\n  Recipes       List / add / remove catalog recipes\n  Configure recipes  Set up recipe config, CLI deps, env vars\n  Rules audit   Inventory legacy rules for migration\n  Upgrade       Upgrade the global ai-specs installation\n  Version       Print the CLI version\n  Help          Show ai-specs command help\n  Init wizard   Re-run interactive onboarding\n  Quit          Exit the hub\n",
    "tree": [
     [
      "ai-specs",
