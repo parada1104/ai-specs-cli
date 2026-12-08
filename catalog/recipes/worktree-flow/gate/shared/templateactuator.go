@@ -199,6 +199,10 @@ func ResolveTemplateDest(projectRoot, target string) (dest string, gitResolved b
 	if !strings.HasPrefix(target, ".git/") {
 		return literal, false
 	}
+	// An enclosed project has no repository of its own: its hooks stay under its root.
+	if EnclosingProject(projectRoot) != "" {
+		return literal, false
+	}
 	remainder := target[len(".git/"):]
 	if filepath.IsAbs(remainder) {
 		return literal, false

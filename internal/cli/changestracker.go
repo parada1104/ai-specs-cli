@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // changesTrackerUsage is the verb's own usage.
@@ -220,6 +221,14 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	request, status, stop := parseChangesTracker(args, stdout, stderr)
 	if stop {
 		return status
+	}
+	// Checked on --root as given: resolving it below would climb to the enclosing
+	// project's top level and hide that this project has no repository of its own.
+	if request.linkSet || request.skip || request.decideSet {
+		if refusal := shared.EnclosingLedgerRefusal("changes tracker", request.root); refusal != "" {
+			fmt.Fprintln(stderr, refusal)
+			return 2
+		}
 	}
 	root, ok := trackerGateResolveRepo("", request.root)
 	if !ok {

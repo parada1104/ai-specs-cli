@@ -182,6 +182,11 @@ func WriteTrackerWitness(projectRoot string, payload WitnessPayload) WitnessOutc
 	if commonDir == "" {
 		return WitnessOutcome{}
 	}
+	// The repository belongs to another ai-specs project: writing would replace its
+	// binding with this project's.
+	if top := EnclosingProject(projectRoot); top != "" {
+		return WitnessOutcome{Warning: "tracker witness not written: " + EnclosingReason(projectRoot, top)}
+	}
 	data, err := MarshalTrackerWitness(payload)
 	if err != nil {
 		return WitnessOutcome{Warning: WitnessWriteWarning(err)}

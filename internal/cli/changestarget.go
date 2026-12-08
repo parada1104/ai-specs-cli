@@ -26,6 +26,7 @@ import (
 	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/planledger"
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // targetProjectDefault is the source of a target the project's toml answers: no
@@ -250,6 +251,10 @@ func runChangesTarget(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stderr, refusal)
 			return 2
 		}
+		if refusal := shared.EnclosingLedgerRefusal("changes target", root); refusal != "" {
+			fmt.Fprintln(stderr, refusal)
+			return 2
+		}
 		decision := targetDecision{Branch: branch, Target: request.set, Source: ledger.TargetOverride,
 			Reason: request.reason}
 		applied, report, err := ledger.RecordTarget(loc, ledger.WorktreeTarget{
@@ -277,6 +282,10 @@ func runChangesTarget(args []string, stdout, stderr io.Writer) int {
 	}
 	// No open decision: git's recorded start point of this branch is the inference.
 	if target, from, ok := ledger.InferTarget(ident.CommonDir, branch); ok {
+		if refusal := shared.EnclosingLedgerRefusal("changes target", root); refusal != "" {
+			fmt.Fprintln(stderr, refusal)
+			return 2
+		}
 		applied, report, err := ledger.RecordTarget(loc, ledger.WorktreeTarget{
 			CommonDir: ident.CommonDir, Branch: branch, Target: target,
 			Source: ledger.TargetInferred, From: from,

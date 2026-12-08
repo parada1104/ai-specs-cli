@@ -139,7 +139,12 @@ never a default and never a guessed provider.
   state: `bound`, `ambiguous`, `unbound`, or `declared-not-bound`. A declaration
 alone is supply, not activation: only `bound` activates the ledger, and a missing,
 unreadable, or unknown-version witness stays dormant (`witness-missing`) without
-ever guessing a provider.
+ever guessing a provider. A project with a manifest but no repository of its own,
+inside another ai-specs project's work tree, never writes that project's witness,
+hooks or ledger: sync warns (`tracker witness not written: <root> is an ai-specs
+project without its own git repository ...`), keeps its hooks under its own root,
+and the ledger write verbs (`changes tracker --link/--skip/--decide`, `changes
+target`, `worktree-gate --ledger --write/--decide`) refuse with exit 2.
 - **Ledger store.** One record per work identity (Git common dir + current short
   branch, optionally enriched by the active change slug) at
   `<git-common-dir>/ai-specs/ledgers/tracker.json`, written atomically, with the

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // ledgerOptions is the parsed --ledger flag surface (design CLI contract). The
@@ -124,6 +125,13 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 	dir := opts.projectRoot
 	if dir == "" {
 		dir = processCwd()
+	}
+	// An explicit --store names the ledger file, so the repository is not consulted.
+	if (opts.write != "" || opts.decide != "") && opts.store == "" {
+		if refusal := shared.EnclosingLedgerRefusal("worktree-gate", dir); refusal != "" {
+			fmt.Fprintln(stderr, refusal)
+			return 2
+		}
 	}
 
 	// The owner repository supplies the common dir; the planning root supplies
