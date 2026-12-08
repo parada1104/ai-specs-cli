@@ -20,6 +20,8 @@ import (
 	"io"
 	"strings"
 
+	"ai-specs.dev/ai-specs/internal/gates"
+	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/shared"
 )
@@ -33,11 +35,13 @@ Record the tracker answer for this worktree's change, or report the tracker
 checkpoint. The verb takes at most one action and then reports the provider, the
 effective mode, the item, the verdict and, on a disagreement, the offered
 decisions with the fact-based recommendation. The provider's card/item is created
-by the agent; the CLI only records the answer, once.
+by the agent; the CLI only records the answer, once. A workstream and the declared
+integration branch owe nothing: the report says "owed: nothing" and records nothing.
 
 Actions:
   --link <item-id>    Record the provider item the agent created for this change,
-                      binding it to the branch's lifecycle row.
+                      binding it to the branch's lifecycle row. Refused (exit 2)
+                      on the declared integration branch, whose row never closes.
   --skip              Record the decline (a lifecycle opt-out): later checkpoints
                       of this lifecycle are not asked again.
   --decide <choice>   Record one reconciliation decision for --checkpoint:
@@ -234,6 +238,19 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	if !ok {
 		fmt.Fprintf(stderr, "changes tracker: no git work tree at '%s'\n", request.root)
 		return 1
+	}
+	// The declared integration branch owes the ledger nothing (ledger-unbound L7): the
+	// gate grades it allow at every checkpoint, so no answer is recorded there, and a
+	// row bound there would never close, because cleanup never removes that branch.
+	if integration := gates.IntegrationBranch(root); integration != "" && integration == planbuild.Branch(root) {
+		if request.linkSet {
+			fmt.Fprintf(stderr, "changes tracker: refusing to --link on the integration branch %s: a row there never "+
+				"closes, because cleanup never removes the integration branch; link the item from the change "+
+				"worktree's --root instead\n", integration)
+			return 2
+		}
+		return changesTrackerPrint(stdout, stderr, request.asJSON,
+			changesTrackerReport{Owed: "nothing (integration branch)"})
 	}
 	if trackerGateWorkstream(root) {
 		return changesTrackerPrint(stdout, stderr, request.asJSON,

@@ -40,6 +40,9 @@ const (
 	ReasonOptOut            = "opt-out"
 	ReasonAdjudicated       = "adjudicated"
 	ReasonUnknownCheckpoint = "unknown-checkpoint"
+	// ReasonIntegrationBranch settles an allow: the declared integration branch owes
+	// the tracker ledger nothing (ledger-unbound L7), whatever rows it holds.
+	ReasonIntegrationBranch = "integration-branch"
 )
 
 // CheckName is the single doctor check that owns ledger visibility (A10/D15).
@@ -137,6 +140,9 @@ type Input struct {
 	// closed and therefore never primary (D17); a plain grade leaves it nil and
 	// still reports needs-item for a closed-only store.
 	ReportItem *Item
+	// IntegrationBranch is the integration branch the project declares, "" when it
+	// declares none. The identity on that branch owes nothing at any checkpoint.
+	IntegrationBranch string
 }
 
 // Verdict is the checkpoint outcome. Decision is the only field a host maps to
@@ -198,6 +204,12 @@ func Grade(in Input) Verdict {
 
 	if !in.Identity.Available() {
 		v.outcome(in.Evidence, ReasonIdentityUnavailable)
+		v.Doctor = okayDoctor()
+		return v
+	}
+
+	if in.IntegrationBranch != "" && in.Identity.Branch == in.IntegrationBranch {
+		v.Decision, v.Reason = DecisionAllow, ReasonIntegrationBranch
 		v.Doctor = okayDoctor()
 		return v
 	}

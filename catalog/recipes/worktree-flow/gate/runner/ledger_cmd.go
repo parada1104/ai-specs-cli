@@ -249,6 +249,8 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 		Evidence:   ev,
 		Now:        now,
 		ReportItem: reportItem,
+
+		IntegrationBranch: shared.IntegrationBranch(dir),
 	})
 
 	// Grading is pure: no grade path persists the conflict snapshot, in any mode.

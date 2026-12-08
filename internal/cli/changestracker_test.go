@@ -8,6 +8,7 @@ package cli
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -73,6 +74,34 @@ func TestChangesTrackerLinkBindsAndReportsTheItem(t *testing.T) {
 	}
 	if store := trackerLoadStore(t, common); len(store.Items) != 1 || store.Items[0].ItemID != "card-9" {
 		t.Fatalf("store = %+v, want the one card-9 row", store.Items)
+	}
+}
+
+// ledger-unbound S4: --link on the declared integration branch is refused before any
+// write. A row there never closes, because cleanup never removes the integration
+// branch, so it stayed open on development forever (row 75e8185cf0fc26a1).
+func TestChangesTrackerLinkRefusesTheIntegrationBranch(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, false)
+	manifest := "[recipes.worktree-flow]\nenabled = true\n[recipes.worktree-flow.config]\nintegration_branch = \"" + branch + "\"\n"
+	if err := os.MkdirAll(filepath.Join(repo, "ai-specs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "ai-specs", "ai-specs.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := readLedgerBytes(t, common)
+
+	code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(),
+		"tracker", "--root", repo, "--checkpoint", "pr-review", "--link", "card-9")
+	want := "changes tracker: refusing to --link on the integration branch " + branch +
+		": a row there never closes, because cleanup never removes the integration branch; " +
+		"link the item from the change worktree's --root instead\n"
+	if code != 2 || stdout != "" || stderr != want {
+		t.Fatalf("link on integration = (%d, %q, %q), want (2, \"\", %q)", code, stdout, stderr, want)
+	}
+	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
+		t.Fatalf("the refused link rewrote the ledger:\nbefore %s\nafter %s", before, after)
 	}
 }
 
@@ -234,5 +263,70 @@ func TestChangesTrackerWorkstreamOwesNothing(t *testing.T) {
 	}
 	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
 		t.Fatalf("a workstream recorded a ledger row")
+	}
+}
+
+func declareTrackerIntegrationBranch(t *testing.T, repo, branch string) {
+	t.Helper()
+	manifest := "[recipes.worktree-flow]\nenabled = true\n[recipes.worktree-flow.config]\nintegration_branch = \"" + branch + "\"\n"
+	if err := os.MkdirAll(filepath.Join(repo, "ai-specs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "ai-specs", "ai-specs.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// ledger-unbound S8 (L7): the declared integration branch owes the ledger nothing,
+// so the read-only report says so and answers record nothing there.
+func TestChangesTrackerIntegrationBranchOwesNothing(t *testing.T) {
+	for _, args := range [][]string{
+		{"--checkpoint", "work-start"},
+		{"--checkpoint", "pre-merge", "--skip"},
+		{"--checkpoint", "pre-merge", "--decide", "continue"},
+	} {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		declareTrackerIntegrationBranch(t, repo, branch)
+		before := readLedgerBytes(t, common)
+
+		code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(), append([]string{"tracker", "--root", repo}, args...)...)
+		want := "owed: nothing (integration branch)\n"
+		if code != 0 || stdout != want || stderr != "" {
+			t.Fatalf("%v = (%d, %q, %q), want (0, %q, %q)", args, code, stdout, stderr, want, "")
+		}
+		if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
+			t.Fatalf("%v rewrote the ledger on the integration branch", args)
+		}
+	}
+}
+
+// ledger-unbound S8: the gate host is silent on the integration branch in the modes
+// that would otherwise ask or report a missing item, and a branch that is not the
+// declared one is still reported.
+func TestTrackerCardGateIntegrationBranchIsNotAskedForAnItem(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, false)
+	declareTrackerIntegrationBranch(t, repo, branch)
+	home := t.TempDir()
+	before := readLedgerBytes(t, common)
+
+	for _, mode := range []string{"ask", "warn", "always"} {
+		t.Setenv("TRACKER_LEDGER_MODE", mode)
+		code, stdout, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
+		if code != 0 || stdout != "" || stderr != "" {
+			t.Fatalf("%s on the integration branch = (%d, %q, %q), want silence", mode, code, stdout, stderr)
+		}
+	}
+	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
+		t.Fatalf("grading the integration branch rewrote the ledger")
+	}
+
+	// Another branch than the declared one (here the resolved base) is still graded.
+	declareTrackerIntegrationBranch(t, repo, "development")
+	t.Setenv("TRACKER_LEDGER_MODE", "warn")
+	_, _, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
+	if !strings.Contains(stderr, "needs-item at pre-merge for "+branch) {
+		t.Fatalf("a branch that is not the declared integration branch must still report needs-item, got %q", stderr)
 	}
 }
