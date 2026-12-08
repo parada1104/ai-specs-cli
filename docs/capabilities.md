@@ -177,7 +177,7 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
   of the lifecycle. A disagreement is answered with one of the six decisions
   (`--decide <choice>`) that the gate recommends from the facts. A worktree that
   is not a change is never asked for an item.
-- **Dormancy is `doctor` only.** A `tracker-ledger` check reports `unbound` (INFO),
+- **Dormancy is `doctor` only.** A `tracker-ledger` check reports `unbound` (INFO, or WARN `run ai-specs sync` when the manifest enables a tracker recipe or declares tracking, because the ledger then records nothing; `changes status` prints a `warning:` line for the same case),
   `ambiguous` / `declared-not-bound` / missing witness / recorded conflict (WARN),
   and infrastructure failure (ERROR). The runtime brief gains no dormancy line.
 - **Explicit item opening by authorized local writers.** An item is opened only by a

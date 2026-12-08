@@ -104,6 +104,11 @@ declares require = ["merge"] in [recipes.plan-build-flow.config] of
 ai-specs/ai-specs.toml turns them into blockers and exit 2. A workstream has no
 checkpoint, so it is never subject to a posture.
 
+When a tracker recipe is enabled but the tracker witness is not bound (unbound,
+ambiguous, declared-not-bound or missing), a warning: line follows tracker: and the
+JSON tracker section carries a witness fact: the ledger records nothing until
+ai-specs sync binds it again. The warning never changes the exit.
+
 Options:
   --root <path>       Resolved repository root. Required.
   --json              Print one JSON object: the phase, the posture and the per-ledger facts.
@@ -705,6 +710,7 @@ func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, close
 	if enabled := statusTrackerRecipe(root, commonDir); enabled != "" {
 		recipe = knownFact("recipe", enabled, statusSourceTrackerRecipe)
 	}
+	witness := knownFact("witness", statusWitnessState(commonDir), statusSourceTrackerRecipe)
 	row, card := knownFact("row", "none", statusSourceTracker), knownFact("card", "none", statusSourceTracker)
 	exemption := knownFact("exemption", "none", statusSourceTracker)
 	conflict := knownFact("conflict", "none", statusSourceTracker)
@@ -714,7 +720,7 @@ func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, close
 		item = closedRow
 	}
 	if item == nil {
-		return []statusFact{recipe, row, card, exemption, conflict, optOut}
+		return []statusFact{recipe, witness, row, card, exemption, conflict, optOut}
 	}
 	state := "closed"
 	if openRow != nil {
@@ -735,7 +741,32 @@ func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, close
 		covered = "yes"
 	}
 	optOut = knownFact("opt-out", covered, statusSourceTracker)
-	return []statusFact{recipe, row, card, exemption, conflict, optOut}
+	return []statusFact{recipe, witness, row, card, exemption, conflict, optOut}
+}
+
+// statusWitnessState names the tracker witness at the common dir: its recorded state,
+// `missing` when it is absent or unusable, `none` when no Git common dir resolves (not
+// a repository, so there is no witness to be wrong).
+func statusWitnessState(commonDir string) string {
+	if commonDir == "" {
+		return "none"
+	}
+	binding := ledger.ReadBinding(ledger.WitnessPath(commonDir))
+	if binding.Reason == ledger.ReasonWitnessMissing {
+		return "missing"
+	}
+	return binding.State
+}
+
+// statusTrackerWarning is the visible outage line (S3): the manifest enables a tracker
+// recipe while the witness is not bound, so the ledger records nothing. "" when there
+// is nothing to warn about.
+func statusTrackerWarning(facts []statusFact) string {
+	recipe, state := statusFactValue(facts, "recipe"), statusFactValue(facts, "witness")
+	if recipe == "none" || state == "bound" || state == "none" || state == "not reported" {
+		return ""
+	}
+	return fmt.Sprintf("the manifest enables %s but the tracker witness is %s, so the ledger records nothing; run ai-specs sync", recipe, state)
 }
 
 // statusTrackerRecipe names the tracker provider this project enables, "" when it
@@ -857,6 +888,9 @@ func statusLines(report statusReport) string {
 	}
 	if len(report.Tracker) > 0 {
 		fmt.Fprintf(&out, "tracker:  %s\n", statusTrackerLine(report.Tracker))
+		if warning := statusTrackerWarning(report.Tracker); warning != "" {
+			fmt.Fprintf(&out, "warning:  %s\n", warning)
+		}
 	}
 	if len(report.Review) > 0 {
 		fmt.Fprintf(&out, "review:   %s\n", statusFactValue(report.Review, "receipt"))

@@ -562,3 +562,91 @@ func TestChangesStatusPrintsNoAdviceWithoutACheckpoint(t *testing.T) {
 		t.Fatalf("report %q applies a posture to a phase with no checkpoint", stdout)
 	}
 }
+
+const statusIncidentWitness = `{"candidates":[],"capability":"tracker","recipe_id":"","state":"unbound","v":1,"written_at":"2026-12-03T05:30:15Z"}`
+
+// trackerWitnessRepo is a git repo whose manifest enables the trello tracker recipe
+// and whose witness holds the given bytes ("" writes none).
+func trackerWitnessRepo(t *testing.T, enabled, witness string) string {
+	t.Helper()
+	root := workstreamRepo(t)
+	changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
+		"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n\n"+
+			"[recipes.trello-mcp-workflow]\nenabled = "+enabled+"\n")
+	if witness != "" {
+		changesWrite(t, filepath.Join(root, ".git", "ai-specs", "ledger", "witness.json"), witness)
+	}
+	return root
+}
+
+// S3: a manifest that enables a tracker while the witness is not bound is a visible
+// outage on the tracker line and a fact in the JSON form, never silent.
+func TestChangesStatusWarnsWhenTheTrackerWitnessIsNotBound(t *testing.T) {
+	const warnFmt = "warning:  the manifest enables trello-mcp-workflow but the tracker witness is %s, so the ledger records nothing; run ai-specs sync"
+	for _, tc := range []struct {
+		name, witness, state string
+	}{
+		{"the incident unbound witness", statusIncidentWitness, "unbound"},
+		{"a missing witness", "", "missing"},
+		{"an ambiguous witness", `{"candidates":["a","b"],"capability":"tracker","recipe_id":"","state":"ambiguous","v":1,"written_at":"2026-12-03T05:30:15Z"}`, "ambiguous"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := trackerWitnessRepo(t, "true", tc.witness)
+
+			code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root)
+			if code != 0 || stderr != "" {
+				t.Fatalf("status = (%d, %q, %q), want a silent stderr and the phase's exit", code, stdout, stderr)
+			}
+			lines := strings.Split(stdout, "\n")
+			at := -1
+			for i, line := range lines {
+				if strings.HasPrefix(line, "tracker:  ") {
+					at = i
+				}
+			}
+			want := fmt.Sprintf(warnFmt, tc.state)
+			if at < 0 || at+1 >= len(lines) || lines[at+1] != want {
+				t.Fatalf("report %q: want %q right after the tracker line", stdout, want)
+			}
+			if strings.Count(stdout, "warning:") != 1 {
+				t.Fatalf("report %q: want exactly one warning line", stdout)
+			}
+
+			_, jsonOut, _ := runChangesCLI(t, "changes", "status", "--root", root, "--json")
+			fact := statusFactNamed(statusDecodeReport(t, jsonOut).Tracker, "witness")
+			if fact == nil || !fact.Known || fact.Value != tc.state {
+				t.Fatalf("witness fact = %+v, want known %q in %q", fact, tc.state, jsonOut)
+			}
+		})
+	}
+}
+
+// S3 controls: no warning when the witness is bound, when no tracker recipe is
+// enabled, or outside a git repository.
+func TestChangesStatusTrackerWitnessWarningControls(t *testing.T) {
+	bound := `{"candidates":[],"capability":"tracker","recipe_id":"trello-mcp-workflow","state":"bound","v":1,"written_at":"2026-12-03T05:30:15Z"}`
+	for _, tc := range []struct {
+		name, enabled, witness, want string
+	}{
+		{"a bound witness", "true", bound, "tracker:  no item bound, card: none"},
+		{"no tracker recipe", "false", statusIncidentWitness, "tracker:  not-applicable (no tracker recipe enabled)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := trackerWitnessRepo(t, tc.enabled, tc.witness)
+			code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root)
+			if code != 0 || stderr != "" || !strings.Contains(stdout, tc.want) || strings.Contains(stdout, "warning:") {
+				t.Fatalf("status = (%d, %q, %q), want %q and no warning line", code, stdout, stderr, tc.want)
+			}
+		})
+	}
+
+	t.Run("not a git repo", func(t *testing.T) {
+		root := t.TempDir()
+		changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
+			"[recipes.trello-mcp-workflow]\nenabled = true\n")
+		_, stdout, _ := runChangesCLI(t, "changes", "status", "--root", root)
+		if strings.Contains(stdout, "warning:") {
+			t.Fatalf("report %q warns outside a git repository", stdout)
+		}
+	})
+}

@@ -356,6 +356,8 @@ worktree gate's own mode is never read as the ledger mode. `TRACKER_LEDGER_MODE`
 the one-shot override.
 
 Dormancy is visible through `doctor` only — a `tracker-ledger` check (unbound INFO,
+or WARN `run ai-specs sync` when the manifest enables a tracker recipe or declares
+tracking, since the ledger then records nothing;
 ambiguous / declared-not-bound / missing witness / recorded conflict WARN,
 infrastructure failure ERROR), plus one INFO when a bound witness has no
 `plan-build-flow` recipe enabled: `work-start is unhosted`, with the other four

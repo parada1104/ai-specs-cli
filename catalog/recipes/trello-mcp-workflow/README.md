@@ -279,7 +279,8 @@ The per-identity record lives at
 after its item closed opens a new item.
 
 Dormancy is visible through **`doctor` only** — the `tracker-ledger` check renders
-`unbound` (INFO), `ambiguous` / `declared-not-bound` / missing witness / recorded
+`unbound` (INFO; WARN `run ai-specs sync` when the manifest enables a tracker recipe or
+declares tracking, since the ledger then records nothing), `ambiguous` / `declared-not-bound` / missing witness / recorded
 conflict (WARN), infrastructure failure (ERROR), plus an INFO when a bound witness has
 no `plan-build-flow` recipe enabled (`work-start is unhosted`; the other four
 checkpoints keep grading). The runtime brief gains no
