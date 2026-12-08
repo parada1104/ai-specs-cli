@@ -188,7 +188,9 @@ artifact contract.
 - **Modes**: one project `ledger_mode` — `always`, `ask`, or `warn` (default `warn`;
   promotion is a human edit). `ask` opt-out is checkpoint-scoped.
 - **Dormancy is `doctor`-only**: a `tracker-ledger` check reports the witness state
-  (INFO/WARN) or infrastructure failure (ERROR); the runtime brief gains no dormancy
+  (INFO/WARN) or infrastructure failure (ERROR); an `unbound` witness while the manifest
+  enables a tracker recipe or declares tracking is a WARN (`run ai-specs sync`), and
+  `changes status` prints a `warning:` line for it; the runtime brief gains no dormancy
   line.
 - **No provider writes in this slice**: the ledger records and reconciles
   evidence — it performs no MCP/API create, update, move, comment, or label call.

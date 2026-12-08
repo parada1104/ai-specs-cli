@@ -646,7 +646,11 @@ func trackerGateWorkstream(root string) bool {
 	change, _ := planbuild.ChangeFromBranch(branch)
 	facts := gates.WriteFactsFor(root, mode, change, "")
 	// The integration line is not a workstream: it owes no change artifact but it
-	// is the line changes merge into, so the gate keeps reporting there.
+	// is the line changes merge into, so the write gate keeps grading there. The
+	// tracker ledger owes it nothing when it is the declared integration branch
+	// (ledger-unbound L7): the predicate grades it allow and `changes tracker` reports
+	// "owed: nothing (integration branch)" before this is asked. A base-only line
+	// (no declared integration_branch) is still graded here.
 	if statusIntegrationBranch(root, branch, facts.Base) != "" {
 		return false
 	}

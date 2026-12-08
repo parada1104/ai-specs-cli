@@ -298,6 +298,19 @@ func (d *Doctor) checkTrackerLedger() {
 			"work-start is unhosted: enable plan-build-flow to grade that checkpoint",
 			"enable the plan-build-flow recipe, or grade work-start with an explicit --write")
 	}
+	if trackerWitnessState(d.Root) == "unbound" {
+		// In play with an unbound witness means the manifest declares a tracker (the
+		// witness rule above excludes unbound): the ledger records nothing. That is an
+		// outage, not the gate's INFO "no tracker bound", so it is a WARN.
+		subject := "manifest declares a tracker"
+		if recipeID := trackerRecipeID(d.Root); d.trackerRecipeEnabled(recipeID) {
+			subject = "manifest enables " + recipeID
+		}
+		d.add(WARN, "tracker-ledger",
+			subject+" but the tracker witness records unbound, so the ledger records nothing",
+			"run ai-specs sync")
+		return
+	}
 	binary := d.trackerLedgerCLI()
 	if binary == "" {
 		d.add(ERROR, "tracker-ledger",
