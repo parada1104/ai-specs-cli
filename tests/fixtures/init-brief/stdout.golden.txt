@@ -18,7 +18,7 @@ RECIPE_MCP_TEMP:<BASE>/tmp/<MCP_TEMP>
   ✓ append .gitignore (agent block)
   ✓ wrote <TARGET>/ai-specs/.gitignore (0 dep(s))
 ▸ refresh-bundled --init
-  ⇢ flattened 5 bundled skill(s) → cache/.bundled/skills
+  ⇢ flattened 6 bundled skill(s) → cache/.bundled/skills
   ⇢ flattened 2 bundled command(s) → cache/.bundled/commands
 
 ✓ ai-specs initialized at <TARGET>

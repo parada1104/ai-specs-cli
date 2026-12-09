@@ -139,7 +139,12 @@ never a default and never a guessed provider.
   state: `bound`, `ambiguous`, `unbound`, or `declared-not-bound`. A declaration
 alone is supply, not activation: only `bound` activates the ledger, and a missing,
 unreadable, or unknown-version witness stays dormant (`witness-missing`) without
-ever guessing a provider.
+ever guessing a provider. A project with a manifest but no repository of its own,
+inside another ai-specs project's work tree, never writes that project's witness,
+hooks or ledger: sync warns (`tracker witness not written: <root> is an ai-specs
+project without its own git repository ...`), keeps its hooks under its own root,
+and the ledger write verbs (`changes tracker --link/--skip/--decide`, `changes
+target`, `worktree-gate --ledger --write/--decide`) refuse with exit 2.
 - **Ledger store.** One record per work identity (Git common dir + current short
   branch, optionally enriched by the active change slug) at
   `<git-common-dir>/ai-specs/ledgers/tracker.json`, written atomically, with the
@@ -171,8 +176,12 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
   provider's card/item or `--skip` for the decline, and a decline covers the rest
   of the lifecycle. A disagreement is answered with one of the six decisions
   (`--decide <choice>`) that the gate recommends from the facts. A worktree that
-  is not a change is never asked for an item.
-- **Dormancy is `doctor` only.** A `tracker-ledger` check reports `unbound` (INFO),
+  is not a change is never asked for an item, and neither is the declared
+  integration branch (`[recipes.worktree-flow.config] integration_branch`): every
+  checkpoint grades it `allow` (`integration-branch`), `doctor` stays OK there,
+  `changes tracker` reports `owed: nothing (integration branch)`, and `--link`, `--skip`
+  and `--decide` are refused (exit 2), because cleanup never closes a row on that branch.
+- **Dormancy is `doctor` only.** A `tracker-ledger` check reports `unbound` (INFO, or WARN `run ai-specs sync` when the manifest enables a tracker recipe or declares tracking, because the ledger then records nothing; `changes status` prints a `warning:` line for the same case),
   `ambiguous` / `declared-not-bound` / missing witness / recorded conflict (WARN),
   and infrastructure failure (ERROR). The runtime brief gains no dormancy line.
 - **Explicit item opening by authorized local writers.** An item is opened only by a

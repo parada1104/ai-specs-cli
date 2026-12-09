@@ -52,3 +52,58 @@ func TestTrackerLedgerAmbiguousWitnessStaysInPlay(t *testing.T) {
 			"reinstall ai-specs via install.sh"},
 	})
 }
+
+// incidentWitness is the byte-for-byte witness the 2026-12-03 sync left in the real repo.
+const incidentWitness = `{"candidates":[],"capability":"tracker","recipe_id":"","state":"unbound","v":1,"written_at":"2026-12-03T05:30:15Z"}`
+
+const (
+	trelloEnabledManifest  = "[recipes.trello-mcp-workflow]\nenabled = true\n"
+	trelloDisabledManifest = "[recipes.trello-mcp-workflow]\nenabled = false\n"
+	// S3: a manifest that declares a tracker while the witness records unbound is an
+	// outage, never the silent "no tracker" answer.
+	unboundWarn         = "manifest enables trello-mcp-workflow but the tracker witness records unbound, so the ledger records nothing"
+	declaredUnboundWarn = "manifest declares a tracker but the tracker witness records unbound, so the ledger records nothing"
+)
+
+func TestTrackerLedgerWarnsWhenManifestDeclaresTrackerButWitnessIsUnbound(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest string
+		want     []Check
+	}{
+		{"recipe enabled", trelloEnabledManifest,
+			[]Check{{WARN, "tracker-ledger", unboundWarn, "run ai-specs sync"}}},
+		{"odd tracking declared", residualOddManifest + "\n[tracking]\ntracker = \"trello\"\n",
+			[]Check{{WARN, "tracker-ledger", declaredUnboundWarn, "run ai-specs sync"}}},
+		{"recipe disabled, nothing declared", trelloDisabledManifest, []Check{}},
+		{"no manifest", "", []Check{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := gitRootWithWitness(t, "unbound")
+			writeFile(t, filepath.Join(root, ".git", "ai-specs", "ledger", "witness.json"), incidentWitness)
+			if tc.manifest != "" {
+				writeManifest(t, root, tc.manifest)
+			}
+			// No installed CLI: the WARN must not depend on the gate verdict.
+			d := New(root, t.TempDir())
+			d.checkTrackerLedger()
+			assertChecks(t, d, tc.want)
+		})
+	}
+}
+
+// A bound witness with the recipe enabled raises no unbound WARN.
+func TestTrackerLedgerBoundWitnessWithRecipeEnabledAddsNoUnboundWarn(t *testing.T) {
+	root := gitRootWithWitness(t, "bound")
+	writeFile(t, filepath.Join(root, ".git", "ai-specs", "ledger", "witness.json"),
+		`{"candidates":[],"capability":"tracker","recipe_id":"trello-mcp-workflow","state":"bound","v":1,"written_at":"2026-12-03T05:30:15Z"}`)
+	writeManifest(t, root, trelloEnabledManifest)
+	d := New(root, t.TempDir())
+	d.checkTrackerLedger()
+	for _, c := range d.Checks {
+		if c.Severity == WARN {
+			t.Fatalf("bound witness produced a WARN: %+v", c)
+		}
+	}
+}

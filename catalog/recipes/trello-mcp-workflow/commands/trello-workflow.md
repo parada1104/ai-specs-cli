@@ -38,7 +38,7 @@ See the Board Isolation section in `skills/trello-mcp-workflow/SKILL.md` for ful
 
 ## Card link section
 
-Every active change records its card as a ledger row: `ai-specs changes tracker --root "$PWD" --link <card-id> --url <url>` (or `--skip` to record the decline). A `## Tracker` section in `proposal.md` (fallback `tasks.md`) may restate the link for humans, but no host grades that text (T10). Exemption: `openspec/changes/<slug>/tracker.none`. See the skill's **Card link section (`## Tracker`)** for the canonical shape.
+Every active change records its card as a ledger row: `ai-specs changes tracker --root "$PWD" --link <card-id> --url <url>` (or `--skip` to record the decline). A `## Tracker` section in `proposal.md` (fallback `tasks.md`) may restate the link for humans, but no host grades that text (T10). Exemption: the recorded decline (`--skip`). See the skill's **Card link section (`## Tracker`)** for the canonical shape.
 
 `## Tracker` is **artifact sugar only**: it is presentation, never authority, it is **never read as evidence**, and it **never opens or binds** a ledger row. Rows are opened, linked, closed, and exempted only by explicit writes.
 

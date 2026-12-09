@@ -355,7 +355,14 @@ fallback), so a non-legacy provider recipe's own config drives the checkpoint. T
 worktree gate's own mode is never read as the ledger mode. `TRACKER_LEDGER_MODE` is
 the one-shot override.
 
+The tracker ledger owes nothing on the declared integration branch
+(`[recipes.worktree-flow.config] integration_branch`): every checkpoint grades
+`allow` (`integration-branch`) there, whatever rows it holds, and a project that
+declares none is unchanged.
+
 Dormancy is visible through `doctor` only — a `tracker-ledger` check (unbound INFO,
+or WARN `run ai-specs sync` when the manifest enables a tracker recipe or declares
+tracking, since the ledger then records nothing;
 ambiguous / declared-not-bound / missing witness / recorded conflict WARN,
 infrastructure failure ERROR), plus one INFO when a bound witness has no
 `plan-build-flow` recipe enabled: `work-start is unhosted`, with the other four

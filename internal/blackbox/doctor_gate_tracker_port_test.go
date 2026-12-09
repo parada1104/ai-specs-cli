@@ -41,7 +41,7 @@ func docGTProject(t *testing.T, home, manifest string) string {
 		"[project]\nname = 'fixture'\n\n[agents]\nenabled = []\n\n"+manifest)
 	WriteFile(t, filepath.Join(root, "AGENTS.md"), "# agents\n")
 	bundled := filepath.Join(CacheProjectDir(t, root, home), ".bundled")
-	for _, skill := range []string{"harness-lifecycle", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync"} {
+	for _, skill := range []string{"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync"} {
 		mustMkdir(t, filepath.Join(bundled, "skills", skill))
 	}
 	for _, command := range []string{"rules-audit", "skills-as-rules"} {
@@ -479,4 +479,24 @@ func TestDocGTRuntimeBriefSourcesAddNoDormancyLine(t *testing.T) {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// S3: the manifest enables the tracker while the witness records unbound (the
+// 2026-12-03 incident bytes): doctor warns, with sync guidance, instead of relaying the
+// gate's INFO "no tracker recipe bound". Exit stays 0: a WARN never fails.
+func TestDocGTTrackerLedgerWarnsOnUnboundWitnessWithEnabledRecipe(t *testing.T) {
+	home := IsolatedHome(t, false)
+	root := docGTProject(t, home, docGTTrello("true"))
+	docGTGitInit(t, root)
+	docGTWitness(t, root, map[string]any{"v": 1, "capability": "tracker", "state": "unbound",
+		"recipe_id": "", "candidates": []string{}, "written_at": "2026-12-03T05:30:15Z"})
+	docGTLedgerStub(t, home, docGTVerdict(t, "INFO", "unbound", "no tracker recipe bound; enable one or ignore"))
+
+	result := RunWith(t, root, Options{Home: home}, "doctor")
+
+	docGTWantRows(t, docGTChecks(result.Stdout, "tracker-ledger"), []docGTCheck{{"WARN",
+		"manifest enables trello-mcp-workflow but the tracker witness records unbound, so the ledger records nothing  (run ai-specs sync)"}})
+	if result.Code != 0 {
+		t.Errorf("exit = %d, want 0\n%s", result.Code, result.Output())
+	}
 }

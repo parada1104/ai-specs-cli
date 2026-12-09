@@ -67,8 +67,8 @@ git rev-parse --git-common-dir
 git branch --show-current
 ```
 
-Central planning artifacts belong to the proven superrepo canonical subtree
-`<superrepo>/openspec/changes/**`; subrepo code remains subject to its own
+Central planning artifacts belong to the proven superrepo change tree of the
+declared mode (`ai-specs changes status` names it); subrepo code remains subject to its own
 protected branch and the separate `plan-build-flow` authorization. If sync or
 doctor reports a stale materialized hook without the scope stamp, refresh it
 explicitly with `rm <hook-path> && ai-specs sync`; customized hook bytes are

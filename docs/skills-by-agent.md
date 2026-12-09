@@ -17,9 +17,10 @@ lives in each `SKILL.md` frontmatter (`metadata.scope`, `metadata.auto_invoke`).
 
 ## Harness CLI literacy (always-on)
 
-Bundled skills `harness-lifecycle`, `harness-recipes`, and `harness-skills-deps`
-ship via `refresh-bundled` into every project. They teach agents how to operate
-the public `ai-specs` CLI (init/sync, recipes, skills/deps, doctor).
+Bundled skills `harness-lifecycle`, `harness-recipes`, `harness-skills-deps`, and
+`harness-migrate` ship via `refresh-bundled` into every project. They teach agents
+how to operate the public `ai-specs` CLI (init/sync, recipes, skills/deps, doctor,
+and `migrate` between the OpenSpec and ODD layouts).
 
 On agents with native skill auto-invoke (Claude, Cursor, Gemini), intent-matched
 triggers load those skills. On agents without auto-invoke (OpenCode, Codex,

@@ -186,9 +186,7 @@ func unresolvedBaseNote(base string) string {
 // canonicalSpecRefutation is R-a/R1: a changed canonical spec with no delta this
 // diff contributes, so an archive left by an earlier change proves nothing.
 func canonicalSpecRefutation(repoRoot, mode, change string, diff []planbuild.DiffEntry, rule string) []string {
-	first, count := firstMatch(diff, func(entry planbuild.DiffEntry) bool {
-		return isCanonicalSpec(entry.Path)
-	})
+	first, count := changedCanonicalSpec(diff)
 	if first == "" || deltaInDiff(mode, change, diff) || changeArchived(repoRoot, mode, change) {
 		return nil
 	}
@@ -252,7 +250,58 @@ func highRiskRefutation(repoRoot, mode, change, base string, diff []planbuild.Di
 // isCanonicalSpec reports whether a repository-relative path is a canonical spec
 // of either mode.
 func isCanonicalSpec(rel string) bool {
-	return strings.HasPrefix(rel, "odd/specs/") || strings.HasPrefix(rel, "openspec/specs/")
+	return canonicalTree(rel) != ""
+}
+
+// canonicalTree names the canonical spec tree a path lives in, or "" outside both.
+func canonicalTree(rel string) string {
+	for _, tree := range []string{"odd/specs/", "openspec/specs/"} {
+		if strings.HasPrefix(rel, tree) {
+			return tree
+		}
+	}
+	return ""
+}
+
+// changedCanonicalSpec names the first canonical spec whose content the diff
+// changes, and how many there are. A pure move between the two canonical trees
+// changes no rule, so it is left out: an added spec whose blob a spec deleted from
+// the other tree carries. Each deletion answers for one addition, so a copy of the
+// moved spec, a changed byte (a new blob) or a deletion with no counterpart still
+// count.
+func changedCanonicalSpec(diff []planbuild.DiffEntry) (string, int) {
+	deleted := map[string][]int{} // tree + blob -> deleted entries not yet paired
+	for i, entry := range diff {
+		if tree := canonicalTree(entry.Path); tree != "" && entry.Status == "D" && entry.Blob != "" {
+			deleted[tree+entry.Blob] = append(deleted[tree+entry.Blob], i)
+		}
+	}
+	moved := map[int]bool{}
+	for i, entry := range diff {
+		tree := canonicalTree(entry.Path)
+		if tree == "" || entry.Status != "A" || entry.Blob == "" {
+			continue
+		}
+		other := "odd/specs/"
+		if tree == other {
+			other = "openspec/specs/"
+		}
+		if pending := deleted[other+entry.Blob]; len(pending) > 0 {
+			moved[i], moved[pending[0]] = true, true
+			deleted[other+entry.Blob] = pending[1:]
+		}
+	}
+	first, count := "", 0
+	for i, entry := range diff {
+		if moved[i] || canonicalTree(entry.Path) == "" {
+			continue
+		}
+		if count == 0 {
+			first = entry.Path
+		}
+		count++
+	}
+	return first, count
 }
 
 // changeArchived reports whether the change already has an archive entry. The

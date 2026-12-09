@@ -100,9 +100,10 @@ This command's `<subrepo>` selection is validated by `util.resolve_subrepo` (see
 ## Planning root
 
 Artifact phases (`plan-build-flow`), the pre-merge guardian, and renderers
-resolve `openspec/changes/<slug>/` against the request **planning root**, never
-the process cwd or a subrepo primary checkout. A subrepo request writes its
-plans only under `<super>/openspec/changes/<slug>/`.
+resolve the change tree of the declared mode (`[recipes.plan-build-flow.config]
+mode`; `ai-specs changes status` names it) against the request **planning
+root**, never the process cwd or a subrepo primary checkout. A subrepo request
+writes its plans only under the superproject's change tree.
 
 ## Notes
 

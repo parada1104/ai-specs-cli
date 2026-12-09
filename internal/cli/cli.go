@@ -31,6 +31,7 @@ const (
 	routeSync                               // native sync spine (card [Go 07.S1])
 	routeSyncAgent                          // native sync-agent fan-out (card [Go 07.S15])
 	routeDoctor                             // native: `doctor` health diagnostic (card [Go 08])
+	routeMigrate                            // native: `migrate --to odd|sdd` planning-layout migration (odd/tasks/migrate-sdd-odd.md)
 	routeRulesAudit                         // native: `rules-audit` legacy rules inventory (card [Go 08])
 	routeBriefRenderPolicy                  // native internal seam: lib/init.sh's policy gate (S19b)
 	routeBaselineBrief                      // native internal seam: lib/init.sh's baseline render (S19b)
@@ -111,6 +112,7 @@ var native = map[string]route{
 	"sync":                {kind: routeSync},
 	"sync-agent":          {kind: routeSyncAgent},
 	"doctor":              {kind: routeDoctor},
+	"migrate":             {kind: routeMigrate},
 	"rules-audit":         {kind: routeRulesAudit},
 	"brief-render-policy": {kind: routeBriefRenderPolicy},
 	"baseline-brief":      {kind: routeBaselineBrief},
@@ -344,6 +346,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return sync.RunAgent(args, home, stdin, stdout, stderr)
 	case routeDoctor:
 		return runDoctor(args, home, stdout, stderr)
+	case routeMigrate:
+		return runMigrate(args[1:], stdout, stderr)
 	case routeRulesAudit:
 		return runRulesAudit(args, home, stdout, stderr)
 	case routeBriefRenderPolicy:

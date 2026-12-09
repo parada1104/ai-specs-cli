@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-12-08
+
+### Upgrade notes
+Run `ai-specs sync` in each project to materialize the bundled `harness-migrate` skill and the refreshed
+skill texts; until then `ai-specs doctor` reports the `harness-migrate` bundled skill as missing.
+
+### Added
+- `ai-specs migrate --to odd|sdd` migrates a project's planning artifacts between OpenSpec (SDD) and
+  ODD + plan-build-flow, in both directions. It only shows the plan by default; `--apply` writes it and
+  `--json` gives the agent-facing output. Canonical specs and the archive are copied byte for byte,
+  `tasks.md` and the ODD plan round-trip with their checkboxes, and content with no direct target is
+  kept under `## Migrated from OpenSpec` and restored on the way back. Reconciliation questions are
+  asked by the CLI (`questions[]`, answered with `--answer <id>=<option>` or `--answers <file>`) and a
+  recommendation is shown, never assumed. Exit codes: `3` unanswered questions (nothing written), `1`
+  refused, `2` usage, `0` plan, applied or `nothing to do`. It never deletes: the previous tree moves to
+  `<git-common-dir>/ai-specs/migrate-backup/`, and a failed write rolls back.
+- The bundled `harness-migrate` skill drives that migration: doctor, plan, the CLI's questions,
+  approval, `--apply`, verification and report.
+- `ai-specs doctor` warns `tracker-ledger` when the manifest enables a tracker recipe but the tracker
+  witness records `unbound`, so the ledger records nothing; `changes status` adds a `warning:` line and a
+  `witness` fact in its JSON.
+
+### Changed
+- The declared integration branch owes no tracker item: the tracker gate allows it at every checkpoint
+  (`integration-branch`), `changes tracker` reports `owed: nothing (integration branch)`, and `--link`,
+  `--skip` and `--decide` are refused there with exit 2 instead of being dropped.
+- Agent-facing texts that apply to both execution modes no longer name the OpenSpec tree.
+
+### Fixed
+- An ai-specs project with its own manifest but no repository of its own, inside another project's work
+  tree, no longer writes the enclosing repository's tracker witness, hooks or ledger. `sync` warns and
+  writes no witness, and the ledger write verbs refuse before any IO (exit 2; `changes workstream`
+  exits 1).
+- A pure move of a canonical spec between `odd/specs/` and `openspec/specs/` (same content) is no longer
+  refuted as a promotion bypass (R-a). A changed byte, a copy, a symlink or a submodule still blocks.
+
 ## [0.30.7] — 2026-12-04
 
 ### Added

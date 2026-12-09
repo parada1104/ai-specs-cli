@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // Path is the predecessor's repository-relative location: the line file one build
@@ -54,6 +55,9 @@ func readWork(root string) (ledger.StoreLocation, ledger.PlanIdentity, error) {
 func workAt(root string, mint bool) (ledger.StoreLocation, ledger.PlanIdentity, error) {
 	identFn := ledger.PlanIdentityReadAt
 	if mint {
+		if refusal := shared.EnclosingLedgerRefusal("plan ledger", root); refusal != "" {
+			return ledger.StoreLocation{}, ledger.PlanIdentity{}, errors.New(refusal)
+		}
 		identFn = ledger.PlanIdentityAt
 	}
 	ident := identFn(root, nil)
