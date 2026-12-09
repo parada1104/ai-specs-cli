@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.31.0] — 2026-12-04
+## [0.31.0] — 2026-12-08
+
+### Upgrade notes
+Run `ai-specs sync` in each project to materialize the bundled `harness-migrate` skill and the refreshed
+skill texts; until then `ai-specs doctor` reports the `harness-migrate` bundled skill as missing.
 
 ### Added
 - `ai-specs migrate --to odd|sdd` migrates a project's planning artifacts between OpenSpec (SDD) and
@@ -34,7 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - An ai-specs project with its own manifest but no repository of its own, inside another project's work
   tree, no longer writes the enclosing repository's tracker witness, hooks or ledger. `sync` warns and
-  writes no witness, and the ledger write verbs refuse with exit 2 before any IO.
+  writes no witness, and the ledger write verbs refuse before any IO (exit 2; `changes workstream`
+  exits 1).
 - A pure move of a canonical spec between `odd/specs/` and `openspec/specs/` (same content) is no longer
   refuted as a promotion bypass (R-a). A changed byte, a copy, a symlink or a submodule still blocks.
 
