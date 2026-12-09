@@ -117,7 +117,7 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed."AGENTS.md"]
-sha256 = "b6056ced3f0d8b97efc65f2e75076997b798af263c6545b7e58c85debd5eb98c"
+sha256 = "b2b2397109d810aa2d670c223c7077b462658cb781e6ed2f188f67915d2d68ae"
 kind = "runtime-brief"
 policy = "never-force"
 
