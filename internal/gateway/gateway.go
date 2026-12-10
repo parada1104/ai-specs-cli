@@ -383,6 +383,7 @@ services:
   postgres:
     image: %s
     container_name: %s-pg
+    restart: unless-stopped
     environment:
       POSTGRES_USER: metamcp_user
       POSTGRES_PASSWORD: %s
@@ -392,6 +393,7 @@ services:
   app:
     image: %s
     container_name: %s-app
+    restart: unless-stopped
     platform: linux/%s
 %s    depends_on:
       - postgres
