@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -141,7 +142,7 @@ func rtAssertRegistered(t *testing.T, fake *fakeMetaMCP, gwName, command string)
 	}
 }
 
-func rtAssertHeld(t *testing.T, fake *fakeMetaMCP, stderr, gwName, kind, runtime string, subs ...string) {
+func rtAssertHeld(t *testing.T, fake *fakeMetaMCP, stderr, gwName, _, _ string, subs ...string) {
 	t.Helper()
 	if fake.server(gwName) != nil {
 		t.Fatalf("held server %s was registered: %v", gwName, fake.server(gwName))
@@ -310,14 +311,15 @@ func TestGatewayRuntimeContainerPortableMatrix(t *testing.T) {
 			rtAssertRegistered(t, fake, "my-app-srv", command)
 		})
 	}
-	t.Run("ai-specs held", func(t *testing.T) {
+	t.Run("ai-specs managed CLI held naming the artifact", func(t *testing.T) {
 		fake := newFakeMetaMCP(t)
 		managedEnv(t)
 		rtHome(t)
 		root := rtProject(t, fake, rtRuntimeConfig("container"), rtStdio("ai-specs"))
 		_, _, stderr := mustManaged(t, root, fake)
-		rtAssertHeld(t, fake, stderr, "my-app-srv", "portable", "container",
-			`server my-app-srv (portable "ai-specs") is incompatible with runtime "container"`)
+		rtAssertHeld(t, fake, stderr, "my-app-srv", "managed CLI", "container",
+			`server my-app-srv (managed CLI "ai-specs") is incompatible with runtime "container"`,
+			"ai-specs gateway up")
 	})
 	t.Run("docker run held", func(t *testing.T) {
 		fake := newFakeMetaMCP(t)
@@ -394,6 +396,209 @@ func TestGatewayManagedConfigImage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// --- managed CLI (odd/tasks/gateway-vault-mount.md T1, S1-S4/L3): a bare
+// `ai-specs` stdio server is kind "managed CLI"; under container it needs
+// the verified linux CLI artifact mounted ro at /usr/local/bin/ai-specs and,
+// for `mcp vault-fs`, the CANONICAL_VAULT_PATH directory mounted rw at the
+// same path. Local (LookPath) and remote stay unchanged.
+
+const rtCLIVersion = "0.32.0"
+
+var rtCLIPayload = []byte("linux-cli-binary\n")
+
+func rtCLIArch() string {
+	if _, arch := provider.DetectPlatform(nil, nil); arch != "" {
+		return arch
+	}
+	return runtime.GOARCH
+}
+
+// rtCLIHome lays down VERSION + bin/SHA256SUMS in home and, per cache
+// ("verified", "unverified", ""), the cached linux CLI artifact. Returns
+// the artifact path.
+func rtCLIHome(t *testing.T, home, cache string) string {
+	t.Helper()
+	arch := rtCLIArch()
+	asset := "ai-specs-linux-" + arch
+	sum := sha256.Sum256(rtCLIPayload)
+	sums := "# Expected SHA-256 digests of the published ai-specs release assets (v" + rtCLIVersion + ").\n" +
+		hex.EncodeToString(sum[:]) + "  " + asset + "\n"
+	if err := os.MkdirAll(filepath.Join(home, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte(rtCLIVersion+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "bin", "SHA256SUMS"), []byte(sums), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, "cache", "bin", "ai-specs", rtCLIVersion, "linux-"+arch, "ai-specs")
+	if cache == "" {
+		return path
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := rtCLIPayload
+	if cache == "unverified" {
+		content = []byte("tampered\n")
+	}
+	if err := os.WriteFile(path, content, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func rtVaultStdio(vault string) string {
+	return "\n[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n[mcp.vault.env]\nCANONICAL_VAULT_PATH = '" + vault + "'\n"
+}
+
+func rtCLIMount() string { return "/usr/local/bin/ai-specs:ro" }
+
+// container: verified artifact + both compose mounts → the vault-canonical
+// server registers with command `ai-specs` unchanged.
+func TestGatewayRuntimeContainerManagedCLIVaultRegisters(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	home := rtHome(t)
+	artifact := rtCLIHome(t, home, "verified")
+	vault := t.TempDir()
+	cliMount := "- " + artifact + ":" + rtCLIMount()
+	vaultMount := "- " + vault + ":" + vault + ":rw"
+	rtCompose(t, home, "services:\n  app:\n    volumes:\n      "+cliMount+"\n      "+vaultMount+"\n")
+	root := rtProject(t, fake, rtRuntimeConfig("container"), rtVaultStdio(vault))
+	_, _, stderr := mustManaged(t, root, fake)
+	rtAssertRegistered(t, fake, "my-app-vault", "ai-specs")
+	if strings.Contains(stderr, "incompatible") {
+		t.Fatalf("stderr = %q, want no hold warning", stderr)
+	}
+	row := fake.server("my-app-vault")
+	if fmt.Sprint(row["args"]) != "[mcp vault-fs]" {
+		t.Fatalf("args = %v, want [mcp vault-fs]", row["args"])
+	}
+	if env, _ := row["env"].(map[string]any); env["CANONICAL_VAULT_PATH"] != vault {
+		t.Fatalf("env = %v, want CANONICAL_VAULT_PATH=%s", row["env"], vault)
+	}
+}
+
+// container: missing artifact → held naming server, kind, runtime and the
+// mount; an existing owned row is kept untouched in the namespace.
+func TestGatewayRuntimeContainerManagedCLIMissingArtifactHeldKeepsExisting(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	home := rtHome(t)
+	artifact := rtCLIHome(t, home, "")
+	vault := t.TempDir()
+	uuid := rtSeedOwned(t, fake, "my-app-vault", "ai-specs")
+	root := rtProject(t, fake, rtRuntimeConfig("container"), rtVaultStdio(vault))
+	_, _, stderr := mustManaged(t, root, fake)
+	if fake.server("my-app-vault") == nil {
+		t.Fatalf("existing owned row was deleted")
+	}
+	if fake.count("frontend.mcpServers.delete") != 0 || fake.count("frontend.mcpServers.update") != 0 {
+		t.Fatalf("existing row was mutated: %v", fake.calls)
+	}
+	found := false
+	for _, member := range fake.members("my-app") {
+		if member == uuid {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("held existing row left the namespace: %v", fake.members("my-app"))
+	}
+	for _, sub := range []string{
+		`server my-app-vault (managed CLI "ai-specs") is incompatible with runtime "container"`,
+		"- " + artifact + ":" + rtCLIMount(),
+		"stop the gateway and rerun ai-specs gateway up",
+		"not registered (an existing registration is left untouched)",
+	} {
+		if !strings.Contains(stderr, sub) {
+			t.Fatalf("stderr lacks %q:\n%s", sub, stderr)
+		}
+	}
+}
+
+// container: a cached artifact whose digest differs from the trust root is
+// held naming the artifact.
+func TestGatewayRuntimeContainerManagedCLIUnverifiedArtifactHeld(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	home := rtHome(t)
+	artifact := rtCLIHome(t, home, "unverified")
+	vault := t.TempDir()
+	root := rtProject(t, fake, rtRuntimeConfig("container"), rtVaultStdio(vault))
+	_, _, stderr := mustManaged(t, root, fake)
+	rtAssertHeld(t, fake, stderr, "my-app-vault", "managed CLI", "container",
+		"- "+artifact+":"+rtCLIMount())
+}
+
+// container: vault dir missing → held naming the vault mount.
+func TestGatewayRuntimeContainerManagedCLIMissingVaultHeld(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	home := rtHome(t)
+	artifact := rtCLIHome(t, home, "verified")
+	vault := filepath.Join(t.TempDir(), "no-such-vault")
+	cliMount := "- " + artifact + ":" + rtCLIMount()
+	rtCompose(t, home, "services:\n  app:\n    volumes:\n      "+cliMount+"\n")
+	root := rtProject(t, fake, rtRuntimeConfig("container"), rtVaultStdio(vault))
+	_, _, stderr := mustManaged(t, root, fake)
+	rtAssertHeld(t, fake, stderr, "my-app-vault", "managed CLI", "container",
+		"- "+vault+":"+vault+":rw")
+}
+
+// container: vault dir exists but the compose lacks the vault mount line →
+// held naming that mount and the gateway up remedy.
+func TestGatewayRuntimeContainerManagedCLIComposeMissingVaultMountHeld(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	home := rtHome(t)
+	artifact := rtCLIHome(t, home, "verified")
+	vault := t.TempDir()
+	cliMount := "- " + artifact + ":" + rtCLIMount()
+	rtCompose(t, home, "services:\n  app:\n    volumes:\n      "+cliMount+"\n")
+	root := rtProject(t, fake, rtRuntimeConfig("container"), rtVaultStdio(vault))
+	_, _, stderr := mustManaged(t, root, fake)
+	rtAssertHeld(t, fake, stderr, "my-app-vault", "managed CLI", "container",
+		"- "+vault+":"+vault+":rw",
+		"stop the gateway and rerun ai-specs gateway up")
+}
+
+// local: a managed CLI server follows LookPath exactly as portable did.
+func TestGatewayRuntimeLocalManagedCLIOnPath(t *testing.T) {
+	t.Run("on PATH registers", func(t *testing.T) {
+		fake := newFakeMetaMCP(t)
+		managedEnv(t)
+		rtHome(t)
+		rtPathDir(t, "ai-specs")
+		root := rtProject(t, fake, rtRuntimeConfig("local"), rtVaultStdio(t.TempDir()))
+		mustManaged(t, root, fake)
+		rtAssertRegistered(t, fake, "my-app-vault", "ai-specs")
+	})
+	t.Run("missing from PATH held", func(t *testing.T) {
+		fake := newFakeMetaMCP(t)
+		managedEnv(t)
+		rtHome(t)
+		rtPathDir(t)
+		root := rtProject(t, fake, rtRuntimeConfig("local"), rtVaultStdio(t.TempDir()))
+		_, _, stderr := mustManaged(t, root, fake)
+		rtAssertHeld(t, fake, stderr, "my-app-vault", "managed CLI", "local",
+			`server my-app-vault (managed CLI "ai-specs") is incompatible with runtime "local"`)
+	})
+}
+
+// remote: a managed CLI server registers unchecked, as portable did.
+func TestGatewayRuntimeRemoteManagedCLIRegistersUnchecked(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	rtHome(t)
+	rtPathDir(t)
+	root := rtProject(t, fake, rtRuntimeConfig("remote"), rtVaultStdio(filepath.Join(t.TempDir(), "absent")))
+	mustManaged(t, root, fake)
+	rtAssertRegistered(t, fake, "my-app-vault", "ai-specs")
 }
 
 // the exact L6 messages, before any gateway call.

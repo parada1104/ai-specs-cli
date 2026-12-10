@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Managed mcp-gateway under `runtime = "container"` now runs CLI-served stdio
+  servers whose command is the bare `ai-specs` (e.g. `vault-canonical`'s
+  `ai-specs mcp vault-fs`): `ai-specs gateway up` installs the verified linux
+  CLI artifact of the running version (`ai-specs-linux-<arch>`, sha256 checked
+  against the installed `bin/SHA256SUMS` trust root) mounted read-only at
+  `/usr/local/bin/ai-specs`, and mounts the server's `CANONICAL_VAULT_PATH`
+  directory read-write at the same path. It refuses — without rewriting the
+  compose or calling docker — when the artifact cannot be
+  installed/verified, an existing cached artifact is unverified, or the vault
+  directory does not exist; sync holds such a server (naming the missing
+  mount) instead of registering it, keeping any existing registration.
+  Projects without a managed CLI server get a byte-identical compose.
+
 ## [0.32.0] — 2026-12-09
 
 ### Upgrade notes
