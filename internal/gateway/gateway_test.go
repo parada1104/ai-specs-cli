@@ -1138,15 +1138,35 @@ func TestGatewayUpRecreateRegeneratesLiveGateway(t *testing.T) {
 	if _, err := os.Stat(result.ComposePath); err != nil {
 		t.Fatalf("compose was not written: %v", err)
 	}
-	if len(fake.keysMade) != 1 || fake.keysMade[0] != apiKeyName {
-		t.Fatalf("keys created = %v, want one %q from the bootstrap", fake.keysMade, apiKeyName)
+	// A live gateway already has its administrator and endpoint key: recreating
+	// it never runs the first-boot bootstrap (no new key, no ai-specs.env write).
+	if len(fake.keysMade) != 0 || result.Bootstrapped || result.EnvWrote {
+		t.Fatalf("keys created = %v, bootstrapped=%v, envWrote=%v; want no bootstrap on a live recreate",
+			fake.keysMade, result.Bootstrapped, result.EnvWrote)
 	}
-	raw, err := os.ReadFile(result.EnvPath)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(filepath.Join(root, "ai-specs", "ai-specs.env")); err == nil {
+		raw, _ := os.ReadFile(filepath.Join(root, "ai-specs", "ai-specs.env"))
+		if strings.Contains(string(raw), "GW_KEY=") {
+			t.Fatalf("ai-specs.env was written on a live recreate:\n%s", raw)
+		}
 	}
-	if !strings.Contains(string(raw), "GW_KEY=sk_mt_fresh") {
-		t.Fatalf("ai-specs.env lacks the bootstrap key:\n%s", raw)
+}
+
+// The compose is YAML: no TAB ever appears in it, and DATABASE_URL keeps the
+// service's 6-space indentation (a TAB makes docker compose reject the file).
+func TestComposeHasNoTabIndentation(t *testing.T) {
+	for _, base := range []string{"http://127.0.0.1:12010", "http://localhost", "http://localhost:80"} {
+		path, err := writeCompose(t.TempDir(), Info{Active: true, Base: base, Slug: "s"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := os.ReadFile(path)
+		if strings.Contains(string(body), "\t") {
+			t.Fatalf("%s: compose contains a TAB (invalid YAML)", base)
+		}
+		if !strings.Contains(string(body), "\n      DATABASE_URL: postgresql://") {
+			t.Fatalf("%s: DATABASE_URL indentation changed", base)
+		}
 	}
 }
 

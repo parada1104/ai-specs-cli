@@ -260,6 +260,12 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	if err := waitHealthy(ctx, info.Base, opts); err != nil {
 		return result, err
 	}
+	if result.Recreated {
+		// A live gateway already has its administrator and endpoint key: the
+		// first-boot bootstrap would only risk a new key or new env writes.
+		result.EndpointURL = endpointURL(info)
+		return result, nil
+	}
 	email, password := opts.Email, opts.Password
 	if email == "" {
 		email = sync.GatewayEnvValue(root, info.EmailEnv)
@@ -397,7 +403,7 @@ services:
       POSTGRES_USER: metamcp_user
       POSTGRES_PASSWORD: %s
       POSTGRES_DB: metamcp_db
-  		DATABASE_URL: postgresql://metamcp_user:%s@postgres:5432/metamcp_db
+      DATABASE_URL: postgresql://metamcp_user:%s@postgres:5432/metamcp_db
       APP_URL: http://localhost%s
       NEXT_PUBLIC_APP_URL: http://localhost%s
       BETTER_AUTH_SECRET: %s
