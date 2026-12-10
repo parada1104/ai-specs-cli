@@ -89,6 +89,39 @@ func TestBuildReleasePlanRejects(t *testing.T) {
 // its ordered target list and its guidance tail. It only fires on a host with
 // no published artifact, so it skips where the host IS supported — the same
 // shape the legacy detect_platform imposes.
+// TestBuildReleasePlanFor pins the cross-target plan: a linux target is
+// buildable on any host (the container artifact install), carrying the same
+// fields and cache root as the host plan.
+func TestBuildReleasePlanFor(t *testing.T) {
+	home := t.TempDir()
+	for _, arch := range []string{"arm64", "amd64"} {
+		plan, err := BuildReleasePlanFor(providerDep(), &home, "linux", arch)
+		if err != nil {
+			t.Fatalf("linux/%s: %v", arch, err)
+		}
+		if plan.Goos != "linux" || plan.Goarch != arch {
+			t.Errorf("linux/%s: target = %s/%s", arch, plan.Goos, plan.Goarch)
+		}
+		if plan.Binary != "jinna" || plan.Repository != Repository || plan.ReleasePolicy != "latest-stable" || plan.MinVersion != "0.4.0" {
+			t.Errorf("linux/%s: plan = %+v", arch, plan)
+		}
+		if plan.CacheRoot != CacheRoot(&home) {
+			t.Errorf("linux/%s: CacheRoot = %q, want %q", arch, plan.CacheRoot, CacheRoot(&home))
+		}
+	}
+}
+
+func TestBuildReleasePlanForUnsupported(t *testing.T) {
+	home := t.TempDir()
+	_, err := BuildReleasePlanFor(providerDep(), &home, "plan9", "mips")
+	want := "provider has no artifact for this platform; supported targets: " +
+		"darwin/arm64, darwin/amd64, linux/arm64, linux/amd64, windows/amd64." +
+		" see https://example.com/jinna for manual installation"
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+}
+
 func TestBuildReleasePlanUnsupportedPlatform(t *testing.T) {
 	if goos, goarch := DetectPlatform(nil, nil); goos != "" && goarch != "" {
 		t.Skipf("host %s/%s is a supported provider target", goos, goarch)

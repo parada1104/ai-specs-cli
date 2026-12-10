@@ -121,3 +121,15 @@ func TestGatewayManagedDoctor(t *testing.T) {
 		})
 	}
 }
+
+// An invalid runtime is reported by doctor with the same validation message
+// sync gives, instead of being silently treated as "not managed".
+func TestGatewayManagedDoctorInvalidRuntime(t *testing.T) {
+	root := t.TempDir()
+	writeManifest(t, root, managedManifestFor("http://127.0.0.1:12999")+"runtime = 'cloud'\n")
+	d := New(root, t.TempDir())
+	d.checkGatewayManaged()
+	assertChecks(t, d, []Check{{Severity: ERROR, Name: "gateway-managed",
+		Message:  `mcp-gateway: unknown runtime "cloud" (valid: local, container, remote)`,
+		Guidance: "fix [recipes.mcp-gateway.config] in ai-specs/ai-specs.toml"}})
+}

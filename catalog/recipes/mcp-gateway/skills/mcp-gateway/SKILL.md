@@ -64,6 +64,30 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
 - The agent files then contain only `{url}/metamcp/<project>/mcp` with
   `x-api-key: ${<auth_env>}`; the individual `[mcp.*]` entries disappear from
   them.
+- `runtime` (`local` | `container` | `remote`, default `container`) says where
+  the gateway runs and gates registration per server kind: host binaries
+  (path commands) need to exist on disk under `local`, a verified linux
+  artifact (the host binary's release tag, installed and mounted by
+  `ai-specs gateway up`, which refuses while an existing one lacks its
+  `install.json` receipt) under `container`, and never
+  register under `remote`; portable commands (`npx`/`uvx`) need `PATH` under
+  `local`, must exist in the MetaMCP image under `container`, and register
+  unchecked under `remote`; `docker run` never works under `container` (no
+  docker CLI/socket in the image); HTTP registers everywhere. Incompatible
+  servers are **held** — warned, not created/updated, existing registration
+  kept — never silently registered with a host path inside a container.
+- `image` (managed only, default: the pinned `ghcr.io/metatool-ai/metamcp:2.4.22`):
+  docker image for the CLI-managed container; empty means the pin. To run a
+  locally built MetaMCP — the pinned image cannot complete OAuth authorization
+  from the MetaMCP UI in the system browser, and the metamcp branch
+  `fix/ui-oauth-wrapped-401` fixes it (most MCP servers today are OAuth) —
+  clone metamcp, `git checkout fix/ui-oauth-wrapped-401`,
+  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
+  the host arch, matching the compose `platform: linux/<arch>`), set
+  `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
+  stopped) `ai-specs gateway up`. Only a configured image is inspected/pulled
+  when absent; a failed pull errors naming the image (build it or clear
+  `image`). No launcher scripts.
 - Removing an `[mcp.<name>]` from the manifest removes it from the namespace and
   deletes the server on the next sync. Never delete a project server by hand in
   the UI: the next sync will recreate it.
@@ -90,6 +114,10 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
 - It never installs over a remote URL. For a shared gateway, start it where it runs
   and set `[recipes.mcp-gateway.config] url` accordingly; the command then reports
   it as already running.
+- Runtime matters: `local` refuses (no host MetaMCP install), `remote` installs
+  nothing, and `container` installs a missing verified linux artifact for host
+  managed binaries (e.g. `jinna`) and mounts it read-only over the host path in
+  the compose (`platform: linux/<arch>`), so regenerating the compose keeps it.
 - The values it writes are the recipe's variable names (`admin_email_env`,
   `admin_password_env`, `auth_env`). It fills only what is missing, so an operator
   value always wins.

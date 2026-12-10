@@ -95,7 +95,39 @@ auth_env = "METAMCP_ENDPOINT_KEY"  # endpoint API key, value in ai-specs.env
 | `provider` | `executor` | must be `metamcp` in managed mode |
 | `url` | `http://127.0.0.1:12010` | MetaMCP base URL |
 | `auth_env` | none | name of the variable holding the **endpoint** API key |
+| `runtime` | `container` | managed only: `local`, `container` or `remote` — where the gateway runs (see "Runtime and the server matrix") |
+| `image` | pinned `ghcr.io/metatool-ai/metamcp:2.4.22` | managed only: docker image for the CLI-managed container; empty/absent means the pinned image, set it to run a locally built MetaMCP (see "Running a locally built MetaMCP image") |
 | `admin_email_env` / `admin_password_env` | `METAMCP_ADMIN_EMAIL` / `METAMCP_ADMIN_PASSWORD` | names of the variables holding the administrator session credentials |
+
+### Runtime and the server matrix
+
+`runtime` says where the MetaMCP gateway runs, so a stdio server is only
+registered when it can actually execute there. Absent means `container` (the
+safe default: it refuses host paths it cannot mount). `runtime` only applies
+to `mode = "managed"`.
+
+| Server kind | `local` (gateway on this host) | `container` (CLI-managed dockerized MetaMCP) | `remote` (gateway elsewhere) |
+| --- | --- | --- | --- |
+| Host binary (command with a path, e.g. a managed `jinna`) | must exist on disk | needs a **verified linux artifact** mounted over the host path by the generated compose (`platform: linux/<arch>`, `- <linux>:<host>:ro`); `ai-specs gateway up` installs a missing linux artifact for the host's release tag and refuses (without touching the compose) while an existing one is unverified, e.g. no `install.json` | never registers (a host path does not exist on a remote gateway) |
+| Portable `npx` / `uvx` | must be on this host's `PATH` | must exist in the MetaMCP image (`node`, `npx`, `npm`, `uv`, `uvx`, `python3`) | registers unchecked |
+| Other bare command (e.g. `ai-specs`) | must be on `PATH` | **held** — not in the image | registers unchecked |
+| `docker run` | must be on `PATH` | **held** — the image has no docker CLI and no socket | registers unchecked |
+| HTTP (`url`) | registers | registers | registers |
+
+An incompatible server is **held**: sync warns naming the server, its kind and
+the runtime (`mcp-gateway: server … is incompatible with runtime "…": …; not
+registered (an existing registration is left untouched)`), does not create or
+update it, and leaves an existing registration untouched in the namespace —
+nothing live is deleted. Fix the cause (install the missing linux artifact
+with `ai-specs gateway up`, put the command on `PATH`, or pick the runtime
+that matches where the gateway runs) and re-sync.
+
+`ai-specs gateway up` follows the same runtime: `local` refuses (ai-specs
+does not install a host MetaMCP), `remote` installs nothing, and `container`
+installs a missing verified linux artifact (the host binary's own release
+tag) before writing the compose; an existing but unverified linux artifact
+(no `install.json` receipt) makes it refuse without rewriting the compose:
+remove that directory and run it again.
 
 ### What a sync does
 
@@ -144,6 +176,30 @@ generated file or the terminal.
 
 The wizard offers the same command right after `mcp-gateway` is configured with
 `mode = "managed"`, and `ai-specs doctor` names it when the gateway is unreachable.
+
+### Running a locally built MetaMCP image
+
+The pinned image cannot complete OAuth authorization from the MetaMCP UI in the
+system browser; the metamcp branch `fix/ui-oauth-wrapped-401` fixes it, and most
+MCP servers today are OAuth. To run that build in the CLI-managed container,
+clone metamcp (the fork carrying that branch), build it for this host's
+architecture (matching the compose `platform: linux/<arch>`), point `image` at
+the tag, and restart the gateway:
+
+```bash
+git checkout fix/ui-oauth-wrapped-401
+docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .
+```
+
+```toml
+[recipes.mcp-gateway.config]
+image = "metamcp:ai-dev-<sha>"
+```
+
+Then, with the gateway stopped, run `ai-specs gateway up`. Only a configured
+image gets the availability check: `gateway up` runs `docker image inspect`,
+pulls the image when it is absent locally, and fails naming the image when the
+pull fails. Leave `image` empty to go back to the pinned image.
 
 ### Manual fallback
 

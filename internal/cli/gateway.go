@@ -29,7 +29,9 @@ const gatewayUpUsage = `Usage: ai-specs gateway up [--root <dir>] [--yes] [--no-
 
 Bring the MetaMCP gateway of the managed mcp-gateway recipe into a working state.
 When nothing answers at the configured local URL, install and start a CLI-managed
-MetaMCP (pinned image, its own compose file under <AI_SPECS_HOME>/metamcp/), create
+MetaMCP (the pinned image, or [recipes.mcp-gateway.config] image when set, which is
+used when present locally and pulled otherwise; its own compose file under
+<AI_SPECS_HOME>/metamcp/), create
 the administrator and the endpoint API key, and write the values the recipe reads
 into ai-specs.env. A gateway that already answers is left untouched.
 
@@ -111,6 +113,10 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 	}
 
 	info := gateway.Inspect(root)
+	if info.Invalid != "" {
+		fmt.Fprintf(stderr, "ai-specs gateway: %s\n", info.Invalid)
+		return 1
+	}
 	if !info.Active {
 		fmt.Fprintf(stderr, "ai-specs gateway: %s does not enable the managed gateway.\n", root)
 		fmt.Fprintln(stderr, "Enable [recipes.mcp-gateway] with mode = \"managed\" and provider = \"metamcp\", then run this again.")
@@ -120,9 +126,17 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 		fmt.Fprintf(stdout, "gateway: already running at %s (nothing to do)\n", info.Base)
 		return 0
 	}
+	if info.Runtime == "local" {
+		fmt.Fprintln(stderr, `ai-specs gateway: runtime "local": ai-specs does not install a host MetaMCP; start it on this host`)
+		return 1
+	}
 	if !info.Local {
 		fmt.Fprintf(stderr, "ai-specs gateway: %s does not answer and it is not a local URL.\n", info.Base)
 		fmt.Fprintln(stderr, "Start it where it runs, or set [recipes.mcp-gateway.config] url to a local gateway so ai-specs can install one.")
+		return 1
+	}
+	if info.Runtime == "remote" {
+		fmt.Fprintln(stderr, `ai-specs gateway: runtime "remote": ai-specs does not install a remote MetaMCP; start it where it runs`)
 		return 1
 	}
 
@@ -209,6 +223,14 @@ func offerGatewayUp(root, home string, stdin io.Reader, stdout, stderr io.Writer
 	}
 	if info.Reachable {
 		fmt.Fprintf(stdout, "  gateway already running at %s\n", info.Base)
+		return
+	}
+	if info.Runtime == "remote" {
+		fmt.Fprintln(stdout, "  note: runtime is remote; start the gateway where it runs")
+		return
+	}
+	if info.Runtime == "local" {
+		fmt.Fprintln(stdout, "  note: runtime is local; start the gateway on this host yourself")
 		return
 	}
 	if !info.Local {

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The managed mcp-gateway declares where MetaMCP runs: `[recipes.mcp-gateway.config] runtime =
+  "local" | "container" | "remote"` (default `container`). Sync checks every stdio server against it
+  and holds an incompatible one with a message naming the server, its kind and the runtime, instead of
+  registering a command that fails inside the gateway (a host Mach-O path, `docker run`, or a command
+  the MetaMCP image does not ship). A held server is never created, updated or deleted. Under
+  `container`, `ai-specs gateway up` installs the managed provider's verified `linux-<arch>` artifact
+  for the host binary's release tag and the generated compose mounts it read-only over the host path,
+  with `platform: linux/<arch>`. An invalid runtime is reported by `sync`, `gateway up` and `doctor`.
+- `[recipes.mcp-gateway.config] image` runs the managed gateway on another MetaMCP image (for example
+  one built locally with the OAuth UI fix). It is used when present locally and pulled otherwise; empty
+  keeps the pinned image and the previous behavior.
+
 ### Fixed
 - `gates premerge` (R-a) no longer blocks a pure canonical spec move between a superproject and a
   submodule under `artifact_scope = "subrepo"`: a spec the superproject deletes is paired with an
