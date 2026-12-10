@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-10
+
+### Upgrade notes
+Projects whose managed mcp-gateway runs `vault-canonical` under `runtime = "container"`: run
+`ai-specs gateway up --recreate` once (the gateway is recomposed in place, the database and its
+credentials are kept) so the compose gains the verified linux CLI and the vault directory mounts;
+until then `ai-specs sync` holds the server and names the missing mount.
+
 ### Added
 - Managed mcp-gateway under `runtime = "container"` now runs CLI-served stdio
   servers whose command is the bare `ai-specs` (e.g. `vault-canonical`'s
