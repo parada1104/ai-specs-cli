@@ -73,6 +73,20 @@ broken outcomes:
 Neither expresses this recipe's contract, which is that `CANONICAL_VAULT_PATH` alone
 decides the scope. Keeping the pin keeps that guarantee.
 
+## Under the managed gateway (`runtime = "container"`)
+
+When the project registers its servers in the CLI-managed dockerized MetaMCP
+(`mcp-gateway` recipe, managed mode, container runtime), this server's
+`command = "ai-specs"` entry runs **inside** the gateway container:
+`ai-specs gateway up` mounts the verified linux build of the running CLI
+read-only at `/usr/local/bin/ai-specs` and mounts this vault directory
+read-write at the same absolute path, so the registered
+`CANONICAL_VAULT_PATH` env stays valid and the filesystem server can write
+notes. If the artifact cannot be installed/verified or the vault directory
+does not exist, `gateway up` refuses without rewriting the compose, and sync
+holds the server (keeping any existing registration) until both mounts are
+present. Under `local`/`remote` runtimes nothing changes.
+
 ## Enable
 
 ```toml

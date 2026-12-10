@@ -110,7 +110,8 @@ to `mode = "managed"`.
 | --- | --- | --- | --- |
 | Host binary (command with a path, e.g. a managed `jinna`) | must exist on disk | needs a **verified linux artifact** mounted over the host path by the generated compose (`platform: linux/<arch>`, `- <linux>:<host>:ro`); `ai-specs gateway up` installs a missing linux artifact for the host's release tag and refuses (without touching the compose) while an existing one is unverified, e.g. no `install.json` | never registers (a host path does not exist on a remote gateway) |
 | Portable `npx` / `uvx` | must be on this host's `PATH` | must exist in the MetaMCP image (`node`, `npx`, `npm`, `uv`, `uvx`, `python3`) | registers unchecked |
-| Other bare command (e.g. `ai-specs`) | must be on `PATH` | **held** — not in the image | registers unchecked |
+| Other bare command (e.g. `foo`) | must be on `PATH` | **held** — not in the image | registers unchecked |
+| Managed CLI (`ai-specs`, e.g. `ai-specs mcp vault-fs` from `vault-canonical-store`) | must be on `PATH` | needs the **verified linux CLI artifact** of the running version mounted ro at `/usr/local/bin/ai-specs`; a `vault-fs` server also needs its `CANONICAL_VAULT_PATH` directory mounted rw at the same path. `ai-specs gateway up` installs the artifact and refuses (without touching the compose) when it cannot install/verify it or the vault directory does not exist; sync holds the server until both mount lines are in the compose | registers unchecked |
 | `docker run` | must be on `PATH` | **held** — the image has no docker CLI and no socket | registers unchecked |
 | HTTP (`url`) | registers | registers | registers |
 
@@ -127,7 +128,13 @@ does not install a host MetaMCP), `remote` installs nothing, and `container`
 installs a missing verified linux artifact (the host binary's own release
 tag) before writing the compose; an existing but unverified linux artifact
 (no `install.json` receipt) makes it refuse without rewriting the compose:
-remove that directory and run it again.
+remove that directory and run it again. For a managed CLI server
+(`ai-specs mcp vault-fs`) it likewise installs the missing verified linux CLI
+artifact of the running version, mounts it read-only at
+`/usr/local/bin/ai-specs`, and mounts the server's `CANONICAL_VAULT_PATH`
+directory read-write at the same path — refusing without touching the compose
+when the artifact cannot be installed or verified, an existing cached one is
+unverified, or the vault directory does not exist.
 
 ### What a sync does
 

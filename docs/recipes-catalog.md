@@ -288,8 +288,14 @@ connection:
   register for a `remote` gateway; portable `npx`/`uvx` need `PATH` (`local`)
   or image presence (`container`: `node`, `npx`, `npm`, `uv`, `uvx`, `python3`)
   and register unchecked for `remote`; bare portable commands outside the image
-  (e.g. `ai-specs`) and `docker run` are incompatible under `container` (no
-  docker CLI/socket in the image). Incompatible servers are **held** — warned
+  and `docker run` are incompatible under `container` (no
+  docker CLI/socket in the image); a bare `ai-specs` is the managed CLI, which
+  under `container` runs from the verified linux CLI artifact of the running
+  version mounted ro at `/usr/local/bin/ai-specs`, plus — for
+  `ai-specs mcp vault-fs` — its `CANONICAL_VAULT_PATH` mounted rw at the same
+  path (`gateway up` installs the artifact and refuses without rewriting the
+  compose when install/verification fails or the vault directory is missing;
+  sync holds the server until both mounts are in the compose). Incompatible servers are **held** — warned
   naming server, kind and runtime, never created/updated, an existing
   registration kept untouched. HTTP servers register in every runtime.
 

@@ -76,6 +76,13 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   docker CLI/socket in the image); HTTP registers everywhere. Incompatible
   servers are **held** — warned, not created/updated, existing registration
   kept — never silently registered with a host path inside a container.
+  A bare `ai-specs` command is the managed CLI kind: under `container` it
+  needs the verified linux CLI artifact of the running version mounted ro at
+  `/usr/local/bin/ai-specs` (installed by `ai-specs gateway up`, which refuses
+  without rewriting the compose when it cannot install/verify it or an
+  existing cached artifact is unverified); an `ai-specs mcp vault-fs` server
+  also needs its `CANONICAL_VAULT_PATH` directory mounted rw at the same path,
+  and sync holds it until both mount lines are in the compose.
 - `image` (managed only, default: the pinned `ghcr.io/metatool-ai/metamcp:2.4.22`):
   docker image for the CLI-managed container; empty means the pin. To run a
   locally built MetaMCP — the pinned image cannot complete OAuth authorization

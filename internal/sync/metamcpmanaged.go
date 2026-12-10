@@ -325,7 +325,24 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 			continue
 		}
 		kind := gatewayServerKind(command)
-		if reason := gatewayServerIncompatible(runtime, kind, command, home); reason != "" {
+		args := gatewayStringList(gatewayObjValue(cfg, "args"))
+		var env map[string]string
+		resolvedEnv := func() map[string]string {
+			if env == nil {
+				env = gatewayResolvedEnv(gatewayObjValue(cfg, "env"), root, stderr, warned)
+			}
+			return env
+		}
+		var reason string
+		if kind == gatewayKindManagedCLI && runtime == gatewayRuntimeContainer {
+			// The vault mount check reads the resolved env, so resolve first;
+			// local still goes through LookPath and remote stays unchecked
+			// in gatewayServerIncompatible.
+			reason = gatewayManagedCLIContainerReason(args, resolvedEnv(), home)
+		} else {
+			reason = gatewayServerIncompatible(runtime, kind, command, home)
+		}
+		if reason != "" {
 			warnf(stderr, "mcp-gateway: server %s (%s %q) is incompatible with runtime %q: %s; not registered (an existing registration is left untouched)",
 				server.Name, kind, command, runtime, reason)
 			held = append(held, server.Name)
@@ -333,8 +350,8 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 		}
 		server.Type = metamcpServerSTDIO
 		server.Command = command
-		server.Args = gatewayStringList(gatewayObjValue(cfg, "args"))
-		server.Env = gatewayResolvedEnv(gatewayObjValue(cfg, "env"), root, stderr, warned)
+		server.Args = args
+		server.Env = resolvedEnv()
 		out = append(out, server)
 	}
 	return out, held

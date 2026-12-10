@@ -26,6 +26,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/sync"
+	"ai-specs.dev/ai-specs/internal/upgrade"
 )
 
 const (
@@ -83,6 +84,9 @@ type Options struct {
 	// InstallContainerArtifact installs the missing verified linux artifact
 	// for the newest host managed binary (seam; nil installs for real).
 	InstallContainerArtifact func(home, tag string) error
+	// InstallContainerCLI installs the missing verified linux CLI artifact
+	// for a project with a managed CLI server (seam; nil installs for real).
+	InstallContainerCLI func(home string) error
 }
 
 func (o Options) runner() func(context.Context, string, []string, io.Writer, io.Writer) error {
@@ -185,11 +189,24 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 			return Result{}, err
 		}
 	}
+	var extraMounts []sync.GatewayVolumeMount
+	if runtimeMode == "container" {
+		mounts, hasManagedCLI, err := sync.GatewayProjectMounts(root, opts.home())
+		if err != nil {
+			return Result{}, fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+		}
+		if hasManagedCLI {
+			if err := opts.ensureContainerCLI(); err != nil {
+				return Result{}, err
+			}
+		}
+		extraMounts = mounts
+	}
 	if err := opts.ensureCustomImageAvailable(ctx, info); err != nil {
 		return Result{}, err
 	}
 	var result Result
-	composePath, err := writeCompose(opts.home(), info)
+	composePath, err := writeCompose(opts.home(), info, extraMounts)
 	if err != nil {
 		return result, err
 	}
@@ -293,8 +310,10 @@ func (o Options) home() string {
 }
 
 // writeCompose writes the CLI's own compose file for this gateway. Secrets are
-// generated once and live only in this 0600 file and in ai-specs.env.
-func writeCompose(home string, info Info) (string, error) {
+// generated once and live only in this 0600 file and in ai-specs.env. extraMounts
+// are the current project's managed CLI / vault volumes (sync.GatewayProjectMounts);
+// nil keeps the compose byte-identical to a project with no managed CLI server.
+func writeCompose(home string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
 	dir := filepath.Join(home, composeDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -303,12 +322,19 @@ func writeCompose(home string, info Info) (string, error) {
 	port := Port(info.Base)
 	arch := containerArch()
 	var mountsBlock strings.Builder
-	for i, mount := range provider.ContainerMounts(&home, arch) {
-		if i == 0 {
+	mountLine := func(comment, line string) {
+		if mountsBlock.Len() == 0 {
 			mountsBlock.WriteString("    volumes:\n")
 		}
-		fmt.Fprintf(&mountsBlock, "      # %s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary\n", mount.Source, arch)
-		fmt.Fprintf(&mountsBlock, "      - %s:%s:ro\n", mount.Source, mount.Target)
+		fmt.Fprintf(&mountsBlock, "      # %s\n", comment)
+		fmt.Fprintf(&mountsBlock, "      - %s\n", line)
+	}
+	for _, mount := range provider.ContainerMounts(&home, arch) {
+		mountLine(fmt.Sprintf("%s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary", mount.Source, arch),
+			mount.Source+":"+mount.Target+":ro")
+	}
+	for _, mount := range extraMounts {
+		mountLine(mount.Comment, mount.Source+":"+mount.Target+":"+mount.Mode)
 	}
 	body := fmt.Sprintf(`# Managed by ai-specs (recipe mcp-gateway, managed mode). Delete this directory to
 # forget the installation; the CLI recreates it with fresh credentials.
@@ -413,6 +439,38 @@ func (o Options) ensureContainerArtifact() error {
 	}
 	_, err = provider.InstallContainerArtifact(&home, arch, bestTag)
 	return err
+}
+
+// ensureContainerCLI installs the verified linux CLI artifact when the
+// current project has a managed CLI server and it is absent; an existing but
+// unverified artifact refuses (same pattern as the jinna sibling), before
+// the compose is rewritten.
+func (o Options) ensureContainerCLI() error {
+	home := o.home()
+	wrap := func(err error) error {
+		return fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+	}
+	path, err := upgrade.ContainerCLIPath(home, containerArch())
+	if err != nil {
+		return wrap(err)
+	}
+	if _, statErr := os.Stat(path); statErr == nil {
+		// Present already: verified or refusal, never a reinstall over it.
+		if _, verr := upgrade.ContainerCLIArtifact(home, containerArch()); verr != nil {
+			return wrap(verr)
+		}
+		return nil
+	}
+	if o.InstallContainerCLI != nil {
+		if err := o.InstallContainerCLI(home); err != nil {
+			return wrap(err)
+		}
+		return nil
+	}
+	if _, err := upgrade.EnsureContainerCLI(home, containerArch(), nil, ""); err != nil {
+		return wrap(err)
+	}
+	return nil
 }
 
 func compareVersionTuples(a, b []*big.Int) int {
