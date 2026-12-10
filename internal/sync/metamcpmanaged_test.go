@@ -78,7 +78,11 @@ func runManaged(t *testing.T, root string, fake *fakeMetaMCP) (*mcpObj, string, 
 	}
 	merged := mcpReadServers(manifest)
 	var stdout, stderr bytes.Buffer
-	handled, err := applyGatewayManaged(merged, manifest, root, &stdout, &stderr)
+	home := os.Getenv("AI_SPECS_HOME")
+	if home == "" {
+		home = t.TempDir()
+	}
+	handled, err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr)
 	if err == nil && !handled {
 		t.Fatalf("managed path not taken")
 	}
@@ -117,7 +121,7 @@ func TestGatewayManagedIsInertInEndpointMode(t *testing.T) {
 			merged := mcpReadServers(manifest)
 			before, _ := mcpJSONDumpsIndent2(merged)
 			var stdout, stderr bytes.Buffer
-			handled, err := applyGatewayManaged(merged, manifest, t.TempDir(), &stdout, &stderr)
+			handled, err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &stdout, &stderr)
 			after, _ := mcpJSONDumpsIndent2(merged)
 			if err != nil || handled || before != after || stdout.Len() != 0 || stderr.Len() != 0 {
 				t.Fatalf("not inert: handled=%v err=%v stdout=%q stderr=%q", handled, err, stdout.String(), stderr.String())
@@ -146,7 +150,7 @@ func TestGatewayManagedRequiresMetamcp(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			manifest := gatewayManifest(t, "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nurl = '"+fake.srv.URL+"'\n"+tc.config)
 			merged := mcpReadServers(manifest)
-			_, err := applyGatewayManaged(merged, manifest, t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{})
+			_, err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{})
 			if err == nil {
 				err = applyGatewayRecipeMCP(merged, manifest, &bytes.Buffer{})
 			}
@@ -255,7 +259,7 @@ func TestGatewayManagedResolvesEnvValues(t *testing.T) {
 	t.Setenv("MISSING_VAR", "")
 	mcp := `
 [mcp.a]
-command = 'a'
+command = 'npx'
 [mcp.a.env]
 FROM_FILE = '${FS_TOKEN}'
 FROM_PROC = '$PROC_ONLY'
@@ -263,7 +267,7 @@ GONE = '${MISSING_VAR}'
 MIXED = 'x-${FS_TOKEN}'
 
 [mcp.b]
-command = 'b'
+command = 'uvx'
 [mcp.b.env]
 GONE_TOO = '${MISSING_VAR}'
 `

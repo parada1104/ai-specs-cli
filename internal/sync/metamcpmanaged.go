@@ -60,6 +60,14 @@ func gatewayModeState(manifest *toml.Table) (mode, provider string, enabled bool
 		return mode, provider, true, cfg, fmt.Errorf(
 			"mcp-gateway: provider %q requires mode %q", gatewayMetaMCPProvider, gatewayModeManaged)
 	}
+	runtime := gatewayConfigString(cfg, "runtime")
+	if runtime != "" && mode != gatewayModeManaged {
+		return mode, provider, true, cfg, fmt.Errorf(`mcp-gateway: runtime applies only to mode "managed"`)
+	}
+	if runtime != "" && runtime != gatewayRuntimeLocal && runtime != gatewayRuntimeContainer && runtime != gatewayRuntimeRemote {
+		return mode, provider, true, cfg, fmt.Errorf("mcp-gateway: unknown runtime %q (valid: %s, %s, %s)",
+			runtime, gatewayRuntimeLocal, gatewayRuntimeContainer, gatewayRuntimeRemote)
+	}
 	return mode, provider, true, cfg, nil
 }
 
@@ -85,7 +93,7 @@ func gatewayManagedManifestFile(manifestPath string) bool {
 // replaces the rendered set with the project endpoint. handled is false whenever
 // the recipe is absent or in endpoint mode: the caller then takes the endpoint
 // path and nothing here runs.
-func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root string,
+func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string,
 	stdout, stderr io.Writer) (handled bool, err error) {
 	mode, _, enabled, cfg, err := gatewayModeState(manifest)
 	if err != nil {
@@ -113,7 +121,7 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root string,
 	if err := client.signIn(email, password); err != nil {
 		return true, err
 	}
-	changes, err := reconcileGateway(client, merged, root, slug, stderr)
+	changes, err := reconcileGateway(client, merged, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
 	if err != nil {
 		return true, err
 	}
@@ -143,8 +151,8 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root string,
 
 // reconcileGateway brings the gateway to the desired state and reports how many
 // objects it created, updated or deleted.
-func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug string, stderr io.Writer) (int, error) {
-	desired := gatewayDesiredServers(merged, root, slug, stderr, map[string]bool{})
+func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime, home string, stderr io.Writer) (int, error) {
+	desired, held := gatewayDesiredServers(merged, root, slug, runtime, home, stderr, map[string]bool{})
 	existing, err := client.listServers()
 	if err != nil {
 		return 0, err
@@ -187,6 +195,13 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug string, 
 	for _, server := range existing {
 		if server.Description == gatewayOwnerMarker(slug) {
 			owned[server.UUID] = true
+		}
+	}
+	// A held server keeps its existing owned registration: it stays in the
+	// namespace and is never deleted below.
+	for _, name := range held {
+		if have, present := byName[name]; present && owned[have.UUID] {
+			desiredUUIDs = append(desiredUUIDs, have.UUID)
 		}
 	}
 
@@ -287,8 +302,11 @@ func reconcileGatewayEndpoint(client *metamcpClient, slug, namespaceUUID string,
 }
 
 // gatewayDesiredServers turns the rendered server set into gateway rows.
-func gatewayDesiredServers(merged *mcpObj, root, slug string, stderr io.Writer, warned map[string]bool) []metamcpServer {
+// Servers incompatible with the runtime are held: warned, not returned, and
+// named in held so an existing owned row survives reconciliation untouched.
+func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, stderr io.Writer, warned map[string]bool) ([]metamcpServer, []string) {
 	out := make([]metamcpServer, 0, len(merged.keys))
+	var held []string
 	for _, name := range merged.keys {
 		cfg, ok := merged.vals[name].(*mcpObj)
 		if !ok {
@@ -306,13 +324,20 @@ func gatewayDesiredServers(merged *mcpObj, root, slug string, stderr io.Writer, 
 			out = append(out, server)
 			continue
 		}
+		kind := gatewayServerKind(command)
+		if reason := gatewayServerIncompatible(runtime, kind, command, home); reason != "" {
+			warnf(stderr, "mcp-gateway: server %s (%s %q) is incompatible with runtime %q: %s; not registered (an existing registration is left untouched)",
+				server.Name, kind, command, runtime, reason)
+			held = append(held, server.Name)
+			continue
+		}
 		server.Type = metamcpServerSTDIO
-		server.Command = gatewayObjString(cfg, "command")
+		server.Command = command
 		server.Args = gatewayStringList(gatewayObjValue(cfg, "args"))
 		server.Env = gatewayResolvedEnv(gatewayObjValue(cfg, "env"), root, stderr, warned)
 		out = append(out, server)
 	}
-	return out
+	return out, held
 }
 
 // gatewayResolvedEnv resolves whole-value ${VAR} references to their values, so
@@ -519,8 +544,13 @@ func memberUUIDs(servers []struct {
 // GatewayManagedConfig is what a host (doctor) needs to report on managed mode
 // without duplicating the recipe defaults.
 type GatewayManagedConfig struct {
+	// Invalid is the validation error of an enabled recipe whose config is
+	// wrong (unknown mode or runtime, bad pairs); Active is then false.
+	Invalid     string
 	Active      bool
 	Base        string
+	Runtime     string
+	Image       string
 	EmailEnv    string
 	PasswordEnv string
 	Slug        string
@@ -530,7 +560,13 @@ type GatewayManagedConfig struct {
 // GatewayManagedConfigFor resolves managed mode for one project root.
 func GatewayManagedConfigFor(root string) GatewayManagedConfig {
 	manifest, err := loadMaterializeManifest(materializeManifestPath(root))
-	if err != nil || !gatewayManagedActive(manifest) {
+	if err != nil {
+		return GatewayManagedConfig{}
+	}
+	if _, _, enabled, _, modeErr := gatewayModeState(manifest); enabled && modeErr != nil {
+		return GatewayManagedConfig{Invalid: modeErr.Error()}
+	}
+	if !gatewayManagedActive(manifest) {
 		return GatewayManagedConfig{}
 	}
 	_, _, _, cfg, err := gatewayModeState(manifest)
@@ -544,6 +580,8 @@ func GatewayManagedConfigFor(root string) GatewayManagedConfig {
 	return GatewayManagedConfig{
 		Active:      true,
 		Base:        base,
+		Runtime:     gatewayRuntimeValue(cfg),
+		Image:       gatewayImageValue(cfg),
 		EmailEnv:    gatewayConfigStringOr(cfg, "admin_email_env", gatewayDefaultAdminEmailEnv),
 		PasswordEnv: gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv),
 		Slug:        gatewayProjectSlug(manifest),

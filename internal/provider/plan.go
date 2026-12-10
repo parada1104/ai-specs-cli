@@ -36,6 +36,15 @@ var supportedPlatformList = [][2]string{
 // messages verbatim, because the gate surfaces them inside the legacy
 // "install offer skipped: <exc>" line.
 func BuildReleasePlan(dep *schema.CliDep, aiSpecsHome *string) (ReleasePlan, error) {
+	goos, goarch := DetectPlatform(nil, nil)
+	return BuildReleasePlanFor(dep, aiSpecsHome, goos, goarch)
+}
+
+// BuildReleasePlanFor is BuildReleasePlan for an explicit target: the same
+// allowlist gate and cache root, for the given platform. Cross-target plans
+// (a linux artifact built on a darwin host, for the gateway container) are
+// the point; an unsupported target fails with the same message.
+func BuildReleasePlanFor(dep *schema.CliDep, aiSpecsHome *string, goos, goarch string) (ReleasePlan, error) {
 	if dep.Installer != "github-release" || dep.Repository != Repository {
 		return ReleasePlan{}, &InstallError{
 			Message: "provider dependency is not the allowlisted GitHub Release installer",
@@ -46,8 +55,7 @@ func BuildReleasePlan(dep *schema.CliDep, aiSpecsHome *string) (ReleasePlan, err
 			Message: "provider release policy must be latest-stable",
 		}
 	}
-	goos, goarch := DetectPlatform(nil, nil)
-	if goos == "" || goarch == "" {
+	if !supportedPlatforms[[2]string{goos, goarch}] {
 		targets := make([]string, 0, len(supportedPlatformList))
 		for _, target := range supportedPlatformList {
 			targets = append(targets, target[0]+"/"+target[1])
