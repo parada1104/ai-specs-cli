@@ -6,7 +6,9 @@ package gates
 // Three refutations exist, all keyed on something explicit and project-owned:
 //
 //   - R-a: the branch changes a canonical spec (odd/specs/** or openspec/specs/**)
-//     while the change carries no delta. That is a promotion bypass.
+//     while the change carries no delta. That is a promotion bypass. A pure
+//     move (same blob) between the two trees, or under artifact_scope =
+//     "subrepo" between the superproject and a submodule, is no change.
 //   - R-b: the branch changes a path the project declares as high-risk. In
 //     openspec a plan is the only place plan-build keeps verification evidence,
 //     so the change must carry one; in odd the evidence is the `Risk: item N`
@@ -186,7 +188,7 @@ func unresolvedBaseNote(base string) string {
 // canonicalSpecRefutation is R-a/R1: a changed canonical spec with no delta this
 // diff contributes, so an archive left by an earlier change proves nothing.
 func canonicalSpecRefutation(repoRoot, mode, change string, diff []planbuild.DiffEntry, rule string) []string {
-	first, count := changedCanonicalSpec(diff)
+	first, count := changedCanonicalSpec(diff, linkedCanonicalDiff(repoRoot, diff))
 	if first == "" || deltaInDiff(mode, change, diff) || changeArchived(repoRoot, mode, change) {
 		return nil
 	}
@@ -269,7 +271,12 @@ func canonicalTree(rel string) string {
 // the other tree carries. Each deletion answers for one addition, so a copy of the
 // moved spec, a changed byte (a new blob) or a deletion with no counterpart still
 // count.
-func changedCanonicalSpec(diff []planbuild.DiffEntry) (string, int) {
+//
+// linked is the diff of the submodules whose pointer this diff moves (see
+// linkedCanonicalDiff). A spec this diff deletes or adds that one of them adds or
+// deletes with the same blob moved between repositories and is left out too, one
+// for one. linked is never graded itself: each repository grades its own diff.
+func changedCanonicalSpec(diff, linked []planbuild.DiffEntry) (string, int) {
 	deleted := map[string][]int{} // tree + blob -> deleted entries not yet paired
 	for i, entry := range diff {
 		if tree := canonicalTree(entry.Path); tree != "" && entry.Status == "D" && entry.Blob != "" {
@@ -291,6 +298,33 @@ func changedCanonicalSpec(diff []planbuild.DiffEntry) (string, int) {
 			deleted[other+entry.Blob] = pending[1:]
 		}
 	}
+	// Only the submodules' net balance per blob can answer: their own moves
+	// between canonical trees add and delete the same blob and leave nothing over.
+	net := map[string]int{} // blob -> linked canonical additions minus deletions
+	for _, entry := range linked {
+		if canonicalTree(entry.Path) == "" || entry.Blob == "" {
+			continue
+		}
+		switch entry.Status {
+		case "A":
+			net[entry.Blob]++
+		case "D":
+			net[entry.Blob]--
+		}
+	}
+	for i, entry := range diff {
+		if moved[i] || canonicalTree(entry.Path) == "" || entry.Blob == "" {
+			continue
+		}
+		switch {
+		case entry.Status == "D" && net[entry.Blob] > 0:
+			net[entry.Blob]--
+			moved[i] = true
+		case entry.Status == "A" && net[entry.Blob] < 0:
+			net[entry.Blob]++
+			moved[i] = true
+		}
+	}
 	first, count := "", 0
 	for i, entry := range diff {
 		if moved[i] || canonicalTree(entry.Path) == "" {
@@ -302,6 +336,29 @@ func changedCanonicalSpec(diff []planbuild.DiffEntry) (string, int) {
 		count++
 	}
 	return first, count
+}
+
+// linkedCanonicalDiff is the committed diff of every checked-out submodule whose
+// pointer the diff moves, read only when the project keeps canonical specs per
+// repository (artifact_scope = "subrepo") and repoRoot is its superproject. Under
+// any other scope the superproject is the one artifact root, so a spec leaving it
+// for a submodule is still a change. A submodule that cannot be read contributes
+// nothing, so its side of a move is never assumed.
+func linkedCanonicalDiff(repoRoot string, diff []planbuild.DiffEntry) []planbuild.DiffEntry {
+	scope := planbuild.ResolveScope(repoRoot)
+	if scope.Artifact != planbuild.ArtifactScopeSubrepo || !scope.Superproject {
+		return nil
+	}
+	var linked []planbuild.DiffEntry
+	for _, entry := range diff {
+		if entry.OldCommit == "" {
+			continue
+		}
+		if entries, ok := planbuild.SubmoduleDiffEntries(repoRoot, entry); ok {
+			linked = append(linked, entries...)
+		}
+	}
+	return linked
 }
 
 // changeArchived reports whether the change already has an archive entry. The

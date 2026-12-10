@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `gates premerge` (R-a) no longer blocks a pure canonical spec move between a superproject and a
+  submodule under `artifact_scope = "subrepo"`: a spec the superproject deletes is paired with an
+  addition of the same bytes in the committed diff of a checked-out submodule whose pointer the PR
+  moves (and the other way round). A changed byte, a submodule that is not checked out, or a deletion
+  with no counterpart still blocks.
+
 ## [0.31.1] — 2026-12-09
 
 ### Changed
