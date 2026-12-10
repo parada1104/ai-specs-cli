@@ -81,7 +81,9 @@ the Git common directory (`<git-common-dir>/gentle-ai/`): present resolves to
 inference, and a project where that directory does not exist yet resolves to
 `openspec` while it stays absent. The schema declares `mode` with
 `auto | odd | openspec`, so `ai-specs recipe configure --set mode=odd` sets it and
-an absent value means `auto`.
+an absent value means `auto`. Setting `mode` alone moves no artifact: to convert
+an existing project's planning tree between `openspec/` and `odd/` and set `mode`
+in one step, use `ai-specs migrate` (dry run by default; skill `harness-migrate`).
 - **`odd`** keeps every planning artifact under `odd/`: canonical specs at
 `odd/specs/<domain>/spec.md`, the change plan at `odd/tasks/<change>.md`, and a
 delta at `odd/changes/<change>/specs/<domain>/spec.md` only for a change that
