@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.1] — 2026-12-09
+
 ### Changed
 - Documentation now points to `ai-specs migrate` where a user looks for it: the README command table,
   the `harness-lifecycle` skill, and the plan-build-flow recipe's execution-mode section (setting `mode`
