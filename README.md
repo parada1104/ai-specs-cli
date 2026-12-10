@@ -80,6 +80,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs recipe list [path]` | List available recipes |
 | `ai-specs recipe add <id> [path]` | Add a recipe declaration |
 | `ai-specs recipe init <id> [path]` | View recipe initialization brief |
+| `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (skill `harness-migrate`) |
 | `ai-specs upgrade [--dry-run] [--force] [-v]` | Upgrade global installation |
 | `ai-specs version` | Print version |
 

@@ -22,7 +22,8 @@ metadata:
 
 Use this skill for **project lifecycle** ops on the public `ai-specs` CLI.
 For catalog recipes see `harness-recipes`. For local skills and external deps
-see `harness-skills-deps`.
+see `harness-skills-deps`. To move a project's planning artifacts between SDD
+(OpenSpec) and ODD, see `harness-migrate` (`ai-specs migrate`).
 
 ## Resolve the CLI (footnote)
 
@@ -66,6 +67,7 @@ the assisted helper is additive and preserves existing config and overrides.
 | `ai-specs refresh-bundled` | Compatibility no-op: assets are embedded in the binary; `sync`/`init` flatten them. |
 | `ai-specs doctor` | Diagnose without writing. |
 | `ai-specs upgrade` | Upgrade the **global** CLI install (not a project op). |
+| `ai-specs migrate --to odd\|sdd` | Move planning artifacts between SDD (OpenSpec) and ODD; dry run by default — see `harness-migrate`. |
 | `ai-specs hub` / bare `ai-specs` | Interactive status + menu (TTY). |
 
 `ai-specs version` / `ai-specs help` are footnotes only.

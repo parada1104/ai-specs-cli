@@ -1,4 +1,4 @@
-# Fragment merged by `ai-specs sdd enable` when missing from openspec/config.yaml.
+# Fragment to merge into openspec/config.yaml when its keys are missing.
 # Aligns with openspec-sdd-conventions / spec-driven testing hints.
 # Do not duplicate top-level keys already present in the project config.
 
