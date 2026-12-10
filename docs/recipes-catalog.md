@@ -213,6 +213,8 @@ generated files.
 | Key | Required | Default | Meaning |
 |-----|----------|---------|---------|
 | `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
+| `runtime` | no | `container` | Managed only: `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere); absent means `container` |
+| `image` | no | pinned `ghcr.io/metatool-ai/metamcp:2.4.22` | Managed only: docker image for the CLI-managed container; empty/absent means the pinned image, set it to run a locally built MetaMCP |
 | `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
 | `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
 | `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
@@ -267,6 +269,29 @@ connection:
   the project namespace once in the gateway UI and every later sync keeps them,
   because reconciliation only owns `<project>-*` servers and always carries
   foreign members back.
+- `image` selects the docker image for the CLI-managed container (empty means
+  the pinned image). The pinned image cannot complete OAuth authorization from
+  the MetaMCP UI in the system browser; most MCP servers today are OAuth, and
+  the metamcp branch `fix/ui-oauth-wrapped-401` fixes it. To use that build:
+  clone metamcp, `git checkout fix/ui-oauth-wrapped-401`,
+  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
+  the host arch, matching the compose `platform: linux/<arch>`), set
+  `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
+  stopped) `ai-specs gateway up`. Only a configured image is inspected when
+  `gateway up` starts it and pulled when absent locally; a failed pull errors
+  naming the image (build it or clear `image`).
+- `runtime` gates which servers may register: host binaries need to exist on
+  disk (`local`), a verified linux artifact mounted over the host path by the
+  generated compose (`container`, installed by `gateway up` for the host's own
+  release tag; an existing linux artifact without its `install.json` receipt
+  makes `gateway up` refuse without rewriting the compose), and never
+  register for a `remote` gateway; portable `npx`/`uvx` need `PATH` (`local`)
+  or image presence (`container`: `node`, `npx`, `npm`, `uv`, `uvx`, `python3`)
+  and register unchecked for `remote`; bare portable commands outside the image
+  (e.g. `ai-specs`) and `docker run` are incompatible under `container` (no
+  docker CLI/socket in the image). Incompatible servers are **held** — warned
+  naming server, kind and runtime, never created/updated, an existing
+  registration kept untouched. HTTP servers register in every runtime.
 
 Administration needs a real MetaMCP session: the CLI signs in with the email and
 password whose **variable names** the recipe declares (`admin_email_env`,
