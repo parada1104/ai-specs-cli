@@ -163,6 +163,7 @@ other member — and every namespace update carries the foreign members back.
 ```bash
 ai-specs gateway up            # asks before it installs anything
 ai-specs gateway up --yes      # install, then run the first sync unattended
+ai-specs gateway up --recreate --yes  # regenerate the compose and restart a live gateway
 ```
 
 When nothing answers at the configured local URL, the command installs and starts
@@ -175,7 +176,18 @@ creates the endpoint API key, and writes the values into `ai-specs.env` — **on
 the keys the project does not already set**, and never into the manifest, a
 generated file or the terminal.
 
-- A gateway that already answers is left untouched: the command says so and exits 0.
+- A gateway that already answers is left untouched: the command says so and exits 0 —
+  unless `--recreate` is given. `--recreate` skips that early return, re-runs every
+  validation/installation step (a refusal leaves the compose untouched and runs no
+  docker), then regenerates the compose and runs `docker compose … up -d`, which
+  recreates only changed services: the named `pgdata` volume and the persisted
+  compose secrets are kept. A live gateway already has its administrator and
+  endpoint key, so the first-boot bootstrap does not run: no key is created and
+  `ai-specs.env` is not written.
+- A configured URL without a port publishes the scheme's default port (`http` 80,
+  `https` 443) and `APP_URL`/`NEXT_PUBLIC_APP_URL` omit port 80 (`http://localhost`);
+  an explicit non-80 port renders exactly as before (the default
+  `http://127.0.0.1:12010` keeps `APP_URL: http://localhost:12010`).
 - A URL that is not local (`https://mcp.example.com`) is never installed over: the
   command explains it and stops, so a shared gateway stays where it runs.
 - `--no-sync` stops after the install; `--root <dir>` targets another project.
@@ -203,7 +215,8 @@ docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .
 image = "metamcp:ai-dev-<sha>"
 ```
 
-Then, with the gateway stopped, run `ai-specs gateway up`. Only a configured
+Then, with the gateway stopped (or on a live one with `--recreate`), run
+`ai-specs gateway up`. Only a configured
 image gets the availability check: `gateway up` runs `docker image inspect`,
 pulls the image when it is absent locally, and fails naming the image when the
 pull fails. Leave `image` empty to go back to the pinned image.
@@ -212,7 +225,8 @@ pull fails. Leave `image` empty to go back to the pinned image.
 
 If you run MetaMCP yourself, start it however you like and put the admin email,
 password and endpoint API key in `ai-specs.env` under the recipe's variable names.
-`ai-specs gateway up` then reports the gateway as already running and does nothing.
+`ai-specs gateway up` then reports the gateway as already running and does nothing
+(unless `--recreate` regenerates its compose sources and restarts it).
 
 ### Limitations
 

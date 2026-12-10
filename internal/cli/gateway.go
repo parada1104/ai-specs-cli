@@ -19,13 +19,15 @@ import (
 const gatewayUsage = `Usage: ai-specs gateway <subcommand> [args]
 
 Subcommands:
-  up [--root <dir>] [--yes] [--no-sync]
+  up [--root <dir>] [--yes] [--no-sync] [--recreate]
                              Install and start the MetaMCP gateway the mcp-gateway
-                             recipe talks to, when it is not running yet
+                             recipe talks to, when it is not running yet; with
+                             --recreate, regenerate the compose and restart a
+                             live gateway
 Run 'ai-specs gateway up --help' for full options.
 `
 
-const gatewayUpUsage = `Usage: ai-specs gateway up [--root <dir>] [--yes] [--no-sync]
+const gatewayUpUsage = `Usage: ai-specs gateway up [--root <dir>] [--yes] [--no-sync] [--recreate]
 
 Bring the MetaMCP gateway of the managed mcp-gateway recipe into a working state.
 When nothing answers at the configured local URL, install and start a CLI-managed
@@ -33,12 +35,19 @@ MetaMCP (the pinned image, or [recipes.mcp-gateway.config] image when set, which
 used when present locally and pulled otherwise; its own compose file under
 <AI_SPECS_HOME>/metamcp/), create
 the administrator and the endpoint API key, and write the values the recipe reads
-into ai-specs.env. A gateway that already answers is left untouched.
+into ai-specs.env. A gateway that already answers is left untouched, unless
+--recreate is given: then every validation runs again (refusing without writing
+the compose on any failure) and the compose is regenerated and restarted with
+docker compose up -d -- the named pgdata volume and the persisted compose
+secrets are kept, so only changed services are recreated.
 
 Options:
   --root <dir>   Project root (default: the current directory)
   --yes          Install and run the first sync without asking
   --no-sync      Do not offer the first sync
+  --recreate     Regenerate the compose and restart the gateway even when it
+                 already answers (same validations first; a refusal leaves
+                 the compose untouched)
   --help, -h     Show this help
 `
 
@@ -69,6 +78,7 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 	root := ""
 	assumeYes := false
 	noSync := false
+	recreate := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -79,6 +89,8 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 			assumeYes = true
 		case arg == "--no-sync":
 			noSync = true
+		case arg == "--recreate":
+			recreate = true
 		case arg == "--root":
 			if i+1 >= len(args) {
 				fmt.Fprintln(stderr, "ERROR: --root requires a value")
@@ -122,7 +134,7 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 		fmt.Fprintln(stderr, "Enable [recipes.mcp-gateway] with mode = \"managed\" and provider = \"metamcp\", then run this again.")
 		return 1
 	}
-	if info.Reachable {
+	if info.Reachable && !recreate {
 		fmt.Fprintf(stdout, "gateway: already running at %s (nothing to do)\n", info.Base)
 		return 0
 	}
@@ -146,23 +158,38 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 	}
 	if !assumeYes {
 		if terminal == nil {
+			if recreate && info.Reachable {
+				fmt.Fprintf(stderr, "ai-specs gateway: gateway answers at %s; --recreate regenerates the compose and restarts it.\n", info.Base)
+				fmt.Fprintln(stderr, "Run `ai-specs gateway up --yes --recreate` to recreate it.")
+				return 1
+			}
 			fmt.Fprintf(stderr, "ai-specs gateway: nothing answers at %s.\n", info.Base)
-			fmt.Fprintln(stderr, "Run `ai-specs gateway up --yes` to install and start a local MetaMCP there.")
+			hint := "Run `ai-specs gateway up --yes` to install and start a local MetaMCP there."
+			if recreate {
+				hint = "Run `ai-specs gateway up --yes --recreate` to install and start a local MetaMCP there."
+			}
+			fmt.Fprintln(stderr, hint)
 			return 1
 		}
-		answer, answered := tui.Confirm(stdout, terminal, fmt.Sprintf("install and start a local MetaMCP gateway at %s?", info.Base), true)
+		prompt := fmt.Sprintf("install and start a local MetaMCP gateway at %s?", info.Base)
+		if recreate && info.Reachable {
+			prompt = fmt.Sprintf("regenerate the compose and recreate the gateway at %s?", info.Base)
+		}
+		answer, answered := tui.Confirm(stdout, terminal, prompt, true)
 		if !answered || !answer {
 			fmt.Fprintln(stdout, "gateway: left as is.")
 			return 1
 		}
 	}
 
-	result, err := gateway.Up(context.Background(), root, info, gateway.Options{Home: home, Out: stdout})
+	result, err := gateway.Up(context.Background(), root, info, gateway.Options{Home: home, Out: stdout, Recreate: recreate})
 	if err != nil {
 		fmt.Fprintln(stderr, "ERROR: "+err.Error())
 		return 1
 	}
-	if result.Installed {
+	if result.Recreated {
+		fmt.Fprintf(stdout, "gateway: recreated and started (%s)\n", result.ComposePath)
+	} else if result.Installed {
 		fmt.Fprintf(stdout, "gateway: installed and started (%s)\n", result.ComposePath)
 	}
 	if result.Bootstrapped {

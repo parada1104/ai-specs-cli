@@ -308,6 +308,7 @@ created in the MetaMCP UI and its value goes into the variable named by
 
 ```bash
 ai-specs gateway up            # asks before installing; --yes for unattended
+ai-specs gateway up --recreate --yes  # regenerate the compose and restart a live gateway
 ```
 
 `gateway up` installs and starts a CLI-managed MetaMCP when the configured local
@@ -315,7 +316,14 @@ URL answers nothing (own compose file under `<AI_SPECS_HOME>/metamcp/`, pinned
 image, generated credentials), creates the administrator and the endpoint API key
 through the API, writes the values into `ai-specs.env` without overwriting what is
 already set, and offers the first sync. A gateway that already answers is left
-alone, and a remote URL is never installed over. The recipe wizard offers the same
+alone, unless `--recreate` is given: it re-runs every validation first (a refusal
+leaves the compose untouched and runs no docker), then regenerates the compose and
+runs `docker compose … up -d`, recreating only changed services (the named pgdata
+volume and persisted compose secrets are kept). A configured URL without a port
+publishes the scheme's default port (`http` 80, `https` 443) and
+`APP_URL`/`NEXT_PUBLIC_APP_URL` omit port 80 (`http://localhost`); an explicit
+non-80 port — the default `http://127.0.0.1:12010` included — renders exactly as
+before. A remote URL is never installed over. The recipe wizard offers the same
 command, and the doctor names it when the gateway is unreachable.
 
 There is **no reverse import**: a change made in the gateway UI does not flow back

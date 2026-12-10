@@ -61,12 +61,15 @@ type Info struct {
 type Result struct {
 	AlreadyRunning bool
 	Installed      bool
-	Bootstrapped   bool
-	ComposePath    string
-	EndpointURL    string
-	CreatedAPIKey  bool
-	EnvPath        string
-	EnvWrote       bool
+	// Recreated reports that a live gateway was recomposed and restarted
+	// via --recreate (Installed is also set).
+	Recreated     bool
+	Bootstrapped  bool
+	ComposePath   string
+	EndpointURL   string
+	CreatedAPIKey bool
+	EnvPath       string
+	EnvWrote      bool
 }
 
 // Options carries the seams: the runner executes docker, the clock and timeout
@@ -87,6 +90,11 @@ type Options struct {
 	// InstallContainerCLI installs the missing verified linux CLI artifact
 	// for a project with a managed CLI server (seam; nil installs for real).
 	InstallContainerCLI func(home string) error
+	// Recreate skips the already-running early return: every validation
+	// and installation step still runs (refusing without writing the
+	// compose on failure), then the compose is rewritten and
+	// `docker compose up -d` recreates the changed services.
+	Recreate bool
 }
 
 func (o Options) runner() func(context.Context, string, []string, io.Writer, io.Writer) error {
@@ -150,13 +158,35 @@ func IsLocalURL(raw string) bool {
 	return false
 }
 
-// Port returns the port the URL asks for, defaulting to MetaMCP's own.
+// Port returns the port the URL asks for: the explicit port when present,
+// else the scheme's default (80 for http, 443 for https). The 12010
+// fallback remains only for a URL that does not parse or uses another
+// scheme.
 func Port(raw string) string {
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Port() == "" {
+	if err != nil {
 		return "12010"
 	}
-	return parsed.Port()
+	if port := parsed.Port(); port != "" {
+		return port
+	}
+	switch {
+	case strings.EqualFold(parsed.Scheme, "http"):
+		return "80"
+	case strings.EqualFold(parsed.Scheme, "https"):
+		return "443"
+	}
+	return "12010"
+}
+
+// appURLSuffix renders the published port into APP_URL: port 80 is omitted
+// (http://localhost), every other port is explicit, so the default
+// http://127.0.0.1:12010 rendering is byte-identical to before.
+func appURLSuffix(port string) string {
+	if port == "80" {
+		return ""
+	}
+	return ":" + port
 }
 
 // Up brings a local gateway to a working state: it installs and starts it when
@@ -167,7 +197,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		return Result{}, fmt.Errorf(
 			"no managed mcp-gateway in this project: enable [recipes.mcp-gateway] with mode = \"managed\" and provider = \"metamcp\" first")
 	}
-	if info.Reachable {
+	if info.Reachable && !opts.Recreate {
 		return Result{AlreadyRunning: true, EndpointURL: endpointURL(info)}, nil
 	}
 	runtimeMode := info.Runtime
@@ -216,14 +246,25 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		if effectiveImage(info) != sync.GatewayMetaMCPImage {
 			label = "configured"
 		}
-		fmt.Fprintf(opts.Out, "  installing %s (%s) and starting the gateway…\n", effectiveImage(info), label)
+		verb := "installing"
+		if opts.Recreate {
+			verb = "recreating"
+		}
+		fmt.Fprintf(opts.Out, "  %s %s (%s) and starting the gateway…\n", verb, effectiveImage(info), label)
 	}
 	if err := composeUp(ctx, composePath, opts); err != nil {
 		return result, err
 	}
 	result.Installed = true
+	result.Recreated = opts.Recreate && info.Reachable
 	if err := waitHealthy(ctx, info.Base, opts); err != nil {
 		return result, err
+	}
+	if result.Recreated {
+		// A live gateway already has its administrator and endpoint key: the
+		// first-boot bootstrap would only risk a new key or new env writes.
+		result.EndpointURL = endpointURL(info)
+		return result, nil
 	}
 	email, password := opts.Email, opts.Password
 	if email == "" {
@@ -363,8 +404,8 @@ services:
       POSTGRES_PASSWORD: %s
       POSTGRES_DB: metamcp_db
       DATABASE_URL: postgresql://metamcp_user:%s@postgres:5432/metamcp_db
-      APP_URL: http://localhost:%s
-      NEXT_PUBLIC_APP_URL: http://localhost:%s
+      APP_URL: http://localhost%s
+      NEXT_PUBLIC_APP_URL: http://localhost%s
       BETTER_AUTH_SECRET: %s
       TRANSFORM_LOCALHOST_TO_DOCKER_INTERNAL: "false"
       LOG_LEVEL: info
@@ -373,7 +414,7 @@ volumes:
 `,
 		postgresImage, composeProject, composeDBPassword(home), composeProject,
 		effectiveImage(info), composeProject, arch, mountsBlock.String(), port, metamcpPort,
-		composeDBPassword(home), composeDBPassword(home), port, port,
+		composeDBPassword(home), composeDBPassword(home), appURLSuffix(port), appURLSuffix(port),
 		composeAuthSecret(home), composeProject)
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		return "", err

@@ -21,6 +21,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mount) instead of registering it, keeping any existing registration.
   Projects without a managed CLI server get a byte-identical compose.
 
+### Fixed
+- The managed-gateway compose now publishes the scheme's default port when the
+  configured URL has none (`http` 80, `https` 443, instead of always 12010): a
+  portless `http://localhost` (or explicit `:80`) publishes `127.0.0.1:80:12008`
+  with `APP_URL`/`NEXT_PUBLIC_APP_URL` rendered as `http://localhost`. An explicit
+  non-80 port renders byte-identically to before — the default
+  `http://127.0.0.1:12010` keeps `APP_URL: http://localhost:12010`. `*.localhost`
+  hosts are not treated as local by this change.
+- `ai-specs gateway up --recreate` regenerates the compose of a live gateway and
+  restarts it with `docker compose … up -d` (only changed services recreate; the
+  named pgdata volume and persisted compose secrets are kept), after running the
+  same validations as a fresh install — a refusal leaves the compose untouched
+  and runs no docker. Without `--recreate`, an answering gateway is still left
+  untouched.
+
 ## [0.32.0] — 2026-12-09
 
 ### Upgrade notes

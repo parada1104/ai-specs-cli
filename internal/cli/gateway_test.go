@@ -5,6 +5,8 @@ package cli
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,6 +110,45 @@ func TestGatewayWizardOffersGatewayUp(t *testing.T) {
 	offerGatewayUp(remote, t.TempDir(), nil, &stdout, &stderr)
 	if !strings.Contains(stdout.String(), "remote") {
 		t.Fatalf("stdout = %q, want the remote note", stdout.String())
+	}
+}
+
+// S1/S3: --help documents --recreate; the flag is accepted (not an unknown
+// flag), and without it a reachable gateway is still left alone.
+func TestGatewayUpRecreateFlagAcceptedAndDocumented(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if rc := Run([]string{"gateway", "up", "--help"}, t.TempDir(), nil, &stdout, &stderr); rc != 0 {
+		t.Fatalf("--help rc = %d, want 0\nstdout: %s\nstderr: %s", rc, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "--recreate") {
+		t.Fatalf("help = %q, want --recreate documented", stdout.String())
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	root := gatewayManifestProject(t, "mode = 'managed'\nprovider = 'metamcp'\nurl = '"+srv.URL+"'\n")
+	home := t.TempDir()
+
+	stdout.Reset()
+	stderr.Reset()
+	if rc := Run([]string{"gateway", "up", "--root", root}, home, nil, &stdout, &stderr); rc != 0 ||
+		!strings.Contains(stdout.String(), "already running") {
+		t.Fatalf("reachable without --recreate: rc=%d stdout=%q stderr=%q, want already running", rc, stdout.String(), stderr.String())
+	}
+
+	// With --recreate the flag must be accepted: without a TTY and without
+	// --yes the command refuses to proceed (rc 1) naming the recreate hint,
+	// before any compose write or docker call.
+	stdout.Reset()
+	stderr.Reset()
+	rc := Run([]string{"gateway", "up", "--root", root, "--recreate"}, home, nil, &stdout, &stderr)
+	if rc != 1 || strings.Contains(stderr.String(), "unknown flag") || !strings.Contains(stderr.String(), "--recreate") {
+		t.Fatalf("reachable with --recreate: rc=%d stdout=%q stderr=%q, want rc 1 naming --recreate", rc, stdout.String(), stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, "metamcp", "docker-compose.yml")); !os.IsNotExist(err) {
+		t.Fatalf("compose written on the no-TTY recreate refusal (stat err = %v)", err)
 	}
 }
 
