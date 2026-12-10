@@ -123,6 +123,7 @@ func (e *instPortEnv) install(t *testing.T, r instPortRun) Result {
 	}
 	userHome := filepath.Join(e.base, "userhome")
 	mustMkdir(t, userHome)
+	instPortTelemetryOff(t, userHome)
 	env := []string{
 		"PATH=" + r.path, "HOME=" + userHome,
 		"AI_SPECS_HOME=" + r.home, "INSTALL_BIN=" + r.bin,
@@ -132,6 +133,22 @@ func (e *instPortEnv) install(t *testing.T, r instPortRun) Result {
 		"LC_ALL=C", "LANG=C",
 	}
 	return instPortExec(t, repoRoot, env, r.shell, filepath.Join(repoRoot, "install.sh"))
+}
+
+// instPortTelemetryOff writes Go's telemetry mode file as "off" under the fake
+// HOME: install.sh may fall back to `go build`, and a telemetry writer racing
+// t.TempDir's cleanup ("directory not empty") made the suite flaky under load.
+func instPortTelemetryOff(t *testing.T, userHome string) {
+	t.Helper()
+	for _, dir := range []string{
+		filepath.Join(userHome, ".config", "go", "telemetry"),
+		filepath.Join(userHome, "Library", "Application Support", "go", "telemetry"),
+	} {
+		mustMkdir(t, dir)
+		if err := os.WriteFile(filepath.Join(dir, "mode"), []byte("off\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func instPortExec(t *testing.T, dir string, env []string, name string, args ...string) Result {
