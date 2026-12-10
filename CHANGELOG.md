@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.1] — 2026-12-10
+
 ### Fixed
 - The CLI-managed MetaMCP compose sets `restart: unless-stopped` on the app and postgres services, so a
   gateway written by `ai-specs gateway up` (or `--recreate`) comes back after Docker restarts.
