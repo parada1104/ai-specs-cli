@@ -328,7 +328,7 @@ func (f WriteFacts) canonicalSpecBlockers() []Refutation {
 	if pending {
 		return []Refutation{{Rule: "R1", Message: CanonicalSpecRefusal(f.Mode, f.Change, spec)}}
 	}
-	_, count := changedCanonicalSpec(f.Diff)
+	_, count := changedCanonicalSpec(f.Diff, nil)
 	return []Refutation{{Rule: "R1", Message: fmt.Sprintf(
 		"the branch modifies the canonical spec `%s`%s but the change `%s` carries no delta — "+
 			"changing a canonical spec without a delta is a promotion bypass. Write the delta under "+
@@ -346,7 +346,7 @@ func (f WriteFacts) canonicalSpecFact() (spec string, pending, ok bool) {
 	if f.Workstream || f.Change == "" {
 		return "", false, false
 	}
-	changed, _ := changedCanonicalSpec(f.Diff)
+	changed, _ := changedCanonicalSpec(f.Diff, nil)
 	return changed, false, changed != ""
 }
 

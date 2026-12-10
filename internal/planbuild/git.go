@@ -7,6 +7,7 @@ package planbuild
 
 import (
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -40,6 +41,9 @@ type DiffEntry struct {
 	// when git cannot hash it. Equal blobs are equal bytes, so a caller can prove
 	// a move without reading either file.
 	Blob string
+	// OldCommit and NewCommit are the commits a modified submodule pointer
+	// (gitlink) moves between, empty for any other path.
+	OldCommit, NewCommit string
 }
 
 // Adds reports whether the diff contributes this path: an added or modified
@@ -70,6 +74,39 @@ func DiffEntries(root, base string) ([]DiffEntry, bool) {
 	if err != nil {
 		return nil, false
 	}
+	return parseRawDiff(out, func(rel, mode, reported string) string {
+		return addedBlob(root, rel, mode, reported)
+	}), true
+}
+
+// SubmoduleDiffEntries is the committed diff of the submodule checked out at
+// root/entry.Path between the two commits its pointer moves, as DiffEntries reports
+// it. The second result is false when entry is no submodule pointer change, the
+// submodule is not checked out, or git cannot diff the two commits, so a caller
+// never reads the superproject's own history as the submodule's.
+func SubmoduleDiffEntries(root string, entry DiffEntry) ([]DiffEntry, bool) {
+	if !validGitRef(entry.OldCommit) || !validGitRef(entry.NewCommit) {
+		return nil, false
+	}
+	dir := filepath.Join(root, filepath.FromSlash(entry.Path))
+	if !samePath(gitToplevel(dir), dir) {
+		return nil, false
+	}
+	out, err := gitText(dir, "diff", "--raw", "--no-abbrev", "-z", "--no-renames", entry.OldCommit, entry.NewCommit)
+	if err != nil {
+		return nil, false
+	}
+	return parseRawDiff(out, func(_, mode, reported string) string {
+		if mode != "100644" && mode != "100755" {
+			return ""
+		}
+		return reported
+	}), true
+}
+
+// parseRawDiff reads `git diff --raw --no-abbrev -z` output; added names the blob
+// of an added path from its path, new mode and reported blob.
+func parseRawDiff(out string, added func(rel, mode, reported string) string) []DiffEntry {
 	// -z prints `:<old mode> <new mode> <old blob> <new blob> <status> NUL <path> NUL`
 	// per entry; a path never contains NUL.
 	fields := strings.Split(out, "\x00")
@@ -84,11 +121,15 @@ func DiffEntries(root, base string) ([]DiffEntry, bool) {
 		case "D":
 			entry.Blob = meta[2]
 		case "A":
-			entry.Blob = addedBlob(root, entry.Path, meta[1], meta[3])
+			entry.Blob = added(entry.Path, meta[1], meta[3])
+		case "M":
+			if strings.TrimPrefix(meta[0], ":") == "160000" && meta[1] == "160000" {
+				entry.OldCommit, entry.NewCommit = meta[2], meta[3]
+			}
 		}
 		entries = append(entries, entry)
 	}
-	return entries, true
+	return entries
 }
 
 // addedBlob is the content id of an added path. git reports the blob only when the
