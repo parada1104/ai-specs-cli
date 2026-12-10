@@ -251,7 +251,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
-	managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, stdout, stderr)
+	managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, cliHome, stdout, stderr)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}

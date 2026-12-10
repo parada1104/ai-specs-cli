@@ -15,19 +15,20 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"math/big"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
+	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/sync"
 )
 
 const (
-	// metamcpImage is pinned: `latest` would silently change what a project runs.
-	metamcpImage    = "ghcr.io/metatool-ai/metamcp:2.4.22"
 	postgresImage   = "postgres:16-alpine"
 	composeProject  = "ai-specs-metamcp"
 	composeDirName  = "metamcp"
@@ -39,8 +40,14 @@ const (
 
 // Info is what the caller needs to decide whether an install is possible.
 type Info struct {
-	Active      bool
-	Base        string
+	Active bool
+	// Invalid is the recipe config validation error (see sync.GatewayManagedConfig).
+	Invalid string
+	Base    string
+	Runtime string
+	// Image is the effective MetaMCP image: configured config.image or the
+	// pin (sync.GatewayMetaMCPImage); empty means the pin.
+	Image       string
 	Local       bool
 	Reachable   bool
 	EmailEnv    string
@@ -73,6 +80,9 @@ type Options struct {
 	Password string
 	// KeyName names the endpoint key created in the gateway.
 	KeyName string
+	// InstallContainerArtifact installs the missing verified linux artifact
+	// for the newest host managed binary (seam; nil installs for real).
+	InstallContainerArtifact func(home, tag string) error
 }
 
 func (o Options) runner() func(context.Context, string, []string, io.Writer, io.Writer) error {
@@ -105,7 +115,10 @@ func Inspect(root string) Info {
 	cfg := sync.GatewayManagedConfigFor(root)
 	info := Info{
 		Active:      cfg.Active,
+		Invalid:     cfg.Invalid,
 		Base:        cfg.Base,
+		Runtime:     cfg.Runtime,
+		Image:       cfg.Image,
 		EmailEnv:    cfg.EmailEnv,
 		PasswordEnv: cfg.PasswordEnv,
 		AuthEnv:     cfg.AuthEnv,
@@ -153,9 +166,27 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	if info.Reachable {
 		return Result{AlreadyRunning: true, EndpointURL: endpointURL(info)}, nil
 	}
+	runtimeMode := info.Runtime
+	if runtimeMode == "" {
+		runtimeMode = "container"
+	}
+	if runtimeMode == "local" {
+		return Result{}, fmt.Errorf(`runtime "local": ai-specs does not install a host MetaMCP; start it on this host`)
+	}
 	if !info.Local {
 		return Result{}, fmt.Errorf(
 			"the gateway at %s does not answer and it is not a local URL: start it where it runs, or set [recipes.mcp-gateway.config] url to a local gateway to let ai-specs install one", info.Base)
+	}
+	if runtimeMode == "remote" {
+		return Result{}, fmt.Errorf(`runtime "remote": ai-specs does not install a remote MetaMCP; start it where it runs`)
+	}
+	if runtimeMode == "container" {
+		if err := opts.ensureContainerArtifact(); err != nil {
+			return Result{}, err
+		}
+	}
+	if err := opts.ensureCustomImageAvailable(ctx, info); err != nil {
+		return Result{}, err
 	}
 	var result Result
 	composePath, err := writeCompose(opts.home(), info)
@@ -164,7 +195,11 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	}
 	result.ComposePath = composePath
 	if opts.Out != nil {
-		fmt.Fprintf(opts.Out, "  installing %s (pinned) and starting the gateway…\n", metamcpImage)
+		label := "pinned"
+		if effectiveImage(info) != sync.GatewayMetaMCPImage {
+			label = "configured"
+		}
+		fmt.Fprintf(opts.Out, "  installing %s (%s) and starting the gateway…\n", effectiveImage(info), label)
 	}
 	if err := composeUp(ctx, composePath, opts); err != nil {
 		return result, err
@@ -214,6 +249,33 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	return result, nil
 }
 
+// effectiveImage is the image the compose runs: the configured one verbatim
+// (trimmed), or the pin when none is set (S9/L10).
+func effectiveImage(info Info) string {
+	if image := strings.TrimSpace(info.Image); image != "" {
+		return image
+	}
+	return sync.GatewayMetaMCPImage
+}
+
+// ensureCustomImageAvailable is local-first for a configured image only
+// (S9/L10): inspect locally, pull when absent, and fail naming the image.
+// The default pinned path issues no extra docker command.
+func (o Options) ensureCustomImageAvailable(ctx context.Context, info Info) error {
+	image := effectiveImage(info)
+	if image == sync.GatewayMetaMCPImage {
+		return nil
+	}
+	run := o.runner()
+	if err := run(ctx, "docker", []string{"image", "inspect", image}, io.Discard, io.Discard); err == nil {
+		return nil
+	}
+	if err := run(ctx, "docker", []string{"pull", image}, o.Out, o.Out); err != nil {
+		return fmt.Errorf(`mcp-gateway: image %q is not available locally and docker pull failed (%w); build it (see the mcp-gateway recipe docs) or clear [recipes.mcp-gateway.config] image`, image, err)
+	}
+	return nil
+}
+
 // endpointURL is the URL the agents point at for this project.
 func endpointURL(info Info) string {
 	return strings.TrimRight(info.Base, "/") + "/metamcp/" + info.Slug + "/mcp"
@@ -239,6 +301,15 @@ func writeCompose(home string, info Info) (string, error) {
 	}
 	path := filepath.Join(dir, composeFileName)
 	port := Port(info.Base)
+	arch := containerArch()
+	var mountsBlock strings.Builder
+	for i, mount := range provider.ContainerMounts(&home, arch) {
+		if i == 0 {
+			mountsBlock.WriteString("    volumes:\n")
+		}
+		fmt.Fprintf(&mountsBlock, "      # %s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary\n", mount.Source, arch)
+		fmt.Fprintf(&mountsBlock, "      - %s:%s:ro\n", mount.Source, mount.Target)
+	}
 	body := fmt.Sprintf(`# Managed by ai-specs (recipe mcp-gateway, managed mode). Delete this directory to
 # forget the installation; the CLI recreates it with fresh credentials.
 services:
@@ -254,7 +325,8 @@ services:
   app:
     image: %s
     container_name: %s-app
-    depends_on:
+    platform: linux/%s
+%s    depends_on:
       - postgres
     ports:
       - "127.0.0.1:%s:%s"
@@ -274,13 +346,92 @@ volumes:
   %s-pgdata:
 `,
 		postgresImage, composeProject, composeDBPassword(home), composeProject,
-		metamcpImage, composeProject, port, metamcpPort,
+		effectiveImage(info), composeProject, arch, mountsBlock.String(), port, metamcpPort,
 		composeDBPassword(home), composeDBPassword(home), port, port,
 		composeAuthSecret(home), composeProject)
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		return "", err
 	}
 	return path, nil
+}
+
+// containerArch is the linux arch this host's managed binaries target.
+func containerArch() string {
+	if _, arch := provider.DetectPlatform(nil, nil); arch != "" {
+		return arch
+	}
+	return runtime.GOARCH
+}
+
+// ensureContainerArtifact installs the verified linux artifact when the
+// newest host managed binary has no linux sibling directory yet.
+func (o Options) ensureContainerArtifact() error {
+	home := o.home()
+	goos, hostArch := provider.DetectPlatform(nil, nil)
+	if goos == "" {
+		return nil
+	}
+	root := provider.CacheRoot(&home)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	var bestTag string
+	var bestVersion []*big.Int
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		host := provider.ManagedBinaryPath(root, entry.Name(), goos, hostArch)
+		if info, statErr := os.Stat(host); statErr != nil || info.IsDir() {
+			continue
+		}
+		tuple := provider.VersionTuple(entry.Name())
+		if len(tuple) == 0 {
+			continue
+		}
+		if bestTag == "" || compareVersionTuples(tuple, bestVersion) > 0 {
+			bestTag, bestVersion = entry.Name(), tuple
+		}
+	}
+	if bestTag == "" {
+		return nil
+	}
+	arch := containerArch()
+	linuxDir := filepath.Dir(provider.ManagedBinaryPath(root, bestTag, "linux", arch))
+	if _, err := os.Stat(linuxDir); err == nil {
+		// An existing but unverified sibling (no receipt, wrong digest) refuses
+		// here, before the compose is rewritten without its mount.
+		host := provider.ManagedBinaryPath(root, bestTag, goos, hostArch)
+		if _, verr := provider.ContainerArtifact(host, &home, arch); verr != nil {
+			return fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", verr)
+		}
+		return nil
+	}
+	if o.InstallContainerArtifact != nil {
+		return o.InstallContainerArtifact(home, bestTag)
+	}
+	_, err = provider.InstallContainerArtifact(&home, arch, bestTag)
+	return err
+}
+
+func compareVersionTuples(a, b []*big.Int) int {
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	for i := 0; i < n; i++ {
+		if c := a[i].Cmp(b[i]); c != 0 {
+			return c
+		}
+	}
+	switch {
+	case len(a) < len(b):
+		return -1
+	case len(a) > len(b):
+		return 1
+	}
+	return 0
 }
 
 // composeDBPassword and composeAuthSecret keep the generated secrets stable

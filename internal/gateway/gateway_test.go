@@ -6,7 +6,10 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +17,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"ai-specs.dev/ai-specs/internal/provider"
+	"ai-specs.dev/ai-specs/internal/sync"
 )
 
 // fakeGateway is the slice of MetaMCP the bootstrap talks to.
@@ -166,7 +172,7 @@ func TestGatewayUpInstallsALocalGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(compose), metamcpImage) || strings.Contains(string(compose), ":latest") {
+	if !strings.Contains(string(compose), sync.GatewayMetaMCPImage) || strings.Contains(string(compose), ":latest") {
 		t.Fatalf("compose file does not pin the image:\n%s", compose)
 	}
 	info, err := os.Stat(result.ComposePath)
@@ -263,5 +269,419 @@ func TestIsLocalURL(t *testing.T) {
 		if got := IsLocalURL(tc.url); got != tc.want {
 			t.Errorf("IsLocalURL(%q) = %v, want %v", tc.url, got, tc.want)
 		}
+	}
+}
+
+// managedProjectImage writes a managed project declaring config image.
+func managedProjectImage(t *testing.T, url, image string) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "ai-specs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "[project]\nname = 'My App'\n\n[recipes.mcp-gateway]\nenabled = true\n\n" +
+		"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = '" + url + "'\nauth_env = 'GW_KEY'\nimage = '" + image + "'\n"
+	if err := os.WriteFile(filepath.Join(dir, "ai-specs.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+const customMetaMCPImage = "metamcp:ai-dev-6e8cad1"
+
+// imageRunner records docker calls: inspect fails unless present, pull
+// returns pullErr, anything else (compose up) succeeds.
+func imageRunner(calls *[]string, present bool, pullErr error) func(context.Context, string, []string, io.Writer, io.Writer) error {
+	return func(_ context.Context, name string, args []string, _, _ io.Writer) error {
+		*calls = append(*calls, name+" "+strings.Join(args, " "))
+		joined := strings.Join(args, " ")
+		switch {
+		case strings.HasPrefix(joined, "image inspect "):
+			if present {
+				return nil
+			}
+			return errors.New("no such image")
+		case strings.HasPrefix(joined, "pull "):
+			return pullErr
+		default:
+			return nil
+		}
+	}
+}
+
+func customImageInfo(fakeURL string) Info {
+	return Info{Active: true, Base: fakeURL, Local: true, Runtime: "container", Image: customMetaMCPImage, Slug: "my-app",
+		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+}
+
+func hasComposeUp(calls []string) bool {
+	for _, c := range calls {
+		if strings.HasPrefix(c, "docker compose ") && strings.HasSuffix(c, " up -d") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPull(calls []string) bool {
+	for _, c := range calls {
+		if strings.HasPrefix(c, "docker pull ") {
+			return true
+		}
+	}
+	return false
+}
+
+// S9/(a): without config.image the compose pins GatewayMetaMCPImage exactly
+// and no docker image inspect/pull runs (only the existing compose up).
+func TestGatewayUpDefaultImageIsPinnedWithoutInspectOrPull(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	if cfg := sync.GatewayManagedConfigFor(root); cfg.Image != sync.GatewayMetaMCPImage {
+		t.Fatalf("default GatewayManagedConfigFor Image = %q, want %q", cfg.Image, sync.GatewayMetaMCPImage)
+	}
+	if info := Inspect(root); info.Image != sync.GatewayMetaMCPImage {
+		t.Fatalf("default Inspect Image = %q, want %q", info.Image, sync.GatewayMetaMCPImage)
+	}
+	var calls []string
+	result, err := Up(context.Background(), root, Info{
+		Active: true, Base: fake.srv.URL, Local: true, Slug: "my-app",
+		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY",
+	}, Options{Home: t.TempDir(), Out: &bytes.Buffer{}, Runner: imageRunner(&calls, false, nil)})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	body, err := os.ReadFile(result.ComposePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "    image: "+sync.GatewayMetaMCPImage+"\n") {
+		t.Fatalf("compose app image is not exactly the pin:\n%s", body)
+	}
+	for _, c := range calls {
+		if strings.Contains(c, "image inspect") || strings.Contains(c, "pull") {
+			t.Fatalf("default path issued an extra docker call: %v", calls)
+		}
+	}
+	if len(calls) != 1 || !hasComposeUp(calls) {
+		t.Fatalf("docker calls = %v, want only compose up", calls)
+	}
+}
+
+// S9/(b): a configured image appears verbatim in the compose app service and
+// is exposed by GatewayManagedConfigFor / Inspect.
+func TestGatewayUpCustomImageVerbatimInComposeAndExposed(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProjectImage(t, fake.srv.URL, customMetaMCPImage)
+	if cfg := sync.GatewayManagedConfigFor(root); cfg.Image != customMetaMCPImage {
+		t.Fatalf("GatewayManagedConfigFor Image = %q, want %q", cfg.Image, customMetaMCPImage)
+	}
+	if info := Inspect(root); info.Image != customMetaMCPImage {
+		t.Fatalf("Inspect Image = %q, want %q", info.Image, customMetaMCPImage)
+	}
+	var calls []string
+	result, err := Up(context.Background(), root, customImageInfo(fake.srv.URL),
+		Options{Home: t.TempDir(), Out: &bytes.Buffer{}, Runner: imageRunner(&calls, true, nil)})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	body, err := os.ReadFile(result.ComposePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "    image: "+customMetaMCPImage+"\n") {
+		t.Fatalf("compose app image is not the custom image verbatim:\n%s", body)
+	}
+	if strings.Contains(string(body), sync.GatewayMetaMCPImage) {
+		t.Fatalf("compose still pins the default image:\n%s", body)
+	}
+}
+
+// S9/(c): a custom image present locally is used without a pull.
+func TestGatewayUpCustomImagePresentLocallyNoPull(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProjectImage(t, fake.srv.URL, customMetaMCPImage)
+	var calls []string
+	_, err := Up(context.Background(), root, customImageInfo(fake.srv.URL),
+		Options{Home: t.TempDir(), Out: &bytes.Buffer{}, Runner: imageRunner(&calls, true, nil)})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if hasPull(calls) {
+		t.Fatalf("present custom image was pulled: %v", calls)
+	}
+	if !hasComposeUp(calls) {
+		t.Fatalf("compose up did not run: %v", calls)
+	}
+	wantInspect := "docker image inspect " + customMetaMCPImage
+	found := false
+	for _, c := range calls {
+		if c == wantInspect {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("docker calls = %v, want %q", calls, wantInspect)
+	}
+}
+
+// S9/(d) pull succeeds: an absent custom image is pulled, then Up continues.
+func TestGatewayUpCustomImageAbsentPullSucceedsContinues(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProjectImage(t, fake.srv.URL, customMetaMCPImage)
+	var calls []string
+	result, err := Up(context.Background(), root, customImageInfo(fake.srv.URL),
+		Options{Home: t.TempDir(), Out: &bytes.Buffer{}, Runner: imageRunner(&calls, false, nil)})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if !result.Installed {
+		t.Fatalf("result = %+v, want installed after a successful pull", result)
+	}
+	wantPull := "docker pull " + customMetaMCPImage
+	found := false
+	for _, c := range calls {
+		if c == wantPull {
+			found = true
+		}
+	}
+	if !found || !hasComposeUp(calls) {
+		t.Fatalf("docker calls = %v, want %q then compose up", calls, wantPull)
+	}
+}
+
+// S9/(d) pull fails: Up returns the exact L10 error naming the image and
+// never runs compose up.
+func TestGatewayUpCustomImagePullFailureExactErrorNoComposeUp(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProjectImage(t, fake.srv.URL, customMetaMCPImage)
+	var calls []string
+	_, err := Up(context.Background(), root, customImageInfo(fake.srv.URL),
+		Options{Home: t.TempDir(), Out: &bytes.Buffer{}, Runner: imageRunner(&calls, false, errors.New("pull boom"))})
+	want := `mcp-gateway: image "metamcp:ai-dev-6e8cad1" is not available locally and docker pull failed (pull boom); build it (see the mcp-gateway recipe docs) or clear [recipes.mcp-gateway.config] image`
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+	if hasComposeUp(calls) {
+		t.Fatalf("compose up ran after a failed pull: %v", calls)
+	}
+}
+
+// ctrHomeArtifact lays down a managed jinna host artifact for home and, when
+// verified, its linux sibling with a verified receipt. Returns host, linux,
+// arch and whether the host platform differs from linux/<arch>.
+func ctrHomeArtifact(t *testing.T, home string, verified bool) (host, linux, arch string, cross bool) {
+	t.Helper()
+	goos, goarch := provider.DetectPlatform(nil, nil)
+	if goos == "" || goarch == "" {
+		t.Skipf("unsupported host platform %q/%q", goos, goarch)
+	}
+	root := provider.CacheRoot(&home)
+	host = provider.ManagedBinaryPath(root, "v0.1.0", goos, goarch)
+	linux = provider.ManagedBinaryPath(root, "v0.1.0", "linux", goarch)
+	write := func(path, content string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(host, "host-binary\n")
+	if verified {
+		content := "linux-binary\n"
+		write(linux, content)
+		sum := sha256.Sum256([]byte(content))
+		receipt := map[string]any{
+			"status": "verified", "repository": provider.Repository, "release_tag": "v0.1.0",
+			"target": "linux-" + goarch, "binary_sha256": hex.EncodeToString(sum[:]),
+			"archive": "jinna_v0.1.0_linux_" + goarch + ".tar.gz", "archive_sha256": strings.Repeat("0", 64),
+		}
+		raw, err := json.Marshal(receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(filepath.Dir(linux), "install.json"), string(raw))
+	}
+	return host, linux, goarch, host != linux
+}
+
+// S1/S5: the compose pins the container platform and mounts the verified
+// linux artifact read-only over the host path; regenerating keeps the mount.
+func TestGatewayComposePlatformMountAndRegeneration(t *testing.T) {
+	home := t.TempDir()
+	host, linux, arch, _ := ctrHomeArtifact(t, home, true)
+	info := Info{Active: true, Base: "http://127.0.0.1:12010", Runtime: "container", Slug: "my-app"}
+	mount := "- " + linux + ":" + host + ":ro"
+	for i := 0; i < 2; i++ {
+		path, err := writeCompose(home, info)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"platform: linux/" + arch, mount, "# " + linux} {
+			if !strings.Contains(string(body), want) {
+				t.Fatalf("run %d compose lacks %q:\n%s", i, want, body)
+			}
+		}
+	}
+}
+
+// container: a missing linux sibling is installed through the seam before the
+// compose is written; an existing verified sibling is left alone.
+func TestGatewayUpContainerInstallsMissingLinuxThroughSeam(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	info := Info{Active: true, Base: fake.srv.URL, Local: true, Runtime: "container", Slug: "my-app",
+		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+	noop := func(context.Context, string, []string, io.Writer, io.Writer) error { return nil }
+
+	home := t.TempDir()
+	_, _, _, cross := ctrHomeArtifact(t, home, false)
+	calls := 0
+	gotHome := ""
+	if cross {
+		result, err := Up(context.Background(), root, info, Options{Home: home, Out: &bytes.Buffer{}, Runner: noop,
+			InstallContainerArtifact: func(h, _ string) error { calls++; gotHome = h; return nil }})
+		if err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		if calls != 1 || gotHome != home {
+			t.Fatalf("seam calls=%d home=%q, want 1 call with %q", calls, gotHome, home)
+		}
+		body, err := os.ReadFile(result.ComposePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), "platform: linux/") {
+			t.Fatalf("compose lacks platform:\n%s", body)
+		}
+	}
+
+	home2 := t.TempDir()
+	ctrHomeArtifact(t, home2, true)
+	calls = 0
+	if _, err := Up(context.Background(), root, info, Options{Home: home2, Out: &bytes.Buffer{}, Runner: noop,
+		InstallContainerArtifact: func(string, string) error { calls++; return nil }}); err != nil {
+		t.Fatalf("Up with verified sibling: %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("seam called %d times with a present linux sibling, want 0", calls)
+	}
+}
+
+// runtime local: gateway up refuses (L6 message), installs nothing.
+func TestGatewayUpRuntimeLocalRefuses(t *testing.T) {
+	root := managedProject(t, "http://127.0.0.1:12010")
+	home := t.TempDir()
+	calls := 0
+	_, err := Up(context.Background(), root, Info{Active: true, Base: "http://127.0.0.1:12010", Local: true, Runtime: "local", Slug: "my-app"}, Options{
+		Home: home, Out: &bytes.Buffer{},
+		Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { calls++; return nil },
+	})
+	want := `runtime "local": ai-specs does not install a host MetaMCP; start it on this host`
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want %q", err, want)
+	}
+	if calls != 0 {
+		t.Fatalf("runner called %d times", calls)
+	}
+	if _, statErr := os.Stat(filepath.Join(home, "metamcp", "docker-compose.yml")); !os.IsNotExist(statErr) {
+		t.Fatalf("compose written for runtime local (stat err = %v)", statErr)
+	}
+}
+
+// runtime remote: even a local URL that does not answer installs nothing and
+// writes no compose.
+func TestGatewayUpRuntimeRemoteRefusesLocalURL(t *testing.T) {
+	root := managedProject(t, "http://127.0.0.1:12010")
+	home := t.TempDir()
+	calls := 0
+	_, err := Up(context.Background(), root, Info{Active: true, Base: "http://127.0.0.1:12010", Local: true, Runtime: "remote", Slug: "my-app"}, Options{
+		Home: home, Out: &bytes.Buffer{},
+		Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { calls++; return nil },
+	})
+	if err == nil || !strings.Contains(err.Error(), `runtime "remote"`) {
+		t.Fatalf("error = %v, want a runtime remote refusal", err)
+	}
+	if calls != 0 {
+		t.Fatalf("runner called %d times", calls)
+	}
+	if _, statErr := os.Stat(filepath.Join(home, "metamcp", "docker-compose.yml")); !os.IsNotExist(statErr) {
+		t.Fatalf("compose written for runtime remote (stat err = %v)", statErr)
+	}
+}
+
+// The linux artifact installed for the container is the host's own release
+// tag, never "latest": a host older than the newest release must not end up
+// with a mismatched linux sibling that blocks every later gateway up.
+func TestGatewayUpContainerInstallTagMatchesHost(t *testing.T) {
+	goos, goarch := provider.DetectPlatform(nil, nil)
+	if goos == "" || goos == "linux" {
+		t.Skipf("needs a non-linux supported host, got %q/%q", goos, goarch)
+	}
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	info := Info{Active: true, Base: fake.srv.URL, Local: true, Runtime: "container", Slug: "my-app",
+		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+	noop := func(context.Context, string, []string, io.Writer, io.Writer) error { return nil }
+	home := t.TempDir()
+	host := provider.ManagedBinaryPath(provider.CacheRoot(&home), "v0.0.9", goos, goarch)
+	if err := os.MkdirAll(filepath.Dir(host), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(host, []byte("host-binary\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gotTag := ""
+	if _, err := Up(context.Background(), root, info, Options{Home: home, Out: &bytes.Buffer{}, Runner: noop,
+		InstallContainerArtifact: func(_, tag string) error { gotTag = tag; return nil }}); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if gotTag != "v0.0.9" {
+		t.Fatalf("installed tag = %q, want the host tag v0.0.9", gotTag)
+	}
+}
+
+// A linux sibling that exists but is not verified (Robert's hand-placed
+// artifact without install.json) makes gateway up refuse before it rewrites the
+// compose: the live mount line is never dropped in silence.
+func TestGatewayUpRefusesUnverifiedLinuxSibling(t *testing.T) {
+	home := t.TempDir()
+	host, linux, _, cross := ctrHomeArtifact(t, home, true)
+	if !cross {
+		t.Skip("host is linux: no separate container artifact")
+	}
+	if err := os.Remove(filepath.Join(filepath.Dir(linux), "install.json")); err != nil {
+		t.Fatal(err)
+	}
+	composePath := filepath.Join(home, "metamcp", "docker-compose.yml")
+	before := "services:\n  app:\n    volumes:\n      - " + linux + ":" + host + ":ro\n"
+	if err := os.MkdirAll(filepath.Dir(composePath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(composePath, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := managedProject(t, "http://127.0.0.1:12999")
+	ran := false
+	_, err := Up(context.Background(), root, Info{Active: true, Base: "http://127.0.0.1:12999", Local: true, Runtime: "container", Slug: "my-app"}, Options{
+		Home: home, Out: &bytes.Buffer{},
+		Runner:                   func(context.Context, string, []string, io.Writer, io.Writer) error { ran = true; return nil },
+		InstallContainerArtifact: func(string, string) error { t.Fatal("install called over an existing sibling"); return nil },
+	})
+	if err == nil || !strings.Contains(err.Error(), "no install.json receipt") {
+		t.Fatalf("err = %v, want the unverified-sibling refusal", err)
+	}
+	after, readErr := os.ReadFile(composePath)
+	if readErr != nil || string(after) != before {
+		t.Fatalf("compose changed:\n%s", after)
+	}
+	if ran {
+		t.Fatalf("docker ran")
 	}
 }

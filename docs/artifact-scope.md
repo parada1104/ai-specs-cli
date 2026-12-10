@@ -53,7 +53,11 @@ Do the steps in order. Steps 3 and 4 are repeated per change.
    - `odd/changes/<change>/` → `<subrepo>/odd/changes/<change>/`
 
    Canonical specs that describe one repository's behavior move to
-   `<subrepo>/odd/specs/<domain>/spec.md`. Archived changes
+   `<subrepo>/odd/specs/<domain>/spec.md`. Move them byte for byte and commit the
+   submodule first: the superproject's `gates premerge` (R-a) pairs each deleted spec
+   with an addition of the same bytes in the diff of a checked-out submodule whose
+   pointer the PR moves, so a pure move needs no delta. A changed byte, a submodule that
+   is not checked out, or a deletion with no counterpart still blocks. Archived changes
    (`odd/changes/archive/`) are history: leave them where they are or move them with the
    change they belong to, as you prefer.
 

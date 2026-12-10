@@ -484,6 +484,13 @@
        "regex": "^[A-Za-z_][A-Za-z0-9_]*$"
       }
      },
+     "image": {
+      "default": null,
+      "enum": null,
+      "help_text": "Managed mode only. Docker image for the CLI-managed MetaMCP container. Empty means the pinned image; set it to run a locally built MetaMCP (e.g. one with the OAuth UI fix).",
+      "type": "string",
+      "validation": {}
+     },
      "mode": {
       "default": "endpoint",
       "enum": [
@@ -504,6 +511,17 @@
        "custom"
       ],
       "help_text": "Gateway provider: executor (local), executor-cloud, composio, metamcp (managed mode only), or custom (requires url).",
+      "type": "string",
+      "validation": {}
+     },
+     "runtime": {
+      "default": "container",
+      "enum": [
+       "local",
+       "container",
+       "remote"
+      ],
+      "help_text": "Managed mode only. Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container.",
       "type": "string",
       "validation": {}
      },

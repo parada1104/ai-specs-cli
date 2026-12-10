@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-12-09
+
+### Upgrade notes
+Projects with the managed mcp-gateway now default to `runtime = "container"`: run `ai-specs sync` and
+read its warnings. A stdio server the dockerized MetaMCP cannot run (a host binary without a verified
+linux artifact, `docker run`, or a command missing from the image) is reported and held instead of
+registered. If MetaMCP runs directly on this host, set `[recipes.mcp-gateway.config] runtime = "local"`.
+
+### Added
+- The managed mcp-gateway declares where MetaMCP runs: `[recipes.mcp-gateway.config] runtime =
+  "local" | "container" | "remote"` (default `container`). Sync checks every stdio server against it
+  and holds an incompatible one with a message naming the server, its kind and the runtime, instead of
+  registering a command that fails inside the gateway (a host Mach-O path, `docker run`, or a command
+  the MetaMCP image does not ship). A held server is never created, updated or deleted. Under
+  `container`, `ai-specs gateway up` installs the managed provider's verified `linux-<arch>` artifact
+  for the host binary's release tag and the generated compose mounts it read-only over the host path,
+  with `platform: linux/<arch>`. An invalid runtime is reported by `sync`, `gateway up` and `doctor`.
+- `[recipes.mcp-gateway.config] image` runs the managed gateway on another MetaMCP image (for example
+  one built locally with the OAuth UI fix). It is used when present locally and pulled otherwise; empty
+  keeps the pinned image and the previous behavior.
+
+### Fixed
+- `gates premerge` (R-a) no longer blocks a pure canonical spec move between a superproject and a
+  submodule under `artifact_scope = "subrepo"`: a spec the superproject deletes is paired with an
+  addition of the same bytes in the committed diff of a checked-out submodule whose pointer the PR
+  moves (and the other way round). A changed byte, a submodule that is not checked out, or a deletion
+  with no counterpart still blocks.
+
 ## [0.31.1] — 2026-12-09
 
 ### Changed

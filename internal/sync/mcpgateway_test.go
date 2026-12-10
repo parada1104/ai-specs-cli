@@ -79,7 +79,7 @@ func TestGatewayRecipeConfigShape(t *testing.T) {
 		t.Fatalf("load recipe: %v", err)
 	}
 	fields := recipe.ConfigSchema.Fields
-	want := []string{"admin_email_env", "admin_password_env", "auth_env", "mode", "provider", "server_name", "url"}
+	want := []string{"admin_email_env", "admin_password_env", "auth_env", "image", "mode", "provider", "runtime", "server_name", "url"}
 	got := make([]string, 0, len(fields))
 	for name := range fields {
 		got = append(got, name)
