@@ -255,7 +255,8 @@ func TestGatewayUpKeepsExistingValues(t *testing.T) {
 	}
 }
 
-// TestIsLocalURL pins what counts as local.
+// TestIsLocalURL pins what counts as local. S3: the *.localhost fix was
+// dropped, so IsLocalURL stays exactly as before (only the exact hosts).
 func TestIsLocalURL(t *testing.T) {
 	for _, tc := range []struct {
 		url  string
@@ -263,12 +264,85 @@ func TestIsLocalURL(t *testing.T) {
 	}{
 		{"http://127.0.0.1:12010", true},
 		{"http://localhost:12010", true},
+		{"http://localhost:80", true},
+		{"http://localhost", true},
+		{"http://LOCALHOST:12010", true},
+		{"http://[::1]:12010", true},
+		{"http://host.docker.internal:12010", true},
+		{"http://metamcp.localhost", false},
+		{"http://METAMCP.LOCALHOST:8080", false},
+		{"http://localhost.example.com", false},
 		{"https://mcp.example.com", false},
+		{"http://example.com", false},
 		{"not a url", false},
 	} {
 		if got := IsLocalURL(tc.url); got != tc.want {
 			t.Errorf("IsLocalURL(%q) = %v, want %v", tc.url, got, tc.want)
 		}
+	}
+}
+
+// S1/S3: a URL without a port uses the scheme's default port; an explicit
+// port wins; unparseable and non-http(s) URLs keep the 12010 fallback.
+func TestPortSchemeDefaults(t *testing.T) {
+	for _, tc := range []struct{ url, want string }{
+		{"http://localhost", "80"},
+		{"http://localhost:80", "80"},
+		{"http://127.0.0.1", "80"},
+		{"https://x.localhost", "443"},
+		{"https://example.com", "443"},
+		{"http://127.0.0.1:12010", "12010"},
+		{"https://example.com:8443", "8443"},
+		{"ftp://127.0.0.1", "12010"},
+		{"", "12010"},
+		{"://missing-scheme", "12010"},
+	} {
+		if got := Port(tc.url); got != tc.want {
+			t.Errorf("Port(%q) = %q, want %q", tc.url, got, tc.want)
+		}
+	}
+}
+
+// S1/S3: the compose publishes Port(Base); APP_URL/NEXT_PUBLIC_APP_URL omit
+// port 80 only, so the default (:12010) rendering stays byte-identical.
+func TestGatewayComposePortAndAppURLRendering(t *testing.T) {
+	for _, tc := range []struct{ base, portLine, appURL string }{
+		{"http://localhost", `"127.0.0.1:80:12008"`, "http://localhost"},
+		{"http://localhost:80", `"127.0.0.1:80:12008"`, "http://localhost"},
+		{"https://localhost", `"127.0.0.1:443:12008"`, "http://localhost:443"},
+		{"http://127.0.0.1:12010", `"127.0.0.1:12010:12008"`, "http://localhost:12010"},
+	} {
+		home := t.TempDir()
+		path, err := writeCompose(home, Info{Active: true, Base: tc.base, Slug: "my-app"}, nil)
+		if err != nil {
+			t.Fatalf("writeCompose(%q): %v", tc.base, err)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			"- " + tc.portLine + "\n",
+			"APP_URL: " + tc.appURL + "\n",
+			"NEXT_PUBLIC_APP_URL: " + tc.appURL + "\n",
+		} {
+			if !strings.Contains(string(body), want) {
+				t.Errorf("base %q compose lacks %q:\n%s", tc.base, want, body)
+			}
+		}
+	}
+	// The explicit :80 URL must not render the port into APP_URL.
+	home := t.TempDir()
+	path, err := writeCompose(home, Info{Active: true, Base: "http://localhost", Slug: "my-app"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "APP_URL: http://localhost:80") || strings.Contains(string(body), "NEXT_PUBLIC_APP_URL: http://localhost:80") {
+		t.Fatalf("portless URL rendered a :80 APP_URL:\n%s", body)
 	}
 }
 
@@ -1025,5 +1099,113 @@ func TestGatewayUpContainerRecipeProvidedVaultMounts(t *testing.T) {
 		if !strings.Contains(string(body), want) {
 			t.Fatalf("compose lacks %q:\n%s", want, body)
 		}
+	}
+}
+
+// --- --recreate (odd/tasks/gateway-recreate.md T1, S1/S3): a reachable
+// gateway is recomposed and restarted through the Runner seam, after the
+// same validations; a failed validation refuses without touching the
+// compose; without the flag a reachable gateway is still left alone (the
+// idempotent test above).
+
+// (d) --recreate with a reachable gateway writes the compose and runs
+// docker compose up -d, then the usual bootstrap fills only missing env.
+func TestGatewayUpRecreateRegeneratesLiveGateway(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	info := Inspect(root)
+	if !info.Active || !info.Reachable || !info.Local {
+		t.Fatalf("Inspect = %+v, want an active, reachable, local gateway", info)
+	}
+	home := t.TempDir()
+	var calls []string
+	result, err := Up(context.Background(), root, info, Options{
+		Home: home, Out: &bytes.Buffer{}, Recreate: true,
+		Runner: func(_ context.Context, name string, args []string, _, _ io.Writer) error {
+			calls = append(calls, name+" "+strings.Join(args, " "))
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if result.AlreadyRunning || !result.Installed || !result.Recreated {
+		t.Fatalf("result = %+v, want recreated (not already-running)", result)
+	}
+	if len(calls) != 1 || !hasComposeUp(calls) {
+		t.Fatalf("docker calls = %v, want only compose up", calls)
+	}
+	if _, err := os.Stat(result.ComposePath); err != nil {
+		t.Fatalf("compose was not written: %v", err)
+	}
+	if len(fake.keysMade) != 1 || fake.keysMade[0] != apiKeyName {
+		t.Fatalf("keys created = %v, want one %q from the bootstrap", fake.keysMade, apiKeyName)
+	}
+	raw, err := os.ReadFile(result.EnvPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "GW_KEY=sk_mt_fresh") {
+		t.Fatalf("ai-specs.env lacks the bootstrap key:\n%s", raw)
+	}
+}
+
+// (e) --recreate with a failing validation refuses: no compose write, no
+// docker call. Covers a missing vault dir and a failed CLI install.
+func TestGatewayUpRecreateRefusesOnValidationFailure(t *testing.T) {
+	fake := newFakeGateway(t)
+
+	// Missing vault dir: GatewayProjectMounts refuses before any install.
+	missingVault := filepath.Join(t.TempDir(), "no-such-vault")
+	root := gwVaultProject(t, fake.srv.URL, missingVault)
+	home := t.TempDir()
+	gwCLIHome(t, home, gwCLIPayload)
+	const beforeVault = "sentinel compose\n"
+	composePath := gwSeedCompose(t, home, beforeVault)
+	info := gwVaultInfo(fake.srv.URL)
+	info.Reachable = true
+	seamCalls := 0
+	ran := false
+	_, err := Up(context.Background(), root, info, Options{
+		Home: home, Out: &bytes.Buffer{}, Recreate: true,
+		Runner:              func(context.Context, string, []string, io.Writer, io.Writer) error { ran = true; return nil },
+		InstallContainerCLI: func(string) error { seamCalls++; return nil },
+	})
+	if err == nil || !strings.Contains(err.Error(), missingVault) {
+		t.Fatalf("missing-vault recreate error = %v, want a refusal naming %s", err, missingVault)
+	}
+	if after, readErr := os.ReadFile(composePath); readErr != nil || string(after) != beforeVault {
+		t.Fatalf("missing-vault recreate changed the compose:\n%s", after)
+	}
+	if ran || seamCalls != 0 {
+		t.Fatalf("missing-vault recreate ran docker=%v seam=%d, want neither", ran, seamCalls)
+	}
+
+	// Failed CLI install: the seam error refuses before the compose write.
+	vault := t.TempDir()
+	root = gwVaultProject(t, fake.srv.URL, vault)
+	home = t.TempDir()
+	gwCLIHome(t, home, nil)
+	const beforeCLI = "sentinel compose\n"
+	composePath = gwSeedCompose(t, home, beforeCLI)
+	info = gwVaultInfo(fake.srv.URL)
+	info.Reachable = true
+	asset := "ai-specs-linux-" + containerArch()
+	ran = false
+	_, err = Up(context.Background(), root, info, Options{
+		Home: home, Out: &bytes.Buffer{}, Recreate: true,
+		Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { ran = true; return nil },
+		InstallContainerCLI: func(string) error {
+			return errors.New("managed CLI artifact " + asset + " (version " + gwCLIVersion + ") could not be installed: boom")
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), asset) {
+		t.Fatalf("failed-install recreate error = %v, want a refusal naming %s", err, asset)
+	}
+	if after, readErr := os.ReadFile(composePath); readErr != nil || string(after) != beforeCLI {
+		t.Fatalf("failed-install recreate changed the compose:\n%s", after)
+	}
+	if ran {
+		t.Fatalf("failed-install recreate ran docker")
 	}
 }
