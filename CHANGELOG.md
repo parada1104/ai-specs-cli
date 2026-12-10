@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-12-09
+
+### Upgrade notes
+Projects with the managed mcp-gateway now default to `runtime = "container"`: run `ai-specs sync` and
+read its warnings. A stdio server the dockerized MetaMCP cannot run (a host binary without a verified
+linux artifact, `docker run`, or a command missing from the image) is reported and held instead of
+registered. If MetaMCP runs directly on this host, set `[recipes.mcp-gateway.config] runtime = "local"`.
+
 ### Added
 - The managed mcp-gateway declares where MetaMCP runs: `[recipes.mcp-gateway.config] runtime =
   "local" | "container" | "remote"` (default `container`). Sync checks every stdio server against it
