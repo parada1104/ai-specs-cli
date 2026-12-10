@@ -367,7 +367,7 @@ change's size; in `openspec` an unpromoted or unresolved Standard delta blocks
 the pre-archive and pre-merge checks, and Light and changes without deltas are
 unaffected.
 
-`ai-specs migrate --to odd|sdd [--root <dir>] [--apply] [--answer <id>=<option>]... [--json]`
+`ai-specs migrate --to odd|sdd [--root <dir>] [--dry-run | --apply] [--answer <id>=<option>]... [--answers <file>] [--json]`
 migrates a whole project between the OpenSpec layout and the ODD layout, in either direction:
 canonical specs, change deltas (a bare `## Requirements` heading can become `## ADDED Requirements`),
 plans (`tasks.md` ⇄ `odd/tasks/<change>.md`, `design.md` ⇄ `## Design`, `proposal.md` and other notes

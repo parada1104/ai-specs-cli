@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Documentation now points to `ai-specs migrate` where a user looks for it: the README command table,
+  the `harness-lifecycle` skill, and the plan-build-flow recipe's execution-mode section (setting `mode`
+  alone moves no artifact). The `docs/recipes-catalog.md` signature gains `--dry-run` and `--answers`,
+  and the OpenSpec config fragment no longer names the nonexistent `ai-specs sdd enable`.
+
 ## [0.31.0] — 2026-12-08
 
 ### Upgrade notes
