@@ -33,6 +33,10 @@ const (
 	gatewayKindHostBinary = "host binary"
 	gatewayKindDockerRun  = "docker run"
 	gatewayKindPortable   = "portable"
+	// gatewayKindManagedCLI is a bare `ai-specs` stdio command: the CLI serves
+	// it itself (e.g. `mcp vault-fs`), so under container it runs from the
+	// verified linux CLI artifact, not from the image (gatewaycli.go).
+	gatewayKindManagedCLI = "managed CLI"
 )
 
 // gatewayLookPath is the PATH seam local mode consults for bare commands.
@@ -72,13 +76,17 @@ func gatewayHomeDir(home string) string {
 }
 
 // gatewayServerKind classifies a stdio command: a path separator means a host
-// binary, bare docker means docker run, any other bare name is portable.
+// binary, bare docker means docker run, bare ai-specs is the managed CLI,
+// any other bare name is portable.
 func gatewayServerKind(command string) string {
 	if strings.ContainsAny(command, `/\`) {
 		return gatewayKindHostBinary
 	}
 	if command == "docker" {
 		return gatewayKindDockerRun
+	}
+	if command == "ai-specs" {
+		return gatewayKindManagedCLI
 	}
 	return gatewayKindPortable
 }

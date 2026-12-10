@@ -76,6 +76,13 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   docker CLI/socket in the image); HTTP registers everywhere. Incompatible
   servers are **held** — warned, not created/updated, existing registration
   kept — never silently registered with a host path inside a container.
+  A bare `ai-specs` command is the managed CLI kind: under `container` it
+  needs the verified linux CLI artifact of the running version mounted ro at
+  `/usr/local/bin/ai-specs` (installed by `ai-specs gateway up`, which refuses
+  without rewriting the compose when it cannot install/verify it or an
+  existing cached artifact is unverified); an `ai-specs mcp vault-fs` server
+  also needs its `CANONICAL_VAULT_PATH` directory mounted rw at the same path,
+  and sync holds it until both mount lines are in the compose.
 - `image` (managed only, default: the pinned `ghcr.io/metatool-ai/metamcp:2.4.22`):
   docker image for the CLI-managed container; empty means the pin. To run a
   locally built MetaMCP — the pinned image cannot complete OAuth authorization
@@ -85,7 +92,7 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
   the host arch, matching the compose `platform: linux/<arch>`), set
   `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
-  stopped) `ai-specs gateway up`. Only a configured image is inspected/pulled
+  stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured image is inspected/pulled
   when absent; a failed pull errors naming the image (build it or clear
   `image`). No launcher scripts.
 - Removing an `[mcp.<name>]` from the manifest removes it from the namespace and
@@ -108,9 +115,16 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   when nothing answers (pinned image, CLI-managed compose), creates the
   administrator and the endpoint API key, writes the values into `ai-specs.env`
   and offers the first sync. `--yes` for unattended, `--no-sync` to stop after the
-  install, `--root <dir>` for another project.
+  install, `--root <dir>` for another project. A configured URL without a port
+  publishes the scheme's default port (`http` 80, `https` 443) and
+  `APP_URL`/`NEXT_PUBLIC_APP_URL` omit port 80 (`http://localhost`); an explicit
+  non-80 port (default `http://127.0.0.1:12010`) renders unchanged.
 - It is idempotent: a gateway that answers is left untouched, and re-running keeps
-  the generated compose credentials so the database survives.
+  the generated compose credentials so the database survives. To apply new
+  compose content (mounts, image) to a live gateway, `gateway up --recreate`
+  re-runs every validation (a refusal leaves the compose untouched, no docker
+  call), regenerates the compose and runs `docker compose … up -d` — the named
+  pgdata volume and persisted secrets are kept, only changed services recreate.
 - It never installs over a remote URL. For a shared gateway, start it where it runs
   and set `[recipes.mcp-gateway.config] url` accordingly; the command then reports
   it as already running.

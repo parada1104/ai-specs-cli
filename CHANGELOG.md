@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-10
+
+### Upgrade notes
+Projects whose managed mcp-gateway runs `vault-canonical` under `runtime = "container"`: run
+`ai-specs gateway up --recreate` once (the gateway is recomposed in place, the database and its
+credentials are kept) so the compose gains the verified linux CLI and the vault directory mounts;
+until then `ai-specs sync` holds the server and names the missing mount.
+
+### Added
+- Managed mcp-gateway under `runtime = "container"` now runs CLI-served stdio
+  servers whose command is the bare `ai-specs` (e.g. `vault-canonical`'s
+  `ai-specs mcp vault-fs`): `ai-specs gateway up` installs the verified linux
+  CLI artifact of the running version (`ai-specs-linux-<arch>`, sha256 checked
+  against the installed `bin/SHA256SUMS` trust root) mounted read-only at
+  `/usr/local/bin/ai-specs`, and mounts the server's `CANONICAL_VAULT_PATH`
+  directory read-write at the same path. It refuses — without rewriting the
+  compose or calling docker — when the artifact cannot be
+  installed/verified, an existing cached artifact is unverified, or the vault
+  directory does not exist; sync holds such a server (naming the missing
+  mount) instead of registering it, keeping any existing registration.
+  Projects without a managed CLI server get a byte-identical compose.
+
+### Fixed
+- The managed-gateway compose now publishes the scheme's default port when the
+  configured URL has none (`http` 80, `https` 443, instead of always 12010): a
+  portless `http://localhost` (or explicit `:80`) publishes `127.0.0.1:80:12008`
+  with `APP_URL`/`NEXT_PUBLIC_APP_URL` rendered as `http://localhost`. An explicit
+  non-80 port renders byte-identically to before — the default
+  `http://127.0.0.1:12010` keeps `APP_URL: http://localhost:12010`. `*.localhost`
+  hosts are not treated as local by this change.
+- `ai-specs gateway up --recreate` regenerates the compose of a live gateway and
+  restarts it with `docker compose … up -d` (only changed services recreate; the
+  named pgdata volume and persisted compose secrets are kept), after running the
+  same validations as a fresh install — a refusal leaves the compose untouched
+  and runs no docker. Without `--recreate`, an answering gateway is still left
+  untouched.
+
 ## [0.32.0] — 2026-12-09
 
 ### Upgrade notes

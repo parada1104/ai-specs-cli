@@ -26,6 +26,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/sync"
+	"ai-specs.dev/ai-specs/internal/upgrade"
 )
 
 const (
@@ -60,12 +61,15 @@ type Info struct {
 type Result struct {
 	AlreadyRunning bool
 	Installed      bool
-	Bootstrapped   bool
-	ComposePath    string
-	EndpointURL    string
-	CreatedAPIKey  bool
-	EnvPath        string
-	EnvWrote       bool
+	// Recreated reports that a live gateway was recomposed and restarted
+	// via --recreate (Installed is also set).
+	Recreated     bool
+	Bootstrapped  bool
+	ComposePath   string
+	EndpointURL   string
+	CreatedAPIKey bool
+	EnvPath       string
+	EnvWrote      bool
 }
 
 // Options carries the seams: the runner executes docker, the clock and timeout
@@ -83,6 +87,14 @@ type Options struct {
 	// InstallContainerArtifact installs the missing verified linux artifact
 	// for the newest host managed binary (seam; nil installs for real).
 	InstallContainerArtifact func(home, tag string) error
+	// InstallContainerCLI installs the missing verified linux CLI artifact
+	// for a project with a managed CLI server (seam; nil installs for real).
+	InstallContainerCLI func(home string) error
+	// Recreate skips the already-running early return: every validation
+	// and installation step still runs (refusing without writing the
+	// compose on failure), then the compose is rewritten and
+	// `docker compose up -d` recreates the changed services.
+	Recreate bool
 }
 
 func (o Options) runner() func(context.Context, string, []string, io.Writer, io.Writer) error {
@@ -146,13 +158,35 @@ func IsLocalURL(raw string) bool {
 	return false
 }
 
-// Port returns the port the URL asks for, defaulting to MetaMCP's own.
+// Port returns the port the URL asks for: the explicit port when present,
+// else the scheme's default (80 for http, 443 for https). The 12010
+// fallback remains only for a URL that does not parse or uses another
+// scheme.
 func Port(raw string) string {
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Port() == "" {
+	if err != nil {
 		return "12010"
 	}
-	return parsed.Port()
+	if port := parsed.Port(); port != "" {
+		return port
+	}
+	switch {
+	case strings.EqualFold(parsed.Scheme, "http"):
+		return "80"
+	case strings.EqualFold(parsed.Scheme, "https"):
+		return "443"
+	}
+	return "12010"
+}
+
+// appURLSuffix renders the published port into APP_URL: port 80 is omitted
+// (http://localhost), every other port is explicit, so the default
+// http://127.0.0.1:12010 rendering is byte-identical to before.
+func appURLSuffix(port string) string {
+	if port == "80" {
+		return ""
+	}
+	return ":" + port
 }
 
 // Up brings a local gateway to a working state: it installs and starts it when
@@ -163,7 +197,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		return Result{}, fmt.Errorf(
 			"no managed mcp-gateway in this project: enable [recipes.mcp-gateway] with mode = \"managed\" and provider = \"metamcp\" first")
 	}
-	if info.Reachable {
+	if info.Reachable && !opts.Recreate {
 		return Result{AlreadyRunning: true, EndpointURL: endpointURL(info)}, nil
 	}
 	runtimeMode := info.Runtime
@@ -185,11 +219,24 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 			return Result{}, err
 		}
 	}
+	var extraMounts []sync.GatewayVolumeMount
+	if runtimeMode == "container" {
+		mounts, hasManagedCLI, err := sync.GatewayProjectMounts(root, opts.home())
+		if err != nil {
+			return Result{}, fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+		}
+		if hasManagedCLI {
+			if err := opts.ensureContainerCLI(); err != nil {
+				return Result{}, err
+			}
+		}
+		extraMounts = mounts
+	}
 	if err := opts.ensureCustomImageAvailable(ctx, info); err != nil {
 		return Result{}, err
 	}
 	var result Result
-	composePath, err := writeCompose(opts.home(), info)
+	composePath, err := writeCompose(opts.home(), info, extraMounts)
 	if err != nil {
 		return result, err
 	}
@@ -199,14 +246,25 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		if effectiveImage(info) != sync.GatewayMetaMCPImage {
 			label = "configured"
 		}
-		fmt.Fprintf(opts.Out, "  installing %s (%s) and starting the gateway…\n", effectiveImage(info), label)
+		verb := "installing"
+		if opts.Recreate {
+			verb = "recreating"
+		}
+		fmt.Fprintf(opts.Out, "  %s %s (%s) and starting the gateway…\n", verb, effectiveImage(info), label)
 	}
 	if err := composeUp(ctx, composePath, opts); err != nil {
 		return result, err
 	}
 	result.Installed = true
+	result.Recreated = opts.Recreate && info.Reachable
 	if err := waitHealthy(ctx, info.Base, opts); err != nil {
 		return result, err
+	}
+	if result.Recreated {
+		// A live gateway already has its administrator and endpoint key: the
+		// first-boot bootstrap would only risk a new key or new env writes.
+		result.EndpointURL = endpointURL(info)
+		return result, nil
 	}
 	email, password := opts.Email, opts.Password
 	if email == "" {
@@ -293,8 +351,10 @@ func (o Options) home() string {
 }
 
 // writeCompose writes the CLI's own compose file for this gateway. Secrets are
-// generated once and live only in this 0600 file and in ai-specs.env.
-func writeCompose(home string, info Info) (string, error) {
+// generated once and live only in this 0600 file and in ai-specs.env. extraMounts
+// are the current project's managed CLI / vault volumes (sync.GatewayProjectMounts);
+// nil keeps the compose byte-identical to a project with no managed CLI server.
+func writeCompose(home string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
 	dir := filepath.Join(home, composeDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -303,12 +363,19 @@ func writeCompose(home string, info Info) (string, error) {
 	port := Port(info.Base)
 	arch := containerArch()
 	var mountsBlock strings.Builder
-	for i, mount := range provider.ContainerMounts(&home, arch) {
-		if i == 0 {
+	mountLine := func(comment, line string) {
+		if mountsBlock.Len() == 0 {
 			mountsBlock.WriteString("    volumes:\n")
 		}
-		fmt.Fprintf(&mountsBlock, "      # %s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary\n", mount.Source, arch)
-		fmt.Fprintf(&mountsBlock, "      - %s:%s:ro\n", mount.Source, mount.Target)
+		fmt.Fprintf(&mountsBlock, "      # %s\n", comment)
+		fmt.Fprintf(&mountsBlock, "      - %s\n", line)
+	}
+	for _, mount := range provider.ContainerMounts(&home, arch) {
+		mountLine(fmt.Sprintf("%s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary", mount.Source, arch),
+			mount.Source+":"+mount.Target+":ro")
+	}
+	for _, mount := range extraMounts {
+		mountLine(mount.Comment, mount.Source+":"+mount.Target+":"+mount.Mode)
 	}
 	body := fmt.Sprintf(`# Managed by ai-specs (recipe mcp-gateway, managed mode). Delete this directory to
 # forget the installation; the CLI recreates it with fresh credentials.
@@ -337,8 +404,8 @@ services:
       POSTGRES_PASSWORD: %s
       POSTGRES_DB: metamcp_db
       DATABASE_URL: postgresql://metamcp_user:%s@postgres:5432/metamcp_db
-      APP_URL: http://localhost:%s
-      NEXT_PUBLIC_APP_URL: http://localhost:%s
+      APP_URL: http://localhost%s
+      NEXT_PUBLIC_APP_URL: http://localhost%s
       BETTER_AUTH_SECRET: %s
       TRANSFORM_LOCALHOST_TO_DOCKER_INTERNAL: "false"
       LOG_LEVEL: info
@@ -347,7 +414,7 @@ volumes:
 `,
 		postgresImage, composeProject, composeDBPassword(home), composeProject,
 		effectiveImage(info), composeProject, arch, mountsBlock.String(), port, metamcpPort,
-		composeDBPassword(home), composeDBPassword(home), port, port,
+		composeDBPassword(home), composeDBPassword(home), appURLSuffix(port), appURLSuffix(port),
 		composeAuthSecret(home), composeProject)
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		return "", err
@@ -413,6 +480,38 @@ func (o Options) ensureContainerArtifact() error {
 	}
 	_, err = provider.InstallContainerArtifact(&home, arch, bestTag)
 	return err
+}
+
+// ensureContainerCLI installs the verified linux CLI artifact when the
+// current project has a managed CLI server and it is absent; an existing but
+// unverified artifact refuses (same pattern as the jinna sibling), before
+// the compose is rewritten.
+func (o Options) ensureContainerCLI() error {
+	home := o.home()
+	wrap := func(err error) error {
+		return fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+	}
+	path, err := upgrade.ContainerCLIPath(home, containerArch())
+	if err != nil {
+		return wrap(err)
+	}
+	if _, statErr := os.Stat(path); statErr == nil {
+		// Present already: verified or refusal, never a reinstall over it.
+		if _, verr := upgrade.ContainerCLIArtifact(home, containerArch()); verr != nil {
+			return wrap(verr)
+		}
+		return nil
+	}
+	if o.InstallContainerCLI != nil {
+		if err := o.InstallContainerCLI(home); err != nil {
+			return wrap(err)
+		}
+		return nil
+	}
+	if _, err := upgrade.EnsureContainerCLI(home, containerArch(), nil, ""); err != nil {
+		return wrap(err)
+	}
+	return nil
 }
 
 func compareVersionTuples(a, b []*big.Int) int {
