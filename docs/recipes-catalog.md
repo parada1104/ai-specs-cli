@@ -393,9 +393,11 @@ In `openspec` mode it is the sole ceremony/depth classification source (`Light` 
 depth or tier — ODD owns the plan, and ai-specs grades only the spec artifacts and
 the objective refutations.
 
-Delta specifications are promoted before archive: each
+Delta specifications are promoted before archive by `ai-specs specs promote <slug> --root <root>`:
+in `odd` mode each `odd/changes/<slug>/specs/<domain>/spec.md` delta is composed into
+`odd/specs/<domain>/spec.md`; in `openspec` mode each
 `openspec/changes/<slug>/specs/<domain>/spec.md` delta is composed into
-`openspec/specs/<domain>/spec.md` by `ai-specs specs promote <slug> --root <root>`. ADDED
+`openspec/specs/<domain>/spec.md`. ADDED
 requirements are appended, MODIFIED requirements replace the full canonical block
 with the exact same requirement name, unrelated canonical requirements and
 sections survive, and a rerun after an interruption is a no-op. A colliding ADDED
