@@ -91,7 +91,7 @@ adds, modifies or removes an observable rule. `<change>` is the branch name's
 last path segment after stripping any prefix, so `feat/thing` and `fix/thing`
 both pair with the plan `odd/tasks/thing.md`. `ai-specs specs promote` composes
 `odd/changes/<slug>/specs/<domain>/spec.md` into
-`odd/specs/<domain>/spec.md`; `openspec/specs/**` is neither read nor written. `ai-specs gates premerge` pairs the change from the branch and grades only
+`odd/specs/<domain>/spec.md`. `ai-specs gates premerge` pairs the change from the branch and grades only
 what the folder and the delta say: every `odd/changes/<slug>/specs/` delta must
 be promoted, and an archived dated folder is required only when the change still
 carries `odd/changes/<slug>/`. It never reads `odd/tasks/<change>.md`: ODD owns
@@ -167,10 +167,13 @@ requires `## Log` with `L1`; light keeps it optional.
   read when the plan has no `## Verification` section, and in openspec mode a
   standard change without that section is blocked until a dedicated
   `verify-report.md` exists. Light is advisory only.
-- **Promote canonical specs before archiving:** Standard deltas under
-  `openspec/changes/<slug>/specs/<domain>/spec.md` are composed into
-  `openspec/specs/<domain>/spec.md` by the promotion helper
-  `ai-specs specs promote <slug> --root <planning-root>`. ADDED
+- **Promote canonical specs before archiving:** Deltas are composed into the
+  canonical spec tree by the promotion helper
+  `ai-specs specs promote <slug> --root <planning-root>` — in `odd` mode from
+  `odd/changes/<slug>/specs/<domain>/spec.md` into `odd/specs/<domain>/spec.md`,
+  and in `openspec` mode (Standard deltas) from
+  `openspec/changes/<slug>/specs/<domain>/spec.md` into
+  `openspec/specs/<domain>/spec.md`. ADDED
   requirements are appended, MODIFIED requirements replace the full canonical
   block with the exact same requirement name, unrelated canonical requirements
   and sections survive, a missing canonical domain is created from the delta, and
@@ -179,7 +182,9 @@ requires `## Log` with `L1`; light keeps it optional.
   without writing; a destructive REMOVED delta blocks unless the removal was
   explicitly approved, then re-run with `--allow-removed`. Only the promoter
   writes canonical specs; the guardian only validates them and never mutates
-  `openspec/specs/`. Light changes and changes with no deltas are unaffected.
+  `odd/specs/` (in `odd` mode) or `openspec/specs/` (in `openspec` mode). In
+  `openspec` mode, Light changes and changes with no deltas are unaffected; in
+  `odd` mode, any unpromoted delta blocks pre-merge regardless of change size.
 - **Two enforcement points:** in `openspec` mode run the pre-archive gate
   (`--stage pre-archive`) before archive-tail and run the pre-merge guardian
   again after archive; `odd` mode grades the tree at pre-merge only. Both points
