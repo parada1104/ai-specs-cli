@@ -17,8 +17,10 @@ import (
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
-// GatewayMetaMCPImage is the single pin for the CLI-managed MetaMCP image.
-const GatewayMetaMCPImage = "ghcr.io/metatool-ai/metamcp:2.4.22"
+// GatewayMetaMCPImage is the single pin for the CLI-managed MetaMCP image
+// (public fork carrying the OAuth UI, backend refresh, and in-process
+// introspection fixes; currently published as linux/arm64).
+const GatewayMetaMCPImage = "ghcr.io/parada1104/metamcp:ai-dev-5520bd3"
 
 // gatewayImageRuntimes are the commands the pinned MetaMCP image ships (probed
 // with `docker run --rm --entrypoint sh <image> -c 'command -v ...'`): the

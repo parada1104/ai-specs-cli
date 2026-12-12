@@ -96,7 +96,7 @@ auth_env = "METAMCP_ENDPOINT_KEY"  # endpoint API key, value in ai-specs.env
 | `url` | `http://127.0.0.1:12010` | MetaMCP base URL |
 | `auth_env` | none | name of the variable holding the **endpoint** API key |
 | `runtime` | `container` | managed only: `local`, `container` or `remote` — where the gateway runs (see "Runtime and the server matrix") |
-| `image` | pinned `ghcr.io/metatool-ai/metamcp:2.4.22` | managed only: docker image for the CLI-managed container; empty/absent means the pinned image, set it to run a locally built MetaMCP (see "Running a locally built MetaMCP image") |
+| `image` | pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3` | managed only: optional override for the CLI-managed container image; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support; see "Running a locally built MetaMCP image") |
 | `admin_email_env` / `admin_password_env` | `METAMCP_ADMIN_EMAIL` / `METAMCP_ADMIN_PASSWORD` | names of the variables holding the administrator session credentials |
 
 ### Runtime and the server matrix
@@ -198,15 +198,14 @@ The wizard offers the same command right after `mcp-gateway` is configured with
 
 ### Running a locally built MetaMCP image
 
-The pinned image cannot complete OAuth authorization from the MetaMCP UI in the
-system browser; the metamcp branch `fix/ui-oauth-wrapped-401` fixes it, and most
-MCP servers today are OAuth. To run that build in the CLI-managed container,
-clone metamcp (the fork carrying that branch), build it for this host's
-architecture (matching the compose `platform: linux/<arch>`), point `image` at
-the tag, and restart the gateway:
+The pinned image (`ghcr.io/parada1104/metamcp:ai-dev-5520bd3`, currently
+published as `linux/arm64`) already includes the OAuth UI authorization fixes
+for the system browser, so most users do not need to override `image`. To test
+a custom or locally built MetaMCP (for example on another architecture), build
+it for this host's architecture (matching the compose `platform: linux/<arch>`),
+point `image` at the tag, and restart the gateway:
 
 ```bash
-git checkout fix/ui-oauth-wrapped-401
 docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .
 ```
 

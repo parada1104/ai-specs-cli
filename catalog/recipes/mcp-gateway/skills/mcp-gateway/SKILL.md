@@ -83,18 +83,18 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   existing cached artifact is unverified); an `ai-specs mcp vault-fs` server
   also needs its `CANONICAL_VAULT_PATH` directory mounted rw at the same path,
   and sync holds it until both mount lines are in the compose.
-- `image` (managed only, default: the pinned `ghcr.io/metatool-ai/metamcp:2.4.22`):
-  docker image for the CLI-managed container; empty means the pin. To run a
-  locally built MetaMCP — the pinned image cannot complete OAuth authorization
-  from the MetaMCP UI in the system browser, and the metamcp branch
-  `fix/ui-oauth-wrapped-401` fixes it (most MCP servers today are OAuth) —
-  clone metamcp, `git checkout fix/ui-oauth-wrapped-401`,
-  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
-  the host arch, matching the compose `platform: linux/<arch>`), set
+- `image` (managed only, default: the pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3`):
+  optional docker image override for the CLI-managed container; empty means the
+  pin. The pinned fork image (currently published as `linux/arm64`) already
+  includes system-browser OAuth UI authorization support, so no override is
+  needed for OAuth servers. To test a custom or locally built MetaMCP (for
+  example on another architecture), run
+  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (matching the
+  compose `platform: linux/<arch>`), set
   `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
-  stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured image is inspected/pulled
-  when absent; a failed pull errors naming the image (build it or clear
-  `image`). No launcher scripts.
+  stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
+  image is inspected/pulled when absent; a failed pull errors naming the image
+  (build it or clear `image`). No launcher scripts.
 - Removing an `[mcp.<name>]` from the manifest removes it from the namespace and
   deletes the server on the next sync. Never delete a project server by hand in
   the UI: the next sync will recreate it.
