@@ -1,6 +1,6 @@
 # Ledger profunda
 
-Base: `origin/development` 8e5ace7f3e9c6c491e1d7da00ec6246860266a44. Worktree: `.worktrees/ledger-profunda`. No commits, push, or PR in this stage.
+Original base: `origin/development` 8e5ace7f3e9c6c491e1d7da00ec6246860266a44; rebased onto b073bc9f299d39862889e0ba623165c5b5019bd0. Worktree: `.worktrees/ledger-profunda`. Delivery authorization: L15.
 Risk: item 3 (shared tracker ledger and lifecycle contracts); tests run only in isolated repositories.
 
 ## Specs
@@ -17,10 +17,10 @@ Risk: item 3 (shared tracker ledger and lifecycle contracts); tests run only in 
 
 ## Tasks
 
-- T1 [S1] Diagnose real lifecycle and counts, read-only; inline; commit: prohibited.
-- T2 [S4,S5,S6,S7] Reproduce and correct identity, witness guard, and retention warnings with isolated RED/GREEN tests; inline; commit: prohibited.
-- T3 [S2,S3,S7] Correct proven coverage/closure causes and reconcile or document infeasible scope with isolated RED/GREEN tests; inline; commit: prohibited.
-- T4 [S7,S8] Run focused and full checks, independent verification and native review when due; inline; commit: prohibited.
+- T1 [S1] Diagnose real lifecycle and counts, read-only; inline; complete; commit: 3eec08c0.
+- T2 [S4,S5,S6,S7] Reproduce and correct identity, witness guard, and retention warnings with isolated RED/GREEN tests; inline; complete; commit: 3eec08c0.
+- T3 [S2,S3,S7] Correct coverage/closure and document provider-snapshot limitation; inline; complete within the permitted local scope (L5, L14); commit: 3eec08c0.
+- T4 [S7,S8,S9] Validate final rebased candidate independently and obtain native review; inline; isolated checks passed (L17), native review and final delivery pending; commit: 3eec08c0 plus 56e9437d.
 
 ## Log
 
@@ -39,3 +39,5 @@ Risk: item 3 (shared tracker ledger and lifecycle contracts); tests run only in 
 - L13: Final evidence: full suite on the final diff job-47 (9m50s, 3/3 checks and 3/3 phases incl. frozen parity); parent spot check `go test ./internal/cli -run '^TestVerifier'` green. Verifier's own preserved probes (`verifier-evidence/ledger-identity-probes.sh`) confirm on the fixed candidate: explicit `--head` leaves the store byte-identical; legacy partial opt-out opens at pr-review and keeps its apply-start effect; dry-run observes intent only. Independent verifier recheck of the final batch could not run (subscription quota); native review attempted twice, both `assessment-unavailable` (controller defect on untracked selection), no lineage created. Real ledger/witness mtimes unchanged all session; no commits, no Trello.
 - L14: Independent re-verification found four additional blockers, all reproduced RED in isolated clones: missing local ref allowed an unproven close; `-H`, repeated head flags and option values confused PR attribution; a same-name tag corrupted coverage; direct prepush blocked on open stdin. Corrected and independently rechecked GREEN (7 tests and 12 subcases, including real bare pushes, PTY and both close controls). `--close` now refuses an open row without a local ref, even after a merge, until a verified ref is restored. Final isolated full validation: 3/3 checks and 3/3 phases; explicit frozen parity corpus passed; managed template `cmp` passed. Native assess remained unavailable due to untracked selection; no retry loop or lineage. No real ledger writes, Trello, commits, push or PR.
 - L15: «Lee y ejecuta el encargo en /Users/robert/proyectos/nnodes/ai-specs-cli/.git/encargos/ledger-profunda-entrega.md y avísame al terminar con PUSHED ledger-profunda <sha>.» The new delivery authorization supersedes the former no-commit/no-push limit; no PR or merge is authorized.
+- L16: Delivery boundary: one cohesive behavior-and-tests commit (3eec08c0; 1,923 additions, 41 deletions) plus a checksum commit (56e9437d); the reviewer must account for the oversized slice. Rebased cleanly onto b073bc9f. Built all four CLI targets with go1.24.13; `verify-cli-sums.sh` matched all four digests. There is no `odd/changes/ledger-profunda` folder to archive.
+- L17: In an isolated clone, `changes finish ledger-profunda` passed the premerge guardian, `changes prepush --strict` was clean, focused tracker/CLI and all gate packages passed, and `./tests/validate.sh` passed all 3 checks and all 3 suite phases. The behavior diff after rebase was byte-identical to the independently verified original diff. Native review and delivery remain pending.
