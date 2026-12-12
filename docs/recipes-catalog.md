@@ -214,7 +214,7 @@ generated files.
 |-----|----------|---------|---------|
 | `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
 | `runtime` | no | `container` | Managed only: `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere); absent means `container` |
-| `image` | no | pinned `ghcr.io/metatool-ai/metamcp:2.4.22` | Managed only: docker image for the CLI-managed container; empty/absent means the pinned image, set it to run a locally built MetaMCP |
+| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3` | Managed only: optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support) |
 | `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
 | `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
 | `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
@@ -269,17 +269,18 @@ connection:
   the project namespace once in the gateway UI and every later sync keeps them,
   because reconciliation only owns `<project>-*` servers and always carries
   foreign members back.
-- `image` selects the docker image for the CLI-managed container (empty means
-  the pinned image). The pinned image cannot complete OAuth authorization from
-  the MetaMCP UI in the system browser; most MCP servers today are OAuth, and
-  the metamcp branch `fix/ui-oauth-wrapped-401` fixes it. To use that build:
-  clone metamcp, `git checkout fix/ui-oauth-wrapped-401`,
+- `image` optionally overrides the docker image for the CLI-managed container
+  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3`,
+  currently published as `linux/arm64`). The pinned fork image already includes
+  system-browser OAuth UI authorization support, so most users do not need to
+  set `image`. To run a custom or locally built MetaMCP (for example on another
+  architecture), run
   `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
   the host arch, matching the compose `platform: linux/<arch>`), set
   `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
-  stopped) `ai-specs gateway up`. Only a configured image is inspected when
-  `gateway up` starts it and pulled when absent locally; a failed pull errors
-  naming the image (build it or clear `image`).
+  stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
+  image is inspected when `gateway up` starts it and pulled when absent
+  locally; a failed pull errors naming the image (build it or clear `image`).
 - `runtime` gates which servers may register: host binaries need to exist on
   disk (`local`), a verified linux artifact mounted over the host path by the
   generated compose (`container`, installed by `gateway up` for the host's own

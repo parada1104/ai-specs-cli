@@ -382,6 +382,10 @@ func TestGatewayRuntimeHTTPRegistersEverywhere(t *testing.T) {
 
 // S9: config.image resolves trimmed, defaulting (absent or blank) to the pin.
 func TestGatewayManagedConfigImage(t *testing.T) {
+	const wantPin = "ghcr.io/parada1104/metamcp:ai-dev-5520bd3"
+	if GatewayMetaMCPImage != wantPin {
+		t.Fatalf("GatewayMetaMCPImage = %q, want %q", GatewayMetaMCPImage, wantPin)
+	}
 	fake := newFakeMetaMCP(t)
 	for _, tc := range []struct{ name, config, want string }{
 		{"absent defaults to pin", "", GatewayMetaMCPImage},
