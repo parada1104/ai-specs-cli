@@ -442,7 +442,7 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runChangesFinish(args[2:], stdout, stderr)
 	case routeChangesPrepush:
 		// args[0]=changes, args[1]=prepush: the verb's own grammar sees args[2:].
-		return runChangesPrepush(args[2:], stdout, stderr)
+		return runChangesPrepush(home, args[2:], stdin, stdout, stderr)
 	case routeChangesWorkstream:
 		// args[0]=changes, args[1]=workstream: the verb's own grammar sees args[2:].
 		return runChangesWorkstream(args[2:], stdout, stderr)

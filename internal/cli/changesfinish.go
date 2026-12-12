@@ -7,6 +7,7 @@ package cli
 // pre-push hook runs, and it never blocks on its own.
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -52,7 +53,10 @@ Options:
   --json          Machine-readable report
 
 This verb is the pre-push hook's entry point, and the hook is optional: a project
-that does not use ODD installs none and loses nothing.
+that does not use ODD installs none and loses nothing. When the managed hook
+invokes it, stdin carries the pushed refs and the verb also opens a local tracker
+lifecycle for the checked-out feature branch when one is still owed; it never
+fabricates a provider item and it records intent, not proof of publication.
 `
 
 // runChangesFinish promotes, verifies, archives and grades one change.
@@ -188,7 +192,9 @@ type prepushFinding struct {
 }
 
 // runChangesPrepush reports what the branch still owes before its pull request.
-func runChangesPrepush(args []string, stdout, stderr io.Writer) int {
+// When the managed pre-push hook invokes it, stdin carries Git's ref updates and
+// the same call observes the push for the tracker lifecycle.
+func runChangesPrepush(home string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	root := ""
 	changeFlag := ""
 	strict := false
@@ -233,6 +239,9 @@ func runChangesPrepush(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "changes prepush: %s\n", err)
 		return 1
 	}
+	if os.Getenv("WORKTREE_FLOW_PRE_PUSH_RUNNING") == "1" {
+		prepushObserveTracker(home, abs, stdin, stderr)
+	}
 	mode := planbuild.ResolveRepo(abs)
 	change := changeFlag
 	if change == "" {
@@ -260,6 +269,39 @@ func runChangesPrepush(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// prepushObserveTracker opens a local tracker lifecycle when the hook's stdin
+// shows the checked-out branch being pushed to a branch ref. The ref lines are
+// the hook's own evidence: a deletion, a tag, another branch, or a push whose
+// local object is not HEAD writes nothing. A --dry-run sends the same lines, so
+// this observes an intended update, never proof of publication (ledger-profunda).
+func prepushObserveTracker(home, root string, stdin io.Reader, stderr io.Writer) {
+	branch := planbuild.Branch(root)
+	if branch == "" || stdin == nil {
+		return
+	}
+	head, ok := coverageGit(root, "rev-parse", "--verify", "HEAD")
+	if !ok {
+		return
+	}
+	head = strings.TrimSpace(head)
+	scanner := bufio.NewScanner(stdin)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 4 {
+			continue
+		}
+		localRef, localOID, remoteRef := fields[0], fields[1], fields[2]
+		if !strings.HasPrefix(remoteRef, "refs/heads/") || localOID != head {
+			continue
+		}
+		if localRef != "HEAD" && localRef != "@" && localRef != "refs/heads/"+branch {
+			continue
+		}
+		trackerGateEnsureLocalRow(home, "pr-review", root, stderr)
+		return
+	}
 }
 
 // prepushFindings is the predicate doctor reads too.

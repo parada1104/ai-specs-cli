@@ -690,6 +690,26 @@ func ledgerStoreMtime(t *testing.T, path string) time.Time {
 	return info.ModTime()
 }
 
+func TestLedgerWriteRequiresActiveWitness(t *testing.T) {
+	for _, state := range []string{"missing", "unbound", "ambiguous", "declared-not-bound"} {
+		t.Run(state, func(t *testing.T) {
+			dir, common, _ := ledgerRepo(t)
+			if state != "missing" {
+				writeLedgerWitness(t, common, state, "")
+			}
+			path := ledger.StorePath(common)
+			before := ledgerStoreBytes(t, path)
+			code, stdout, stderr := ledgerWriteRun(t, ledgerWritePrefixMode(dir, "warn"), `{"kind":"open"}`)
+			if code != 2 || stdout != "" || !strings.Contains(stderr, "binding") {
+				t.Fatalf("exit=%d stdout=%q stderr=%q, want refusal", code, stdout, stderr)
+			}
+			if string(before) != string(ledgerStoreBytes(t, path)) {
+				t.Fatal("inactive witness changed the store")
+			}
+		})
+	}
+}
+
 // TestLedgerWriteOpenThenIdempotentRetryViaCLI pins the CLI write vehicle end to
 // end: the write sidecar is emitted on success, the post-write grade is
 // re-graded, and a retried open is reported as already-open.

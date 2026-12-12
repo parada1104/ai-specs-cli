@@ -143,7 +143,7 @@ ever guessing a provider. A project with a manifest but no repository of its own
 inside another ai-specs project's work tree, never writes that project's witness,
 hooks or ledger: sync warns (`tracker witness not written: <root> is an ai-specs
 project without its own git repository ...`), keeps its hooks under its own root,
-and the ledger write verbs (`changes tracker --link/--skip/--decide`, `changes
+and the ledger write verbs (`changes tracker --link/--skip/--decide/--close`, `changes
 target`, `worktree-gate --ledger --write/--decide`) refuse with exit 2.
 - **Ledger store.** One record per work identity (Git common dir + current short
   branch, optionally enriched by the active change slug) at
@@ -187,11 +187,30 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
 - **Explicit item opening by authorized local writers.** An item is opened only by a
   deliberate write, never because a `## Tracker` section parses. Grading is pure: no
   checkpoint, in any mode, creates, mutates, or deletes store state, so `always` with
-  no item blocks and leaves the store byte-identical. Opening is **not** agent-only:
-  exactly two writers are authorized, and both are local lifecycle writers — the
-  generic machine write surface, and the VCS-boundary `archive-close` writer invoked
-  by verified cleanup at a merge boundary. Neither performs a provider or network
-  call, and neither is reachable from a grade path.
+  no item blocks and leaves the store byte-identical. At a classified `gh pr create`
+  event, the hook separately opens a local lifecycle row for an active bound tracker
+  and a proven change, without fabricating a provider item or opt-out. The managed
+  Git pre-push hook reaches the same observer through `changes prepush` (the hook
+  bytes stay untouched; the behavior is CLI-served), so creation does not depend on
+  an agent remembering the tracker checkpoint. These observers must be installed
+  and cannot see operations that bypass both hooks.
+  Opening is **not** agent-only: the local lifecycle writers include the generic
+  machine write surface and the
+  VCS-boundary `archive-close` writer invoked
+  by verified cleanup at a merge boundary. An explicit maintenance close is also
+  available through `changes tracker --root <repo> --branch <branch> --close`: it
+  requires an active tracker binding and a local branch tip that is an ancestor of
+  the integration branch. If the branch is absent, the command refuses to close
+  an open row: restore a verified local ref before trying again. This does not
+  query or close a provider card. None performs a provider or network call from a grade path.
+- **Coverage and retention.** `ai-specs changes tracker --root <repo> --coverage`
+  reports local branches as linked, skipped, no-obligation, missing, or unknown;
+  it also reports open rows whose local branches are absent. It never backfills or
+  closes rows, and absence of a branch alone is not proof of a merge. The report
+  warns above the advisory item-count or size ceiling. Retention is append-only:
+  no rows are automatically deleted, and sharing a provider item across units is
+  not forbidden. Provider IDs stay opaque; normalize them only using documented
+  provider-specific rules.
 - **Write surface.** `worktree-gate --ledger --write '<json>'` records exactly five
   kinds beside the existing `--decide`: `open` (open-if-absent under the store lock),
   `bind`, `link` (native id, URL, native type, state, and an opaque provider payload on

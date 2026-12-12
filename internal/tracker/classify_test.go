@@ -9,6 +9,22 @@ import (
 	"testing"
 )
 
+func TestClassifyPRHeadOptions(t *testing.T) {
+	cases := []struct{ command, head string }{
+		{"gh pr create -H feat/other", "feat/other"},
+		{"gh pr create --head feat/first --head feat/last", "feat/last"},
+		{"gh pr create --title '--head=feat/other'", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.command, func(t *testing.T) {
+			got := detectShellActions(tc.command)
+			if len(got) != 1 || got[0].detail != tc.head {
+				t.Fatalf("actions=%+v, want PR head %q", got, tc.head)
+			}
+		})
+	}
+}
+
 func TestClassifyEventMatchesPythonReference(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -19,6 +35,8 @@ func TestClassifyEventMatchesPythonReference(t *testing.T) {
 		// --- shell mode detection ---
 		{"plain gh pr create", `{"tool_input":{"command":"gh pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
 		{"gh pr create with flags", `{"tool_input":{"command":"gh pr create --title x"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"gh pr create explicit head", `{"tool_input":{"command":"gh pr create --head feat/other --fill"}}`, true, "shell\tBash\t\npr_create\tfeat/other\n"},
+		{"gh pr create explicit head equals", `{"tool_input":{"command":"gh pr create --head=owner:feat/other"}}`, true, "shell\tBash\t\npr_create\towner:feat/other\n"},
 		{"gh pr merge is not an action", `{"tool_input":{"command":"gh pr merge"}}`, true, ""},
 		{"gh pr create with sudo", `{"tool_input":{"command":"sudo gh pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
 		{"sudo -u root gh pr create", `{"tool_input":{"command":"sudo -u root gh pr create"}}`, true, ""},

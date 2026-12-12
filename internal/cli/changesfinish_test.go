@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"context"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
 )
@@ -39,6 +43,28 @@ func TestChangesPrepushCleanBranchIsOk(t *testing.T) {
 		t.Fatalf("exit = %d, want 0", code)
 	} else if !strings.Contains(stdout, "ok") {
 		t.Fatalf("stdout = %q, want an ok report", stdout)
+	}
+}
+
+func TestChangesPrepushDirectDoesNotReadOpenStdin(t *testing.T) {
+	bin, _ := smokeSetup(t)
+	repo := coverageRepo(t)
+	t.Setenv("WORKTREE_FLOW_PRE_PUSH_RUNNING", "")
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "changes", "prepush", "--root", repo)
+	cmd.Stdin = read
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	if err != nil || stdout.String() != "changes prepush: ok — nothing to archive before this push\n" || stderr.String() != "" {
+		t.Fatalf("direct prepush err=%v context=%v stdout=%q stderr=%q", err, ctx.Err(), stdout.String(), stderr.String())
 	}
 }
 
