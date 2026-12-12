@@ -41,7 +41,8 @@ var wrapperArgFlags = map[string]bool{
 	"-P": true, "--max-procs": true, "-d": true, "--delimiter": true,
 }
 
-// shellAction is one (action, detail) pair; only pr_create/"" is reachable.
+// shellAction is one (action, detail) pair; pr_create carries the explicit PR
+// head when the command names one.
 type shellAction struct{ action, detail string }
 
 // ClassifyEvent is the CLI seam for classifyEvent.
@@ -146,10 +147,43 @@ func detectShellActions(cmd string) []shellAction {
 		body := seg[idx:]
 		rest := nonflagArgs(body)
 		if command == "gh" && len(rest) >= 2 && rest[0] == "pr" && rest[1] == "create" {
-			actions = append(actions, shellAction{action: "pr_create"})
+			actions = append(actions, shellAction{action: "pr_create", detail: prHead(body)})
 		}
 	}
 	return actions
+}
+
+// prHead follows gh's value-taking flags and its last-head-wins semantics.
+func prHead(body []string) string {
+	head := ""
+	for i := 0; i < len(body); i++ {
+		token := body[i]
+		if token == "--" {
+			break
+		}
+		if strings.HasPrefix(token, "--head=") {
+			head = strings.TrimPrefix(token, "--head=")
+			continue
+		}
+		if strings.HasPrefix(token, "-H") && token != "-H" {
+			head = strings.TrimPrefix(strings.TrimPrefix(token, "-H"), "=")
+			continue
+		}
+		switch token {
+		case "--head", "-H":
+			if i+1 < len(body) {
+				i++
+				head = body[i]
+			}
+		case "--assignee", "-a", "--attach", "--base", "-B", "--body", "-b", "--body-file", "-F",
+			"--label", "-l", "--milestone", "-m", "--project", "-p", "--recover", "--reviewer", "-r",
+			"--template", "-T", "--title", "-t", "--repo", "-R":
+			if i+1 < len(body) {
+				i++
+			}
+		}
+	}
+	return head
 }
 
 // shellCaseContext ports re.search(r"(?:^|[;|&()\n])\s*case(?:\s|$)", cmd).

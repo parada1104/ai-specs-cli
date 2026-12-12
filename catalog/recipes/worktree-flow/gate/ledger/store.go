@@ -262,7 +262,9 @@ type ApplyWriteRequest struct {
 	Checkpoint string
 	ProviderID string
 	Collision  string
-	Request    WriteRequest
+	// PreferOddChange applies only when a new branch binding has unambiguous ODD evidence.
+	PreferOddChange bool
+	Request         WriteRequest
 }
 
 // ApplyWrite performs one machine write under the bounded lock and reports whether
@@ -317,6 +319,72 @@ func ApplyWrite(loc StoreLocation, req ApplyWriteRequest, now time.Time) (WriteO
 		return WriteOutcome{}, err
 	}
 	return out, nil
+}
+
+// EnsureAutomaticOpen records a local lifecycle when a product-write hook fires.
+// It never invents a provider item or overrides an existing row or opt-out. A
+// covering opt-out suppresses this checkpoint only; opt-outs for other
+// checkpoints are inherited as item decisions so their history keeps working.
+func EnsureAutomaticOpen(loc StoreLocation, ident Identity, binding Binding, checkpoint string, now time.Time) (bool, error) {
+	if !ident.Available() || ident.CommonDir == "" || ident.Branch == "" || !binding.Active() {
+		return false, fmt.Errorf("ledger: active binding and identity required")
+	}
+	created := false
+	err := withStoreLock(loc.Path, func() error {
+		file, _, err := loc.Load()
+		if err != nil {
+			return err
+		}
+		view := file.View()
+		if len(view.OpenItemsForBranch(ident.CommonDir, ident.Branch)) != 0 {
+			return nil
+		}
+		matching := legacyOptOuts(view, ident)
+		for _, opt := range matching {
+			if optOutCovers(opt.Scope, opt.Checkpoint, checkpoint) {
+				return nil
+			}
+		}
+		itemIdent := ItemIdentity{CommonDir: ident.CommonDir, Branch: ident.Branch, Change: ident.Change}
+		item, openCreated, err := view.OpenIfAbsent(itemIdent, binding.RecipeID, now)
+		if err != nil || !openCreated {
+			return err
+		}
+		for at := range view.Tracker.Items {
+			if view.Tracker.Items[at].ID != item.ID {
+				continue
+			}
+			for _, opt := range matching {
+				view.Tracker.Items[at].Decisions = append(view.Tracker.Items[at].Decisions, Decision{
+					At: opt.At, Checkpoint: opt.Checkpoint, Scope: opt.Scope,
+					Kind: DecisionOptOut, Choice: opt.Choice,
+				})
+			}
+			break
+		}
+		created = true
+		view.Worktree.recordInferredTarget(ident.CommonDir, ident.Branch, rfc3339Stamp(now))
+		file.Worktree, file.Tracker = view.Worktree, view.Tracker
+		_, err = loc.Save(file, SectionWorktree, SectionTracker)
+		return err
+	})
+	return created && err == nil, err
+}
+
+// legacyOptOuts are the scoped opt-outs that belong to the row's own identity:
+// its exact key or the branch-level key, never another change's slug.
+func legacyOptOuts(view View, ident Identity) []ScopedOptOut {
+	keys := map[string]bool{
+		IdentityKey(ident.CommonDir, ident.Branch, ident.Change): true,
+		IdentityKey(ident.CommonDir, ident.Branch, ""):           true,
+	}
+	var matching []ScopedOptOut
+	for _, opt := range view.Tracker.OptOuts {
+		if keys[opt.Key] {
+			matching = append(matching, opt)
+		}
+	}
+	return matching
 }
 
 // applyWriteToView is the design lifecycle: refuse → verb → save. It mutates the
@@ -412,6 +480,9 @@ func applyBranchBindToView(view *View, ident ItemIdentity, req ApplyWriteRequest
 	matching := view.OpenItemsForBranch(ident.CommonDir, ident.Branch)
 	switch len(matching) {
 	case 0:
+		if req.PreferOddChange {
+			ident.Change = req.Identity.Change
+		}
 		item, _, err := view.OpenIfAbsent(ident, req.ProviderID, now)
 		if err != nil {
 			return false, "", err
@@ -451,6 +522,15 @@ func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRe
 // branch, ignoring any stored change slug: cleanup knows only those two fields. No
 // open row is an idempotent no-op; more than one is a collision that fails closed.
 func CloseBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time) (WriteOutcome, StoreReport, error) {
+	return closeBranchItem(loc, commonDir, branch, checkpoint, now, true)
+}
+
+// CloseBranchTrackerItem closes only the tracker lifecycle and leaves targets intact.
+func CloseBranchTrackerItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time) (WriteOutcome, StoreReport, error) {
+	return closeBranchItem(loc, commonDir, branch, checkpoint, now, false)
+}
+
+func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time, retireTargets bool) (WriteOutcome, StoreReport, error) {
 	var report StoreReport
 	if !ValidCheckpoint(checkpoint) {
 		return WriteOutcome{}, report, fmt.Errorf("%w: checkpoint %q", ErrInvalidWrite, checkpoint)
@@ -472,8 +552,11 @@ func CloseBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, no
 		if len(matching) > 1 {
 			return ErrMultipleOpen
 		}
-		// Retiring the branch closes its target too, so a reused name starts clean.
-		targetClosed := file.Worktree.closeTargets(commonDir, branch, rfc3339Stamp(now))
+		// Verified worktree cleanup retires targets even when no tracker row exists.
+		targetClosed := false
+		if retireTargets {
+			targetClosed = file.Worktree.closeTargets(commonDir, branch, rfc3339Stamp(now))
+		}
 		switch len(matching) {
 		case 0:
 			out.Reason = WriteReasonAlreadyClosed

@@ -227,7 +227,9 @@ func Grade(in Input) Verdict {
 		v.Conflict = newConflict(ev, in.Now)
 		v.outcome(ev, ReasonConflict)
 	case errors.Is(err, ErrNoPrimary):
-		if in.View.HasScopedOptOut(in.Identity.Key, in.Checkpoint) {
+		branchKey := IdentityKey(in.Identity.CommonDir, in.Identity.Branch, "")
+		legacyBranchOptOut := in.Identity.Change != "" && len(in.View.OpenItemsForBranch(in.Identity.CommonDir, in.Identity.Branch)) == 0 && in.View.HasScopedOptOut(branchKey, in.Checkpoint)
+		if in.View.HasScopedOptOut(in.Identity.Key, in.Checkpoint) || legacyBranchOptOut {
 			// A fresh binding answered the ask prompt with an explicit opt-out
 			// (A5): the decline is remembered for the identity/change, so every
 			// checkpoint of this lifecycle proceeds. No item exists, so nothing

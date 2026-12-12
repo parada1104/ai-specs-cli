@@ -127,6 +127,32 @@ func TestDeriveIdentityUsesInjectedGitFacts(t *testing.T) {
 	}
 }
 
+func TestDeriveIdentityOddBranchEvidence(t *testing.T) {
+	for _, evidence := range []string{"task", "change"} {
+		t.Run(evidence, func(t *testing.T) {
+			dir := repo(t)
+			gitRun(t, dir, "checkout", "-qb", "feat/my-change")
+			if evidence == "task" {
+				if err := os.MkdirAll(filepath.Join(dir, "odd", "tasks"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "odd", "tasks", "my-change.md"), []byte("# task"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.MkdirAll(filepath.Join(dir, "odd", "changes", "my-change"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if got := DeriveIdentity(IdentityOptions{Dir: dir}); got.Change != "my-change" {
+				t.Fatalf("change = %q, want my-change", got.Change)
+			}
+			gitRun(t, dir, "branch", "-m", "feat/other-change")
+			if got := DeriveIdentity(IdentityOptions{Dir: dir}); got.Change != "" {
+				t.Fatalf("unmatched branch change = %q, want empty", got.Change)
+			}
+		})
+	}
+}
+
 // TestDeriveIdentitySlugEnrichment pins A11: exactly one active change folder
 // enriches the identity; zero enriches nothing; several omit the slug and flag
 // the change-ambiguous collision.

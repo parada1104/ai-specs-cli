@@ -510,7 +510,7 @@ func TestTrackerCardGateIgnoresAPlanTrackerSection(t *testing.T) {
 	code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
 	want := "  local: (unavailable)\n  remote: (unavailable)\n  code: (unavailable)\n" +
 		"  git: (unavailable)\n  choices: exempt, continue\n" +
-		"tracker-card-gate: needs-item at apply-start for feat/odd-demo: create the tracker card, then " +
+		"tracker-card-gate: needs-item at apply-start for odd-demo: create the tracker card, then " +
 		"record it with `ai-specs changes tracker --root '" + sharedRealPath(repo) + "' --checkpoint apply-start --link <item-id>`, " +
 		"or record the decline with `ai-specs changes tracker --root '" + sharedRealPath(repo) + "' --checkpoint apply-start --skip` " +
 		"(Tracker advisory, continuing without blocking).\n"

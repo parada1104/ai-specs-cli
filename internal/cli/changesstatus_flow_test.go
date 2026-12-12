@@ -182,7 +182,9 @@ func TestChangesStatusFlow(t *testing.T) {
 
 	t.Run("cleaned", func(t *testing.T) {
 		// The lifecycle row is opened and closed through the gate's own write vehicle: the
-		// close is what a cleanup pass records, and it needs no worktree removal.
+		// close is what a cleanup pass records, and it needs no worktree removal. The
+		// low-level write vehicle now requires an active tracker binding (ledger-profunda).
+		bindTrackerLedger(t, coverageCommon(t, repo), "feat/thing", false)
 		gate := func(checkpoint, write string) {
 			t.Helper()
 			if _, stderr, code := flowRun(t, bin, repo, "", "worktree-gate", "--ledger",
