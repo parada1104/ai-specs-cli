@@ -465,6 +465,65 @@ func TestGatewayMountsDoctorDetectsCollisionsAndMismatches(t *testing.T) {
 			t.Fatalf("checks = %+v, want ERROR gateway-mounts for unsupported volume in compose", d.Checks)
 		}
 	})
+
+	t.Run("missing docker-compose.yml when mounts.json has configured vault", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		vault := filepath.Join(t.TempDir(), "vault-a")
+		if err := os.MkdirAll(vault, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeManifest(t, root, "[project]\nname = 'Project A'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vault+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		regDir := filepath.Join(home, "metamcp")
+		if err := os.MkdirAll(regDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		reg := map[string]any{
+			"version": 1,
+			"projects": map[string]any{
+				root: map[string]any{
+					"slug":              "project-a",
+					"needs_managed_cli": true,
+					"mounts":            []map[string]string{{"source": vault, "target": vault, "mode": "rw"}},
+				},
+			},
+		}
+		raw, _ := json.Marshal(reg)
+		if err := os.WriteFile(filepath.Join(regDir, "mounts.json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != WARN || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want WARN gateway-mounts for missing docker-compose.yml", d.Checks)
+		}
+		if !containsSubstr(d.Checks[0].Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", d.Checks[0].Guidance)
+		}
+	})
+
+	t.Run("unreadable docker-compose.yml directory returns ERROR", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		writeManifest(t, root, managedManifestFor("http://127.0.0.1:12999")+"runtime = 'container'\n")
+		if err := os.MkdirAll(filepath.Join(home, "metamcp", "docker-compose.yml"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts when docker-compose.yml is unreadable", d.Checks)
+		}
+	})
 }
 
 func TestGatewayMountsDoctorNegativeModes(t *testing.T) {

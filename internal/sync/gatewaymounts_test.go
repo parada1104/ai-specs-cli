@@ -443,3 +443,234 @@ func TestDiagnoseGatewayMountsDetectsLeftoverMount(t *testing.T) {
 		t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", diag.Guidance)
 	}
 }
+
+func TestParseComposeAppVolumesQuotedKeysAndFlowRejections(t *testing.T) {
+	t.Run("quoted services, app, volumes, and long-form keys", func(t *testing.T) {
+		compose := `"services":
+  'app':
+    "volumes" :
+      - '/tmp/Vault One:/tmp/Vault One:ro' # comment: with colon
+      - "/tmp/Vault Two:/tmp/Vault Two:rw" # another: colon
+      - "type": "bind"
+        'source': "/tmp/Long Source"
+        "target" : '/tmp/Long Target'
+        'read_only': true
+`
+		mounts, err := ParseComposeAppVolumes(compose)
+		if err != nil {
+			t.Fatalf("ParseComposeAppVolumes: %v", err)
+		}
+		want := []GatewayVolumeMount{
+			{Source: "/tmp/Vault One", Target: "/tmp/Vault One", Mode: "ro"},
+			{Source: "/tmp/Vault Two", Target: "/tmp/Vault Two", Mode: "rw"},
+			{Source: "/tmp/Long Source", Target: "/tmp/Long Target", Mode: "ro"},
+		}
+		if len(mounts) != len(want) {
+			t.Fatalf("mounts = %+v, want %d mounts", mounts, len(want))
+		}
+		for i := range want {
+			if !sameVolumeMount(mounts[i], want[i]) {
+				t.Errorf("mount %d = %+v, want %+v", i, mounts[i], want[i])
+			}
+		}
+	})
+
+	t.Run("quoted keys with escapes and single-quoted escaped apostrophe", func(t *testing.T) {
+		if k, v, ok := splitYAMLKeyValue(`"volumes":`); !ok || k != "volumes" || v != "" {
+			t.Fatalf("splitYAMLKeyValue double-quoted = (%q, %q, %v)", k, v, ok)
+		}
+		if k, v, ok := splitYAMLKeyValue(`'volumes' : # note: x`); !ok || k != "volumes" || v != "# note: x" {
+			t.Fatalf("splitYAMLKeyValue single-quoted = (%q, %q, %v)", k, v, ok)
+		}
+		if k, v, ok := splitYAMLKeyValue(`"a\"b": val`); !ok || k != `a"b` || v != "val" {
+			t.Fatalf("splitYAMLKeyValue escaped double-quote = (%q, %q, %v)", k, v, ok)
+		}
+		if k, v, ok := splitYAMLKeyValue(`'it''s': val`); !ok || k != "it's" || v != "val" {
+			t.Fatalf("splitYAMLKeyValue escaped single-quote = (%q, %q, %v)", k, v, ok)
+		}
+		if k, v, ok := splitYAMLKeyValue(`"/Users/robert/My Vault:/Users/robert/My Vault:rw"`); ok {
+			t.Fatalf("quoted short-form mount misparsed as KV: (%q, %q, %v)", k, v, ok)
+		}
+		if k, v, ok := splitYAMLKeyValue(`'/a:/b:rw' # comment: colon`); ok {
+			t.Fatalf("single-quoted short-form mount with comment colon misparsed as KV: (%q, %q, %v)", k, v, ok)
+		}
+		if k, v, ok := splitYAMLKeyValue(`/a:/b:rw # comment: colon`); ok {
+			t.Fatalf("unquoted short-form mount with comment colon misparsed as KV: (%q, %q, %v)", k, v, ok)
+		}
+		if !isYAMLMapKey(`"volumes" : # inline`, "volumes") || !isYAMLMapKey(`'app':`, "app") {
+			t.Fatalf("isYAMLMapKey failed for quoted keys")
+		}
+	})
+
+	t.Run("allows explicitly empty services or app values", func(t *testing.T) {
+		for _, compose := range []string{
+			"services: {}\n",
+			"services: null\n",
+			"services: ~\n",
+			"services:\n  app: {}\n",
+			"services:\n  app: null\n",
+			"services:\n  app: ~\n",
+		} {
+			mounts, err := ParseComposeAppVolumes(compose)
+			if err != nil || len(mounts) != 0 {
+				t.Fatalf("compose %q => mounts=%+v err=%v, want 0 mounts nil err", compose, mounts, err)
+			}
+		}
+	})
+
+	t.Run("rejects non-empty flow values on services or app", func(t *testing.T) {
+		for _, compose := range []string{
+			`services: { app: { volumes: ["/a:/b:rw"] } }`,
+			"services:\n  app: { volumes: [\"/a:/b:rw\"] }\n",
+			"services:\n  \"app\": { volumes: [\"/a:/b:rw\"] }\n",
+		} {
+			if mounts, err := ParseComposeAppVolumes(compose); err == nil {
+				t.Fatalf("expected error for flow compose %q, got %+v", compose, mounts)
+			}
+		}
+	})
+}
+
+func TestSeedLegacyComposeMountsQuotedVolumesKey(t *testing.T) {
+	home := t.TempDir()
+	composeDir := filepath.Join(home, "metamcp")
+	if err := os.MkdirAll(composeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	composePath := filepath.Join(composeDir, "docker-compose.yml")
+	compose := "services:\n  app:\n    \"volumes\":\n      - /legacy/quoted-vault:/legacy/quoted-vault:rw\n"
+	if err := os.WriteFile(composePath, []byte(compose), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !ComposeHasMount(composePath, "/legacy/quoted-vault", "/legacy/quoted-vault", "rw") {
+		t.Fatalf("ComposeHasMount did not recognize mount under quoted \"volumes\":")
+	}
+	reg := GatewayMountRegistry{Version: 1, Projects: map[string]GatewayProjectMountEntry{}}
+	if err := SeedLegacyComposeMounts(home, &reg, nil); err != nil {
+		t.Fatalf("SeedLegacyComposeMounts: %v", err)
+	}
+	if len(reg.Legacy) != 1 || reg.Legacy[0].Source != "/legacy/quoted-vault" {
+		t.Fatalf("reg.Legacy = %+v, want /legacy/quoted-vault preserved", reg.Legacy)
+	}
+}
+
+func TestParseComposeAppVolumesRejectsNonRepresentableBindAndConsistency(t *testing.T) {
+	cases := []struct {
+		name    string
+		volumes string
+		wantErr string
+	}{
+		{
+			name:    "bind.create_host_path false",
+			volumes: "      - type: bind\n        source: /a\n        target: /b\n        bind:\n          create_host_path: false\n",
+			wantErr: "create_host_path",
+		},
+		{
+			name:    "inline flow bind",
+			volumes: "      - type: bind\n        source: /a\n        target: /b\n        bind: { create_host_path: false }\n",
+			wantErr: "bind",
+		},
+		{
+			name:    "bind.propagation",
+			volumes: "      - type: bind\n        source: /a\n        target: /b\n        bind:\n          propagation: rprivate\n",
+			wantErr: "propagation",
+		},
+		{
+			name:    "invalid bind.create_host_path",
+			volumes: "      - type: bind\n        source: /a\n        target: /b\n        bind:\n          create_host_path: maybe\n",
+			wantErr: "create_host_path",
+		},
+		{
+			name:    "consistency cached",
+			volumes: "      - type: bind\n        source: /a\n        target: /b\n        consistency: cached\n",
+			wantErr: "consistency",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			compose := "services:\n  app:\n    volumes:\n" + tc.volumes
+			mounts, err := ParseComposeAppVolumes(compose)
+			if err == nil {
+				t.Fatalf("expected error for %s, got mounts=%+v", tc.name, mounts)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error %q does not mention %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestDiagnoseGatewayMountsMissingComposeAndReadError(t *testing.T) {
+	setupProject := func(t *testing.T) (home, root, vault string) {
+		t.Helper()
+		home = t.TempDir()
+		root = t.TempDir()
+		vault = filepath.Join(t.TempDir(), "vault")
+		if err := os.MkdirAll(vault, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "ai-specs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		manifest := "[project]\nname = 'My App'\n\n" +
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n" +
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '" + vault + "'\n\n" +
+			"[recipes.mcp-gateway]\nenabled = true\n\n" +
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n"
+		if err := os.WriteFile(filepath.Join(root, "ai-specs", "ai-specs.toml"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return home, root, vault
+	}
+
+	t.Run("missing docker-compose.yml with mounts.json returns WARN", func(t *testing.T) {
+		home, root, vault := setupProject(t)
+		reg := GatewayMountRegistry{
+			Version: 1,
+			Projects: map[string]GatewayProjectMountEntry{
+				CanonicalProjectKey(root): {
+					Slug:            "my-app",
+					NeedsManagedCLI: true,
+					Mounts:          []GatewayVolumeMount{{Source: vault, Target: vault, Mode: "rw"}},
+				},
+			},
+		}
+		raw, _ := json.Marshal(reg)
+		if err := os.WriteFile(GatewayMountsRegistryPath(home), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		diag := DiagnoseGatewayMounts(root, home, "my-app")
+		if diag.Severity != "WARN" {
+			t.Fatalf("diag = %+v, want WARN when docker-compose.yml is missing", diag)
+		}
+		if !strings.Contains(diag.Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", diag.Guidance)
+		}
+	})
+
+	t.Run("unreadable docker-compose.yml directory returns ERROR", func(t *testing.T) {
+		home, root, _ := setupProject(t)
+		composePath := filepath.Join(home, "metamcp", "docker-compose.yml")
+		if err := os.MkdirAll(composePath, 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		diag := DiagnoseGatewayMounts(root, home, "my-app")
+		if diag.Severity != "ERROR" {
+			t.Fatalf("diag = %+v, want ERROR when reading docker-compose.yml fails", diag)
+		}
+		if !strings.Contains(diag.Message, composePath) {
+			t.Fatalf("message = %q, want compose path %q", diag.Message, composePath)
+		}
+		if !strings.Contains(diag.Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", diag.Guidance)
+		}
+	})
+}

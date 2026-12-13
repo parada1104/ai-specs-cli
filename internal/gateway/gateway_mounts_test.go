@@ -720,4 +720,84 @@ func TestGatewayUpLegacyLongFormBindAndMalformedAbort(t *testing.T) {
 			t.Fatalf("docker ran despite malformed legacy volume")
 		}
 	})
+
+	t.Run("preserves legacy mounts under quoted volumes key", func(t *testing.T) {
+		fake := newFakeGateway(t)
+		home := t.TempDir()
+		artifact := gwCLIHome(t, home, gwCLIPayload)
+
+		legacyVault := filepath.Join(t.TempDir(), "Quoted Legacy Vault")
+		vaultB := filepath.Join(t.TempDir(), "Vault B")
+		for _, v := range []string{legacyVault, vaultB} {
+			if err := os.MkdirAll(v, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		preExisting := "services:\n  postgres:\n    image: postgres:16-alpine\n  app:\n    image: img\n    \"volumes\":\n" +
+			"      - " + artifact + ":/usr/local/bin/ai-specs:ro\n" +
+			`      - "` + legacyVault + `:` + legacyVault + `:rw"` + "\n"
+		composePath := gwSeedCompose(t, home, preExisting)
+		if !syncpkg.ComposeHasMount(composePath, legacyVault, legacyVault, "rw") {
+			t.Fatalf("ComposeHasMount did not recognize quoted volumes mount before migration")
+		}
+
+		rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+		infoB := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-b",
+			EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+		res, err := Up(context.Background(), rootB, infoB, Options{Home: home, Out: &bytes.Buffer{}, Recreate: true, Runner: gwNoopRunner})
+		if err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		if !syncpkg.ComposeHasMount(res.ComposePath, legacyVault, legacyVault, "rw") {
+			t.Fatalf("legacy mount lost after migration")
+		}
+		if !syncpkg.ComposeHasMount(res.ComposePath, vaultB, vaultB, "rw") {
+			t.Fatalf("new project mount missing after migration")
+		}
+	})
+
+	t.Run("aborts on bind.create_host_path false without creating missing source or mutating files", func(t *testing.T) {
+		fake := newFakeGateway(t)
+		home := t.TempDir()
+		gwCLIHome(t, home, gwCLIPayload)
+
+		missingSrc := filepath.Join(t.TempDir(), "does-not-exist-on-host")
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		if err := os.MkdirAll(vaultB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		before := "services:\n  postgres:\n    image: postgres:16-alpine\n  app:\n    image: img\n    volumes:\n" +
+			"      - type: bind\n" +
+			"        source: " + missingSrc + "\n" +
+			"        target: /data/missing\n" +
+			"        bind:\n" +
+			"          create_host_path: false\n"
+		composePath := gwSeedCompose(t, home, before)
+
+		rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+		infoB := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-b",
+			EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+		ran := false
+		_, err := Up(context.Background(), rootB, infoB, Options{
+			Home: home, Out: &bytes.Buffer{}, Recreate: true,
+			Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { ran = true; return nil },
+		})
+		if err == nil || !strings.Contains(err.Error(), "create_host_path") {
+			t.Fatalf("err = %v, want error mentioning create_host_path", err)
+		}
+		after, readErr := os.ReadFile(composePath)
+		if readErr != nil || string(after) != before {
+			t.Fatalf("compose was mutated on abort:\n%s", after)
+		}
+		if _, statErr := os.Stat(syncpkg.GatewayMountsRegistryPath(home)); !os.IsNotExist(statErr) {
+			t.Fatalf("mounts.json should not exist after aborted migration (stat=%v)", statErr)
+		}
+		if _, statErr := os.Stat(missingSrc); !os.IsNotExist(statErr) {
+			t.Fatalf("missing host source %s should still not exist (stat=%v)", missingSrc, statErr)
+		}
+		if ran {
+			t.Fatalf("docker ran despite non-representable bind.create_host_path: false")
+		}
+	})
 }

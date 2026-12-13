@@ -352,11 +352,27 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 				if pending.keyIndent == -1 {
 					pending.keyIndent = indent
 				}
-				if pending.inNestedBlock {
+				if pending.inBindBlock {
 					if indent > pending.keyIndent {
+						if isYAMLListItem(trimmed) {
+							return nil, fmt.Errorf("unexpected list item %q in bind options under services.app.volumes", trimmed)
+						}
+						if pending.bindKeyIndent == -1 {
+							pending.bindKeyIndent = indent
+						} else if indent != pending.bindKeyIndent {
+							return nil, fmt.Errorf("invalid indentation for %q in bind options under services.app.volumes", trimmed)
+						}
+						bindKey, bindRawVal, isKV := splitYAMLKeyValue(trimmed)
+						if !isKV {
+							return nil, fmt.Errorf("expected key: value in bind options under services.app.volumes, got %q", trimmed)
+						}
+						if err := pending.applyBindOption(bindKey, bindRawVal); err != nil {
+							return nil, err
+						}
 						continue
 					}
-					pending.inNestedBlock = false
+					pending.inBindBlock = false
+					pending.bindKeyIndent = -1
 				}
 				if indent != pending.keyIndent {
 					return nil, fmt.Errorf("invalid indentation for %q in long-form volume under services.app.volumes", trimmed)
@@ -384,41 +400,60 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 		}
 
 		if !inServices {
-			if isYAMLMapKey(trimmed, "services") {
-				inServices = true
-				servicesIndent = indent
-				servicesChildIndent = -1
+			if !isYAMLListItem(trimmed) {
+				if k, rest, isKV := splitYAMLKeyValue(trimmed); isKV && k == "services" {
+					switch {
+					case rest == "" || strings.HasPrefix(rest, "#"):
+						inServices = true
+						servicesIndent = indent
+						servicesChildIndent = -1
+					case isEmptyYAMLMapValue(rest):
+						// Explicitly empty services map.
+					default:
+						return nil, fmt.Errorf("unsupported services value %q", rest)
+					}
+				}
 			}
 			continue
 		}
 		if !inApp {
-			if !isYAMLListItem(trimmed) && strings.Contains(trimmed, ":") {
-				if servicesChildIndent == -1 || indent < servicesChildIndent {
-					servicesChildIndent = indent
-				}
-				if indent == servicesChildIndent && isYAMLMapKey(trimmed, "app") {
-					inApp = true
-					appIndent = indent
-					appChildIndent = -1
+			if !isYAMLListItem(trimmed) {
+				if k, rest, isKV := splitYAMLKeyValue(trimmed); isKV {
+					if servicesChildIndent == -1 || indent < servicesChildIndent {
+						servicesChildIndent = indent
+					}
+					if indent == servicesChildIndent && k == "app" {
+						switch {
+						case rest == "" || strings.HasPrefix(rest, "#"):
+							inApp = true
+							appIndent = indent
+							appChildIndent = -1
+						case isEmptyYAMLMapValue(rest):
+							// Explicitly empty app map.
+						default:
+							return nil, fmt.Errorf("unsupported services.app value %q", rest)
+						}
+					}
 				}
 			}
 			continue
 		}
-		if !isYAMLListItem(trimmed) && strings.Contains(trimmed, ":") {
-			if appChildIndent == -1 || indent < appChildIndent {
-				appChildIndent = indent
-			}
-			if indent == appChildIndent && strings.HasPrefix(trimmed, "volumes:") {
-				rest := strings.TrimSpace(trimmed[len("volumes:"):])
-				switch {
-				case rest == "" || strings.HasPrefix(rest, "#"):
-					inVolumes = true
-					volumesIndent = indent
-					seqDashIndent = -1
-				case rest == "[]" || strings.HasPrefix(rest, "[] ") || strings.HasPrefix(rest, "[]\t") || strings.HasPrefix(rest, "[]#"):
-					// Explicitly empty volumes list.
-				default:
-					return nil, fmt.Errorf("unsupported services.app.volumes value %q", rest)
+		if !isYAMLListItem(trimmed) {
+			if k, rest, isKV := splitYAMLKeyValue(trimmed); isKV {
+				if appChildIndent == -1 || indent < appChildIndent {
+					appChildIndent = indent
+				}
+				if indent == appChildIndent && k == "volumes" {
+					switch {
+					case rest == "" || strings.HasPrefix(rest, "#"):
+						inVolumes = true
+						volumesIndent = indent
+						seqDashIndent = -1
+					case rest == "[]" || strings.HasPrefix(rest, "[] ") || strings.HasPrefix(rest, "[]\t") || strings.HasPrefix(rest, "[]#"):
+						// Explicitly empty volumes list.
+					default:
+						return nil, fmt.Errorf("unsupported services.app.volumes value %q", rest)
+					}
 				}
 			}
 		}
@@ -434,7 +469,8 @@ type pendingComposeVolume struct {
 	commentOnly   bool
 	dashIndent    int
 	keyIndent     int
-	inNestedBlock bool
+	inBindBlock   bool
+	bindKeyIndent int
 	hasType       bool
 	volType       string
 	hasSource     bool
@@ -494,19 +530,37 @@ func (p *pendingComposeVolume) applyField(key, rawVal string) error {
 		default:
 			return fmt.Errorf("invalid read_only value %q in services.app.volumes", val)
 		}
-	case "bind", "consistency":
-		if _, ok := unquoteYAMLScalar(rawVal); !ok {
-			// Empty or comment-only header introduces a nested block (e.g. bind.create_host_path).
-			if strings.TrimSpace(rawVal) == "" || strings.HasPrefix(strings.TrimSpace(rawVal), "#") {
-				p.inNestedBlock = true
-			} else {
-				return fmt.Errorf("invalid %s value %q in services.app.volumes", key, rawVal)
-			}
+	case "bind":
+		if rawVal == "" || strings.HasPrefix(rawVal, "#") {
+			p.inBindBlock = true
+			p.bindKeyIndent = -1
+		} else {
+			return fmt.Errorf("unsupported inline bind value %q in services.app.volumes", rawVal)
 		}
+	case "consistency":
+		return fmt.Errorf("unsupported volume field %q in services.app.volumes (short-form volume syntax cannot preserve consistency)", key)
 	default:
 		return fmt.Errorf("unsupported volume field %q in services.app.volumes", key)
 	}
 	return nil
+}
+
+func (p *pendingComposeVolume) applyBindOption(key, rawVal string) error {
+	if key != "create_host_path" {
+		return fmt.Errorf("unsupported bind option %q in services.app.volumes", key)
+	}
+	val, ok := unquoteYAMLScalar(rawVal)
+	if !ok {
+		return fmt.Errorf("invalid bind.create_host_path value %q in services.app.volumes", rawVal)
+	}
+	switch strings.ToLower(strings.TrimSpace(val)) {
+	case "true":
+		return nil
+	case "false":
+		return fmt.Errorf("unsupported bind.create_host_path: false in services.app.volumes (short-form volume syntax cannot preserve create_host_path: false)")
+	default:
+		return fmt.Errorf("invalid bind.create_host_path value %q in services.app.volumes", val)
+	}
 }
 
 func (p *pendingComposeVolume) finalize() (GatewayVolumeMount, bool, error) {
@@ -547,10 +601,27 @@ func isYAMLListItem(trimmed string) bool {
 }
 
 func splitYAMLKeyValue(s string) (key, rawVal string, ok bool) {
-	if s == "" || s[0] == '"' || s[0] == '\'' || s[0] == '#' {
+	if s == "" || s[0] == '#' {
+		return "", "", false
+	}
+	if s[0] == '"' || s[0] == '\'' {
+		k, tail, parsed := parseYAMLQuotedScalarPrefix(s)
+		if !parsed || k == "" {
+			return "", "", false
+		}
+		j := 0
+		for j < len(tail) && (tail[j] == ' ' || tail[j] == '\t') {
+			j++
+		}
+		if j < len(tail) && tail[j] == ':' && (j+1 == len(tail) || tail[j+1] == ' ' || tail[j+1] == '\t') {
+			return k, strings.TrimSpace(tail[j+1:]), true
+		}
 		return "", "", false
 	}
 	for i := 0; i < len(s); i++ {
+		if s[i] == '#' && i > 0 && (s[i-1] == ' ' || s[i-1] == '\t') {
+			break
+		}
 		if s[i] == ':' && i > 0 && (i+1 == len(s) || s[i+1] == ' ' || s[i+1] == '\t') {
 			key = strings.TrimSpace(s[:i])
 			if key == "" {
@@ -571,23 +642,41 @@ func leadingSpaces(line string) int {
 }
 
 func isYAMLMapKey(trimmed, key string) bool {
-	if !strings.HasPrefix(trimmed, key+":") {
-		return false
-	}
-	rest := strings.TrimSpace(trimmed[len(key)+1:])
-	return rest == "" || strings.HasPrefix(rest, "#")
+	k, rest, ok := splitYAMLKeyValue(trimmed)
+	return ok && k == key && (rest == "" || strings.HasPrefix(rest, "#"))
 }
 
-func unquoteYAMLScalar(raw string) (string, bool) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || strings.HasPrefix(raw, "#") {
-		return "", false
+func stripYAMLInlineComment(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "#") {
+		return ""
 	}
-	if raw[0] == '"' {
+	for i := 0; i < len(s); i++ {
+		if s[i] == '#' && i > 0 && (s[i-1] == ' ' || s[i-1] == '\t') {
+			return strings.TrimSpace(s[:i])
+		}
+	}
+	return s
+}
+
+func isEmptyYAMLMapValue(rawVal string) bool {
+	if strings.HasPrefix(rawVal, "{}") {
+		tail := strings.TrimSpace(rawVal[2:])
+		return tail == "" || strings.HasPrefix(tail, "#")
+	}
+	v := stripYAMLInlineComment(rawVal)
+	return v == "~" || strings.EqualFold(v, "null")
+}
+
+func parseYAMLQuotedScalarPrefix(s string) (val, tail string, ok bool) {
+	if len(s) == 0 {
+		return "", "", false
+	}
+	if s[0] == '"' {
 		var b strings.Builder
 		escaped := false
-		for i := 1; i < len(raw); i++ {
-			ch := raw[i]
+		for i := 1; i < len(s); i++ {
+			ch := s[i]
 			if escaped {
 				switch ch {
 				case '\\', '"':
@@ -610,43 +699,48 @@ func unquoteYAMLScalar(raw string) (string, bool) {
 				continue
 			}
 			if ch == '"' {
-				tail := strings.TrimSpace(raw[i+1:])
-				if tail != "" && !strings.HasPrefix(tail, "#") {
-					return "", false
-				}
-				return b.String(), true
+				return b.String(), s[i+1:], true
 			}
 			b.WriteByte(ch)
 		}
-		return "", false
+		return "", "", false
 	}
-	if raw[0] == '\'' {
+	if s[0] == '\'' {
 		var b strings.Builder
-		for i := 1; i < len(raw); i++ {
-			ch := raw[i]
+		for i := 1; i < len(s); i++ {
+			ch := s[i]
 			if ch == '\'' {
-				if i+1 < len(raw) && raw[i+1] == '\'' {
+				if i+1 < len(s) && s[i+1] == '\'' {
 					b.WriteByte('\'')
 					i++
 					continue
 				}
-				tail := strings.TrimSpace(raw[i+1:])
-				if tail != "" && !strings.HasPrefix(tail, "#") {
-					return "", false
-				}
-				return b.String(), true
+				return b.String(), s[i+1:], true
 			}
 			b.WriteByte(ch)
 		}
+		return "", "", false
+	}
+	return "", "", false
+}
+
+func unquoteYAMLScalar(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.HasPrefix(raw, "#") {
 		return "", false
 	}
-	for i := 0; i < len(raw); i++ {
-		if raw[i] == '#' && i > 0 && (raw[i-1] == ' ' || raw[i-1] == '\t') {
-			raw = raw[:i]
-			break
+	if raw[0] == '"' || raw[0] == '\'' {
+		val, tail, ok := parseYAMLQuotedScalarPrefix(raw)
+		if !ok {
+			return "", false
 		}
+		tail = strings.TrimSpace(tail)
+		if tail != "" && !strings.HasPrefix(tail, "#") {
+			return "", false
+		}
+		return val, true
 	}
-	val := strings.TrimSpace(raw)
+	val := stripYAMLInlineComment(raw)
 	if val == "" {
 		return "", false
 	}
@@ -1035,7 +1129,16 @@ func DiagnoseGatewayMounts(root, home, slug string) GatewayMountsDiagnosis {
 		composeExists bool
 		composeMounts []GatewayVolumeMount
 	)
-	if body, err := os.ReadFile(composePath); err == nil {
+	body, err := os.ReadFile(composePath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return GatewayMountsDiagnosis{
+				Severity: "ERROR",
+				Message:  fmt.Sprintf("cannot read %s: %v", composePath, err),
+				Guidance: fmt.Sprintf("fix permissions or restore %s and run ai-specs gateway up --recreate", composePath),
+			}
+		}
+	} else {
 		composeExists = true
 		var parseErr error
 		composeMounts, parseErr = ParseComposeAppVolumes(string(body))
@@ -1168,6 +1271,12 @@ func DiagnoseGatewayMounts(root, home, slug string) GatewayMountsDiagnosis {
 			Severity: "WARN",
 			Message:  mountErr.Error(),
 			Guidance: "fix CANONICAL_VAULT_PATH or the managed CLI artifact and run ai-specs gateway up",
+		}
+	} else if len(combined) > 0 {
+		return GatewayMountsDiagnosis{
+			Severity: "WARN",
+			Message:  fmt.Sprintf("compose %s is missing while %d configured mount(s) are expected", composePath, len(combined)),
+			Guidance: "run ai-specs gateway up --recreate",
 		}
 	}
 
