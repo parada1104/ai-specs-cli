@@ -807,3 +807,44 @@ func TestParseEventShellHeredocExec(t *testing.T) {
 		})
 	}
 }
+
+func TestParseEventAttachedOutputRedirects(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+	}{
+		{"tee >", `tee>/dev/null README.md`, []string{"README.md"}},
+		{"tee >>", `tee>>/dev/null README.md`, []string{"README.md"}},
+		{"tee >|", `tee>|/dev/null README.md`, []string{"README.md"}},
+		{"tee &>", `tee&>/dev/null README.md`, []string{"README.md"}},
+		{"tee &>>", `tee&>>/dev/null README.md`, []string{"README.md"}},
+		{"tee >&2", `tee>&2 README.md`, []string{"README.md"}},
+		{"cp arg >", `cp src README.md>/dev/null`, []string{"README.md"}},
+		{"bash > heredoc", "bash>/dev/null <<EOF\ncp src README.md\nEOF", []string{"README.md"}},
+		{"2>/dev/null cp", `2>/dev/null cp src README.md`, []string{"README.md"}},
+		{"echo '&'>README.md", `echo '&'>README.md`, []string{"README.md"}},
+		{"echo \"2\">/dev/null", `echo "2">/dev/null`, nil},
+		{"'tee>/dev/null' README.md", `'tee>/dev/null' README.md`, nil},
+		{"echo 'tee>/dev/null' README.md", `echo 'tee>/dev/null' README.md`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}

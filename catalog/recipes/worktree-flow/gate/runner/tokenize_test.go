@@ -130,3 +130,40 @@ func TestSplitUnquotedLessAndHeredocs(t *testing.T) {
 		})
 	}
 }
+
+func TestSplitShellSegmentsAttachedOutputRedirects(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"tee >", `tee>/dev/null README.md`, []string{"tee", ">/dev/null", "README.md"}},
+		{"tee >>", `tee>>/dev/null README.md`, []string{"tee", ">>/dev/null", "README.md"}},
+		{"tee >|", `tee>|/dev/null README.md`, []string{"tee", ">|/dev/null", "README.md"}},
+		{"tee &>", `tee&>/dev/null README.md`, []string{"tee", "&>/dev/null", "README.md"}},
+		{"tee &>>", `tee&>>/dev/null README.md`, []string{"tee", "&>>/dev/null", "README.md"}},
+		{"tee >&2", `tee>&2 README.md`, []string{"tee", ">&2", "README.md"}},
+		{"cp arg >", `cp src README.md>/dev/null`, []string{"cp", "src", "README.md", ">/dev/null"}},
+		{"fd 2>", `2>/dev/null`, []string{"2>/dev/null"}},
+		{"quoted digit before >", `'2'>/dev/null`, []string{"2", ">/dev/null"}},
+		{"quoted digit before <", `'0'<entrada`, []string{"0", "<entrada"}},
+		{"quoted amp before >", `'&'>README.md`, []string{"&", ">README.md"}},
+		{"fd 3<>", `3<>file`, []string{"3<>file"}},
+		{"quoted tee>/dev/null", `'tee>/dev/null' README.md`, []string{"tee>/dev/null", "README.md"}},
+		{"chained 2>out>err", `2>out>err tee README.md`, []string{"2>out", ">err", "tee", "README.md"}},
+		{"quoted prefix foo'bar'>out", `foo'bar'>out`, []string{"foobar", ">out"}},
+		{"quoted prefix foo'bar'>|out", `foo'bar'>|out`, []string{"foobar", ">|out"}},
+		{"chained a>b>c", `a>b>c`, []string{"a", ">b", ">c"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, ok := splitShellSegments(tc.in)
+			if !ok || len(s) < 1 {
+				t.Fatalf("splitShellSegments(%q) = %+v, ok=%v", tc.in, s, ok)
+			}
+			if !equalStrings(s[0].strs, tc.want) {
+				t.Fatalf("splitShellSegments(%q) strs = %#v, want %#v", tc.in, s[0].strs, tc.want)
+			}
+		})
+	}
+}

@@ -304,3 +304,50 @@ func TestExtractLeadingRedirections(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractAttachedOutputRedirects(t *testing.T) {
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+	}{
+		{"tee >", `tee>/dev/null README.md`, []string{"README.md"}},
+		{"tee >>", `tee>>/dev/null README.md`, []string{"README.md"}},
+		{"tee >|", `tee>|/dev/null README.md`, []string{"README.md"}},
+		{"tee &>", `tee&>/dev/null README.md`, []string{"README.md"}},
+		{"tee &>>", `tee&>>/dev/null README.md`, []string{"README.md"}},
+		{"tee >&2", `tee>&2 README.md`, []string{"README.md"}},
+		{"cp >", `cp>/dev/null src README.md`, []string{"README.md"}},
+		{"cp trailing arg >", `cp src README.md>/dev/null`, []string{"README.md"}},
+		{"mv trailing arg >", `mv src README.md>/dev/null`, []string{"README.md"}},
+		{"sed -i trailing arg >", `sed -i 's/a/b/' README.md>/dev/null`, []string{"README.md"}},
+		{"bash > heredoc", "bash>/dev/null <<EOF\ncp src README.md\nEOF", []string{"README.md"}},
+		{"fd 2> cp", `2>/dev/null cp src README.md`, []string{"README.md"}},
+		{"fd 2>&1", `2>&1`, nil},
+		{"fd 3<> tee", `3<>file tee README.md`, []string{"file", "README.md"}},
+		{"fd 0< tee", `0<entrada tee README.md`, []string{"README.md"}},
+		{"quoted 0< tee ignored", `'0'<entrada tee README.md`, nil},
+		{"quoted 2> cp ignored", `'2'>/dev/null cp src README.md`, nil},
+		{"fd 2>out>err tee", `2>out>err tee README.md`, []string{"out", "err", "README.md"}},
+		{"echo quoted amp >", `echo '&'>README.md`, []string{"README.md"}},
+		{"quoted tee>/dev/null", `'tee>/dev/null' README.md`, nil},
+		{"echo quoted tee>/dev/null", `echo 'tee>/dev/null' README.md`, nil},
+		{"echo quoted 2 >", `echo "2">/dev/null`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        t.TempDir(),
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, t.TempDir())
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("ParseEvent(%q) candidates = %#v, want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}

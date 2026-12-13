@@ -422,6 +422,9 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 				continue
 			}
 			if i+1 < len(input) && input[i+1] == '>' {
+				if started {
+					flushTok(i)
+				}
 				current = append(current, c)
 				markStart(i)
 				continue
@@ -437,7 +440,7 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 			}
 			continue
 		}
-		if c == '<' && started && !isAllDigits(string(current)) {
+		if c == '<' && started && !(!sawQuote && isAllDigits(string(current))) {
 			flushTok(i)
 		}
 		if c == '<' && i+1 < len(input) && input[i+1] == '<' {
@@ -471,6 +474,15 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 			continue
 		}
 		if c == '>' {
+			if started {
+				keepAttached := (!sawQuote && (isAllDigits(string(current)) || string(current) == "&")) ||
+					(len(unquotedRedirs) > 0 && unquotedRedirs[len(unquotedRedirs)-1] == len(current)-1) ||
+					(len(unquotedLess) > 0 && unquotedLess[len(unquotedLess)-1] == len(current)-1 &&
+						!(len(unquotedLess) >= 2 && unquotedLess[len(unquotedLess)-2] == len(current)-2))
+				if !keepAttached {
+					flushTok(i)
+				}
+			}
 			unquotedRedirs = append(unquotedRedirs, len(current))
 		} else if c == '<' {
 			unquotedLess = append(unquotedLess, len(current))

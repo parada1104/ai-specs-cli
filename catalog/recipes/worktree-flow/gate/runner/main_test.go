@@ -652,3 +652,39 @@ func TestRunLeadingRedirectionsAndShellHeredocVerdicts(t *testing.T) {
 		})
 	}
 }
+
+func TestRunAttachedOutputRedirectsVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		{"tee > blocks", `tee>/dev/null README.md`, 2},
+		{"tee >> blocks", `tee>>/dev/null README.md`, 2},
+		{"tee >| blocks", `tee>|/dev/null README.md`, 2},
+		{"tee &> blocks", `tee&>/dev/null README.md`, 2},
+		{"tee &>> blocks", `tee&>>/dev/null README.md`, 2},
+		{"tee >&2 blocks", `tee>&2 README.md`, 2},
+		{"cp > blocks", `cp>/dev/null src README.md`, 2},
+		{"cp trailing arg > blocks", `cp src README.md>/dev/null`, 2},
+		{"mv trailing arg > blocks", `mv src README.md>/dev/null`, 2},
+		{"sed -i trailing arg > blocks", `sed -i 's/a/b/' README.md>/dev/null`, 2},
+		{"bash > heredoc blocks", "bash>/dev/null <<EOF\ncp src README.md\nEOF", 2},
+		{"fd 2> cp blocks", `2>/dev/null cp src README.md`, 2},
+		{"echo '&'>README.md blocks", `echo '&'>README.md`, 2},
+		{"quoted tee>/dev/null allows", `'tee>/dev/null' README.md`, 0},
+		{"echo quoted tee>/dev/null allows", `echo 'tee>/dev/null' README.md`, 0},
+		{"echo quoted 2 >/dev/null allows", `echo "2">/dev/null`, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}
