@@ -236,9 +236,12 @@ requires `## Log` with `L1`; light keeps it optional.
   high_risk_paths` of `ai-specs/ai-specs.toml` — an opt-in array of path patterns
   read by the CLI and deliberately not declared in the recipe schema, so write it
   by hand; a trailing `/**` covers a prefix and anything else matches the whole
-  path. In `openspec` the exit is a plan (tier light); in `odd` it is a commit in
-  the range carrying a `Risk: item N (<reason>)` trailer, N in 1..6, which a bare
-  `Risk: none` does not satisfy. The six items, in order: 1 data or irreversible
+  path. In `openspec` the exit is a plan (tier light), enforced at both the write
+  gate and the pre-merge guardian; in `odd` it is a commit in the range carrying
+  a `Risk: item N (<reason>)` trailer, N in 1..6, which a bare `Risk: none` does
+  not satisfy — the write gate never blocks a pending write before a commit can
+  exist, and enforces `Risk:` once a high-risk edit is committed (as does
+  `gates premerge`). The six items, in order: 1 data or irreversible
   effects that cannot be rebuilt (migrations, rewriting or deleting stored data,
   format changes, writing stored data without validation); 2 security (auth,
   permissions, credentials, secrets, guards, sandbox); 3 contracts others

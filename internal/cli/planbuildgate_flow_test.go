@@ -121,20 +121,37 @@ func TestPlanBuildGateWriteFlow(t *testing.T) {
 		}
 	})
 
-	t.Run("R2 grades a canonical spec write that carries its delta", func(t *testing.T) {
+	t.Run("R2 allows first edit to high-risk path on fresh ODD branch without commits, and premerge still enforces Risk trailer", func(t *testing.T) {
 		repo := t.TempDir()
 		flowGit(t, repo, "init", "-b", "main")
 		flowGit(t, repo, "config", "user.email", "flow@example.invalid")
 		flowGit(t, repo, "config", "user.name", "flow")
 		flowWrite(t, repo, "ai-specs/ai-specs.toml",
-			"[recipes.plan-build-flow.config]\nmode = \"odd\"\nhigh_risk_paths = [\"odd/specs/**\"]\n")
+			"[recipes.plan-build-flow.config]\nmode = \"odd\"\nhigh_risk_paths = [\"docs/**\"]\n")
 		flowGit(t, repo, "add", "-A")
 		flowGit(t, repo, "commit", "-m", "base")
 		flowGit(t, repo, "checkout", "-b", "feat/thing")
-		flowWrite(t, repo, "odd/changes/thing/specs/cap/spec.md", "# spec\n")
-		stdout, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "odd/specs/cap/spec.md"), "plan-build-gate")
-		if code != 2 || stdout != "" || !strings.Contains(stderr, "R2:") || !strings.Contains(stderr, "odd/specs/cap/spec.md") {
-			t.Fatalf("gate = (%d, %q, %q), want exit 2 naming R2 and the pending target", code, stdout, stderr)
+
+		// Pre-tool-use write gate must NOT deadlock before a commit can exist.
+		stdout, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "docs/deploy.md"), "plan-build-gate")
+		if code != 0 || stdout != "" || stderr != "" {
+			t.Fatalf("plan-build-gate on first high-risk edit = (%d, %q, %q), want silent allow", code, stdout, stderr)
+		}
+
+		// Commit the high-risk edit WITHOUT a Risk: trailer -> premerge must still block (R-b).
+		flowWrite(t, repo, "docs/deploy.md", "# deploy\n")
+		flowGit(t, repo, "add", "-A")
+		flowGit(t, repo, "commit", "-m", "docs: deploy")
+		_, stderr, code = flowRun(t, bin, repo, "", "gates", "premerge", "--change", "thing", "--root", repo, "--base", "main")
+		if code == 0 || !strings.Contains(stderr, "R-b:") {
+			t.Fatalf("gates premerge without Risk trailer = (%d, %q), want block naming R-b", code, stderr)
+		}
+
+		// Commit with a valid Risk: trailer -> premerge passes.
+		flowGit(t, repo, "commit", "--allow-empty", "-m", "chore: record risk", "-m", "Risk: item 5 (deploy runbook)")
+		stdout, stderr, code = flowRun(t, bin, repo, "", "gates", "premerge", "--change", "thing", "--root", repo, "--base", "main")
+		if code != 0 {
+			t.Fatalf("gates premerge with Risk trailer = (%d, %q, %q), want exit 0", code, stdout, stderr)
 		}
 	})
 
@@ -197,7 +214,7 @@ func TestPlanBuildGateDoesNotGradeAWorkstreamWithACanonicalSpecEdit(t *testing.T
 }
 
 // R2 is independent of the production scope: a declared high-risk target is graded
-// wherever it lives.
+// wherever it lives (in openspec before a plan exists; in odd once committed without Risk:).
 func TestPlanBuildGateGradesADeclaredHighRiskTargetOutsideProduction(t *testing.T) {
 	bin, _ := smokeSetup(t)
 	repo := t.TempDir()
@@ -205,15 +222,11 @@ func TestPlanBuildGateGradesADeclaredHighRiskTargetOutsideProduction(t *testing.
 	flowGit(t, repo, "config", "user.email", "flow@example.invalid")
 	flowGit(t, repo, "config", "user.name", "flow")
 	flowWrite(t, repo, "ai-specs/ai-specs.toml", "[recipes.plan-build-flow]\nenabled = true\n\n"+
-		"[recipes.plan-build-flow.config]\nmode = \"odd\"\nhigh_risk_paths = [\"docs/**\"]\n")
+		"[recipes.plan-build-flow.config]\nmode = \"openspec\"\nhigh_risk_paths = [\"docs/**\"]\n")
 	flowWrite(t, repo, "README.md", "x\n")
 	flowGit(t, repo, "add", "-A")
 	flowGit(t, repo, "commit", "-m", "base")
 	flowGit(t, repo, "checkout", "-b", "feat/thing")
-	flowWrite(t, repo, "odd/tasks/thing.md", "## Specs\n\n- **S1** — x\n\n## Tasks\n\n- T1 — y\n\n"+
-		"## Verification\n\n| Spec | Evidence |\n| --- | --- |\n| S1 | fixture |\n")
-	flowGit(t, repo, "add", "-A")
-	flowGit(t, repo, "commit", "-m", "plan")
 
 	_, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "docs/deploy.md"), "plan-build-gate")
 	if code != 2 || !strings.Contains(stderr, "R2") || !strings.Contains(stderr, "docs/deploy.md") {
@@ -222,7 +235,7 @@ func TestPlanBuildGateGradesADeclaredHighRiskTargetOutsideProduction(t *testing.
 }
 
 // R2 survives the S16 exemption: a workstream that writes a declared high-risk
-// path still owes its evidence.
+// path still owes its evidence in openspec mode.
 func TestPlanBuildGateGradesADeclaredHighRiskTargetInAWorkstream(t *testing.T) {
 	bin, _ := smokeSetup(t)
 	repo := t.TempDir()
@@ -230,7 +243,7 @@ func TestPlanBuildGateGradesADeclaredHighRiskTargetInAWorkstream(t *testing.T) {
 	flowGit(t, repo, "config", "user.email", "flow@example.invalid")
 	flowGit(t, repo, "config", "user.name", "flow")
 	flowWrite(t, repo, "ai-specs/ai-specs.toml", "[recipes.plan-build-flow]\nenabled = true\n\n"+
-		"[recipes.plan-build-flow.config]\nmode = \"odd\"\nhigh_risk_paths = [\"docs/**\"]\n")
+		"[recipes.plan-build-flow.config]\nmode = \"openspec\"\nhigh_risk_paths = [\"docs/**\"]\n")
 	flowWrite(t, repo, "README.md", "x\n")
 	flowGit(t, repo, "add", "-A")
 	flowGit(t, repo, "commit", "-m", "base")
@@ -259,7 +272,8 @@ func TestPlanBuildGateExplainsANonGradedWrite(t *testing.T) {
 }
 
 // R2 grades a declared high-risk path anywhere it lives, including inside the odd
-// tree, where only the planning folders are exempt.
+// tree, where only the planning folders are exempt. In odd mode, the first pending
+// write is allowed without deadlocking, and once committed without Risk: it blocks.
 func TestPlanBuildGateGradesADeclaredHighRiskPathInTheOddTree(t *testing.T) {
 	bin, _ := smokeSetup(t)
 	repo := t.TempDir()
@@ -272,9 +286,19 @@ func TestPlanBuildGateGradesADeclaredHighRiskPathInTheOddTree(t *testing.T) {
 	flowGit(t, repo, "commit", "-m", "base")
 	flowGit(t, repo, "checkout", "-b", "feat/thing")
 
-	_, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "odd/tools/deploy.sh"), "plan-build-gate")
+	stdout, stderr, code := flowRun(t, bin, repo, flowEvent(repo, "odd/tools/deploy.sh"), "plan-build-gate")
+	if code != 0 || stdout != "" || stderr != "" {
+		t.Fatalf("first pending write = (%d, %q, %q), want silent allow", code, stdout, stderr)
+	}
+
+	flowWrite(t, repo, "odd/tasks/thing.md", "## Specs\n\n- **S1** — x\n\n## Tasks\n\n- T1 — y\n")
+	flowWrite(t, repo, "odd/tools/deploy.sh", "#!/bin/sh\n")
+	flowGit(t, repo, "add", "-A")
+	flowGit(t, repo, "commit", "-m", "chore: add deploy script")
+
+	_, stderr, code = flowRun(t, bin, repo, flowEvent(repo, "src/app.go"), "plan-build-gate")
 	if code != 2 || !strings.Contains(stderr, "R2") || !strings.Contains(stderr, "odd/tools/deploy.sh") {
-		t.Fatalf("gate = (%d, %q), want exit 2 naming R2 and the pending target", code, stderr)
+		t.Fatalf("gate after commit without Risk = (%d, %q), want exit 2 naming R2 and odd/tools/deploy.sh", code, stderr)
 	}
 }
 

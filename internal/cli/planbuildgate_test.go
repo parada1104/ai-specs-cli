@@ -600,3 +600,18 @@ func TestPlanBuildGateIgnoresAStoredCeremonyValue(t *testing.T) {
 		t.Fatalf("stored declaration = (%d, %q, %q), want silence", code, stdout, stderr)
 	}
 }
+
+// In headless/non-TTY environments, planBuildGateAsk must check isTTY(stdin, stdout)
+// before attempting to open /dev/tty so it never hangs in TUI/subprocess hosts.
+func TestPlanBuildGateAskHeadlessNonTTYBlocksWithoutOpeningDevTTY(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, false)
+	t.Setenv("TRACKER_LEDGER_MODE", "ask")
+	code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go"))
+	if code != 2 || stdout != "" {
+		t.Fatalf("ask headless = (%d, %q, %q), want exit 2 and empty stdout", code, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "no terminal is available; no opt-out was recorded; blocking") {
+		t.Fatalf("stderr = %q, want non-TTY blocking message", stderr)
+	}
+}

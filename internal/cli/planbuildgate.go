@@ -66,7 +66,10 @@ plan and no delta = none, either one = light, both = standard); odd mode derives
 no tier and never reads the plan. In both modes it refuses only when an
 objective refutation is proven: R1 a canonical spec (odd/specs/ or
 openspec/specs/) written without its delta, R2 a project-declared high-risk path
-without the evidence the project requires. Every refusal names the rule,
+without the evidence the project requires (in openspec, a committed plan; in odd,
+a Risk: item N (<reason>) commit trailer once a high-risk edit is committed, so
+the first write on a branch is never deadlocked before a commit can exist). Every
+refusal names the rule,
 the fact and the exits. No plan, declaration or authorization is required for a
 production write in any mode, and a worktree with no artifact and no product
 change is nothing to grade.
@@ -74,7 +77,9 @@ change is nothing to grade.
 Planning artifacts — openspec/changes/**, odd/changes/** and the plan documents
 under odd/tasks/** — are never graded, and neither is agent configuration, so a
 high-risk pattern that matches only a planning path has no effect. Every other
-write under odd/ is graded, and R2 grades the pending target wherever it lives.
+write under odd/ is graded; in openspec, R2 grades the pending target wherever
+it lives, and in odd it enforces the Risk: trailer once a high-risk edit is
+committed.
 
 Product work is every graded path outside the planning trees odd/ and openspec/,
 minus the project's own exclusions: [recipes.plan-build-flow.config]
@@ -180,7 +185,7 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	}
 	// Work-start fires before the first production write, and its block keeps
 	// precedence over the refutations below.
-	if facts.Production && !planBuildGateGradeLedger(repoRoot, stderr) {
+	if facts.Production && !planBuildGateGradeLedger(repoRoot, stdin, stdout, stderr) {
 		return 2
 	}
 	for _, blocker := range verdict.Blockers {
@@ -254,7 +259,7 @@ func planBuildGateRel(root, abs string) string {
 // decision as the shell host; a missing verdict allows, as the host's empty
 // output did. No mode flag is forwarded: Go resolves env, the witness-bound
 // recipe config and the warn default.
-func planBuildGateGradeLedger(repoRoot string, stderr io.Writer) bool {
+func planBuildGateGradeLedger(repoRoot string, stdin io.Reader, stdout, stderr io.Writer) bool {
 	var out bytes.Buffer
 	rc := runner.Run(planBuildGateLedgerArgs(repoRoot), strings.NewReader(""), &out, io.Discard, "unknown")
 	verdict := out.String()
@@ -280,7 +285,7 @@ func planBuildGateGradeLedger(repoRoot string, stderr io.Writer) bool {
 		return true
 	}
 	if decision == "ask" {
-		return planBuildGateAsk(repoRoot, verdict, stderr)
+		return planBuildGateAsk(repoRoot, verdict, stdin, stdout, stderr)
 	}
 	if active == "1" && decision != "allow" {
 		fmt.Fprintf(stderr, "%s: %s at %s — %s\n",
@@ -298,12 +303,17 @@ func planBuildGateLedgerArgs(repoRoot string) []string {
 // planBuildGateAsk offers the human opt-out for an ask verdict. Unlike the
 // Tracker gate this host blocks: no terminal, a refused answer or a failed
 // record all refuse the write.
-func planBuildGateAsk(repoRoot, verdict string, stderr io.Writer) bool {
+func planBuildGateAsk(repoRoot, verdict string, stdin io.Reader, stdout, stderr io.Writer) bool {
 	for _, side := range []string{"local", "remote", "code", "git"} {
 		value := planBuildGateField(verdict, "prompt.evidence."+side)
 		fmt.Fprintf(stderr, "  %s: %s\n", side, planBuildGateOr(value, "(unavailable)"))
 	}
 	fmt.Fprintf(stderr, "  choices: %s\n", planBuildGateField(verdict, "prompt.choices"))
+	if !isTTY(stdin, stdout) {
+		fmt.Fprintf(stderr, "%s: %s needs a decision but no terminal is available; "+
+			"no opt-out was recorded; blocking.\n", planBuildGateName, planBuildGateCheckpoint)
+		return false
+	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %s needs a decision but no terminal is available; "+

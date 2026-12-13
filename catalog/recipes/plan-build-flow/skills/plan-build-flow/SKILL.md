@@ -548,7 +548,7 @@ with the change folder.
 
 The CLI cannot prove a small task, so a change with no folder and no archive
 is a valid declaration that passes, in `odd` without ever reading its plan. Only a contradiction of the diff
-refutes it, graded at the pre-merge guardian and in CI, never at the gate:
+refutes it, graded at the pre-merge guardian and (for R1 and R2) at the write gate:
 
 - **R-a** — the branch changes `odd/specs/**` or `openspec/specs/**` and the
   change carries no delta, active or archived. That is a promotion bypass.
@@ -565,9 +565,12 @@ refutes it, graded at the pre-merge guardian and in CI, never at the gate:
   match. The key is not declared in the recipe schema, so write it by hand; a
   project that declares nothing is never refused by R-b. The response is
   per-mode: in `openspec` the change must carry a plan (tier light), because the
-  plan is where the verification evidence lives; in `odd` one commit of the
+  plan is where the verification evidence lives (enforced at both the write gate
+  and the pre-merge guardian); in `odd` one commit of the
   range must carry a `Risk: item N (<reason>)` trailer, N in 1..6 — a bare
-  `Risk: none` does not satisfy it. The six items are: 1 data or irreversible
+  `Risk: none` does not satisfy it — and the write gate never blocks a pending
+  write before a commit can exist, enforcing `Risk:` once a high-risk edit is
+  committed (and at `gates premerge`). The six items are: 1 data or irreversible
   effects that cannot be rebuilt (migrations, rewriting or deleting stored data,
   format changes, writing stored data without validation); 2 security (auth,
   permissions, credentials, secrets, guards, sandbox); 3 contracts others
