@@ -235,7 +235,7 @@ func open(key, raw []byte) (map[string]string, error) {
 	}
 	values := map[string]string{}
 	if err := json.Unmarshal(plain, &values); err != nil {
-		return nil, fmt.Errorf("credentials: decrypted store is not valid: %w", err)
+		return nil, errors.New("credentials: decrypted store is not valid JSON") // never wrap: the parser error may quote a value
 	}
 	return values, nil
 }

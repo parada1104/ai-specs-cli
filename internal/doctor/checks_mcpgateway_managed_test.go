@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ai-specs.dev/ai-specs/internal/credentials"
 	"ai-specs.dev/ai-specs/internal/sync"
 )
 
@@ -65,14 +66,14 @@ func TestGatewayManagedDoctor(t *testing.T) {
 		{"disabled", "[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nmode = 'managed'\n", "", nil},
 		{"endpoint mode", "[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\n", "", nil},
 		{"missing credentials", "", "", []Check{{WARN, "gateway-managed",
-			"mcp-gateway managed mode needs METAMCP_ADMIN_EMAIL and METAMCP_ADMIN_PASSWORD in ai-specs.env",
-			"run ai-specs gateway up to create the session and store it in ai-specs.env (never the manifest)"}}},
+			"mcp-gateway managed mode needs METAMCP_ADMIN_EMAIL and METAMCP_ADMIN_PASSWORD in the global credentials store (ai-specs credentials set)",
+			"run ai-specs credentials set METAMCP_ADMIN_EMAIL and ai-specs credentials set METAMCP_ADMIN_PASSWORD, then ai-specs gateway up to bootstrap the administrator and write the endpoint API key to ai-specs.env (never the manifest)"}}},
 		{"unreachable", "", creds, []Check{{WARN, "gateway-managed",
 			"mcp-gateway managed mode cannot reach the MetaMCP gateway at http://127.0.0.1:1",
 			"run ai-specs gateway up (or start it where it runs and fix [recipes.mcp-gateway.config] url), then ai-specs sync"}}},
 		{"rejected credentials", "", creds, []Check{{WARN, "gateway-managed",
 			"mcp-gateway managed mode could not open a session on the MetaMCP gateway",
-			"check that METAMCP_ADMIN_EMAIL and METAMCP_ADMIN_PASSWORD in ai-specs.env are an existing MetaMCP account"}}},
+			"check that METAMCP_ADMIN_EMAIL and METAMCP_ADMIN_PASSWORD in the global credentials store are an existing MetaMCP account"}}},
 		{"missing endpoint", "", creds, []Check{{WARN, "gateway-managed",
 			"mcp-gateway managed mode has no endpoint my-app in the gateway yet",
 			"run ai-specs sync to reconcile the project namespace and endpoint"}}},
@@ -132,6 +133,28 @@ func TestGatewayManagedDoctorInvalidRuntime(t *testing.T) {
 	assertChecks(t, d, []Check{{Severity: ERROR, Name: "gateway-managed",
 		Message:  `mcp-gateway: unknown runtime "cloud" (valid: local, container, remote)`,
 		Guidance: "fix [recipes.mcp-gateway.config] in ai-specs/ai-specs.toml"}})
+}
+
+// Admin credentials may live only in the global store: doctor resolves them through
+// sync.GatewayEnvValue (process env > ai-specs.env > credentials) and treats them as present.
+func TestGatewayManagedDoctorAdminFromGlobalStoreOnly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("AI_SPECS_HOME", home)
+	store := credentials.Store{Dir: filepath.Join(home, "credentials")}
+	if err := store.Set("METAMCP_ADMIN_EMAIL", "admin@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set("METAMCP_ADMIN_PASSWORD", "s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"METAMCP_ADMIN_EMAIL", "METAMCP_ADMIN_PASSWORD"} {
+		t.Setenv(key, "")
+	}
+	root := t.TempDir()
+	writeManifest(t, root, managedManifestFor(gatewayServer(t, false, []string{"my-app"}).URL))
+	d := New(root, t.TempDir())
+	d.checkGatewayManaged()
+	assertChecks(t, d, []Check{{OK, "gateway-managed", "MetaMCP endpoint my-app is registered", ""}})
 }
 
 func TestGatewayMountsDoctorDetectsCollisionsAndMismatches(t *testing.T) {

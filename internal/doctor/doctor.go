@@ -109,6 +109,7 @@ func (d *Doctor) Run() int {
 	d.checkGatewayAuthEnv()
 	d.checkGatewayManaged()
 	d.checkGatewayMounts()
+	d.checkCredentials()
 	d.checkWorktreeGate()
 	d.checkRepoTopology()
 	d.checkArtifactScope()

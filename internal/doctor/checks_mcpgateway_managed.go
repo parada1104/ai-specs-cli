@@ -23,8 +23,8 @@ func (d *Doctor) checkGatewayManaged() {
 	password := sync.GatewayEnvValue(d.Root, cfg.PasswordEnv)
 	if email == "" || password == "" {
 		d.add(WARN, "gateway-managed",
-			"mcp-gateway managed mode needs "+cfg.EmailEnv+" and "+cfg.PasswordEnv+" in ai-specs.env",
-			"run ai-specs gateway up to create the session and store it in ai-specs.env (never the manifest)")
+			"mcp-gateway managed mode needs "+cfg.EmailEnv+" and "+cfg.PasswordEnv+" in the global credentials store (ai-specs credentials set)",
+			"run ai-specs credentials set "+cfg.EmailEnv+" and ai-specs credentials set "+cfg.PasswordEnv+", then ai-specs gateway up to bootstrap the administrator and write the endpoint API key to ai-specs.env (never the manifest)")
 		return
 	}
 	if !sync.GatewayReachable(cfg.Base) {
@@ -38,7 +38,7 @@ func (d *Doctor) checkGatewayManaged() {
 	case signInErr != nil:
 		d.add(WARN, "gateway-managed",
 			"mcp-gateway managed mode could not open a session on the MetaMCP gateway",
-			"check that "+cfg.EmailEnv+" and "+cfg.PasswordEnv+" in ai-specs.env are an existing MetaMCP account")
+			"check that "+cfg.EmailEnv+" and "+cfg.PasswordEnv+" in the global credentials store are an existing MetaMCP account")
 	case callErr != nil:
 		d.add(WARN, "gateway-managed",
 			"mcp-gateway managed mode could not read the gateway endpoints",
