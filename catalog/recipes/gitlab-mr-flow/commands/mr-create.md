@@ -60,7 +60,18 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
 
    ```bash
    # Runtime Preflight: Account Match (GitLab)
-   EXPECTED_OWNER="{config.expected_owner}"
+   ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+   TOML_FILE="$ROOT/ai-specs/ai-specs.toml"
+   [ -f "$TOML_FILE" ] || TOML_FILE="$ROOT/ai-specs.toml"
+   EXPECTED_OWNER=""
+   if [ -f "$TOML_FILE" ]; then
+     EXPECTED_OWNER=$(awk '
+       /^[[:space:]]*\[/ { s = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); in_sec = (s == "[recipes.gitlab-mr-flow.config]"); next }
+       in_sec && /^[[:space:]]*expected_owner[[:space:]]*=/ {
+         v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v); gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
+       }
+     ' "$TOML_FILE")
+   fi
    if [ -n "$EXPECTED_OWNER" ]; then
      # glab has no "Active account" marker: only trust the result when the
      # status lists exactly one login, otherwise leave it empty so the
@@ -75,7 +86,7 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
      if [ "$ACTIVE" != "$EXPECTED_OWNER" ]; then
        echo "**Blocker**: active glab account is '$ACTIVE'; expected '$EXPECTED_OWNER'."
        echo "glab has no 'auth switch'. Run: glab auth login   (or export GLAB_TOKEN=<token>)."
-       return 1
+       exit 1
      fi
    fi
    ```
@@ -97,7 +108,9 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
 7. Resolve the GitLab remote and push the feature branch explicitly:
 
    ```bash
-   REMOTE=$(git remote | grep -E '^(origin|gitlab|upstream)$' | head -1 || echo "origin")
+   REMOTE=$(git remote | grep -E '^(origin|gitlab|upstream)$' | head -1)
+   [ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+   [ -n "$REMOTE" ] || REMOTE="origin"
    git push -u $REMOTE <branch-name>
    ```
 

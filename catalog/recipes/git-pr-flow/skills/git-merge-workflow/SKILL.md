@@ -55,8 +55,26 @@ Before pushing, run the account-match preflight when `expected_owner` is set in
 ```bash
 # Runtime Preflight: Account Match (GitHub)
 # Config-gated: runs only when expected_owner is a non-empty string.
-EXPECTED_OWNER="{config.expected_owner}"
-AUTO_SWITCH="{config.auto_switch_account}"   # "true" | "false"
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+TOML_FILE="$ROOT/ai-specs/ai-specs.toml"
+[ -f "$TOML_FILE" ] || TOML_FILE="$ROOT/ai-specs.toml"
+EXPECTED_OWNER=""
+AUTO_SWITCH="false"
+if [ -f "$TOML_FILE" ]; then
+  EXPECTED_OWNER=$(awk '
+    /^[[:space:]]*\[/ { s = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); in_sec = (s == "[recipes.git-pr-flow.config]"); next }
+    in_sec && /^[[:space:]]*expected_owner[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v); gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
+    }
+  ' "$TOML_FILE")
+  AUTO_SWITCH=$(awk '
+    /^[[:space:]]*\[/ { s = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); in_sec = (s == "[recipes.git-pr-flow.config]"); next }
+    in_sec && /^[[:space:]]*auto_switch_account[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v); gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
+    }
+  ' "$TOML_FILE")
+  [ -n "$AUTO_SWITCH" ] || AUTO_SWITCH="false"
+fi
 
 if [ -n "$EXPECTED_OWNER" ]; then
   # 1. Version guard
@@ -86,18 +104,18 @@ if [ -n "$EXPECTED_OWNER" ]; then
   elif [ "$AUTO_SWITCH" = "true" ] && [ "$SWITCH_OK" -eq 1 ]; then
     if ! gh auth switch --user "$TARGET" 2>&1; then
       echo "**Blocker**: gh auth switch failed for '$TARGET'. Aborting before push."
-      return 1
+      exit 1
     fi
     ACTIVE=$(gh auth status 2>&1 | awk '
       /Logged in to .* account/ {
         for (i = 1; i <= NF; i++) if ($i == "account") { a = $(i + 1) }
       }
       /Active account: true/ { print a }' | head -1)
-    [ "$ACTIVE" = "$TARGET" ] || { echo "**Blocker**: switch did not land. Aborting."; return 1; }
+    [ "$ACTIVE" = "$TARGET" ] || { echo "**Blocker**: switch did not land. Aborting."; exit 1; }
   else
     echo "**Blocker**: active gh account is '$ACTIVE'; expected '$TARGET'."
     echo "Run: gh auth switch --user $TARGET   (or set auto_switch_account = true in ai-specs.toml)"
-    return 1
+    exit 1
   fi
 fi
 ```

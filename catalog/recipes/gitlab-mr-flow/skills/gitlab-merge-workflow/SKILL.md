@@ -86,7 +86,18 @@ Then run **Runtime Preflight: Account Match** when `expected_owner` is set in
 
 ```bash
 # Runtime Preflight: Account Match (GitLab)
-EXPECTED_OWNER="{config.expected_owner}"
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+TOML_FILE="$ROOT/ai-specs/ai-specs.toml"
+[ -f "$TOML_FILE" ] || TOML_FILE="$ROOT/ai-specs.toml"
+EXPECTED_OWNER=""
+if [ -f "$TOML_FILE" ]; then
+  EXPECTED_OWNER=$(awk '
+    /^[[:space:]]*\[/ { s = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); in_sec = (s == "[recipes.gitlab-mr-flow.config]"); next }
+    in_sec && /^[[:space:]]*expected_owner[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v); gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
+    }
+  ' "$TOML_FILE")
+fi
 if [ -n "$EXPECTED_OWNER" ]; then
   # glab has no "Active account" marker: only trust the result when the
   # status lists exactly one login, otherwise leave it empty so the mismatch
@@ -101,7 +112,7 @@ if [ -n "$EXPECTED_OWNER" ]; then
   if [ "$ACTIVE" != "$EXPECTED_OWNER" ]; then
     echo "**Blocker**: active glab account is '$ACTIVE'; expected '$EXPECTED_OWNER'."
     echo "glab has no 'auth switch'. Run: glab auth login   (or export GLAB_TOKEN=<token>)."
-    return 1
+    exit 1
   fi
 fi
 ```
@@ -128,7 +139,9 @@ protected heads; this skill only passes `--remove-source-branch` for feature hea
 4. Resolve the GitLab remote and push the feature branch explicitly:
 
 ```bash
-REMOTE=$(git remote | grep -E '^(origin|gitlab|upstream)$' | head -1 || echo "origin")
+REMOTE=$(git remote | grep -E '^(origin|gitlab|upstream)$' | head -1)
+[ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+[ -n "$REMOTE" ] || REMOTE="origin"
 git push -u $REMOTE <branch-name>
 ```
 
@@ -180,30 +193,41 @@ glab mr merge <mr-number> <strategy> --yes --sha $APPROVED_SHA
 
 > **Note**: The `--sha` flag ensures that only the reviewed commit is merged. If the branch was updated between approval and merge, the command will fail, preventing unreviewed commits from being merged.
 
-9. After the MR is merged, sync the integration branch. **Post-merge worktree /
-    local branch cleanup runs only for feature heads.** For a protected head,
-    skip worktree remove and `git branch -D` for that head — only sync the base:
+9. After the MR is merged, leave any feature worktree first (`cd` to the main
+   repo root — never run `git checkout <base_branch>` or `git worktree remove`
+   from inside a feature worktree) and sync the integration branch.
 
-```bash
-git checkout <base_branch>
-REMOTE=$(git remote | grep -E '^(origin|gitlab|upstream)$' | head -1 || echo "origin")
-git pull --ff-only $REMOTE <base_branch>
-```
-
-For a **feature** head, leave the worktree first (`cd` to the main repo root —
-never remove while `$PWD` is inside the worktree). Prefer the worktree-flow
-cleanup script:
+   For a **feature** head, prefer the worktree-flow cleanup command (which removes
+   the worktree, deletes the remote/local branch, and syncs the base branch last):
 
 ```bash
 cd <main-repo-root>
 ai-specs worktree-cleanup
 ```
 
-Manual fallback only if the script is unavailable:
+   Manual fallback only if `ai-specs worktree-cleanup` is unavailable:
 
 ```bash
+cd <main-repo-root>
 git worktree remove <absolute-path-to-worktree>
 git branch -d <branch-name>
+REMOTE=$(git remote | grep -E '^(origin|gitlab|upstream)$' | head -1)
+[ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+[ -n "$REMOTE" ] || REMOTE="origin"
+git checkout <base_branch>
+git pull --ff-only "$REMOTE" <base_branch>
+```
+
+   For a **protected** head, skip `git worktree remove` and `git branch -D` —
+   only sync the base from the main repo root:
+
+```bash
+cd <main-repo-root>
+REMOTE=$(git remote | grep -E '^(origin|gitlab|upstream)$' | head -1)
+[ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+[ -n "$REMOTE" ] || REMOTE="origin"
+git checkout <base_branch>
+git pull --ff-only "$REMOTE" <base_branch>
 ```
 
 > **Note**: `git branch -d` works after a merge commit or a fast-forward, which
