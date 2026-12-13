@@ -33,6 +33,7 @@ type token struct {
 	text              string
 	quoted            bool
 	unquotedRedirects []int
+	unquotedLess      []int
 	unquotedPipes     []int
 	start             int
 	end               int
@@ -63,6 +64,7 @@ func splitPOSIXTokens(input string) ([]token, bool) {
 	escaped := false   // inside double quotes or outside quotes: pending backslash
 	sawQuote := false
 	var unquotedRedirs []int
+	var unquotedLess []int
 	var unquotedPipes []int
 	started := false
 	tokStart := -1
@@ -71,6 +73,7 @@ func splitPOSIXTokens(input string) ([]token, bool) {
 			text:              string(current),
 			quoted:            sawQuote,
 			unquotedRedirects: unquotedRedirs,
+			unquotedLess:      unquotedLess,
 			unquotedPipes:     unquotedPipes,
 			start:             tokStart,
 			end:               end,
@@ -78,6 +81,7 @@ func splitPOSIXTokens(input string) ([]token, bool) {
 		current = current[:0]
 		sawQuote = false
 		unquotedRedirs = nil
+		unquotedLess = nil
 		unquotedPipes = nil
 		started = false
 		tokStart = -1
@@ -160,6 +164,8 @@ func splitPOSIXTokens(input string) ([]token, bool) {
 		}
 		if c == '>' {
 			unquotedRedirs = append(unquotedRedirs, len(current))
+		} else if c == '<' {
+			unquotedLess = append(unquotedLess, len(current))
 		} else if c == '|' {
 			unquotedPipes = append(unquotedPipes, len(current))
 		}
@@ -176,10 +182,11 @@ func splitPOSIXTokens(input string) ([]token, bool) {
 }
 
 type shellSegment struct {
-	tokens []token
-	strs   []string
-	sep    string
-	raw    string
+	tokens   []token
+	strs     []string
+	sep      string
+	raw      string
+	heredocs []string
 }
 
 type pendingHeredoc struct {
@@ -204,6 +211,7 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 	escaped := false
 	sawQuote := false
 	var unquotedRedirs []int
+	var unquotedLess []int
 	var unquotedPipes []int
 	started := false
 	tokStart := -1
@@ -219,6 +227,7 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 			text:              string(current),
 			quoted:            sawQuote,
 			unquotedRedirects: unquotedRedirs,
+			unquotedLess:      unquotedLess,
 			unquotedPipes:     unquotedPipes,
 			start:             tokStart,
 			end:               end,
@@ -226,6 +235,7 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 		current = current[:0]
 		sawQuote = false
 		unquotedRedirs = nil
+		unquotedLess = nil
 		unquotedPipes = nil
 		started = false
 		tokStart = -1
@@ -404,8 +414,9 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 			continue
 		}
 		if c == '&' {
-			// Preserve >& fd duplication and &> / &>> combined redirects.
-			if len(unquotedRedirs) > 0 && unquotedRedirs[len(unquotedRedirs)-1] == len(current)-1 {
+			// Preserve >& / <& fd duplication and &> / &>> combined redirects.
+			if (len(unquotedRedirs) > 0 && unquotedRedirs[len(unquotedRedirs)-1] == len(current)-1) ||
+				(len(unquotedLess) > 0 && unquotedLess[len(unquotedLess)-1] == len(current)-1) {
 				current = append(current, c)
 				markStart(i)
 				continue
@@ -426,10 +437,15 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 			}
 			continue
 		}
+		if c == '<' && started && !isAllDigits(string(current)) {
+			flushTok(i)
+		}
 		if c == '<' && i+1 < len(input) && input[i+1] == '<' {
 			if i+2 < len(input) && input[i+2] == '<' {
 				// Here-string <<<: consume all three '<' without queuing heredoc.
 				markStart(i)
+				base := len(current)
+				unquotedLess = append(unquotedLess, base, base+1, base+2)
 				current = append(current, '<', '<', '<')
 				i += 2
 				continue
@@ -448,12 +464,16 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 				})
 			}
 			markStart(i)
+			base := len(current)
+			unquotedLess = append(unquotedLess, base, base+1)
 			current = append(current, '<', '<')
 			i++
 			continue
 		}
 		if c == '>' {
 			unquotedRedirs = append(unquotedRedirs, len(current))
+		} else if c == '<' {
+			unquotedLess = append(unquotedLess, len(current))
 		}
 		current = append(current, c)
 		markStart(i)
@@ -469,6 +489,7 @@ func splitShellSegments(input string) ([]shellSegment, bool) {
 	}
 	for idx := range segs {
 		if len(heredocBodies[idx]) > 0 {
+			segs[idx].heredocs = heredocBodies[idx]
 			segs[idx].raw += "\n" + strings.Join(heredocBodies[idx], "\n")
 		}
 	}

@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+const maxHeredocShellDepth = 4
+
 // WriteCandidate is one extracted write target plus the cwd used to resolve it.
 type WriteCandidate struct {
 	Path   string
@@ -63,15 +65,6 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 	if command == "" {
 		return Event{}
 	}
-	segs, ok := splitShellSegments(command)
-	if !ok {
-		return Event{}
-	}
-	plainSegs := make([]segment, len(segs))
-	for i, s := range segs {
-		plainSegs[i] = segment{tokens: s.strs, sep: s.sep}
-	}
-	overlays, _, _ := recoverCwdWalk(plainSegs, cwd, trusted)
 	seen := map[WriteCandidate]bool{}
 	var candidates []WriteCandidate
 	add := func(path, base string, src cwdSource) {
@@ -86,10 +79,29 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 		seen[cand] = true
 		candidates = append(candidates, cand)
 	}
+	if !extractShellCandidates(command, cwd, trusted, cwdSourceEvent, 0, add) {
+		return Event{}
+	}
+	return Event{Mode: "shell", Tool: tool, Cwd: cwd, CwdTrusted: trusted, Candidates: candidates}
+}
+
+func extractShellCandidates(command, cwd string, trusted bool, inheritedSrc cwdSource, depth int, add func(string, string, cwdSource)) bool {
+	segs, ok := splitShellSegments(command)
+	if !ok {
+		return false
+	}
+	plainSegs := make([]segment, len(segs))
+	for i, s := range segs {
+		plainSegs[i] = segment{tokens: s.strs, sep: s.sep}
+	}
+	overlays, _, _ := recoverCwdWalk(plainSegs, cwd, trusted)
 	for i, seg := range segs {
 		base, src := "", cwdSourceNone
 		if i < len(overlays) {
 			base, src = overlays[i].Base, overlays[i].Source
+			if src == cwdSourceEvent && inheritedSrc == cwdSourceCommand {
+				src = cwdSourceCommand
+			}
 		}
 		for _, p := range extractPass1Tokens(seg.tokens) {
 			add(p, base, src)
@@ -99,8 +111,20 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 				add(p, base, src)
 			}
 		}
+		if len(seg.heredocs) > 0 && depth < maxHeredocShellDepth && isShellHeredocExec(seg.tokens) {
+			effectiveCwd, effectiveTrusted := cwd, trusted
+			effectiveSrc := src
+			if src != cwdSourceNone && base != "" {
+				effectiveCwd, effectiveTrusted = base, true
+			} else if src == cwdSourceNone {
+				effectiveCwd, effectiveTrusted = "", false
+			}
+			for _, body := range seg.heredocs {
+				extractShellCandidates(body, effectiveCwd, effectiveTrusted, effectiveSrc, depth+1, add)
+			}
+		}
 	}
-	return Event{Mode: "shell", Tool: tool, Cwd: cwd, CwdTrusted: trusted, Candidates: candidates}
+	return true
 }
 
 func eventCwd(raw map[string]interface{}, fallback string) (string, bool) {

@@ -661,3 +661,149 @@ func TestParseEventMultilineHeredocPass2(t *testing.T) {
 		})
 	}
 }
+
+func TestParseEventShellHeredocExec(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+	wt := t.TempDir()
+
+	cases := []struct {
+		name     string
+		cmd      string
+		want     []string
+		wantBase string
+		wantSrc  cwdSource
+	}{
+		{
+			name: "bash heredoc cp",
+			cmd:  "bash <<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sh single-quoted heredoc redirect",
+			cmd:  "sh <<'EOF'\necho x > README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash -euo pipefail spaced heredoc sed -i",
+			cmd:  "bash -euo pipefail << EOF\nsed -i 's/a/b/' README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sh tab-stripped heredoc tee",
+			cmd:  "sh <<-EOF\n\ttee README.md\n\tEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sudo -E bash -s arg1 heredoc mv",
+			cmd:  "sudo -E bash -s arg1 <<EOF\nmv a README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "env -i sh -e heredoc cp",
+			cmd:  "env -i sh -e <<'EOF'\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "leading redirect before bash heredoc",
+			cmd:  "2>/dev/null bash <<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "if then sh heredoc",
+			cmd:  "if true; then sh <<EOF; fi\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash double-dash heredoc",
+			cmd:  "bash -- <<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash attached heredoc",
+			cmd:  "bash<<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sh attached single-quoted heredoc",
+			cmd:  "sh<<'EOF'\necho x > README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash -e attached heredoc",
+			cmd:  "bash -e<<doc\ncp src README.md\ndoc",
+			want: []string{"README.md"},
+		},
+		{
+			name:     "cd wt before bash heredoc inherits wt base",
+			cmd:      "cd " + wt + " && bash <<EOF\ncp src README.md\nEOF",
+			want:     []string{"README.md"},
+			wantBase: wt,
+			wantSrc:  cwdSourceCommand,
+		},
+		{
+			name:     "cd inside bash heredoc updates base",
+			cmd:      "cd " + wt + " && bash <<EOF\ncd " + eventDir + " && cp src README.md\nEOF",
+			want:     []string{"README.md"},
+			wantBase: eventDir,
+			wantSrc:  cwdSourceCommand,
+		},
+		// Negatives
+		{
+			name: "cat heredoc ignored",
+			cmd:  "cat <<EOF\ncp src README.md\n> README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "cat heredoc outside redirect only extracts header redirect",
+			cmd:  "cat <<EOF > /tmp/outside.txt\ncp src README.md\n> README.md\nEOF",
+			want: []string{"/tmp/outside.txt"},
+		},
+		{
+			name: "cat heredoc repo redirect extracts header redirect",
+			cmd:  "cat <<EOF > README.md\nhello\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash -c does not execute stdin heredoc",
+			cmd:  "bash -c 'echo ok' <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "bash -ec does not execute stdin heredoc",
+			cmd:  "bash -ec 'echo ok' <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "bash script.sh does not execute stdin heredoc",
+			cmd:  "bash script.sh <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "bash -- script.sh does not execute stdin heredoc",
+			cmd:  "bash -- script.sh <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+			if tc.wantBase != "" {
+				if len(ev.Candidates) == 0 || ev.Candidates[0].Base != tc.wantBase || ev.Candidates[0].Source != tc.wantSrc {
+					t.Fatalf("cand[0] = %+v, want base=%s src=%s", ev.Candidates, tc.wantBase, tc.wantSrc)
+				}
+			}
+		})
+	}
+}

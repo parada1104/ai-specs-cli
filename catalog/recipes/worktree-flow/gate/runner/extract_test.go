@@ -228,3 +228,79 @@ func TestExtractConditionalsAndWrappersWithOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractLeadingRedirections(t *testing.T) {
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+	}{
+		// Positives
+		{"attached less tee", `<entrada tee README.md`, []string{"README.md"}},
+		{"spaced less tee", `< entrada tee README.md`, []string{"README.md"}},
+		{"quoted operand less tee", `<'entrada' tee README.md`, []string{"README.md"}},
+		{"fd attached less cp", `0<entrada cp src README.md`, []string{"README.md"}},
+		{"fd spaced less sed", `0< entrada sed -i 's/a/b/' README.md`, []string{"README.md"}},
+		{"fd devnull attached cp", `2>/dev/null cp src README.md`, []string{"README.md"}},
+		{"fd devnull spaced mv", `2> /dev/null mv a README.md`, []string{"README.md"}},
+		{"less before env assign tee", `<entrada FOO=1 tee README.md`, []string{"README.md"}},
+		{"env assign before less cp", `FOO=1 <entrada cp src README.md`, []string{"README.md"}},
+		{"if then less tee", `if true; then <entrada tee README.md; fi`, []string{"README.md"}},
+		{"fd devnull sudo wrapper tee", `2>/dev/null sudo -E tee README.md`, []string{"README.md"}},
+		{"less git mv", `<entrada git mv a README.md`, []string{"README.md"}},
+		{"heredoc prefix tee", "<<EOF tee README.md\nhi\nEOF", []string{"README.md"}},
+		{"heredoc spaced prefix tee", "<< EOF tee README.md\nhi\nEOF", []string{"README.md"}},
+		{"heredoc tab-stripped prefix tee", "<<-EOF tee README.md\n\thi\n\tEOF", []string{"README.md"}},
+		{"heredoc tab-stripped spaced prefix tee", "<<- EOF tee README.md\n\thi\n\tEOF", []string{"README.md"}},
+		{"heredoc quoted delim prefix tee", "<<'EOF' tee README.md\nhi\nEOF", []string{"README.md"}},
+		{"leading output redirect cp extracts both", `>out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading spaced output redirect cp extracts both", `> out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading append redirect cp extracts both", `>>out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading spaced append redirect cp extracts both", `>> out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading noclobber redirect cp extracts both", `>|out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading spaced noclobber redirect cp extracts both", `>| out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading combined redirect cp extracts both", `&>out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading spaced combined redirect cp extracts both", `&> out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading combined append cp extracts both", `&>>out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading spaced combined append cp extracts both", `&>> out.txt cp src README.md`, []string{"out.txt", "README.md"}},
+		{"leading rw redirect tee extracts both", `<>rwfile tee README.md`, []string{"rwfile", "README.md"}},
+		{"leading spaced rw redirect tee extracts both", `<> rwfile tee README.md`, []string{"rwfile", "README.md"}},
+		{"leading fd dup in attached tee", `<&0 tee README.md`, []string{"README.md"}},
+		{"leading fd dup in spaced tee", `<& 0 tee README.md`, []string{"README.md"}},
+		{"leading fd close in tee", `<&- tee README.md`, []string{"README.md"}},
+		{"leading here-string attached tee", `<<<word tee README.md`, []string{"README.md"}},
+		{"leading here-string spaced tee", `<<< word tee README.md`, []string{"README.md"}},
+		{"leading fd dup 2>&1 cp", `2>&1 cp src README.md`, []string{"README.md"}},
+		{"leading fd dup >&2 cp", `>&2 cp src README.md`, []string{"README.md"}},
+		{"leading fd dup >& 2 cp", `>& 2 cp src README.md`, []string{"README.md"}},
+		// Attached less after command word and trailing redirects after command args
+		{"tee attached less", `tee<entrada README.md`, []string{"README.md"}},
+		{"cp attached less", `cp<entrada src README.md`, []string{"README.md"}},
+		{"cp trailing fd devnull", `cp src README.md 2>/dev/null`, []string{"README.md"}},
+		{"cp trailing outside redirect", `cp src README.md > /tmp/log.txt`, []string{"/tmp/log.txt", "README.md"}},
+		{"sed -i trailing fd devnull", `sed -i 's/a/b/' README.md 2>/dev/null`, []string{"README.md"}},
+		{"tee outside with trailing input redirect", `tee /tmp/out.txt <entrada`, []string{"/tmp/out.txt"}},
+		// Negatives
+		{"single-quoted less prefix", `'<entrada' tee README.md`, nil},
+		{"double-quoted less prefix", `"<entrada" tee README.md`, nil},
+		{"echo quoted less then tee", `echo '<entrada' tee README.md`, nil},
+		{"leading less read-only rg", `<entrada rg foo`, nil},
+		{"leading less read-only rg pass2 pattern", `<entrada rg 'open("a.txt", "w")'`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        t.TempDir(),
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, t.TempDir())
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("ParseEvent(%q) candidates = %#v, want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}

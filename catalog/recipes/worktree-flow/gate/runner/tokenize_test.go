@@ -74,3 +74,59 @@ func TestSplitPOSIXTokensRedirectOffsets(t *testing.T) {
 		t.Fatalf("quoted >'|' must not record unquoted pipe: %+v", pipeToks[1])
 	}
 }
+
+func TestSplitUnquotedLessAndHeredocs(t *testing.T) {
+	toks, ok := splitPOSIXTokens(`<'entrada' '<quoted>' <<<word`)
+	if !ok || len(toks) != 3 {
+		t.Fatalf("splitPOSIXTokens = %+v, ok=%v", toks, ok)
+	}
+	if !reflect.DeepEqual(toks[0].unquotedLess, []int{0}) {
+		t.Fatalf("<'entrada' unquotedLess = %v, want [0]", toks[0].unquotedLess)
+	}
+	if len(toks[1].unquotedLess) != 0 {
+		t.Fatalf("'<quoted>' must not record unquotedLess: %v", toks[1].unquotedLess)
+	}
+	if !reflect.DeepEqual(toks[2].unquotedLess, []int{0, 1, 2}) {
+		t.Fatalf("<<<word unquotedLess = %v, want [0 1 2]", toks[2].unquotedLess)
+	}
+
+	segs, ok := splitShellSegments("<&0 bash <<'EOF'\ncp src README.md\nEOF")
+	if !ok || len(segs) < 1 {
+		t.Fatalf("splitShellSegments = %+v, ok=%v", segs, ok)
+	}
+	if len(segs[0].tokens) != 3 || segs[0].tokens[0].text != "<&0" || !reflect.DeepEqual(segs[0].tokens[0].unquotedLess, []int{0}) {
+		t.Fatalf("<&0 token = %+v", segs[0].tokens)
+	}
+	if !reflect.DeepEqual(segs[0].tokens[2].unquotedLess, []int{0, 1}) {
+		t.Fatalf("<<'EOF' unquotedLess = %v, want [0 1]", segs[0].tokens[2].unquotedLess)
+	}
+	if !reflect.DeepEqual(segs[0].heredocs, []string{"cp src README.md\n"}) {
+		t.Fatalf("heredocs = %#v, want [\"cp src README.md\\n\"]", segs[0].heredocs)
+	}
+
+	splitCases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{"bash attached heredoc", "bash<<EOF\ncp src README.md\nEOF", []string{"bash", "<<EOF"}},
+		{"bash -e attached heredoc", "bash -e<<doc\ncp src README.md\ndoc", []string{"bash", "-e", "<<doc"}},
+		{"tee attached input redirect", `tee<entrada README.md`, []string{"tee", "<entrada", "README.md"}},
+		{"cp attached input redirect", `cp<entrada src README.md`, []string{"cp", "<entrada", "src", "README.md"}},
+		{"fd out then attached less", `2>out<in`, []string{"2>out", "<in"}},
+		{"fd less stays attached", `0<entrada`, []string{"0<entrada"}},
+		{"fd heredoc stays attached", "3<<EOF\nhi\nEOF", []string{"3<<EOF"}},
+		{"quoted less stays single token", `'a<b'`, []string{"a<b"}},
+	}
+	for _, tc := range splitCases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, ok := splitShellSegments(tc.in)
+			if !ok || len(s) < 1 {
+				t.Fatalf("splitShellSegments(%q) = %+v, ok=%v", tc.in, s, ok)
+			}
+			if !equalStrings(s[0].strs, tc.want) {
+				t.Fatalf("splitShellSegments(%q) strs = %#v, want %#v", tc.in, s[0].strs, tc.want)
+			}
+		})
+	}
+}

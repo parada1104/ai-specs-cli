@@ -70,13 +70,15 @@ func extractPass2(cmd string) []string {
 	return out
 }
 
-func extractPass1(tokens []string) []string {
+func richTokensFromStrings(tokens []string) []token {
 	rich := make([]token, len(tokens))
 	for i, s := range tokens {
-		var redirs, pipes []int
+		var redirs, less, pipes []int
 		for j := 0; j < len(s); j++ {
 			if s[j] == '>' {
 				redirs = append(redirs, j)
+			} else if s[j] == '<' {
+				less = append(less, j)
 			} else if s[j] == '|' {
 				pipes = append(pipes, j)
 			}
@@ -84,10 +86,15 @@ func extractPass1(tokens []string) []string {
 		rich[i] = token{
 			text:              s,
 			unquotedRedirects: redirs,
+			unquotedLess:      less,
 			unquotedPipes:     pipes,
 		}
 	}
-	return extractPass1Tokens(rich)
+	return rich
+}
+
+func extractPass1(tokens []string) []string {
+	return extractPass1Tokens(richTokensFromStrings(tokens))
 }
 
 func extractPass1Tokens(tokens []token) []string {
@@ -135,11 +142,21 @@ func extractPass1Tokens(tokens []token) []string {
 
 func commandArgStrings(rest []token) []string {
 	out := make([]string, 0, len(rest))
-	for _, tok := range rest {
+	for j := 0; j < len(rest); {
+		tok := rest[j]
 		if !tok.quoted && (tok.text == ")" || tok.text == "}") {
 			break
 		}
+		if next, matched, ok := skipLeadingRedirection(rest, j); matched {
+			if !ok {
+				j++
+			} else {
+				j = next
+			}
+			continue
+		}
 		out = append(out, tok.text)
+		j++
 	}
 	return out
 }
@@ -148,11 +165,7 @@ func commandArgStrings(rest []token) []string {
 // read-only search tool (rg, grep, git grep, ag) so pass2 interpreter regexes
 // do not fire on search patterns.
 func isReadOnlySearchCommand(tokens []string) bool {
-	rich := make([]token, len(tokens))
-	for i, s := range tokens {
-		rich[i] = token{text: s}
-	}
-	return isReadOnlySearchTokens(rich)
+	return isReadOnlySearchTokens(richTokensFromStrings(tokens))
 }
 
 func isReadOnlySearchTokens(tokens []token) bool {
@@ -403,14 +416,119 @@ func isWrapperToken(tok token) bool {
 	return false
 }
 
+func earliestUnquotedRedirOp(tok token, minPos int) (pos int, isLess bool, found bool) {
+	best := -1
+	for _, p := range tok.unquotedLess {
+		if p >= minPos && (best < 0 || p < best) {
+			best = p
+			isLess = true
+		}
+	}
+	for _, p := range tok.unquotedRedirects {
+		if p >= minPos && (best < 0 || p < best) {
+			best = p
+			isLess = false
+		}
+	}
+	return best, isLess, best >= 0
+}
+
+func redirOpEnd(tok token, opPos int, isLess bool) int {
+	t := tok.text
+	if isLess {
+		if containsInt(tok.unquotedLess, opPos+1) {
+			if containsInt(tok.unquotedLess, opPos+2) {
+				return opPos + 3 // <<<
+			}
+			end := opPos + 2 // <<
+			if end < len(t) && t[end] == '-' {
+				end++ // <<-
+			}
+			return end
+		}
+		if containsInt(tok.unquotedRedirects, opPos+1) {
+			return opPos + 2 // <>
+		}
+		if opPos+1 < len(t) && t[opPos+1] == '&' && (!tok.quoted || opPos+2 < len(t)) {
+			return opPos + 2 // <&
+		}
+		return opPos + 1 // <
+	}
+	if containsInt(tok.unquotedRedirects, opPos+1) {
+		return opPos + 2 // >>
+	}
+	if opPos+1 < len(t) && t[opPos+1] == '|' && containsInt(tok.unquotedPipes, opPos+1) {
+		return opPos + 2 // >|
+	}
+	if opPos+1 < len(t) && t[opPos+1] == '&' && (!tok.quoted || opPos+2 < len(t)) {
+		return opPos + 2 // >&
+	}
+	return opPos + 1 // >
+}
+
+func isValidRedirPrefix(prefix string, isLess bool) bool {
+	if prefix == "" || isAllDigits(prefix) {
+		return true
+	}
+	return !isLess && prefix == "&"
+}
+
+func isRedirOperandToken(tok token) bool {
+	if !tok.quoted && (tok.text == ")" || tok.text == "}") {
+		return false
+	}
+	if containsInt(tok.unquotedLess, 0) || containsInt(tok.unquotedRedirects, 0) {
+		return false
+	}
+	return true
+}
+
+// skipLeadingRedirection advances past an unquoted shell redirection (and its
+// attached or following-token operand) at tokens[i].
+func skipLeadingRedirection(tokens []token, i int) (next int, matched bool, ok bool) {
+	if i >= len(tokens) {
+		return i, false, true
+	}
+	tok := tokens[i]
+	opPos, isLess, found := earliestUnquotedRedirOp(tok, 0)
+	if !found || !isValidRedirPrefix(tok.text[:opPos], isLess) {
+		return i, false, true
+	}
+	for {
+		opEnd := redirOpEnd(tok, opPos, isLess)
+		if opEnd == len(tok.text) {
+			if i+1 >= len(tokens) || !isRedirOperandToken(tokens[i+1]) {
+				return 0, true, false
+			}
+			return i + 2, true, true
+		}
+		nextOp, nextIsLess, nextFound := earliestUnquotedRedirOp(tok, opEnd)
+		if !nextFound {
+			return i + 1, true, true
+		}
+		if nextOp == opEnd {
+			return 0, true, false
+		}
+		opPos = nextOp
+		isLess = nextIsLess
+	}
+}
+
 // skipCommandPrefixes advances past unquoted compound control prefixes,
-// environment assignments, and wrapper commands with their options.
+// environment assignments, leading redirections, and wrapper commands with their options.
 func skipCommandPrefixes(tokens []token) (int, bool) {
 	i := 0
 	for i < len(tokens) {
 		tok := tokens[i]
 		if isUnquotedControlPrefix(tok) || isEnvAssignment(tok.text) {
 			i++
+			continue
+		}
+		if next, matched, ok := skipLeadingRedirection(tokens, i); matched {
+			if !ok {
+				return 0, false
+			}
+			i = next
 			continue
 		}
 		if isWrapperToken(tok) {
@@ -424,6 +542,97 @@ func skipCommandPrefixes(tokens []token) (int, bool) {
 		break
 	}
 	return i, true
+}
+
+func isShellExecWord(cmd string) bool {
+	switch filepath.Base(cmd) {
+	case "sh", "bash", "zsh", "dash", "ksh":
+		return true
+	}
+	return false
+}
+
+// isShellHeredocExec reports whether tokens invoke a POSIX/compatible shell
+// reading commands from stdin (so attached heredocs should be parsed as shell
+// commands) rather than executing -c or running a script file.
+func isShellHeredocExec(tokens []token) bool {
+	seg := afterLastShellSep(tokens)
+	cmdIdx, ok := skipCommandPrefixes(seg)
+	if !ok || cmdIdx >= len(seg) || !isShellExecWord(seg[cmdIdx].text) {
+		return false
+	}
+	readStdin := false
+	endOfOptions := false
+	for j := cmdIdx + 1; j < len(seg); {
+		if next, matched, ok := skipLeadingRedirection(seg, j); matched {
+			if !ok {
+				return false
+			}
+			j = next
+			continue
+		}
+		tok := seg[j]
+		if !tok.quoted && (tok.text == ")" || tok.text == "}") {
+			break
+		}
+		if endOfOptions {
+			if !readStdin {
+				return false
+			}
+			j++
+			continue
+		}
+		arg := tok.text
+		if arg == "--" || arg == "-" {
+			endOfOptions = true
+			j++
+			continue
+		}
+		if strings.HasPrefix(arg, "--") {
+			if arg == "--rcfile" || arg == "--init-file" {
+				j += 2
+				if j > len(seg) {
+					return false
+				}
+				continue
+			}
+			j++
+			continue
+		}
+		if len(arg) >= 2 && (arg[0] == '-' || arg[0] == '+') {
+			consumedNext := false
+			for k := 1; k < len(arg); k++ {
+				ch := arg[k]
+				if arg[0] == '-' && ch == 'c' {
+					return false
+				}
+				if arg[0] == '-' && ch == 's' {
+					readStdin = true
+				}
+				if ch == 'o' || ch == 'O' {
+					if k+1 >= len(arg) {
+						consumedNext = true
+					}
+					break
+				}
+			}
+			if consumedNext {
+				j += 2
+				if j > len(seg) {
+					return false
+				}
+			} else {
+				j++
+			}
+			continue
+		}
+		if !readStdin {
+			return false
+		}
+		endOfOptions = true
+		j++
+	}
+	return true
 }
 
 // commandPosition reports whether only unquoted compound control prefixes,

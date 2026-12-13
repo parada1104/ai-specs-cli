@@ -588,3 +588,67 @@ func TestRunCompoundWrappersAttachedOpsAndHeredocVerdicts(t *testing.T) {
 		})
 	}
 }
+
+func TestRunLeadingRedirectionsAndShellHeredocVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	wt := filepath.Join(t.TempDir(), "wt")
+	if out, err := exec.Command("git", "-C", primary, "worktree", "add", "-q", "-b", "feat", wt).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		// Hallazgo 1: leading redirections
+		{"attached less tee blocks", `<entrada tee README.md`, 2},
+		{"spaced less tee blocks", `< entrada tee README.md`, 2},
+		{"quoted operand less tee blocks", `<'entrada' tee README.md`, 2},
+		{"fd less cp blocks", `0<entrada cp src README.md`, 2},
+		{"fd devnull cp blocks", `2>/dev/null cp src README.md`, 2},
+		{"fd devnull sudo tee blocks", `2>/dev/null sudo -E tee README.md`, 2},
+		{"if then less tee blocks", `if true; then <entrada tee README.md; fi`, 2},
+		{"less git mv blocks", `<entrada git mv a README.md`, 2},
+		{"leading output redirect cp blocks", `>out.txt cp src README.md`, 2},
+		{"quoted less prefix allows", `'<entrada' tee README.md`, 0},
+		{"echo quoted less tee allows", `echo '<entrada' tee README.md`, 0},
+		{"less rg allows", `<entrada rg foo`, 0},
+		// Hallazgo 2: shell heredocs
+		{"bash heredoc cp blocks", "bash <<EOF\ncp src README.md\nEOF", 2},
+		{"sh single-quoted heredoc redirect blocks", "sh <<'EOF'\necho x > README.md\nEOF", 2},
+		{"bash -euo pipefail heredoc sed blocks", "bash -euo pipefail << EOF\nsed -i 's/a/b/' README.md\nEOF", 2},
+		{"sh tab-stripped heredoc tee blocks", "sh <<-EOF\n\ttee README.md\n\tEOF", 2},
+		{"sudo -E bash -s heredoc mv blocks", "sudo -E bash -s arg1 <<EOF\nmv a README.md\nEOF", 2},
+		{"cd wt bash heredoc cd main cp blocks", "cd " + wt + " && bash <<EOF\ncd " + primary + " && cp src README.md\nEOF", 2},
+		{"cd wt bash heredoc cp allows", "cd " + wt + " && bash <<EOF\ncp src README.md\nEOF", 0},
+		{"python heredoc pass2 still blocks", "python3 - <<'EOF'\nopen(\"README.md\",\"w\").write(\"x\")\nEOF", 2},
+		{"cat heredoc allows", "cat <<EOF\ncp src README.md\n> README.md\nEOF", 0},
+		{"cat heredoc outside redirect allows", "cat <<EOF > " + outside + "\ncp src README.md\n> README.md\nEOF", 0},
+		{"cat heredoc repo redirect blocks", "cat <<EOF > README.md\nhello\nEOF", 2},
+		{"bash -c heredoc allows", "bash -c 'echo ok' <<EOF\ncp src README.md\nEOF", 0},
+		{"bash script.sh heredoc allows", "bash script.sh <<EOF\ncp src README.md\nEOF", 0},
+		{"bash -- script.sh heredoc allows", "bash -- script.sh <<EOF\ncp src README.md\nEOF", 0},
+		// Follow-up pre-push edge cases
+		{"bash -- heredoc blocks", "bash -- <<EOF\ncp src README.md\nEOF", 2},
+		{"bash attached heredoc blocks", "bash<<EOF\ncp src README.md\nEOF", 2},
+		{"sh attached single-quoted heredoc blocks", "sh<<'EOF'\necho x > README.md\nEOF", 2},
+		{"bash -e attached heredoc blocks", "bash -e<<doc\ncp src README.md\ndoc", 2},
+		{"tee attached less blocks", `tee<entrada README.md`, 2},
+		{"cp attached less blocks", `cp<entrada src README.md`, 2},
+		{"cp trailing fd devnull blocks", `cp src README.md 2>/dev/null`, 2},
+		{"cp trailing outside redirect blocks", "cp src README.md > " + outside, 2},
+		{"sed -i trailing fd devnull blocks", `sed -i 's/a/b/' README.md 2>/dev/null`, 2},
+		{"tee outside trailing less allows", "tee " + outside + " <entrada", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}
