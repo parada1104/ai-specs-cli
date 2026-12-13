@@ -82,3 +82,9 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
 - **L11.** T6 checks: `go test -race -count=1 ./internal/credentials/... ./internal/doctor/... ./internal/gateway/...` OK;
   `./tests/validate.sh` 3/3 OK; `bin/SHA256SUMS` regenerated with go1.24.13; `ai-specs gates premerge --root .
   --base origin/development` → OK. Commit recorded in T6 row.
+- **L12.** T6 commit `460db322`. Assess (escalated item 4, concurrency) → high, reviewDue. Native review lineage
+  `review-36e69448a2391979` (risk, resilience, reliability) approved and acknowledged, no findings. Independent verify:
+  points 1-3 PASS, no blockers; `-race -count=5` on the concurrency tests 15/15, `GOOS=windows|linux go vet` clean,
+  `bin/SHA256SUMS` matches a fresh go1.24.13 build. Pre-existing advisory (baseline `84667454` too): a dangling
+  symlink at `<dir>/key` makes `ensureKey` recurse until stack overflow — later work (bound the retry). Push/PR/merge
+  still wait for Robert's explicit authorization.
