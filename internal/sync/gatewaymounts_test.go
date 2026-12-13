@@ -1,0 +1,281 @@
+package sync
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestComposeVolumeFormatAndParseRoundTrip(t *testing.T) {
+	mounts := []GatewayVolumeMount{
+		{Source: "/usr/local/bin/ai-specs-linux", Target: "/usr/local/bin/ai-specs", Mode: "ro"},
+		{Source: "/Users/robert/Mobile Documents/Vault Alpha", Target: "/Users/robert/Mobile Documents/Vault Alpha", Mode: "rw"},
+		{Source: `/tmp/dir with "quotes"`, Target: `/tmp/dir with "quotes"`, Mode: "rw"},
+	}
+
+	var b strings.Builder
+	b.WriteString("services:\n  postgres:\n    volumes:\n      - ai-specs-metamcp-pgdata:/var/lib/postgresql/data\n  app:\n    volumes:\n")
+	for _, m := range mounts {
+		b.WriteString("      # " + SingleLineComposeComment(m.Source) + "\n")
+		b.WriteString("      - " + FormatComposeVolumeSpec(m) + "\n")
+	}
+	// Also test single-quoted YAML scalar compatibility.
+	b.WriteString("      - '/tmp/Single Quoted:/tmp/Single Quoted:ro' # trailing comment\n")
+
+	parsed := ParseComposeAppVolumes(b.String())
+	if len(parsed) != 4 {
+		t.Fatalf("parsed %d mounts = %+v, want 4", len(parsed), parsed)
+	}
+	for i, want := range mounts {
+		if !sameVolumeMount(parsed[i], want) {
+			t.Errorf("mount %d = %+v, want %+v", i, parsed[i], want)
+		}
+	}
+	if parsed[3].Source != "/tmp/Single Quoted" || parsed[3].Target != "/tmp/Single Quoted" || parsed[3].Mode != "ro" {
+		t.Errorf("single-quoted mount = %+v", parsed[3])
+	}
+	// Verify plain path stays unquoted and spaced path is double-quoted.
+	if got := FormatComposeVolumeSpec(mounts[0]); strings.HasPrefix(got, `"`) {
+		t.Errorf("plain path unexpectedly quoted: %s", got)
+	}
+	if got := FormatComposeVolumeSpec(mounts[1]); !strings.HasPrefix(got, `"`) || !strings.HasSuffix(got, `"`) {
+		t.Errorf("spaced path not double-quoted: %s", got)
+	}
+}
+
+func TestGatewayMountRegistryAtomicSaveAndDeterministicMerge(t *testing.T) {
+	home := t.TempDir()
+	reg := GatewayMountRegistry{
+		Version:  1,
+		Projects: map[string]GatewayProjectMountEntry{},
+	}
+	SetRegistryProject(&reg, "", "/tmp/proj-b", "proj-b", []GatewayVolumeMount{
+		{Source: "/cache/ai-specs", Target: "/usr/local/bin/ai-specs", Mode: "ro"},
+		{Source: "/vault/b", Target: "/vault/b", Mode: "rw"},
+	})
+	SetRegistryProject(&reg, "", "/tmp/proj-a", "proj-a", []GatewayVolumeMount{
+		{Source: "/cache/ai-specs", Target: "/usr/local/bin/ai-specs", Mode: "ro"},
+		{Source: "/vault/a", Target: "/vault/a", Mode: "rw"},
+	})
+
+	if err := SaveGatewayMountRegistry(home, reg); err != nil {
+		t.Fatalf("SaveGatewayMountRegistry: %v", err)
+	}
+	regPath := GatewayMountsRegistryPath(home)
+	info, err := os.Stat(regPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("mounts.json mode = %v, want 0600", info.Mode().Perm())
+	}
+	entries, err := os.ReadDir(filepath.Dir(regPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != GatewayMountsRegistryFile {
+		t.Fatalf("unexpected files in metamcp dir: %v", entries)
+	}
+
+	loaded, existed, err := LoadGatewayMountRegistry(home)
+	if err != nil || !existed {
+		t.Fatalf("LoadGatewayMountRegistry = %v, %v", existed, err)
+	}
+	combined, collision := CombineGatewayMounts("", nil, loaded)
+	if collision != nil {
+		t.Fatalf("unexpected collision: %v", collision)
+	}
+	if len(combined) != 3 {
+		t.Fatalf("combined = %+v, want 3 deduplicated mounts", combined)
+	}
+	// Deterministic sorted order: proj-a (/usr/local/bin/ai-specs, /vault/a) then proj-b (/vault/b).
+	if combined[0].Target != "/usr/local/bin/ai-specs" || combined[1].Target != "/vault/a" || combined[2].Target != "/vault/b" {
+		t.Fatalf("unexpected mount order: %+v", combined)
+	}
+}
+
+func TestCombineGatewayMountsDetectsModeAndSourceCollisions(t *testing.T) {
+	reg := GatewayMountRegistry{
+		Version: 1,
+		Projects: map[string]GatewayProjectMountEntry{
+			"/tmp/proj-a": {
+				Slug:   "proj-a",
+				Mounts: []GatewayVolumeMount{{Source: "/host/a", Target: "/shared/vault", Mode: "rw"}},
+			},
+			"/tmp/proj-b": {
+				Slug:   "proj-b",
+				Mounts: []GatewayVolumeMount{{Source: "/host/b", Target: "/shared/vault", Mode: "rw"}},
+			},
+		},
+	}
+	_, collision := CombineGatewayMounts("", nil, reg)
+	if collision == nil || !strings.Contains(collision.Error(), "/shared/vault") {
+		t.Fatalf("collision = %v, want target /shared/vault collision", collision)
+	}
+
+	// Same source and target, different mode (ro vs rw) is also a collision.
+	reg.Projects["/tmp/proj-b"] = GatewayProjectMountEntry{
+		Slug:   "proj-b",
+		Mounts: []GatewayVolumeMount{{Source: "/host/a", Target: "/shared/vault", Mode: "ro"}},
+	}
+	_, collision = CombineGatewayMounts("", nil, reg)
+	if collision == nil || !strings.Contains(collision.Error(), "ro") || !strings.Contains(collision.Error(), "rw") {
+		t.Fatalf("mode collision = %v, want ro vs rw collision", collision)
+	}
+}
+
+// Multi-project sync: Project A and Project B share docker-compose.yml with
+// spaced vault mounts; syncing Project B registers B's server and leaves A's
+// server and compose mounts intact.
+func TestGatewayMultiProjectSyncPreservesProjectA(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	home := rtHome(t)
+	artifact := rtCLIHome(t, home, "verified")
+
+	vaultA := filepath.Join(t.TempDir(), "Vault A")
+	vaultB := filepath.Join(t.TempDir(), "Vault B")
+	for _, v := range []string{vaultA, vaultB} {
+		if err := os.MkdirAll(v, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	compose := "services:\n  app:\n    volumes:\n" +
+		"      - " + artifact + ":" + rtCLIMount() + "\n" +
+		`      - "` + vaultA + `:` + vaultA + `:rw"` + "\n" +
+		`      - "` + vaultB + `:` + vaultB + `:rw"` + "\n"
+	rtCompose(t, home, compose)
+
+	rootA := t.TempDir()
+	writeManagedWithName(t, rootA, fake, "Project A", rtRuntimeConfig("container"), rtVaultStdio(vaultA))
+	rootB := t.TempDir()
+	writeManagedWithName(t, rootB, fake, "Project B", rtRuntimeConfig("container"), rtVaultStdio(vaultB))
+
+	mustManaged(t, rootA, fake)
+	mustManaged(t, rootB, fake)
+
+	rtAssertRegistered(t, fake, "project-a-vault", "ai-specs")
+	rtAssertRegistered(t, fake, "project-b-vault", "ai-specs")
+
+	afterCompose, err := os.ReadFile(filepath.Join(home, "metamcp", "docker-compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterCompose) != compose {
+		t.Fatalf("sync mutated docker-compose.yml:\n%s", afterCompose)
+	}
+}
+
+func writeManagedWithName(t *testing.T, root string, fake *fakeMetaMCP, projectName, config, mcp string) {
+	t.Helper()
+	dir := filepath.Join(root, "ai-specs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "[project]\nname = '" + projectName + "'\n" + mcp +
+		"\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = '" +
+		fake.srv.URL + "'\nauth_env = 'GW_KEY'\n" + config
+	if err := os.WriteFile(filepath.Join(dir, "ai-specs.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Finding 2: '$' must be escaped to '$$' for Docker Compose and unescaped back
+// to '$' in ParseComposeAppVolumes / ComposeHasMount.
+func TestComposeVolumeDollarEscapingRoundTrip(t *testing.T) {
+	vault := "/tmp/vault $HOME $UNSET_VAR"
+	m := GatewayVolumeMount{Source: vault, Target: vault, Mode: "rw"}
+	formatted := FormatComposeVolumeSpec(m)
+	if !strings.Contains(formatted, "$$HOME") || !strings.Contains(formatted, "$$UNSET_VAR") {
+		t.Fatalf("formatted = %q, want $$HOME and $$UNSET_VAR", formatted)
+	}
+
+	compose := "services:\n  app:\n    volumes:\n      - " + formatted + "\n"
+	parsed := ParseComposeAppVolumes(compose)
+	if len(parsed) != 1 || parsed[0].Source != vault || parsed[0].Target != vault || parsed[0].Mode != "rw" {
+		t.Fatalf("parsed = %+v, want exact round-trip for %q", parsed, vault)
+	}
+
+	composePath := filepath.Join(t.TempDir(), "docker-compose.yml")
+	if err := os.WriteFile(composePath, []byte(compose), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !ComposeHasMount(composePath, vault, vault, "rw") {
+		t.Fatalf("ComposeHasMount returned false for literal %q", vault)
+	}
+}
+
+// Finding 4: YAML parser must ignore `- # note: a:b` and enforce direct-child
+// hierarchy (services -> app -> volumes).
+func TestParseComposeAppVolumesDefensiveYAML(t *testing.T) {
+	compose := `services:
+  other:
+    app:
+      volumes:
+        - /wrong/nested-app:/wrong/nested-app:ro
+  app:
+    nested:
+      volumes:
+        - /wrong/nested-volumes:/wrong/nested-volumes:ro
+    volumes:
+      - # note: a:b
+      - /right/mount:/right/mount:rw
+`
+	parsed := ParseComposeAppVolumes(compose)
+	if len(parsed) != 1 {
+		t.Fatalf("parsed = %+v, want 1 mount (/right/mount)", parsed)
+	}
+	if parsed[0].Source != "/right/mount" || parsed[0].Target != "/right/mount" || parsed[0].Mode != "rw" {
+		t.Fatalf("parsed[0] = %+v, want /right/mount:/right/mount:rw", parsed[0])
+	}
+}
+
+// Finding 5: LoadGatewayMountRegistry rejects entries with empty source or target.
+func TestLoadGatewayMountRegistryRejectsEmptySourceOrTarget(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"legacy empty source", `{"version":1,"legacy":[{"source":"","target":"/t","mode":"rw"}]}`},
+		{"legacy empty target", `{"version":1,"legacy":[{"source":"/s","target":"","mode":"rw"}]}`},
+		{"project empty source", `{"version":1,"projects":{"/tmp/a":{"mounts":[{"source":" ","target":"/t","mode":"rw"}]}}}`},
+		{"project empty target", `{"version":1,"projects":{"/tmp/a":{"mounts":[{"source":"/s","target":"","mode":"rw"}]}}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			regPath := GatewayMountsRegistryPath(home)
+			if err := os.MkdirAll(filepath.Dir(regPath), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(regPath, []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := LoadGatewayMountRegistry(home); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
+
+// Finding 5: atomic write cleans up temp file when os.Rename fails.
+func TestWriteFileAtomic0600CleansTempOnRenameFailure(t *testing.T) {
+	dir := t.TempDir()
+	// Make target an existing non-empty directory so os.Rename fails.
+	target := filepath.Join(dir, "mounts.json")
+	if err := os.MkdirAll(filepath.Join(target, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteFileAtomic0600(target, []byte("{}\n")); err == nil {
+		t.Fatalf("expected error renaming over non-empty dir")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "mounts.json" {
+		t.Fatalf("leftover temp files after rename failure: %v", entries)
+	}
+}

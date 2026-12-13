@@ -131,8 +131,7 @@ func gatewayServerIncompatible(runtime, kind, command, home string) string {
 			}
 			mount := "- " + linux + ":" + command + ":ro"
 			composePath := filepath.Join(home, "metamcp", "docker-compose.yml")
-			body, err := os.ReadFile(composePath)
-			if err != nil || !strings.Contains(string(body), mount) {
+			if !ComposeHasMount(composePath, linux, command, "ro") {
 				return fmt.Sprintf("compose %s does not contain the mount %s; stop the gateway and rerun ai-specs gateway up", composePath, mount)
 			}
 		case gatewayKindDockerRun:
