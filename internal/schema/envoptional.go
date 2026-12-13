@@ -8,10 +8,18 @@ import "strings"
 // variable not named there is required. Doctor and the env scaffold both call
 // it, so they can never disagree.
 func EnvOptional(envOptional any, variable string) bool {
-	list, _ := envOptional.([]any)
-	for _, item := range list {
-		if s, ok := item.(string); ok && strings.TrimSpace(s) == variable {
-			return true
+	switch list := envOptional.(type) {
+	case []any:
+		for _, item := range list {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) == variable {
+				return true
+			}
+		}
+	case []string:
+		for _, s := range list {
+			if strings.TrimSpace(s) == variable {
+				return true
+			}
 		}
 	}
 	return false

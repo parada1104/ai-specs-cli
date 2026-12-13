@@ -95,6 +95,19 @@ func (d *Doctor) recipeMcpCount(data *toml.Table) int {
 		if enabled, isBool := entry.Bool("enabled"); !isBool || !enabled {
 			continue
 		}
+		if id == "jinna-mcp-recipe" {
+			mode := ""
+			if cfg, ok := entry.Table("config"); ok && cfg != nil {
+				mode, _ = cfg.String("mode")
+				mode = strings.TrimSpace(mode)
+			}
+			if mode == "remote" || mode == "both" {
+				count++
+			}
+			if mode == "remote" {
+				continue
+			}
+		}
 		if recipe, err := readCatalogRecipe(d.Home, id); err == nil {
 			for _, preset := range recipe.MCP {
 				if d.presetRenders(recipe, preset) {

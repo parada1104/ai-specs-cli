@@ -1173,11 +1173,28 @@ func mcpSlimConfigForWrite(cfg *mcpObj) *mcpObj {
 	}
 	out := newMCPObj()
 	for _, k := range cfg.keys {
+		if k == "env_optional" {
+			continue
+		}
 		if cfg.vals[k] != nil {
 			out.set(k, cfg.vals[k])
 		}
 	}
 	return out
+}
+
+// mcpStripServerMeta removes recipe-only metadata fields (env_optional) from
+// merged server entries after managed-gateway resolution and before writing
+// recipe-mcp.json or agent configs.
+func mcpStripServerMeta(servers *mcpObj) {
+	if servers == nil {
+		return
+	}
+	for _, name := range servers.keys {
+		if cfg, ok := servers.vals[name].(*mcpObj); ok {
+			mcpObjDelete(cfg, "env_optional")
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------

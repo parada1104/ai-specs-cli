@@ -34,19 +34,25 @@ Never assume that OpenProject itself is installed locally. Never require Go, Mis
 
 ## Configuration
 
+Configure the transport mode explicitly in `ai-specs/ai-specs.toml` under `[recipes.jinna-mcp-recipe.config]`:
+
+- `mode = "local"` (default): registers only local `jinna` (`jinna mcp` stdio).
+- `mode = "remote"`: registers only `jinna-remote` (`type = "http"`, `url = "${OPENPROJECT_BASE_URL}/mcp"`, `Authorization: Bearer ${OPENPROJECT_API_TOKEN}`).
+- `mode = "both"`: registers both `jinna` and `jinna-remote` explicitly with distinct names.
+
 Keep credentials outside generated files:
 
 ```text
 OPENPROJECT_BASE_URL
 OPENPROJECT_API_TOKEN
-OPENPROJECT_AUTH (optional: basic or bearer)
+OPENPROJECT_AUTH (optional: basic or bearer; local mode only)
 ```
 
 Use the existing ai-specs environment flow and user-owned ignored environment file. Do not put token values in MCP arguments, manifests, documentation, logs, or tool payloads.
 
 ## MCP boundary
 
-Use the recipe-provided local `jinna mcp` server. The official OpenProject remote `/mcp` endpoint is a separate operator-selected option with its own server configuration and authentication. Do not automatically proxy, switch, or replay writes between these protocols.
+Use the recipe-provided local `jinna mcp` server (`jinna`) or the official OpenProject remote `/mcp` endpoint (`jinna-remote`) explicitly according to the configured `mode` (`local`, `remote`, or `both`). The official OpenProject remote `/mcp` endpoint is a separate operator-selected option with its own server configuration and authentication. Do not automatically proxy, switch, or replay writes between these protocols.
 
 ## Runtime boundary
 

@@ -247,8 +247,16 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	}
 
 	manifestMCP := mcpReadServers(manifest)
-	recipeMCP, err := BuildRecipeMCP(catalogDir, enabledIDs, manifestMCP, &cliHome, stderr)
+	jinnaMode, jinnaEnabled, err := jinnaRecipeMode(manifest)
 	if err != nil {
+		return result, materializeFatal(stderr, err.Error())
+	}
+	mcpRecipeIDs := jinnaFilteredRecipeIDs(enabledIDs, jinnaMode, jinnaEnabled)
+	recipeMCP, err := BuildRecipeMCP(catalogDir, mcpRecipeIDs, manifestMCP, &cliHome, stderr)
+	if err != nil {
+		return result, materializeFatal(stderr, err.Error())
+	}
+	if err := applyJinnaRecipeMCP(recipeMCP, manifest, stderr); err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
 	managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, cliHome, stdout, stderr)
@@ -319,6 +327,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		resolvedHooks = append(resolvedHooks, hooks...)
 	}
 
+	mcpStripServerMeta(recipeMCP)
 	recipeMCPDocument, err := mcpJSONDumpsIndent2(recipeMCP)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())

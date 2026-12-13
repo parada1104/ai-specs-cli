@@ -212,7 +212,7 @@ func GatewayProjectMounts(root, home string) (mounts []GatewayVolumeMount, hasMa
 		if !gatewayIsVaultFSArgs(args) {
 			continue
 		}
-		env := gatewayResolvedEnv(gatewayObjValue(cfg, "env"), root, io.Discard, warned)
+		env := gatewayResolvedEnv(gatewayObjValue(cfg, "env"), gatewayObjValue(cfg, "env_optional"), root, io.Discard, warned, nil)
 		if problem := gatewayVaultDirProblem(env); problem != "" {
 			return nil, true, fmt.Errorf("%s", problem)
 		}

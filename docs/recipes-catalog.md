@@ -354,8 +354,11 @@ is absent, and materializes the local `jinna mcp` server.
   Existing compatible PATH installations are reused; the interactive dependency
   flow can install the matching release archive and verify `SHA256SUMS`. The
   provider declaration uses the constrained `installer = "github-release"` kind.
-- **Configuration:** `OPENPROJECT_BASE_URL`, `OPENPROJECT_API_TOKEN`, and optional
-  `OPENPROJECT_AUTH` are environment references only.
+- **Configuration:** `mode` (`"local"` default, `"remote"` for the official
+  OpenProject `/mcp` HTTP endpoint as `jinna-remote`, or `"both"` for both
+  transports explicitly under distinct names); `OPENPROJECT_BASE_URL`,
+  `OPENPROJECT_API_TOKEN`, and optional `OPENPROJECT_AUTH` are environment
+  references only.
 - **Safety:** `doctor`, `recipe init`, and non-interactive sync never install. The
   official OpenProject remote `/mcp` endpoint remains a separate operator choice;
   this recipe never proxies or replays writes between transports.

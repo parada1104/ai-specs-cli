@@ -473,7 +473,42 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// own read failure) died with the driver: the native gate has neither
 		// a vendor tree to refuse over nor a second read to fail.
 		configureNow := hasConfig
-		if len(loaded.CliDeps) > 0 {
+		if recipeID == "jinna-mcp-recipe" && hasConfig {
+			prompts, closeKeys, rc = seams.openWizard(stdin, stdout)
+			if rc != 0 || prompts == nil || closeKeys == nil {
+				fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+			} else {
+				existing := map[string]any{}
+				if data, lerr := config.LoadManifest(tomlPath); lerr == nil {
+					existing = wizardExistingConfig(data, recipeID)
+				}
+				values, wok, werr := runConfigWizard(recipeID, loaded.ConfigSchema, existing, prompts)
+				closeKeys()
+				switch {
+				case werr != nil:
+					fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+				case wok:
+					writeConfig := true
+					if len(loaded.CliDeps) > 0 && !jinnaRemoteOnlyMode(recipeID, values, existing) {
+						outcome := seams.depGate(loaded)
+						switch {
+						case outcome.Err != nil:
+							fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+							writeConfig = false
+						case !outcome.Proceed:
+							fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+							writeConfig = false
+						}
+					}
+					if writeConfig && len(values) > 0 {
+						if _, refusal, uerr := config.UpdateRecipeConfig(tomlPath, recipeID, sortedWizardConfigValues(values)); uerr != nil || refusal != "" {
+							fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+						}
+					}
+				}
+			}
+			configureNow = false
+		} else if len(loaded.CliDeps) > 0 {
 			outcome := seams.depGate(loaded)
 			// The error arm goes FIRST: gateOutcome reports a failure with
 			// Proceed still false, so testing !Proceed first would word every
@@ -2950,6 +2985,46 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 			fmt.Fprintf(stderr, "skip %s: %v\n", rid, rerr)
 			continue
 		}
+		// For jinna-mcp-recipe, prompt for mode first so remote-only setups
+		// do not get blocked by a missing local `jinna` binary before reaching
+		// the mode prompt.
+		if rid == "jinna-mcp-recipe" && loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0 {
+			prompts, closeKeys, rc := seams.openWizard(stdin, stdout)
+			if rc != 0 || prompts == nil || closeKeys == nil {
+				continue
+			}
+			values, wok, werr := runConfigWizard(rid, loaded.ConfigSchema, existingByID[rid], prompts)
+			closeKeys()
+			if werr != nil {
+				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", werr)
+				return 1
+			}
+			if !wok {
+				continue
+			}
+			if len(loaded.CliDeps) > 0 && !jinnaRemoteOnlyMode(rid, values, existingByID[rid]) {
+				outcome := seams.depGate(loaded)
+				switch {
+				case outcome.Err != nil:
+					fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", outcome.Err)
+					return 1
+				case !outcome.Proceed:
+					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", rid)
+					continue
+				}
+			}
+			if len(values) == 0 {
+				continue
+			}
+			if _, refusal, werr := config.UpdateRecipeConfig(manifestPath, rid, sortedWizardConfigValues(values)); werr != nil {
+				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", werr)
+				return 1
+			} else if refusal != "" {
+				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %s\n", refusal)
+				return 1
+			}
+			continue
+		}
 		// The gate BEFORE the fields check — configure_selected_recipes'
 		// order, even for a recipe that declares no config at all.
 		if len(loaded.CliDeps) > 0 {
@@ -3005,6 +3080,22 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		fmt.Fprintf(stdout, "Harness env offer skipped: %v\n", serr)
 	}
 	return 0
+}
+
+// jinnaRemoteOnlyMode reports whether the selected or existing config for
+// jinna-mcp-recipe chooses mode = "remote", which uses the official /mcp HTTP
+// endpoint only and does not require the local `jinna` binary.
+func jinnaRemoteOnlyMode(recipeID string, values, existing map[string]any) bool {
+	if recipeID != "jinna-mcp-recipe" {
+		return false
+	}
+	if v, ok := values["mode"].(string); ok && strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v) == "remote"
+	}
+	if v, ok := existing["mode"].(string); ok && strings.TrimSpace(v) != "" {
+		return strings.TrimSpace(v) == "remote"
+	}
+	return false
 }
 
 // configureRecipesEnabledIDs is config_wizard._enabled_recipe_ids over the

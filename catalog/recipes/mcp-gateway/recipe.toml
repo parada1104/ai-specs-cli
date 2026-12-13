@@ -24,9 +24,8 @@ help_text = "Gateway provider: executor (local), executor-cloud, composio, metam
 [config.runtime]
 required = false
 type = "string"
-default = "container"
-enum = ["local", "container", "remote"]
-help_text = "Managed mode only. Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container."
+validation = { regex = "^(local|container|remote)$" }
+help_text = "Managed mode only (leave empty for endpoint mode or for the safe container default in managed mode). Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container."
 
 [config.image]
 required = false

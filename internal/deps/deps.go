@@ -147,6 +147,9 @@ func CheckProject(projectRoot, home string) []Result {
 		if enabled, isBool := cfg.Bool("enabled"); !isBool || !enabled {
 			continue
 		}
+		if recipeID == "jinna-mcp-recipe" && isJinnaRemoteOnlyConfig(cfg) {
+			continue
+		}
 		recipe, err := ReadCatalogRecipe(home, recipeID)
 		if err != nil {
 			continue
@@ -161,6 +164,21 @@ func CheckProject(projectRoot, home string) []Result {
 		out = append(out, results...)
 	}
 	return out
+}
+
+// isJinnaRemoteOnlyConfig reports whether [recipes.jinna-mcp-recipe.config]
+// explicitly selects mode = "remote" (official /mcp HTTP endpoint only, which
+// does not require the local `jinna` binary).
+func isJinnaRemoteOnlyConfig(recipeEntry *toml.Table) bool {
+	if recipeEntry == nil {
+		return false
+	}
+	cfg, ok := recipeEntry.Table("config")
+	if !ok || cfg == nil {
+		return false
+	}
+	mode, _ := cfg.String("mode")
+	return strings.TrimSpace(mode) == "remote"
 }
 
 // ReadCatalogRecipe is recipe-read.read_recipe: read

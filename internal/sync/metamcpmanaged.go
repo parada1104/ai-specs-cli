@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"ai-specs.dev/ai-specs/internal/config"
+	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
@@ -33,7 +34,10 @@ const (
 	gatewayOwnerPrefix = "ai-specs mcp-gateway: scope=project project="
 )
 
-var gatewayNonNameRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+var (
+	gatewayNonNameRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+	gatewayVarRefRe  = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
+)
 
 // gatewayModeState resolves the recipe's mode and provider once, applying the
 // pair rules both entry points share. The returned config table is nil when the
@@ -61,7 +65,7 @@ func gatewayModeState(manifest *toml.Table) (mode, provider string, enabled bool
 			"mcp-gateway: provider %q requires mode %q", gatewayMetaMCPProvider, gatewayModeManaged)
 	}
 	runtime := gatewayConfigString(cfg, "runtime")
-	if runtime != "" && mode != gatewayModeManaged {
+	if runtime != "" && runtime != gatewayRuntimeContainer && mode != gatewayModeManaged {
 		return mode, provider, true, cfg, fmt.Errorf(`mcp-gateway: runtime applies only to mode "managed"`)
 	}
 	if runtime != "" && runtime != gatewayRuntimeLocal && runtime != gatewayRuntimeContainer && runtime != gatewayRuntimeRemote {
@@ -318,18 +322,21 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 		}
 		url, command := gatewayObjString(cfg, "url"), gatewayObjString(cfg, "command")
 		if url != "" && (command == "" || mcpIsHTTPType(gatewayObjString(cfg, "type"))) {
+			var secrets []string
 			server.Type = metamcpServerHTTP
-			server.URL = url
-			server.Headers = gatewayStringMap(gatewayObjValue(cfg, "headers"))
+			server.URL = gatewayInterpolateURL(url, "url", root, stderr, warned, &secrets)
+			server.Headers = gatewayResolvedHeaders(gatewayObjValue(cfg, "headers"), root, stderr, warned, &secrets)
+			server.secrets = secrets
 			out = append(out, server)
 			continue
 		}
 		kind := gatewayServerKind(command)
 		args := gatewayStringList(gatewayObjValue(cfg, "args"))
 		var env map[string]string
+		var secrets []string
 		resolvedEnv := func() map[string]string {
 			if env == nil {
-				env = gatewayResolvedEnv(gatewayObjValue(cfg, "env"), root, stderr, warned)
+				env = gatewayResolvedEnv(gatewayObjValue(cfg, "env"), gatewayObjValue(cfg, "env_optional"), root, stderr, warned, &secrets)
 			}
 			return env
 		}
@@ -352,15 +359,112 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 		server.Command = command
 		server.Args = args
 		server.Env = resolvedEnv()
+		server.secrets = secrets
 		out = append(out, server)
 	}
 	return out, held
 }
 
+// gatewayInterpolateURL expands ${VAR}/$VAR references in an HTTP server URL
+// and trims duplicate slash boundaries where a resolved value meets a literal
+// "/" in the template, without altering scheme separators ("://"), query
+// strings, fragments, or literal URLs without variables.
+func gatewayInterpolateURL(value, label, root string, stderr io.Writer, warned map[string]bool, secrets *[]string) string {
+	matches := gatewayVarRefRe.FindAllStringSubmatchIndex(value, -1)
+	if len(matches) == 0 {
+		return value
+	}
+	var b strings.Builder
+	cursor := 0
+	for _, idx := range matches {
+		start, end := idx[0], idx[1]
+		b.WriteString(value[cursor:start])
+		varName := ""
+		if idx[2] >= 0 {
+			varName = value[idx[2]:idx[3]]
+		} else if idx[4] >= 0 {
+			varName = value[idx[4]:idx[5]]
+		}
+		if resolved := gatewayEnvValue(root, varName); resolved != "" {
+			normalized := resolved
+			if end < len(value) && value[end] == '/' {
+				if trimmed := strings.TrimRight(normalized, "/"); !strings.HasSuffix(trimmed, ":") {
+					normalized = trimmed
+				}
+			}
+			if start > 0 && value[start-1] == '/' && !strings.HasSuffix(value[:start], "://") {
+				normalized = strings.TrimLeft(normalized, "/")
+			}
+			if secrets != nil {
+				*secrets = append(*secrets, resolved)
+				if normalized != resolved && normalized != "" {
+					*secrets = append(*secrets, normalized)
+				}
+			}
+			b.WriteString(normalized)
+		} else {
+			if !warned[varName] {
+				warned[varName] = true
+				warnf(stderr, "mcp-gateway: %s references %s, which is neither in ai-specs.env nor in the environment; the gateway keeps the literal placeholder", label, varName)
+			}
+			b.WriteString(value[start:end])
+		}
+		cursor = end
+	}
+	b.WriteString(value[cursor:])
+	return b.String()
+}
+
+// gatewayInterpolateString expands whole-value and embedded ${VAR}/$VAR
+// references from ai-specs.env first and the process environment second.
+// Missing variables keep their literal placeholder and warn once without
+// logging any secret values.
+func gatewayInterpolateString(value, label, root string, stderr io.Writer, warned map[string]bool, secrets *[]string) string {
+	return gatewayVarRefRe.ReplaceAllStringFunc(value, func(match string) string {
+		sub := gatewayVarRefRe.FindStringSubmatch(match)
+		varName := sub[1]
+		if varName == "" {
+			varName = sub[2]
+		}
+		if resolved := gatewayEnvValue(root, varName); resolved != "" {
+			if secrets != nil {
+				*secrets = append(*secrets, resolved)
+			}
+			return resolved
+		}
+		if !warned[varName] {
+			warned[varName] = true
+			warnf(stderr, "mcp-gateway: %s references %s, which is neither in ai-specs.env nor in the environment; the gateway keeps the literal placeholder", label, varName)
+		}
+		return match
+	})
+}
+
+// gatewayResolvedHeaders interpolates ${VAR}/$VAR references in every HTTP
+// header value in deterministic key order.
+func gatewayResolvedHeaders(raw any, root string, stderr io.Writer, warned map[string]bool, secrets *[]string) map[string]string {
+	headers := gatewayStringMap(raw)
+	if len(headers) == 0 {
+		return headers
+	}
+	names := make([]string, 0, len(headers))
+	for key := range headers {
+		names = append(names, key)
+	}
+	sort.Strings(names)
+	out := make(map[string]string, len(headers))
+	for _, key := range names {
+		out[key] = gatewayInterpolateString(headers[key], "header "+key, root, stderr, warned, secrets)
+	}
+	return out
+}
+
 // gatewayResolvedEnv resolves whole-value ${VAR} references to their values, so
 // the MCP runs inside the gateway with the environment the harness declared.
-// One warning per variable, however many servers reference it.
-func gatewayResolvedEnv(raw any, root string, stderr io.Writer, warned map[string]bool) map[string]string {
+// Variables declared in env_optional are omitted when unset instead of sending
+// a literal placeholder or emitting a warning. One warning per missing
+// required variable, however many servers reference it.
+func gatewayResolvedEnv(raw, optionalRaw any, root string, stderr io.Writer, warned map[string]bool, secrets *[]string) map[string]string {
 	env := gatewayStringMap(raw)
 	if len(env) == 0 {
 		return map[string]string{}
@@ -379,7 +483,13 @@ func gatewayResolvedEnv(raw any, root string, stderr io.Writer, warned map[strin
 			continue
 		}
 		if resolved := gatewayEnvValue(root, varEnv); resolved != "" {
+			if secrets != nil {
+				*secrets = append(*secrets, resolved)
+			}
 			out[key] = resolved
+			continue
+		}
+		if schema.EnvOptional(optionalRaw, varEnv) {
 			continue
 		}
 		out[key] = value
