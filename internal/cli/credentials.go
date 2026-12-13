@@ -76,6 +76,10 @@ func runCredentialsDispatch(args []string, stdin io.Reader, stdout, stderr io.Wr
 		fmt.Fprintln(stdout, value)
 		return 0
 	case "list":
+		if len(args) != 1 {
+			fmt.Fprintln(stderr, "Usage: ai-specs credentials list")
+			return 2
+		}
 		st := store.Status()
 		if st.Err != nil {
 			fmt.Fprintln(stderr, "ai-specs "+st.Err.Error())
@@ -107,7 +111,7 @@ func runCredentialsSet(store credentials.Store, name string, stdin io.Reader, st
 		fmt.Fprintln(stderr, "ai-specs credentials: cancelled (nothing stored)")
 		return 1
 	}
-	if value == "" {
+	if strings.TrimSpace(value) == "" {
 		fmt.Fprintf(stderr, "ai-specs credentials: empty value for %s (nothing stored)\n", name)
 		return 2
 	}

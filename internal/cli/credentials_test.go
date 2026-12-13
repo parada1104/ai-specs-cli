@@ -73,6 +73,9 @@ func TestCredentialsRejectsBadInputWithoutWriting(t *testing.T) {
 		{"value on argv", "", []string{"set", "TOKEN", "leak"}, 2, "Usage: ai-specs credentials set <NAME>   (the value is read from a hidden prompt or stdin, never from arguments)\n"},
 		{"missing name", "", []string{"get"}, 2, "Usage: ai-specs credentials get <NAME>\n"},
 		{"unknown", "", []string{"dump"}, 2, "ai-specs credentials: unknown subcommand 'dump'\n"},
+		{"list extra flag", "", []string{"list", "--unknown-flag"}, 2, "Usage: ai-specs credentials list\n"},
+		{"list extra arg", "", []string{"list", "FOO"}, 2, "Usage: ai-specs credentials list\n"},
+		{"blank value", "   \n", []string{"set", "TOKEN"}, 2, "ai-specs credentials: empty value for TOKEN (nothing stored)\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

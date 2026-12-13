@@ -305,15 +305,15 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	result.CreatedAPIKey = bootstrap.CreatedKey
 	result.EndpointURL = endpointURL(info)
 
-	values := map[string]string{}
+	apiKeyEnv := map[string]string{} // only the endpoint API key; admin values live in ai-specs credentials
 	if info.AuthEnv == "" {
 		if opts.Out != nil {
 			fmt.Fprintf(opts.Out, "  ! the recipe declares no auth_env: the endpoint API key was created as %q but not written anywhere; declare auth_env to store its value\n", keyName)
 		}
 	} else {
-		values[info.AuthEnv] = bootstrap.APIKey
+		apiKeyEnv[info.AuthEnv] = bootstrap.APIKey
 	}
-	path, wrote, err := sync.MergeHarnessEnvMissing(root, values)
+	path, wrote, err := sync.MergeHarnessEnvMissing(root, apiKeyEnv)
 	if err != nil {
 		return result, err
 	}

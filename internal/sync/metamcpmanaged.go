@@ -417,7 +417,7 @@ func gatewayInterpolateURL(value, label, root string, stderr io.Writer, warned m
 }
 
 // gatewayInterpolateString expands whole-value and embedded ${VAR}/$VAR
-// references from ai-specs.env first and the process environment second.
+// references through gatewayEnvValue (process env > ai-specs.env > credentials).
 // Missing variables keep their literal placeholder and warn once without
 // logging any secret values.
 func gatewayInterpolateString(value, label, root string, stderr io.Writer, warned map[string]bool, secrets *[]string) string {

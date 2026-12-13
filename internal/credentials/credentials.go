@@ -102,7 +102,7 @@ func (s Store) Set(name, value string) error {
 	if !ValidName(name) {
 		return fmt.Errorf("credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)", name)
 	}
-	if value == "" {
+	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("credentials: empty value for %s (use unset to remove it)", name)
 	}
 	values, err := s.Values()
@@ -204,7 +204,14 @@ func (s Store) ensureKey() ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	return key, writeAtomic(path, key)
+	// Publish the key exclusively: a concurrent first writer that loses the race
+	// adopts the winner's key instead of sealing the store with its own.
+	if err := writeExclusive(path, key); errors.Is(err, fs.ErrExist) {
+		return s.ensureKey()
+	} else if err != nil {
+		return nil, err
+	}
+	return key, nil
 }
 
 func seal(key, plain []byte) ([]byte, error) {
@@ -251,26 +258,45 @@ func newAEAD(key []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+// writeExclusive writes data to a temp file and hard-links it to path, which
+// fails with fs.ErrExist when path already exists: atomic and exclusive.
+func writeExclusive(path string, data []byte) error {
+	tmp, err := writeTemp(filepath.Dir(path), data)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
+	defer os.Remove(tmp)
+	return os.Link(tmp, path)
+}
+
+func writeAtomic(path string, data []byte) error {
+	tmp, err := writeTemp(filepath.Dir(path), data)
+	if err != nil {
 		return err
 	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
+	defer os.Remove(tmp)
+	return os.Rename(tmp, path)
+}
+
+func writeTemp(dir string, data []byte) (string, error) {
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return "", err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
+	name := tmp.Name()
+	err = tmp.Chmod(0o600)
+	if err == nil {
+		_, err = tmp.Write(data)
 	}
-	if err := tmp.Close(); err != nil {
-		return err
+	if err == nil {
+		err = tmp.Sync()
 	}
-	return os.Rename(tmp.Name(), path)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(name)
+		return "", err
+	}
+	return name, nil
 }
