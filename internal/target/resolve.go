@@ -243,16 +243,28 @@ func projectSubrepos(data *toml.Table) []string {
 // ResolveTargetPlan mirrors resolve_target_plan: it returns the ordered plan
 // object ready for json.dumps(plan, indent=2) emission.
 func ResolveTargetPlan(projectRoot string) (*obj, error) {
+	plan, _, err := resolveTargetPlan(projectRoot)
+	return plan, err
+}
+
+func resolveTargetPlan(projectRoot string) (*obj, []string, error) {
 	root := resolveNonStrict(absClean(projectRoot))
 	tomlPath := filepath.Join(root, "ai-specs", "ai-specs.toml")
 	data, err := config.LoadManifest(tomlPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	targets := []*obj{}
 	fanout := []any{}
 	seen := map[string]bool{".": true}
+	var warnings []string
+
+	_, _, uninitList := detectSubmoduleStates(root)
+	uninit := make(map[string]bool, len(uninitList))
+	for _, u := range uninitList {
+		uninit[u] = true
+	}
 
 	appendTarget := func(name, kind, rel, path string) {
 		target := newObj()
@@ -273,14 +285,26 @@ func ResolveTargetPlan(projectRoot string) (*obj, error) {
 	for _, raw := range projectSubrepos(data) {
 		rel, err := normalizeDeclaredRelpath(raw)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if rel == "" || seen[rel] {
 			continue
 		}
+		if uninit[rel] {
+			candidate := resolveNonStrict(filepath.Join(root, rel))
+			if candidate != root && !strings.HasPrefix(candidate, root+string(filepath.Separator)) {
+				return nil, nil, &ResolutionError{Rel: rel, Reason: "escapes the root after resolution"}
+			}
+			if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
+				return nil, nil, &ResolutionError{Rel: rel, Reason: "path is not a directory"}
+			}
+			seen[rel] = true
+			warnings = append(warnings, fmt.Sprintf("skipping uninitialized submodule subrepo %q (run 'git submodule update --init' to initialize)", rel))
+			continue
+		}
 		path, err := validateTarget(root, rel)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		seen[rel] = true
 		appendTarget(rel, "subrepo", rel, path)
@@ -302,7 +326,7 @@ func ResolveTargetPlan(projectRoot string) (*obj, error) {
 
 	wtDir, err := worktreesDir(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	plan := newObj()
 	plan.set("root", root)
@@ -314,7 +338,10 @@ func ResolveTargetPlan(projectRoot string) (*obj, error) {
 	plan.set("worktrees_dir", wtDir)
 	plan.set("gitmodules", gitmodules)
 	plan.set("targets", targets)
-	return plan, nil
+	if len(warnings) > 0 {
+		plan.set("warnings", warnings)
+	}
+	return plan, warnings, nil
 }
 
 // absClean turns projectRoot into an absolute, cleaned path (the input side
@@ -335,7 +362,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	plan, err := ResolveTargetPlan(args[0])
+	plan, warnings, err := resolveTargetPlan(args[0])
 	if err != nil {
 		var resErr *ResolutionError
 		// FileNotFoundError and the defensive top-level guard both print
@@ -354,6 +381,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
+	}
+
+	for _, w := range warnings {
+		fmt.Fprintf(stderr, "WARN: %s\n", w)
 	}
 
 	line, err := encodeIndent(plan)

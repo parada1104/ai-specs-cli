@@ -103,11 +103,19 @@ func runGit(repoRoot string, args ...string) (stdout string, exitCode int, ok bo
 // initialized submodule paths). Non-recursive (v1). Status prefixes
 // ' ', '+', 'U' count as initialized; '-' is skipped.
 func detectSubmodules(repoRoot string) (bool, []string) {
+	present, initialized, _ := detectSubmoduleStates(repoRoot)
+	return present, initialized
+}
+
+// detectSubmoduleStates returns (gitmodules_present, initialized, uninitialized)
+// for registered submodules in repoRoot. Non-recursive (v1). Status prefixes
+// ' ', '+', 'U' count as initialized; '-' counts as uninitialized.
+func detectSubmoduleStates(repoRoot string) (bool, []string, []string) {
 	if !isFile(repoRoot + "/.gitmodules") {
-		return false, nil
+		return false, nil, nil
 	}
 	registered := runGitConfigPaths(repoRoot)
-	var initialized []string
+	var initialized, uninitialized []string
 	for _, line := range runSubmoduleStatus(repoRoot) {
 		if line == "" {
 			continue
@@ -121,12 +129,15 @@ func detectSubmodules(repoRoot string) (bool, []string) {
 		if !registered[path] {
 			continue
 		}
-		if prefix != '-' {
+		if prefix == '-' {
+			uninitialized = append(uninitialized, path)
+		} else {
 			initialized = append(initialized, path)
 		}
 	}
 	sort.Strings(initialized)
-	return true, initialized
+	sort.Strings(uninitialized)
+	return true, initialized, uninitialized
 }
 
 // resolveRepoTopology mirrors util.resolve_repo_topology.
@@ -152,7 +163,7 @@ func resolveRepoTopology(repoRoot, configValue string) TopologyResolution {
 	// The Python original wraps detection in try/except and degrades to
 	// standalone; detection here never errors, so the degradation path is
 	// structural (git absent/failing → empty submodules).
-	present, subs := detectSubmodules(repoRoot)
+	present, subs, uninit := detectSubmoduleStates(repoRoot)
 	if configured == "monorepo-submodules" {
 		return TopologyResolution{
 			Resolved:          "monorepo-submodules",
@@ -163,7 +174,7 @@ func resolveRepoTopology(repoRoot, configValue string) TopologyResolution {
 		}
 	}
 	resolved := "standalone"
-	if len(subs) > 0 {
+	if len(subs) > 0 || len(uninit) > 0 {
 		resolved = "monorepo-submodules"
 	}
 	return TopologyResolution{

@@ -941,14 +941,16 @@ func TestRepoTopologyResolutionGoOnly(t *testing.T) {
 			t.Errorf("'+' prefix not counted as initialized: %v", subs)
 		}
 
-		// Uninitialized-only: present but no submodules, and auto is standalone.
+		// Uninitialized-only: present with no initialized submodules, and auto
+		// still recognizes monorepo-submodules (#238) rather than degrading
+		// to standalone.
 		gitRun(t, super, "submodule", "deinit", "-f", "sub")
 		present, subs := detectSubmodules(super)
 		if !present || len(subs) != 0 {
 			t.Errorf("deinitialized = %v/%v, want true/[]", present, subs)
 		}
-		if res := resolveRepoTopology(super, "auto"); res.Resolved != "standalone" {
-			t.Errorf("auto with only uninitialized submodules: resolved = %q, want standalone", res.Resolved)
+		if res := resolveRepoTopology(super, "auto"); res.Resolved != "monorepo-submodules" {
+			t.Errorf("auto with only uninitialized submodules: resolved = %q, want monorepo-submodules", res.Resolved)
 		}
 	})
 }
