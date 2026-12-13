@@ -365,6 +365,12 @@ func writeComposeForProject(home, root string, info Info, extraMounts []sync.Gat
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	unlock, err := acquireMountsLock(home)
+	if err != nil {
+		return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+	}
+	defer unlock()
+
 	path := filepath.Join(dir, composeFileName)
 	port := Port(info.Base)
 	arch := containerArch()
@@ -390,7 +396,9 @@ func writeComposeForProject(home, root string, info Info, extraMounts []sync.Gat
 		}
 		reg = loaded
 		if !existed {
-			sync.SeedLegacyComposeMounts(home, &reg, baseMounts)
+			if err := sync.SeedLegacyComposeMounts(home, &reg, baseMounts); err != nil {
+				return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+			}
 		}
 		sync.SetRegistryProject(&reg, home, root, info.Slug, extraMounts)
 	} else if len(extraMounts) > 0 {

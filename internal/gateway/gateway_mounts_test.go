@@ -5,11 +5,17 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	syncpkg "ai-specs.dev/ai-specs/internal/sync"
 )
 
 func gwProjectWithNameAndVault(t *testing.T, name, url, vault string) string {
@@ -401,4 +407,317 @@ func TestGatewayUpLegacyComposeCLIUpgradeSurvivesWithoutCollision(t *testing.T) 
 			t.Fatalf("compose lacks %q:\n%s", want, text)
 		}
 	}
+}
+
+// Ronda 2 Finding 1: concurrent gateway up --recreate calls for Project A and
+// Project B over the same AI_SPECS_HOME serialize via <home>/metamcp/.mounts.lock
+// so neither mounts.json nor docker-compose.yml drops the other project's vault.
+func TestGatewayUpConcurrentProjectsPreserveBothVaults(t *testing.T) {
+	fake := newFakeGateway(t)
+
+	for round := 0; round < 8; round++ {
+		home := t.TempDir()
+		artifact := gwCLIHome(t, home, gwCLIPayload)
+
+		vaultA := filepath.Join(t.TempDir(), "vault-a")
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		for _, v := range []string{vaultA, vaultB} {
+			if err := os.MkdirAll(v, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		rootA := gwProjectWithNameAndVault(t, "Project A", fake.srv.URL, vaultA)
+		rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+		infoA := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-a",
+			EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+		infoB := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-b",
+			EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+
+		ready := make(chan struct{})
+		var startWG sync.WaitGroup
+		startWG.Add(2)
+		var doneWG sync.WaitGroup
+		doneWG.Add(2)
+		errs := make([]error, 2)
+
+		runOne := func(idx int, root string, info Info) {
+			defer doneWG.Done()
+			startWG.Done()
+			<-ready
+			_, errs[idx] = Up(context.Background(), root, info, Options{
+				Home:     home,
+				Out:      &bytes.Buffer{},
+				Recreate: true,
+				Runner:   gwNoopRunner,
+			})
+		}
+		go runOne(0, rootA, infoA)
+		go runOne(1, rootB, infoB)
+		startWG.Wait()
+		close(ready)
+		doneWG.Wait()
+
+		for i, err := range errs {
+			if err != nil {
+				t.Fatalf("round %d worker %d Up failed: %v", round, i, err)
+			}
+		}
+
+		composePath := filepath.Join(home, "metamcp", "docker-compose.yml")
+		body, err := os.ReadFile(composePath)
+		if err != nil {
+			t.Fatalf("round %d read compose: %v", round, err)
+		}
+		text := string(body)
+		for _, want := range []string{
+			artifact + ":/usr/local/bin/ai-specs:ro",
+			vaultA + ":" + vaultA + ":rw",
+			vaultB + ":" + vaultB + ":rw",
+		} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("round %d compose missing %q:\n%s", round, want, text)
+			}
+		}
+
+		reg, existed, err := syncpkg.LoadGatewayMountRegistry(home)
+		if err != nil || !existed {
+			t.Fatalf("round %d registry existed=%v err=%v", round, existed, err)
+		}
+		if len(reg.Projects) != 2 {
+			t.Fatalf("round %d mounts.json has %d projects, want 2: %+v", round, len(reg.Projects), reg.Projects)
+		}
+		lockPath := filepath.Join(home, "metamcp", ".mounts.lock")
+		if _, err := os.Stat(lockPath); err != nil {
+			t.Fatalf("round %d missing lock file %s: %v", round, lockPath, err)
+		}
+	}
+}
+
+func TestGatewayUpSubprocessHelper(t *testing.T) {
+	if os.Getenv("AI_SPECS_GW_SUBPROC") != "1" {
+		return
+	}
+	home := os.Getenv("AI_SPECS_GW_HOME")
+	root := os.Getenv("AI_SPECS_GW_ROOT")
+	slug := os.Getenv("AI_SPECS_GW_SLUG")
+	base := os.Getenv("AI_SPECS_GW_URL")
+	readyFile := os.Getenv("AI_SPECS_GW_READY")
+	goFile := os.Getenv("AI_SPECS_GW_GO")
+
+	if err := os.WriteFile(readyFile, []byte("ready\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(goFile); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for go file %s", goFile)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	info := Info{
+		Active: true, Base: base, Local: true, Reachable: true, Runtime: "container", Slug: slug,
+		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY",
+	}
+	if _, err := Up(context.Background(), root, info, Options{
+		Home: home, Out: &bytes.Buffer{}, Recreate: true, Runner: gwNoopRunner,
+	}); err != nil {
+		t.Fatalf("subprocess Up(%s): %v", slug, err)
+	}
+}
+
+func TestGatewayUpConcurrentSubprocessesPreserveBothVaults(t *testing.T) {
+	fake := newFakeGateway(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for round := 0; round < 3; round++ {
+		home := t.TempDir()
+		artifact := gwCLIHome(t, home, gwCLIPayload)
+		vaultA := filepath.Join(t.TempDir(), "vault-a")
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		for _, v := range []string{vaultA, vaultB} {
+			if err := os.MkdirAll(v, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rootA := gwProjectWithNameAndVault(t, "Project A", fake.srv.URL, vaultA)
+		rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+
+		syncDir := t.TempDir()
+		readyA := filepath.Join(syncDir, "ready-a")
+		readyB := filepath.Join(syncDir, "ready-b")
+		goFile := filepath.Join(syncDir, "go")
+
+		spawn := func(root, slug, readyFile string) *exec.Cmd {
+			cmd := exec.Command(exe, "-test.run=^TestGatewayUpSubprocessHelper$")
+			cmd.Env = append(os.Environ(),
+				"AI_SPECS_GW_SUBPROC=1",
+				"AI_SPECS_GW_HOME="+home,
+				"AI_SPECS_GW_ROOT="+root,
+				"AI_SPECS_GW_SLUG="+slug,
+				"AI_SPECS_GW_URL="+fake.srv.URL,
+				"AI_SPECS_GW_READY="+readyFile,
+				"AI_SPECS_GW_GO="+goFile,
+			)
+			return cmd
+		}
+		cmdA := spawn(rootA, "project-a", readyA)
+		cmdB := spawn(rootB, "project-b", readyB)
+		var outA, outB bytes.Buffer
+		cmdA.Stdout, cmdA.Stderr = &outA, &outA
+		cmdB.Stdout, cmdB.Stderr = &outB, &outB
+		if err := cmdA.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmdB.Start(); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			_, errA := os.Stat(readyA)
+			_, errB := os.Stat(readyB)
+			if errA == nil && errB == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				_ = cmdA.Process.Kill()
+				_ = cmdB.Process.Kill()
+				t.Fatalf("children not ready: errA=%v errB=%v", errA, errB)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if err := os.WriteFile(goFile, []byte("go\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmdA.Wait(); err != nil {
+			t.Fatalf("round %d cmdA failed: %v\n%s", round, err, outA.String())
+		}
+		if err := cmdB.Wait(); err != nil {
+			t.Fatalf("round %d cmdB failed: %v\n%s", round, err, outB.String())
+		}
+
+		body, err := os.ReadFile(filepath.Join(home, "metamcp", "docker-compose.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		for _, want := range []string{
+			artifact + ":/usr/local/bin/ai-specs:ro",
+			vaultA + ":" + vaultA + ":rw",
+			vaultB + ":" + vaultB + ":rw",
+		} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("round %d compose missing %q:\n%s", round, want, text)
+			}
+		}
+		rawReg, err := os.ReadFile(filepath.Join(home, "metamcp", "mounts.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var reg syncpkg.GatewayMountRegistry
+		if err := json.Unmarshal(rawReg, &reg); err != nil {
+			t.Fatal(err)
+		}
+		if len(reg.Projects) != 2 {
+			t.Fatalf("round %d mounts.json has %d projects, want 2: %s", round, len(reg.Projects), rawReg)
+		}
+	}
+}
+
+// Ronda 2 Finding 2: legacy docker-compose.yml migration preserves long-form
+// bind mounts (read_only, spaces, '$') and aborts without mutating files if a
+// volume entry cannot be interpreted.
+func TestGatewayUpLegacyLongFormBindAndMalformedAbort(t *testing.T) {
+	t.Run("migrates long-form bind mounts with read_only, spaces, and dollar", func(t *testing.T) {
+		fake := newFakeGateway(t)
+		home := t.TempDir()
+		artifact := gwCLIHome(t, home, gwCLIPayload)
+
+		legacyRO := filepath.Join(t.TempDir(), "Legacy Vault $RO")
+		vaultB := filepath.Join(t.TempDir(), "Vault B")
+		for _, v := range []string{legacyRO, vaultB} {
+			if err := os.MkdirAll(v, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		escapedLegacy := strings.ReplaceAll(legacyRO, "$", "$$")
+		preExisting := "services:\n  postgres:\n    image: postgres:16-alpine\n  app:\n    image: img\n    volumes:\n" +
+			"      - type: bind\n" +
+			"        source: " + artifact + "\n" +
+			"        target: /usr/local/bin/ai-specs\n" +
+			"        read_only: true\n" +
+			"      - type: bind\n" +
+			`        source: "` + escapedLegacy + `"` + "\n" +
+			`        target: '` + escapedLegacy + `'` + "\n" +
+			"        read_only: true\n"
+		gwSeedCompose(t, home, preExisting)
+
+		rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+		infoB := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-b",
+			EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+		res, err := Up(context.Background(), rootB, infoB, Options{Home: home, Out: &bytes.Buffer{}, Recreate: true, Runner: gwNoopRunner})
+		if err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		body, err := os.ReadFile(res.ComposePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		for _, want := range []string{
+			artifact + ":/usr/local/bin/ai-specs:ro",
+			`"` + escapedLegacy + `:` + escapedLegacy + `:ro"`,
+			`"` + vaultB + `:` + vaultB + `:rw"`,
+		} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("compose lacks %q:\n%s", want, text)
+			}
+		}
+		if strings.Contains(text, "type: bind") {
+			t.Fatalf("corrupted type: bind leaked into compose:\n%s", text)
+		}
+	})
+
+	t.Run("aborts without mutating compose or mounts.json on malformed legacy volume", func(t *testing.T) {
+		fake := newFakeGateway(t)
+		home := t.TempDir()
+		gwCLIHome(t, home, gwCLIPayload)
+
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		if err := os.MkdirAll(vaultB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		before := "services:\n  postgres:\n    image: postgres:16-alpine\n  app:\n    image: img\n    volumes:\n" +
+			"      - type: bind\n" +
+			"        source: /only/source\n"
+		composePath := gwSeedCompose(t, home, before)
+
+		rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+		infoB := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-b",
+			EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+		ran := false
+		_, err := Up(context.Background(), rootB, infoB, Options{
+			Home: home, Out: &bytes.Buffer{}, Recreate: true,
+			Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { ran = true; return nil },
+		})
+		if err == nil {
+			t.Fatalf("expected error for malformed legacy volume, got nil")
+		}
+		after, readErr := os.ReadFile(composePath)
+		if readErr != nil || string(after) != before {
+			t.Fatalf("compose was mutated on abort:\n%s", after)
+		}
+		if _, statErr := os.Stat(syncpkg.GatewayMountsRegistryPath(home)); !os.IsNotExist(statErr) {
+			t.Fatalf("mounts.json should not exist after aborted migration (stat=%v)", statErr)
+		}
+		if ran {
+			t.Fatalf("docker ran despite malformed legacy volume")
+		}
+	})
 }
