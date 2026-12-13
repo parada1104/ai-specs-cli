@@ -335,7 +335,10 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 				if !ok {
 					return nil, fmt.Errorf("invalid volume entry %q in services.app.volumes", rest)
 				}
-				spec = strings.ReplaceAll(spec, "$$", "$")
+				spec, err := unescapeComposeVolumeString(spec)
+				if err != nil {
+					return nil, fmt.Errorf("invalid volume entry %q in services.app.volumes: %w", rest, err)
+				}
 				m, valid := parseVolumeSpec(spec)
 				if !valid {
 					return nil, fmt.Errorf("invalid volume specification %q in services.app.volumes", spec)
@@ -400,7 +403,7 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 		}
 
 		if !inServices {
-			if !isYAMLListItem(trimmed) {
+			if !isYAMLListItem(trimmed) && indent == 0 {
 				if k, rest, isKV := splitYAMLKeyValue(trimmed); isKV && k == "services" {
 					switch {
 					case rest == "" || strings.HasPrefix(rest, "#"):
@@ -422,16 +425,21 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 					if servicesChildIndent == -1 || indent < servicesChildIndent {
 						servicesChildIndent = indent
 					}
-					if indent == servicesChildIndent && k == "app" {
-						switch {
-						case rest == "" || strings.HasPrefix(rest, "#"):
-							inApp = true
-							appIndent = indent
-							appChildIndent = -1
-						case isEmptyYAMLMapValue(rest):
-							// Explicitly empty app map.
-						default:
-							return nil, fmt.Errorf("unsupported services.app value %q", rest)
+					if indent == servicesChildIndent {
+						if k == "<<" {
+							return nil, fmt.Errorf("unsupported YAML merge key %q under services (cannot safely migrate inherited service volumes)", k)
+						}
+						if k == "app" {
+							switch {
+							case rest == "" || strings.HasPrefix(rest, "#"):
+								inApp = true
+								appIndent = indent
+								appChildIndent = -1
+							case isEmptyYAMLMapValue(rest):
+								// Explicitly empty app map.
+							default:
+								return nil, fmt.Errorf("unsupported services.app value %q", rest)
+							}
 						}
 					}
 				}
@@ -443,16 +451,21 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 				if appChildIndent == -1 || indent < appChildIndent {
 					appChildIndent = indent
 				}
-				if indent == appChildIndent && k == "volumes" {
-					switch {
-					case rest == "" || strings.HasPrefix(rest, "#"):
-						inVolumes = true
-						volumesIndent = indent
-						seqDashIndent = -1
-					case rest == "[]" || strings.HasPrefix(rest, "[] ") || strings.HasPrefix(rest, "[]\t") || strings.HasPrefix(rest, "[]#"):
-						// Explicitly empty volumes list.
-					default:
-						return nil, fmt.Errorf("unsupported services.app.volumes value %q", rest)
+				if indent == appChildIndent {
+					if k == "<<" || k == "extends" {
+						return nil, fmt.Errorf("unsupported %q under services.app (cannot safely migrate inherited volumes)", k)
+					}
+					if k == "volumes" {
+						switch {
+						case rest == "" || strings.HasPrefix(rest, "#"):
+							inVolumes = true
+							volumesIndent = indent
+							seqDashIndent = -1
+						case rest == "[]" || strings.HasPrefix(rest, "[] ") || strings.HasPrefix(rest, "[]\t") || strings.HasPrefix(rest, "[]#"):
+							// Explicitly empty volumes list.
+						default:
+							return nil, fmt.Errorf("unsupported services.app.volumes value %q", rest)
+						}
 					}
 				}
 			}
@@ -498,7 +511,10 @@ func (p *pendingComposeVolume) applyField(key, rawVal string) error {
 		if !ok {
 			return fmt.Errorf("invalid volume source %q in services.app.volumes", rawVal)
 		}
-		val = strings.ReplaceAll(val, "$$", "$")
+		val, err := unescapeComposeVolumeString(val)
+		if err != nil {
+			return fmt.Errorf("invalid volume source in services.app.volumes: %w", err)
+		}
 		if strings.TrimSpace(val) == "" {
 			return fmt.Errorf("empty volume source in services.app.volumes")
 		}
@@ -509,7 +525,10 @@ func (p *pendingComposeVolume) applyField(key, rawVal string) error {
 		if !ok {
 			return fmt.Errorf("invalid volume target %q in services.app.volumes", rawVal)
 		}
-		val = strings.ReplaceAll(val, "$$", "$")
+		val, err := unescapeComposeVolumeString(val)
+		if err != nil {
+			return fmt.Errorf("invalid volume target in services.app.volumes: %w", err)
+		}
 		if strings.TrimSpace(val) == "" {
 			return fmt.Errorf("empty volume target in services.app.volumes")
 		}
@@ -745,6 +764,29 @@ func unquoteYAMLScalar(raw string) (string, bool) {
 		return "", false
 	}
 	return val, true
+}
+
+// unescapeComposeVolumeString unescapes Docker Compose `$$` -> `$` and rejects
+// any unpaired `$` (variable interpolation such as `${VAR}` or `$VAR`).
+func unescapeComposeVolumeString(raw string) (string, error) {
+	if !strings.ContainsRune(raw, '$') {
+		return raw, nil
+	}
+	var b strings.Builder
+	b.Grow(len(raw))
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '$' {
+			b.WriteByte(raw[i])
+			continue
+		}
+		if i+1 < len(raw) && raw[i+1] == '$' {
+			b.WriteByte('$')
+			i++
+			continue
+		}
+		return "", fmt.Errorf("Docker Compose variable interpolation ('$') in volume mount %q cannot be safely migrated without altering the mount path", raw)
+	}
+	return b.String(), nil
 }
 
 func parseVolumeSpec(spec string) (GatewayVolumeMount, bool) {

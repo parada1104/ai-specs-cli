@@ -524,6 +524,44 @@ func TestGatewayMountsDoctorDetectsCollisionsAndMismatches(t *testing.T) {
 			t.Fatalf("checks = %+v, want ERROR gateway-mounts when docker-compose.yml is unreadable", d.Checks)
 		}
 	})
+
+	t.Run("YAML merge key under services.app returns ERROR", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		writeManifest(t, root, managedManifestFor("http://127.0.0.1:12999")+"runtime = 'container'\n")
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		compose := "x-common: &common\n  volumes:\n    - /a:/b:rw\nservices:\n  app:\n    <<: *common\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts for YAML merge key", d.Checks)
+		}
+	})
+
+	t.Run("dollar variable interpolation in docker-compose.yml returns ERROR", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		writeManifest(t, root, managedManifestFor("http://127.0.0.1:12999")+"runtime = 'container'\n")
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n      - ${HOME}/vault:/vault:ro\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts for dollar variable interpolation", d.Checks)
+		}
+	})
 }
 
 func TestGatewayMountsDoctorNegativeModes(t *testing.T) {

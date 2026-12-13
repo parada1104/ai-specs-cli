@@ -674,3 +674,247 @@ func TestDiagnoseGatewayMountsMissingComposeAndReadError(t *testing.T) {
 		}
 	})
 }
+
+func TestParseComposeAppVolumesRejectsMergeKeysAndExtends(t *testing.T) {
+	t.Run("rejects merge keys and extends", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			compose string
+		}{
+			{
+				name: "x-common with services.app merge key alone",
+				compose: `x-common: &common
+  volumes:
+    - /legacy/inherited:/legacy/inherited:rw
+services:
+  app:
+    <<: *common
+`,
+			},
+			{
+				name: "x-common with services.app merge key before explicit volumes",
+				compose: `x-common: &common
+  volumes:
+    - /legacy/inherited:/legacy/inherited:rw
+services:
+  app:
+    <<: *common
+    volumes:
+      - /legacy/explicit:/legacy/explicit:rw
+`,
+			},
+			{
+				name: "x-common with services.app merge key after explicit volumes",
+				compose: `x-common: &common
+  volumes:
+    - /legacy/inherited:/legacy/inherited:rw
+services:
+  app:
+    volumes:
+      - /legacy/explicit:/legacy/explicit:rw
+    <<: *common
+`,
+			},
+			{
+				name: "services.app spaced and quoted merge keys",
+				compose: `x-common: &common
+  volumes:
+    - /legacy/inherited:/legacy/inherited:rw
+services:
+  app:
+    "<<": *common
+`,
+			},
+			{
+				name: "services.app merge key with space before colon",
+				compose: `x-common: &common
+  volumes:
+    - /legacy/inherited:/legacy/inherited:rw
+services:
+  app:
+    << : *common
+`,
+			},
+			{
+				name: "services direct child merge key",
+				compose: `x-services: &svcs
+  app:
+    volumes:
+      - /legacy/inherited:/legacy/inherited:rw
+services:
+  <<: *svcs
+`,
+			},
+			{
+				name: "services direct child merge key after app",
+				compose: `x-services: &svcs
+  extra:
+    image: alpine
+services:
+  app:
+    volumes:
+      - /legacy/explicit:/legacy/explicit:rw
+  <<: *svcs
+`,
+			},
+			{
+				name: "services.app extends",
+				compose: `services:
+  base:
+    volumes:
+      - /legacy/base:/legacy/base:rw
+  app:
+    extends:
+      service: base
+`,
+			},
+			{
+				name: "services.app extends after volumes",
+				compose: `services:
+  app:
+    volumes:
+      - /legacy/explicit:/legacy/explicit:rw
+    extends: base
+`,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				if mounts, err := ParseComposeAppVolumes(tc.compose); err == nil {
+					t.Fatalf("expected error for %s, got mounts=%+v", tc.name, mounts)
+				}
+			})
+		}
+	})
+
+	t.Run("nested services inside x-common does not interfere with top-level services", func(t *testing.T) {
+		compose := `x-common:
+  services:
+    app:
+      volumes:
+        - /wrong/x-common:/wrong/x-common:ro
+services:
+  app:
+    environment:
+      <<: *env
+    volumes:
+      - /right/top-level:/right/top-level:rw
+`
+		mounts, err := ParseComposeAppVolumes(compose)
+		if err != nil {
+			t.Fatalf("ParseComposeAppVolumes: %v", err)
+		}
+		if len(mounts) != 1 || mounts[0].Source != "/right/top-level" || mounts[0].Target != "/right/top-level" || mounts[0].Mode != "rw" {
+			t.Fatalf("mounts = %+v, want single /right/top-level mount", mounts)
+		}
+	})
+
+	t.Run("SeedLegacyComposeMounts aborts without mutating registry on merge key", func(t *testing.T) {
+		home := t.TempDir()
+		composeDir := filepath.Join(home, "metamcp")
+		if err := os.MkdirAll(composeDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		compose := "x-common: &common\n  volumes:\n    - /a:/b:rw\nservices:\n  app:\n    <<: *common\n"
+		if err := os.WriteFile(filepath.Join(composeDir, "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		reg := GatewayMountRegistry{Version: 1, Projects: map[string]GatewayProjectMountEntry{}}
+		if err := SeedLegacyComposeMounts(home, &reg, nil); err == nil {
+			t.Fatalf("expected error from SeedLegacyComposeMounts on YAML merge key, got nil")
+		}
+		if len(reg.Legacy) != 0 || reg.LegacyNeedsManagedCLI {
+			t.Fatalf("registry was mutated on error: %+v", reg)
+		}
+	})
+}
+
+func TestParseComposeAppVolumesDollarInterpolationAndLiteralRoundTrip(t *testing.T) {
+	t.Run("rejects Docker Compose dollar variable interpolation", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			volumes string
+		}{
+			{"short-form braced", "      - ${HOME}/vault:/vault:ro\n"},
+			{"short-form unbraced", "      - $HOME/vault:/vault:ro\n"},
+			{"short-form literal plus braced", "      - $$${HOME}/vault:/vault:ro\n"},
+			{"short-form default value", "      - ${VAR:-default}:/vault:ro\n"},
+			{"long-form source braced", "      - type: bind\n        source: ${HOME}/vault\n        target: /vault\n"},
+			{"long-form target unbraced", "      - type: bind\n        source: /vault\n        target: $TARGET_DIR/vault\n"},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				compose := "services:\n  app:\n    volumes:\n" + tc.volumes
+				mounts, err := ParseComposeAppVolumes(compose)
+				if err == nil {
+					t.Fatalf("expected interpolation error for %s, got mounts=%+v", tc.name, mounts)
+				}
+				if !strings.Contains(err.Error(), "interpolation") || !strings.Contains(err.Error(), "$") {
+					t.Fatalf("error %q should mention interpolation and '$'", err.Error())
+				}
+			})
+		}
+	})
+
+	t.Run("literal double-dollar paths parse cleanly and round-trip identically", func(t *testing.T) {
+		compose := "services:\n  app:\n    volumes:\n" +
+			`      - "/tmp/Vault $$HOME:/tmp/Vault $$HOME:rw"` + "\n" +
+			`      - "$${LITERAL}:/$${LITERAL}:ro"` + "\n" +
+			"      - type: bind\n" +
+			`        source: "/tmp/Vault $$HOME"` + "\n" +
+			`        target: "/tmp/Target $$HOME"` + "\n" +
+			"        read_only: false\n"
+		mounts, err := ParseComposeAppVolumes(compose)
+		if err != nil {
+			t.Fatalf("ParseComposeAppVolumes: %v", err)
+		}
+		want := []GatewayVolumeMount{
+			{Source: "/tmp/Vault $HOME", Target: "/tmp/Vault $HOME", Mode: "rw"},
+			{Source: "${LITERAL}", Target: "/${LITERAL}", Mode: "ro"},
+			{Source: "/tmp/Vault $HOME", Target: "/tmp/Target $HOME", Mode: "rw"},
+		}
+		if len(mounts) != len(want) {
+			t.Fatalf("mounts = %+v, want %d", mounts, len(want))
+		}
+		for i := range want {
+			if !sameVolumeMount(mounts[i], want[i]) {
+				t.Errorf("mount %d = %+v, want %+v", i, mounts[i], want[i])
+			}
+		}
+
+		// Verify FormatComposeVolumeSpec round-trips each literal mount losslessly.
+		var rebuilt strings.Builder
+		rebuilt.WriteString("services:\n  app:\n    volumes:\n")
+		for _, m := range mounts {
+			rebuilt.WriteString("      - " + FormatComposeVolumeSpec(m) + "\n")
+		}
+		reparsed, err := ParseComposeAppVolumes(rebuilt.String())
+		if err != nil {
+			t.Fatalf("re-parse after FormatComposeVolumeSpec: %v\n%s", err, rebuilt.String())
+		}
+		for i := range want {
+			if !sameVolumeMount(reparsed[i], want[i]) {
+				t.Errorf("round-tripped mount %d = %+v, want %+v", i, reparsed[i], want[i])
+			}
+		}
+	})
+
+	t.Run("SeedLegacyComposeMounts aborts without mutating registry on interpolation", func(t *testing.T) {
+		home := t.TempDir()
+		composeDir := filepath.Join(home, "metamcp")
+		if err := os.MkdirAll(composeDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n      - ${HOME}/vault:/vault:ro\n"
+		if err := os.WriteFile(filepath.Join(composeDir, "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		reg := GatewayMountRegistry{Version: 1, Projects: map[string]GatewayProjectMountEntry{}}
+		if err := SeedLegacyComposeMounts(home, &reg, nil); err == nil {
+			t.Fatalf("expected error from SeedLegacyComposeMounts on interpolation, got nil")
+		}
+		if len(reg.Legacy) != 0 || reg.LegacyNeedsManagedCLI {
+			t.Fatalf("registry was mutated on error: %+v", reg)
+		}
+	})
+}
