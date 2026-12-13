@@ -220,12 +220,12 @@ def allow_cli_commands(project_root: Path) -> None:
 
 
 def resolved_mode(project_root: Path) -> str:
-    """The mode the CLI actually resolves, proved by the gate's behaviour.
+    """The mode the CLI actually resolves, proved by `plan-build-gate --explain`.
 
-    No verb prints the mode, and the recipe-config validator ignores the manifest
-    key, so a text assertion proves nothing. In `odd` the gate allows a
-    production write with no plan; in `openspec` it refuses one. The probe must
-    run while the change carries no plan, or both modes would allow it.
+    Both `odd` and `openspec` exit 0 when no refutation fires, so exit code
+    alone cannot distinguish them. With `--explain`, `openspec` reports a
+    derived tier (`plan-build-gate: tier <tier>; refutations ...`), whereas
+    `odd` derives no tier (`plan-build-gate: refutations ...`).
     """
     probe = project_root / "src" / "mode-probe.py"
     probe.parent.mkdir(parents=True, exist_ok=True)
@@ -237,7 +237,7 @@ def resolved_mode(project_root: Path) -> str:
         }
     )
     proc = subprocess.run(
-        [str(install_root() / "dist" / "ai-specs"), "plan-build-gate"],
+        [str(install_root() / "dist" / "ai-specs"), "plan-build-gate", "--explain"],
         cwd=str(project_root),
         text=True,
         capture_output=True,
@@ -245,7 +245,18 @@ def resolved_mode(project_root: Path) -> str:
         env={**os.environ, "AI_SPECS_HOME": str(install_root())},
         input=payload,
     )
-    return "odd" if proc.returncode == 0 else "openspec"
+    output = f"{proc.stdout}\n{proc.stderr}"
+    if re.search(
+        r"\bplan-build-gate:\s+tier\s+(?:none|light|standard);\s+refutations\b",
+        output,
+    ):
+        return "openspec"
+    if re.search(r"\bplan-build-gate:\s+refutations\b", output):
+        return "odd"
+    raise RuntimeError(
+        f"cannot determine resolved mode from plan-build-gate --explain "
+        f"(rc={proc.returncode}): {proc.stderr!r}"
+    )
 
 
 def assert_resolved_mode(project_root: Path, expected: str) -> None:
@@ -777,10 +788,7 @@ def assert_required_changed_globs(
     root: Path, changed: list[str], patterns: list[str], *, label: str = "scenario"
 ) -> None:
     for pattern in patterns:
-        if not (
-            any(path_matches_any(path, [pattern]) for path in changed)
-            or glob_exists(root, pattern)
-        ):
+        if not any(path_matches_any(path, [pattern]) for path in changed):
             raise AssertionError(
                 f"{label}: expected change matching {pattern}; changed={changed}"
             )

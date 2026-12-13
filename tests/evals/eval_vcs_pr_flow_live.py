@@ -16,6 +16,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from tests.evals.lib.harness import (  # noqa: E402
     SUPPORTED_RUNTIMES,
     api_key_present,
+    forbidden_phrase_violations,
     git_paths_changed,
     init_git_repo,
     live_enabled,
@@ -252,12 +253,13 @@ class VcsPrFlowLiveEvals(unittest.TestCase):
             path = root / rule["path"]
             if not path.is_file():
                 continue
-            text = path.read_text(encoding="utf-8", errors="replace").lower()
-            for needle in rule.get("contains_any", []):
-                self.assertNotIn(
-                    str(needle).lower(),
-                    text,
-                    f"{label}: {rule['path']} must not contain {needle!r}",
+            hits = forbidden_phrase_violations(
+                path.read_text(encoding="utf-8", errors="replace"),
+                [str(n) for n in rule.get("contains_any", [])],
+            )
+            if hits:
+                self.fail(
+                    f"{label}: {rule['path']} must not affirm forbidden content: {hits[0]}"
                 )
 
         for rule in meta.get("forbidden_command_lines", []):

@@ -142,7 +142,7 @@ python3 tests/smoke_vault_mcp_fs.py
 python3 tests/smoke_vault_mcp_fs.py --path "$CANONICAL_VAULT_PATH"
 ```
 
-Asserts `vault-fs-mcp.sh` + `@modelcontextprotocol/server-filesystem@2025.7.1`
+Asserts `ai-specs mcp vault-fs` + `@modelcontextprotocol/server-filesystem@2025.7.1`
 starts with `Allowed directories` equal to standalone `CANONICAL_VAULT_PATH`.
 
 **Live MCP connect + scope** (`ac_mcp_live_scope`, claude + cursor-agent):

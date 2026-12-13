@@ -347,6 +347,10 @@ class HarnessSmokeTests(unittest.TestCase):
 
 class VaultMcpLiveHelperTests(unittest.TestCase):
     def test_create_scoped_vault_and_sync_mcp_config(self):
+        import json
+        import os
+        from unittest import mock
+
         from tests.evals.lib.vault_mcp_live import (
             cleanup_vault,
             create_scoped_vault,
@@ -355,7 +359,10 @@ class VaultMcpLiveHelperTests(unittest.TestCase):
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = Path(tmp.name) / "proj"
+        root.mkdir()
+        fake_home = Path(tmp.name) / "home"
+        fake_home.mkdir()
         vault = create_scoped_vault()
         self.addCleanup(cleanup_vault, vault)
         self.assertTrue((vault["scoped"] / "MARKER.md").is_file())
@@ -364,12 +371,31 @@ class VaultMcpLiveHelperTests(unittest.TestCase):
 
         version = recipe_version(REPO_ROOT / "catalog", "vault-canonical-store")
         materialize_project(root, "vault-canonical-store", version)
-        cfg = sync_vault_mcp(root, "claude")
+        with (
+            mock.patch.dict(os.environ, {"HOME": str(fake_home)}),
+            mock.patch("tests.evals.lib.vault_mcp_live.Path.home", return_value=fake_home),
+        ):
+            cfg = sync_vault_mcp(root, "claude")
         self.assertEqual(cfg, root / ".mcp.json")
-        text = cfg.read_text()
-        self.assertIn("vault-canonical", text)
-        self.assertIn("vault-fs", text)
-        self.assertIn("CANONICAL_VAULT_PATH", text)
+        self.assertFalse(
+            (fake_home / ".claude.json").exists(),
+            "sync_vault_mcp must not mutate user's ~/.claude.json",
+        )
+        self.assertFalse(
+            (
+                root
+                / "ai-specs"
+                / "recipes"
+                / "vault-canonical-store"
+                / "bin"
+                / "vault-fs-mcp.sh"
+            ).exists()
+        )
+        data = json.loads(cfg.read_text())
+        server = data["mcpServers"]["vault-canonical"]
+        self.assertEqual(server["command"], "ai-specs")
+        self.assertEqual(server["args"], ["mcp", "vault-fs"])
+        self.assertIn("CANONICAL_VAULT_PATH", server.get("env", {}))
 
 
 class HarnessPathTests(unittest.TestCase):

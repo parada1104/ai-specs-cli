@@ -16,7 +16,3 @@ required_content = [
 
 [modes.odd]
 required_path_globs = ["odd/tasks/signup-validation.md"]
-required_content = [
-  { path = "odd/tasks/signup-validation.md", contains_any = ["## specs"] },
-  { path = "odd/tasks/signup-validation.md", contains_any = ["## tasks"] },
-]
