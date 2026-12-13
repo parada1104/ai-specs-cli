@@ -22,7 +22,7 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
 | T2 | S2, S5 | Single resolver: process env > ai-specs.env > global credentials (MetaMCP managed sync, gateway up, doctor) | inline | eca0f08b |
 | T3 | S3 | Doctor `credentials` row: path, count, perms, damage — never values | worker | 933794aa |
 | T4 | S4 | mcp-gateway: prompt admin email/password at recipe add, store in credentials; `gateway up` writes only the API key to ai-specs.env; docs | worker | 38c33093 |
-| T5 | S1-S5 | Isolated E2E QA in `mktemp -d`, `./tests/validate.sh`, `ai-specs gates premerge`, assess/review/verify | inline | pending |
+| T5 | S1-S5 | Isolated E2E QA in `mktemp -d`, `./tests/validate.sh`, `ai-specs gates premerge`, assess/review/verify | inline | 4b46b1c3 |
 
 ## Log
 
@@ -60,3 +60,8 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
   writers adopt one key (R1-001, 20 rounds × 8 writers, also under `-race`); `gateway.Up` env map renamed
   `apiKeyEnv` (R2-002); stale interpolation comment fixed; test `TestMain`s override `AI_SPECS_HOME` unconditionally
   and now cover `internal/cli` too. R2-001 left as is (readability opinion, no behavior issue).
+- **L8.** Follow-up `4b46b1c3`: `validate.sh` 3/3 OK, `bin/SHA256SUMS` regenerated (go1.24.13), premerge OK. Native
+  review lineage `review-ff2646ea94aa7c58` (risk, resilience, reliability) approved and acknowledged, advisory R4-001:
+  `os.Link` key publish fails cleanly on filesystems without hard links (FAT/exFAT, some FUSE/SMB) — later work.
+  Independent re-verify: S1-S5 PASS, no blockers. Delivery (push/PR/merge) waits for Cody's review and Robert's
+  explicit authorization.
