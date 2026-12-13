@@ -539,3 +539,125 @@ func TestParseEventNoclobberRedirectOperator(t *testing.T) {
 		}
 	}
 }
+
+func TestParseEventAttachedOperators(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+	}{
+		{"rg semicolon attached python", `rg foo;python3 -c 'open("README.md","w").write("x")'`, []string{"README.md"}},
+		{"rg and-and attached cp", `rg foo&&cp a README.md`, []string{"README.md"}},
+		{"grep or-or attached tee", `grep x f||tee README.md`, []string{"README.md"}},
+		{"rg pipe attached tee", `rg foo|tee README.md`, []string{"README.md"}},
+		{"rg pipe-amp attached tee", `rg foo|&tee README.md`, []string{"README.md"}},
+		{"rg amp attached cp", `rg foo&cp a README.md`, []string{"README.md"}},
+		{"rg semicolon attached sed -i", `rg foo;sed -i 's/a/b/' README.md`, []string{"README.md"}},
+		{"redirect semicolon attached", `echo x >out.txt;echo y >other.txt`, []string{"out.txt", "other.txt"}},
+		{"redirect adjacent semicolon", `a>b;c>d`, []string{"b", "d"}},
+		// Quoted / escaped operators remain literal arguments to read-only commands
+		{"rg single-quoted semicolon", `rg 'foo;cp a README.md'`, nil},
+		{"rg single-quoted python", `rg 'foo;open("README.md","w").write("x")' file`, nil},
+		{"grep double-quoted and-and", `grep "a&&tee README.md" file`, nil},
+		{"rg escaped semicolon", `rg foo\;cp a README.md`, nil},
+		{"rg escaped semicolon python", `rg foo\;python3 -c 'open("README.md","w").write("x")'`, nil},
+		// Existing redirect operators stay intact
+		{"noclobber attached", `echo x >|target`, []string{"target"}},
+		{"combined redirect &>", `cmd &>both.log`, []string{"both.log"}},
+		{"combined append &>>", `cmd &>>both.log`, []string{"both.log"}},
+		{"fd dup 2>&1", `echo x 2>&1`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseEventMultilineHeredocPass2(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+	dirA := t.TempDir()
+
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+		base string
+	}{
+		{
+			name: "python multiline open",
+			cmd:  "python3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"w\"\n).write(\"x\")\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "python multiline Path write_text with apostrophe comment",
+			cmd:  "python3 - <<'EOF'\n# don't break on apostrophe\nfrom pathlib import Path\nPath(\n  \"README.md\"\n).write_text(\"x\")\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "node multiline writeFileSync with tab-stripped heredoc",
+			cmd:  "node - <<-EOF\nconst fs = require('fs');\nfs.writeFileSync(\n  'README.md',\n  'x'\n);\n\tEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "ruby multiline File.write",
+			cmd:  "ruby - <<\"EOF\"\nFile.write(\n  'README.md',\n  'x'\n)\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "rg then multiline heredoc skips rg only",
+			cmd:  "rg 'open(\"ignored.txt\",\"w\")' file.py\npython3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"w\"\n).write(\"x\")\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "newline outside heredoc still splits segments",
+			cmd:  "rg foo\ncp a README.md",
+			want: []string{"README.md"},
+		},
+		{
+			name: "cd before multiline heredoc preserves command base",
+			cmd:  "cd " + dirA + " && python3 - <<'EOF'\nopen(\n  \"rel.txt\",\n  \"w\"\n).write(\"x\")\nEOF",
+			want: []string{"rel.txt"},
+			base: dirA,
+		},
+		{
+			name: "read-only multiline heredoc allows",
+			cmd:  "python3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"r\"\n).read()\nEOF",
+			want: nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+			if tc.base != "" && (len(ev.Candidates) == 0 || ev.Candidates[0].Base != tc.base || ev.Candidates[0].Source != cwdSourceCommand) {
+				t.Fatalf("cand[0] = %+v, want base=%s source=command", ev.Candidates, tc.base)
+			}
+		})
+	}
+}

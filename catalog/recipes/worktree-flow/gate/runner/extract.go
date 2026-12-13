@@ -100,8 +100,9 @@ func extractPass1Tokens(tokens []token) []string {
 		if !commandPosition(tokens[:i]) && !(t == "mv" && isGitMvPrefix(tokens[:i])) {
 			continue
 		}
+		argStrs := commandArgStrings(tokens[i+1:])
 		if t == "tee" {
-			for _, arg := range strs[i+1:] {
+			for _, arg := range argStrs {
 				if arg != "-a" && len(arg) > 0 && arg[0] != '-' {
 					out = append(out, arg)
 				}
@@ -109,8 +110,8 @@ func extractPass1Tokens(tokens []token) []string {
 			break
 		}
 		if t == "sed" || t == "perl" {
-			if hasI(t, strs[i+1:]) {
-				args := nonFlags(strs[i+1:])
+			if hasI(t, argStrs) {
+				args := nonFlags(argStrs)
 				if len(args) > 0 {
 					out = append(out, args[len(args)-1])
 				}
@@ -118,11 +119,11 @@ func extractPass1Tokens(tokens []token) []string {
 			break
 		}
 		if t == "cp" || t == "mv" || t == "install" || t == "ln" {
-			if dir, ok := targetDir(strs[i+1:]); ok {
+			if dir, ok := targetDir(argStrs); ok {
 				out = append(out, dir)
 				break
 			}
-			args := nonFlags(strs[i+1:])
+			args := nonFlags(argStrs)
 			if len(args) > 0 {
 				out = append(out, args[len(args)-1])
 			}
@@ -132,28 +133,41 @@ func extractPass1Tokens(tokens []token) []string {
 	return dedupeStrings(out)
 }
 
+func commandArgStrings(rest []token) []string {
+	out := make([]string, 0, len(rest))
+	for _, tok := range rest {
+		if !tok.quoted && (tok.text == ")" || tok.text == "}") {
+			break
+		}
+		out = append(out, tok.text)
+	}
+	return out
+}
+
 // isReadOnlySearchCommand reports whether a command segment invokes a
 // read-only search tool (rg, grep, git grep, ag) so pass2 interpreter regexes
 // do not fire on search patterns.
 func isReadOnlySearchCommand(tokens []string) bool {
-	i := 0
-	for i < len(tokens) {
-		p := tokens[i]
-		if p != "sudo" && p != "env" && p != "command" && !strings.Contains(p, "=") {
-			break
-		}
-		i++
+	rich := make([]token, len(tokens))
+	for i, s := range tokens {
+		rich[i] = token{text: s}
 	}
-	if i >= len(tokens) {
+	return isReadOnlySearchTokens(rich)
+}
+
+func isReadOnlySearchTokens(tokens []token) bool {
+	seg := afterLastShellSep(tokens)
+	i, ok := skipCommandPrefixes(seg)
+	if !ok || i >= len(seg) {
 		return false
 	}
-	cmd := filepath.Base(tokens[i])
+	cmd := filepath.Base(seg[i].text)
 	switch cmd {
 	case "rg", "grep", "egrep", "fgrep", "ag":
 		return true
 	case "git":
-		for j := i + 1; j < len(tokens); j++ {
-			t := tokens[j]
+		for j := i + 1; j < len(seg); j++ {
+			t := seg[j].text
 			if t == "--" {
 				return false
 			}
@@ -170,52 +184,274 @@ func isReadOnlySearchCommand(tokens []string) bool {
 	return false
 }
 
-// commandPosition reports whether only wrappers (sudo, env, VAR=x ...) precede
-// the command word since the last unquoted shell separator.
-func commandPosition(prefix []token) bool {
+func afterLastShellSep(tokens []token) []token {
 	start := 0
-	for i, p := range prefix {
+	for i, p := range tokens {
 		if !p.quoted && isShellSep(p.text) {
 			start = i + 1
 		}
 	}
-	for _, p := range prefix[start:] {
-		if p.text != "sudo" && p.text != "env" && p.text != "command" && !strings.Contains(p.text, "=") {
+	return tokens[start:]
+}
+
+func isUnquotedControlPrefix(tok token) bool {
+	if tok.quoted {
+		return false
+	}
+	switch tok.text {
+	case "if", "then", "elif", "else", "do", "while", "until", "!", "{", "(", "coproc":
+		return true
+	}
+	return false
+}
+
+func isEnvAssignment(s string) bool {
+	eq := strings.IndexByte(s, '=')
+	if eq <= 0 {
+		return false
+	}
+	name := s[:eq]
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 && !isLetter {
+			return false
+		}
+		if !isLetter && !isDigit {
 			return false
 		}
 	}
 	return true
 }
 
-// isGitMvPrefix reports whether prefix is [wrappers...] git [global-flags...]
-// with no subcommand yet, so `git [-C dir] mv src dst` is recognized while
-// `git log --grep mv` is not.
+var sudoLongArgFlags = map[string]bool{
+	"--user":            true,
+	"--group":           true,
+	"--chdir":           true,
+	"--host":            true,
+	"--prompt":          true,
+	"--role":            true,
+	"--type":            true,
+	"--command-timeout": true,
+	"--other-user":      true,
+	"--close-from":      true,
+}
+
+var envLongArgFlags = map[string]bool{
+	"--unset":        true,
+	"--chdir":        true,
+	"--split-string": true,
+}
+
+// skipWrapperOptions advances past a wrapper token and its option flags/args.
+// Returns (nextIdx, true) or (0, false) if the token stream ends mid-option or
+// uses a non-executing query flag (e.g. command -v).
+func skipWrapperOptions(tokens []token, i int) (int, bool) {
+	tok := tokens[i]
+	base := filepath.Base(tok.text)
+	j := i + 1
+	switch base {
+	case "sudo":
+		for j < len(tokens) {
+			t := tokens[j].text
+			if t == "--" {
+				return j + 1, true
+			}
+			if len(t) < 2 || t[0] != '-' {
+				return j, true
+			}
+			if strings.HasPrefix(t, "--") {
+				if !strings.Contains(t, "=") && sudoLongArgFlags[t] {
+					j += 2
+					if j > len(tokens) {
+						return 0, false
+					}
+					continue
+				}
+				j++
+				continue
+			}
+			consumedNext := false
+			for k := 1; k < len(t); k++ {
+				if strings.IndexByte("ugCDhprtTU", t[k]) >= 0 {
+					if k+1 >= len(t) {
+						consumedNext = true
+					}
+					break
+				}
+			}
+			if consumedNext {
+				j += 2
+				if j > len(tokens) {
+					return 0, false
+				}
+			} else {
+				j++
+			}
+		}
+		return j, true
+	case "env":
+		for j < len(tokens) {
+			t := tokens[j].text
+			if t == "--" {
+				return j + 1, true
+			}
+			if len(t) < 2 || t[0] != '-' {
+				return j, true
+			}
+			if strings.HasPrefix(t, "--") {
+				if !strings.Contains(t, "=") && envLongArgFlags[t] {
+					j += 2
+					if j > len(tokens) {
+						return 0, false
+					}
+					continue
+				}
+				j++
+				continue
+			}
+			consumedNext := false
+			for k := 1; k < len(t); k++ {
+				if strings.IndexByte("uCSP", t[k]) >= 0 {
+					if k+1 >= len(t) {
+						consumedNext = true
+					}
+					break
+				}
+			}
+			if consumedNext {
+				j += 2
+				if j > len(tokens) {
+					return 0, false
+				}
+			} else {
+				j++
+			}
+		}
+		return j, true
+	case "command":
+		if tok.quoted {
+			return i, true
+		}
+		for j < len(tokens) {
+			t := tokens[j].text
+			if t == "--" {
+				return j + 1, true
+			}
+			if len(t) < 2 || t[0] != '-' {
+				return j, true
+			}
+			if !strings.HasPrefix(t, "--") && strings.ContainsAny(t[1:], "vV") {
+				return 0, false
+			}
+			j++
+		}
+		return j, true
+	case "nohup":
+		if j < len(tokens) && tokens[j].text == "--" {
+			return j + 1, true
+		}
+		return j, true
+	case "nice":
+		for j < len(tokens) {
+			t := tokens[j].text
+			if t == "--" {
+				return j + 1, true
+			}
+			if len(t) < 2 || t[0] != '-' {
+				return j, true
+			}
+			if t == "-n" || t == "--adjustment" {
+				j += 2
+				if j > len(tokens) {
+					return 0, false
+				}
+				continue
+			}
+			j++
+		}
+		return j, true
+	case "time":
+		if tok.quoted {
+			return i, true
+		}
+		for j < len(tokens) {
+			t := tokens[j].text
+			if t == "--" {
+				return j + 1, true
+			}
+			if t == "-p" {
+				j++
+				continue
+			}
+			return j, true
+		}
+		return j, true
+	}
+	return i, true
+}
+
+func isWrapperToken(tok token) bool {
+	base := filepath.Base(tok.text)
+	switch base {
+	case "sudo", "env", "nohup", "nice":
+		return true
+	case "command", "time":
+		return !tok.quoted
+	}
+	return false
+}
+
+// skipCommandPrefixes advances past unquoted compound control prefixes,
+// environment assignments, and wrapper commands with their options.
+func skipCommandPrefixes(tokens []token) (int, bool) {
+	i := 0
+	for i < len(tokens) {
+		tok := tokens[i]
+		if isUnquotedControlPrefix(tok) || isEnvAssignment(tok.text) {
+			i++
+			continue
+		}
+		if isWrapperToken(tok) {
+			next, ok := skipWrapperOptions(tokens, i)
+			if !ok {
+				return 0, false
+			}
+			i = next
+			continue
+		}
+		break
+	}
+	return i, true
+}
+
+// commandPosition reports whether only unquoted compound control prefixes,
+// env assignments, or wrappers (with options) precede the command word since the
+// last unquoted shell separator.
+func commandPosition(prefix []token) bool {
+	seg := afterLastShellSep(prefix)
+	idx, ok := skipCommandPrefixes(seg)
+	return ok && idx == len(seg)
+}
+
+// isGitMvPrefix reports whether prefix is [prefixes/wrappers...] git [global-flags...]
+// with no subcommand yet, so `git [-C dir] mv src dst` and
+// `if true; then git mv src dst; fi` are recognized while `git log --grep mv` is not.
 func isGitMvPrefix(prefix []token) bool {
-	start := 0
-	for i, p := range prefix {
-		if !p.quoted && isShellSep(p.text) {
-			start = i + 1
-		}
-	}
-	i := start
-	for i < len(prefix) {
-		p := prefix[i].text
-		if p != "sudo" && p != "env" && p != "command" && !strings.Contains(p, "=") {
-			break
-		}
-		i++
-	}
-	if i >= len(prefix) || !isGitWord(prefix[i].text) {
+	seg := afterLastShellSep(prefix)
+	i, ok := skipCommandPrefixes(seg)
+	if !ok || i >= len(seg) || !isGitWord(seg[i].text) {
 		return false
 	}
-	for j := i + 1; j < len(prefix); j++ {
-		t := prefix[j].text
+	for j := i + 1; j < len(seg); j++ {
+		t := seg[j].text
 		if t == "--" {
 			return false
 		}
 		if t == "-C" || t == "-c" || t == "--git-dir" || t == "--work-tree" {
 			j++
-			if j >= len(prefix) {
+			if j >= len(seg) {
 				return false
 			}
 			continue

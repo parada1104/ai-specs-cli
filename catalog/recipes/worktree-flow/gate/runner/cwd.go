@@ -29,7 +29,7 @@ type tokenSegment struct {
 }
 
 func isShellSep(t string) bool {
-	return t == "|" || t == "||" || t == "&&" || t == ";" || t == "\n"
+	return t == "|" || t == "||" || t == "|&" || t == "&&" || t == ";" || t == "&" || t == "\n"
 }
 
 func splitSegmentsWithTokens(tokens []token) []tokenSegment {
@@ -174,7 +174,7 @@ func followingSep(segs []segment, i int) string {
 }
 
 func isPipelineSep(sep string) bool {
-	return sep == "|" || sep == "||"
+	return sep == "|" || sep == "||" || sep == "|&" || sep == "&"
 }
 
 func recoverCwdWalk(segs []segment, eventCwd string, trusted bool) (overlays []segmentCwd, seqBase string, seqSrc cwdSource) {

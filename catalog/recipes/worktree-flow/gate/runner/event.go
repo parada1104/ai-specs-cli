@@ -63,11 +63,10 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 	if command == "" {
 		return Event{}
 	}
-	tokens, ok := splitPOSIXTokens(command)
+	segs, ok := splitShellSegments(command)
 	if !ok {
 		return Event{}
 	}
-	segs := splitSegmentsWithTokens(tokens)
 	plainSegs := make([]segment, len(segs))
 	for i, s := range segs {
 		plainSegs[i] = segment{tokens: s.strs, sep: s.sep}
@@ -95,9 +94,8 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 		for _, p := range extractPass1Tokens(seg.tokens) {
 			add(p, base, src)
 		}
-		if !isReadOnlySearchCommand(seg.strs) && len(seg.tokens) > 0 {
-			rawSeg := command[seg.tokens[0].start:seg.tokens[len(seg.tokens)-1].end]
-			for _, p := range extractPass2(rawSeg) {
+		if !isReadOnlySearchTokens(seg.tokens) && len(seg.tokens) > 0 {
+			for _, p := range extractPass2(seg.raw) {
 				add(p, base, src)
 			}
 		}

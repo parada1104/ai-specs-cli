@@ -168,3 +168,63 @@ func TestExtractPass1WriterForms(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractConditionalsAndWrappersWithOptions(t *testing.T) {
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+	}{
+		// Conditionals and compound blocks
+		{"if then cp", `if true; then cp src README.md; fi`, []string{"README.md"}},
+		{"if condition cp", `if cp src README.md; then echo ok; fi`, []string{"README.md"}},
+		{"while do tee", `while read x; do tee README.md; done`, []string{"README.md"}},
+		{"until do mv", `until false; do mv a README.md; done`, []string{"README.md"}},
+		{"if else sed -i", `if false; then echo ok; else sed -i 's/a/b/' README.md; fi`, []string{"README.md"}},
+		{"bang mv", `! mv a README.md`, []string{"README.md"}},
+		{"brace group tee", `{ tee README.md; }`, []string{"README.md"}},
+		{"subshell parens mv", `( mv a README.md )`, []string{"README.md"}},
+		{"if then git mv", `if true; then git mv a README.md; fi`, []string{"README.md"}},
+		{"elif cp", `if false; then echo a; elif true; then cp src README.md; fi`, []string{"README.md"}},
+		{"time -p cp", `time -p cp src README.md`, []string{"README.md"}},
+		{"coproc tee", `coproc tee README.md`, []string{"README.md"}},
+		// Wrappers with options
+		{"sudo -E tee", `sudo -E tee README.md`, []string{"README.md"}},
+		{"sudo -u root mv", `sudo -u root mv a README.md`, []string{"README.md"}},
+		{"sudo -- cp", `sudo -- cp a README.md`, []string{"README.md"}},
+		{"env -i FOO=1 cp", `env -i FOO=1 cp a README.md`, []string{"README.md"}},
+		{"env -u BAR sed -i", `env -u BAR sed -i 's/a/b/' README.md`, []string{"README.md"}},
+		{"env -C dir cp", `env -C /tmp cp a README.md`, []string{"README.md"}},
+		{"env -- tee", `env -- tee README.md`, []string{"README.md"}},
+		{"command -p cp", `command -p cp a README.md`, []string{"README.md"}},
+		{"command -- mv", `command -- mv a README.md`, []string{"README.md"}},
+		{"nohup tee", `nohup tee README.md`, []string{"README.md"}},
+		{"nice -n 10 cp", `nice -n 10 cp a README.md`, []string{"README.md"}},
+		{"chained wrappers and control", `if true; then sudo -u root env -i FOO=1 git -C . mv a README.md; fi`, []string{"README.md"}},
+		// Negative cases: quoted control words, arguments after started command, query flags
+		{"quoted if", `'if' cp src README.md`, nil},
+		{"quoted brace", `'{' tee README.md`, nil},
+		{"quoted bang", `'!' mv a README.md`, nil},
+		{"echo if cp", `echo if cp a README.md`, nil},
+		{"echo then tee", `echo then tee README.md`, nil},
+		{"command -v tee", `command -v tee`, nil},
+		{"env -u tee ls", `env -u tee ls`, nil},
+		{"sudo -u mv ls", `sudo -u mv ls`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        t.TempDir(),
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, t.TempDir())
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("ParseEvent(%q) candidates = %#v, want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}

@@ -555,3 +555,36 @@ func TestRunRedirectOffsetsAndNoclobberVerdicts(t *testing.T) {
 		})
 	}
 }
+
+func TestRunCompoundWrappersAttachedOpsAndHeredocVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		{"if then cp blocks", `if true; then cp src README.md; fi`, 2},
+		{"brace group tee blocks", `{ tee README.md; }`, 2},
+		{"bang mv blocks", `! mv a README.md`, 2},
+		{"if then git mv blocks", `if true; then git mv a README.md; fi`, 2},
+		{"sudo -E tee blocks", `sudo -E tee README.md`, 2},
+		{"env -i FOO=1 cp blocks", `env -i FOO=1 cp a README.md`, 2},
+		{"command -p cp blocks", `command -p cp a README.md`, 2},
+		{"rg attached semicolon python blocks", `rg foo;python3 -c 'open("README.md","w").write("x")'`, 2},
+		{"rg attached && cp blocks", `rg foo&&cp a README.md`, 2},
+		{"multiline heredoc open blocks", "python3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"w\"\n).write(\"x\")\nEOF", 2},
+		{"rg quoted semicolon allows", `rg 'foo;cp a README.md'`, 0},
+		{"rg escaped semicolon allows", `rg foo\;cp a README.md`, 0},
+		{"echo if cp allows", `echo if cp a README.md`, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}
