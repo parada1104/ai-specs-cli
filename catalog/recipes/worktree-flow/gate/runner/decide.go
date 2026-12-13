@@ -72,13 +72,16 @@ func Decide(candidate string, cwd string, scope, topology string, protected []st
 	}
 }
 
-func isCentralPlanningPath(canonical, repoRoot string) bool {
+// isCentralPlanningPath checks whether canonical resides under one of the
+// canonical planning roots without following symlinks on the exempt roots
+// themselves (canonRepo is already canonicalized via RealPath).
+func isCentralPlanningPath(canonical, canonRepo string) bool {
 	for _, rel := range [][2]string{
 		{"openspec", "changes"},
 		{"odd", "changes"},
 		{"odd", "tasks"},
 	} {
-		if Inside(canonical, RealPath(filepath.Join(repoRoot, rel[0], rel[1]))) {
+		if Inside(canonical, filepath.Join(canonRepo, rel[0], rel[1])) {
 			return true
 		}
 	}

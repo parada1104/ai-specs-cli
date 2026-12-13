@@ -274,3 +274,78 @@ func TestDecideSuperrepoCentralPlanningExemptions(t *testing.T) {
 		}
 	}
 }
+
+func TestDecideCentralPlanningSymlinkEscapeRejected(t *testing.T) {
+	newMainSuper := func(t *testing.T) string {
+		t.Helper()
+		remote := makeRemoteModule(t)
+		super := makeSuper(t, remote)
+		cmd := exec.Command("git", "-C", super, "checkout", "-q", "-B", "main")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git checkout main: %v\n%s", err, out)
+		}
+		for _, dir := range []string{"src", "outside", "internal"} {
+			if err := os.MkdirAll(filepath.Join(super, dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return super
+	}
+
+	t.Run("real planning directory allowed", func(t *testing.T) {
+		super := newMainSuper(t)
+		if err := os.MkdirAll(filepath.Join(super, "odd", "changes", "c1"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(super, "odd", "changes", "c1", "plan.md")
+		if d := Decide(p, super, "auto", "auto", []string{"main", "development"}); !d.Allow {
+			t.Fatalf("Decide(%q) = block(%q), want allow", p, d.Branch)
+		}
+	})
+
+	exemptRootSymlinks := []struct {
+		name    string
+		parent  string
+		link    string
+		target  string
+		writeTo string
+	}{
+		{"odd/changes -> ../src", "odd", "changes", "../src", "odd/changes/pwn.go"},
+		{"openspec/changes -> ../outside", "openspec", "changes", "../outside", "openspec/changes/pwn.go"},
+		{"odd -> ../outside", "", "odd", "outside", "odd/changes/pwn.go"},
+		{"odd/tasks -> ../internal", "odd", "tasks", "../internal", "odd/tasks/pwn.go"},
+	}
+	for _, tc := range exemptRootSymlinks {
+		t.Run("exempt root symlink "+tc.name, func(t *testing.T) {
+			super := newMainSuper(t)
+			parentDir := filepath.Join(super, tc.parent)
+			if err := os.MkdirAll(parentDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(tc.target, filepath.Join(parentDir, tc.link)); err != nil {
+				t.Fatal(err)
+			}
+			cand := filepath.Join(super, tc.writeTo)
+			d := Decide(cand, super, "auto", "auto", []string{"main", "development"})
+			if d.Allow || d.Branch != "main" {
+				t.Fatalf("Decide(%q) via symlink %s = %+v, want block(main)", cand, tc.name, d)
+			}
+		})
+	}
+
+	t.Run("internal symlink escaping planning rejected", func(t *testing.T) {
+		super := newMainSuper(t)
+		changesDir := filepath.Join(super, "odd", "changes")
+		if err := os.MkdirAll(changesDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("../../src", filepath.Join(changesDir, "escape")); err != nil {
+			t.Fatal(err)
+		}
+		cand := filepath.Join(changesDir, "escape", "pwn.go")
+		d := Decide(cand, super, "auto", "auto", []string{"main", "development"})
+		if d.Allow || d.Branch != "main" {
+			t.Fatalf("Decide(%q) via internal symlink = %+v, want block(main)", cand, d)
+		}
+	})
+}
