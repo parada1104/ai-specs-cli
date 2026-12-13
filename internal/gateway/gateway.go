@@ -225,7 +225,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		if err != nil {
 			return Result{}, fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
 		}
-		if hasManagedCLI {
+		if hasManagedCLI || sync.GatewayRegistryNeedsManagedCLI(opts.home()) {
 			if err := opts.ensureContainerCLI(); err != nil {
 				return Result{}, err
 			}
@@ -236,7 +236,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		return Result{}, err
 	}
 	var result Result
-	composePath, err := writeCompose(opts.home(), info, extraMounts)
+	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts)
 	if err != nil {
 		return result, err
 	}
@@ -350,11 +350,17 @@ func (o Options) home() string {
 	return filepath.Join(home, ".ai-specs")
 }
 
-// writeCompose writes the CLI's own compose file for this gateway. Secrets are
-// generated once and live only in this 0600 file and in ai-specs.env. extraMounts
-// are the current project's managed CLI / vault volumes (sync.GatewayProjectMounts);
-// nil keeps the compose byte-identical to a project with no managed CLI server.
+// writeCompose writes the CLI's own compose file for this gateway without
+// updating a project mount registry (used by unit tests with no project root).
 func writeCompose(home string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
+	return writeComposeForProject(home, "", info, extraMounts)
+}
+
+// writeComposeForProject writes the CLI's own compose file for this gateway,
+// preserving other active projects' mounts via the persistent registry under
+// <home>/metamcp/mounts.json. Secrets are generated once and live only in this
+// 0600 file and in ai-specs.env.
+func writeComposeForProject(home, root string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
 	dir := filepath.Join(home, composeDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -362,20 +368,56 @@ func writeCompose(home string, info Info, extraMounts []sync.GatewayVolumeMount)
 	path := filepath.Join(dir, composeFileName)
 	port := Port(info.Base)
 	arch := containerArch()
+
+	var baseMounts []sync.GatewayVolumeMount
+	for _, mount := range provider.ContainerMounts(&home, arch) {
+		baseMounts = append(baseMounts, sync.GatewayVolumeMount{
+			Source:  mount.Source,
+			Target:  mount.Target,
+			Mode:    "ro",
+			Comment: fmt.Sprintf("%s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary", mount.Source, arch),
+		})
+	}
+
+	var (
+		reg        sync.GatewayMountRegistry
+		hasProject = root != ""
+	)
+	if hasProject {
+		loaded, existed, err := sync.LoadGatewayMountRegistry(home)
+		if err != nil {
+			return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+		}
+		reg = loaded
+		if !existed {
+			sync.SeedLegacyComposeMounts(home, &reg, baseMounts)
+		}
+		sync.SetRegistryProject(&reg, home, root, info.Slug, extraMounts)
+	} else if len(extraMounts) > 0 {
+		reg = sync.GatewayMountRegistry{
+			Version: 1,
+			Projects: map[string]sync.GatewayProjectMountEntry{
+				"current": {Slug: info.Slug, Mounts: extraMounts},
+			},
+		}
+	}
+
+	combined, err := sync.CombineGatewayMounts(home, baseMounts, reg)
+	if err != nil {
+		return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+	}
+
 	var mountsBlock strings.Builder
-	mountLine := func(comment, line string) {
+	for _, mount := range combined {
 		if mountsBlock.Len() == 0 {
 			mountsBlock.WriteString("    volumes:\n")
 		}
+		comment := sync.SingleLineComposeComment(mount.Comment)
+		if comment == "" {
+			comment = fmt.Sprintf("%s: mounted at %s", mount.Source, mount.Target)
+		}
 		fmt.Fprintf(&mountsBlock, "      # %s\n", comment)
-		fmt.Fprintf(&mountsBlock, "      - %s\n", line)
-	}
-	for _, mount := range provider.ContainerMounts(&home, arch) {
-		mountLine(fmt.Sprintf("%s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary", mount.Source, arch),
-			mount.Source+":"+mount.Target+":ro")
-	}
-	for _, mount := range extraMounts {
-		mountLine(mount.Comment, mount.Source+":"+mount.Target+":"+mount.Mode)
+		fmt.Fprintf(&mountsBlock, "      - %s\n", sync.FormatComposeVolumeSpec(mount))
 	}
 	body := fmt.Sprintf(`# Managed by ai-specs (recipe mcp-gateway, managed mode). Delete this directory to
 # forget the installation; the CLI recreates it with fresh credentials.
@@ -418,8 +460,13 @@ volumes:
 		effectiveImage(info), composeProject, arch, mountsBlock.String(), port, metamcpPort,
 		composeDBPassword(home), composeDBPassword(home), appURLSuffix(port), appURLSuffix(port),
 		composeAuthSecret(home), composeProject)
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+	if err := sync.WriteFileAtomic0600(path, []byte(body)); err != nil {
 		return "", err
+	}
+	if hasProject {
+		if err := sync.SaveGatewayMountRegistry(home, reg); err != nil {
+			return "", err
+		}
 	}
 	return path, nil
 }
