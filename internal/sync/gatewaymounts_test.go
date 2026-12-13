@@ -918,3 +918,290 @@ func TestParseComposeAppVolumesDollarInterpolationAndLiteralRoundTrip(t *testing
 		}
 	})
 }
+
+func TestParseComposeAppVolumesIndentedRootAndMergeKeys(t *testing.T) {
+	t.Run("uniformly indented root preserves mounts and ignores x-meta decoy", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			compose string
+		}{
+			{
+				name: "2-space indented root",
+				compose: "  services:\n" +
+					"    app:\n" +
+					"      volumes:\n" +
+					"        - /a:/b:ro\n",
+			},
+			{
+				name: "leading ---, trailing ..., and x-meta services decoy at indented root",
+				compose: "---\n" +
+					"  x-meta:\n" +
+					"    services:\n" +
+					"      app:\n" +
+					"        volumes:\n" +
+					"          - /decoy:/decoy:ro\n" +
+					"  services:\n" +
+					"    app:\n" +
+					"      volumes:\n" +
+					"        - /a:/b:ro\n" +
+					"...\n",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				mounts, hasApp, err := parseComposeAppVolumes(tc.compose)
+				if err != nil {
+					t.Fatalf("parseComposeAppVolumes: %v", err)
+				}
+				if !hasApp {
+					t.Fatalf("expected hasApp=true, got false")
+				}
+				if len(mounts) != 1 || mounts[0].Source != "/a" || mounts[0].Target != "/b" || mounts[0].Mode != "ro" {
+					t.Fatalf("mounts = %+v, want single /a:/b:ro", mounts)
+				}
+				exported, err := ParseComposeAppVolumes(tc.compose)
+				if err != nil {
+					t.Fatalf("ParseComposeAppVolumes: %v", err)
+				}
+				if len(exported) != 1 || !sameVolumeMount(exported[0], mounts[0]) {
+					t.Fatalf("exported = %+v, want %+v", exported, mounts)
+				}
+			})
+		}
+	})
+
+	t.Run("tracks hasApp for empty and missing services.app", func(t *testing.T) {
+		for _, compose := range []string{
+			"  services:\n    app: {}\n",
+			"  services:\n    app: null\n",
+			"  services:\n    app: ~\n",
+			"  services:\n    app:\n      image: ghcr.io/example/app:latest\n",
+		} {
+			mounts, hasApp, err := parseComposeAppVolumes(compose)
+			if err != nil || !hasApp || len(mounts) != 0 {
+				t.Fatalf("compose %q => mounts=%+v hasApp=%v err=%v, want 0 mounts hasApp=true nil err", compose, mounts, hasApp, err)
+			}
+		}
+		for _, compose := range []string{
+			"services:\n  postgres:\n    image: postgres:16-alpine\n",
+			"services: {}\n",
+			"unrecognized: true\n",
+			"  x-meta:\n    services:\n      app:\n        volumes:\n          - /decoy:/decoy:ro\n",
+		} {
+			mounts, hasApp, err := parseComposeAppVolumes(compose)
+			if err != nil || hasApp || len(mounts) != 0 {
+				t.Fatalf("compose %q => mounts=%+v hasApp=%v err=%v, want 0 mounts hasApp=false nil err", compose, mounts, hasApp, err)
+			}
+		}
+	})
+
+	t.Run("rejects lines indented less than rootIndent and root-level merge keys", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			compose string
+		}{
+			{
+				name: "indent less than rootIndent before services",
+				compose: "  x-meta:\n" +
+					"    foo: bar\n" +
+					"services:\n" +
+					"  app:\n" +
+					"    volumes:\n" +
+					"      - /a:/b:ro\n",
+			},
+			{
+				name: "indent less than rootIndent after services",
+				compose: "  services:\n" +
+					"    app:\n" +
+					"      volumes:\n" +
+					"        - /a:/b:ro\n" +
+					"extra: 1\n",
+			},
+			{
+				name: "root merge key at indent 0",
+				compose: "x-root: &root\n" +
+					"  services:\n" +
+					"    app:\n" +
+					"      volumes:\n" +
+					"        - /a:/b:ro\n" +
+					"<<: *root\n",
+			},
+			{
+				name: "root merge key at indented rootIndent",
+				compose: "  x-root: &root\n" +
+					"    services:\n" +
+					"      app:\n" +
+					"        volumes:\n" +
+					"          - /a:/b:ro\n" +
+					"  <<: *root\n",
+			},
+			{
+				name: "quoted root merge key after services",
+				compose: "  services:\n" +
+					"    app:\n" +
+					"      volumes:\n" +
+					"        - /a:/b:ro\n" +
+					"  \"<<\": *root\n",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				if mounts, _, err := parseComposeAppVolumes(tc.compose); err == nil {
+					t.Fatalf("expected error for %s, got mounts=%+v", tc.name, mounts)
+				}
+			})
+		}
+	})
+}
+
+func TestSeedLegacyComposeMountsIndentedRootAndMissingApp(t *testing.T) {
+	t.Run("preserves mounts from indented root with --- and x-meta decoy", func(t *testing.T) {
+		home := t.TempDir()
+		composeDir := filepath.Join(home, "metamcp")
+		if err := os.MkdirAll(composeDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		compose := "---\n" +
+			"  x-meta:\n" +
+			"    services:\n" +
+			"      app:\n" +
+			"        volumes:\n" +
+			"          - /decoy:/decoy:ro\n" +
+			"  services:\n" +
+			"    app:\n" +
+			"      volumes:\n" +
+			"        - /a:/b:ro\n"
+		if err := os.WriteFile(filepath.Join(composeDir, "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		reg := GatewayMountRegistry{Version: 1, Projects: map[string]GatewayProjectMountEntry{}}
+		if err := SeedLegacyComposeMounts(home, &reg, nil); err != nil {
+			t.Fatalf("SeedLegacyComposeMounts: %v", err)
+		}
+		if len(reg.Legacy) != 1 || reg.Legacy[0].Source != "/a" || reg.Legacy[0].Target != "/b" || reg.Legacy[0].Mode != "ro" {
+			t.Fatalf("reg.Legacy = %+v, want single /a:/b:ro mount", reg.Legacy)
+		}
+	})
+
+	t.Run("aborts on non-empty compose lacking services.app", func(t *testing.T) {
+		for _, compose := range []string{
+			"services:\n  postgres:\n    image: postgres:16-alpine\n",
+			"unrecognized_root: true\n",
+			"  x-meta:\n    services:\n      app:\n        volumes:\n          - /a:/b:ro\n",
+		} {
+			home := t.TempDir()
+			composeDir := filepath.Join(home, "metamcp")
+			if err := os.MkdirAll(composeDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(composeDir, "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg := GatewayMountRegistry{Version: 1, Projects: map[string]GatewayProjectMountEntry{}}
+			if err := SeedLegacyComposeMounts(home, &reg, nil); err == nil {
+				t.Fatalf("expected error for compose without services.app:\n%s", compose)
+			}
+			if len(reg.Legacy) != 0 || reg.LegacyNeedsManagedCLI {
+				t.Fatalf("registry was mutated on error: %+v", reg)
+			}
+		}
+	})
+
+	t.Run("allows comment-only or empty services.app compose", func(t *testing.T) {
+		for _, compose := range []string{
+			"# comment only\n\n",
+			"services:\n  app: {}\n",
+		} {
+			home := t.TempDir()
+			composeDir := filepath.Join(home, "metamcp")
+			if err := os.MkdirAll(composeDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(composeDir, "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg := GatewayMountRegistry{Version: 1, Projects: map[string]GatewayProjectMountEntry{}}
+			if err := SeedLegacyComposeMounts(home, &reg, nil); err != nil {
+				t.Fatalf("SeedLegacyComposeMounts(%q): %v", compose, err)
+			}
+		}
+	})
+}
+
+func TestDiagnoseGatewayMountsIndentedRootAndMissingApp(t *testing.T) {
+	setupProject := func(t *testing.T) (home, root, vault string) {
+		t.Helper()
+		home = t.TempDir()
+		root = t.TempDir()
+		vault = filepath.Join(t.TempDir(), "vault")
+		if err := os.MkdirAll(vault, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(root, "ai-specs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		manifest := "[project]\nname = 'My App'\n\n" +
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n" +
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '" + vault + "'\n\n" +
+			"[recipes.mcp-gateway]\nenabled = true\n\n" +
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n"
+		if err := os.WriteFile(filepath.Join(root, "ai-specs", "ai-specs.toml"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return home, root, vault
+	}
+
+	t.Run("indented root compose with project mounts and legacy mount is OK", func(t *testing.T) {
+		home, root, vault := setupProject(t)
+		projMounts, _, err := GatewayProjectMounts(root, home)
+		if err != nil || len(projMounts) == 0 {
+			t.Fatalf("GatewayProjectMounts: %v, %v", projMounts, err)
+		}
+		cliSrc := projMounts[0].Source
+		compose := "---\n" +
+			"  x-meta:\n" +
+			"    services:\n" +
+			"      app:\n" +
+			"        volumes:\n" +
+			"          - /decoy:/decoy:ro\n" +
+			"  services:\n" +
+			"    app:\n" +
+			"      volumes:\n" +
+			"        - " + cliSrc + ":/usr/local/bin/ai-specs:ro\n" +
+			"        - " + vault + ":" + vault + ":rw\n" +
+			"        - /a:/b:ro\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		diag := DiagnoseGatewayMounts(root, home, "my-app")
+		if diag.Severity != "OK" {
+			t.Fatalf("diag = %+v, want OK for indented root compose", diag)
+		}
+	})
+
+	t.Run("non-empty compose without services.app returns ERROR", func(t *testing.T) {
+		home, root, _ := setupProject(t)
+		compose := "services:\n  postgres:\n    image: postgres:16-alpine\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		diag := DiagnoseGatewayMounts(root, home, "my-app")
+		if diag.Severity != "ERROR" {
+			t.Fatalf("diag = %+v, want ERROR when compose lacks services.app", diag)
+		}
+		if !strings.Contains(diag.Message, "services.app") {
+			t.Fatalf("message = %q, want mention of services.app", diag.Message)
+		}
+		if !strings.Contains(diag.Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", diag.Guidance)
+		}
+	})
+}

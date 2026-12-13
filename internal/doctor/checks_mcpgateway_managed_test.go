@@ -562,6 +562,74 @@ func TestGatewayMountsDoctorDetectsCollisionsAndMismatches(t *testing.T) {
 			t.Fatalf("checks = %+v, want ERROR gateway-mounts for dollar variable interpolation", d.Checks)
 		}
 	})
+
+	t.Run("uniformly indented root docker-compose.yml returns OK", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		vault := filepath.Join(t.TempDir(), "vault-a")
+		if err := os.MkdirAll(vault, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeManifest(t, root, "[project]\nname = 'Project A'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vault+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mounts, _, err := sync.GatewayProjectMounts(root, home)
+		if err != nil || len(mounts) == 0 {
+			t.Fatalf("GatewayProjectMounts: %v, %v", mounts, err)
+		}
+		cliPath := mounts[0].Source
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		compose := "---\n" +
+			"  x-meta:\n" +
+			"    services:\n" +
+			"      app:\n" +
+			"        volumes:\n" +
+			"          - /decoy:/decoy:ro\n" +
+			"  services:\n" +
+			"    app:\n" +
+			"      volumes:\n" +
+			"        - " + cliPath + ":/usr/local/bin/ai-specs:ro\n" +
+			"        - " + vault + ":" + vault + ":rw\n" +
+			"        - /a:/b:ro\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != OK || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want OK gateway-mounts for indented root compose", d.Checks)
+		}
+	})
+
+	t.Run("non-empty docker-compose.yml without services.app returns ERROR", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		writeManifest(t, root, managedManifestFor("http://127.0.0.1:12999")+"runtime = 'container'\n")
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  postgres:\n    image: postgres:16-alpine\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts when compose lacks services.app", d.Checks)
+		}
+		if !containsSubstr(d.Checks[0].Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", d.Checks[0].Guidance)
+		}
+	})
 }
 
 func TestGatewayMountsDoctorNegativeModes(t *testing.T) {

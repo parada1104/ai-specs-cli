@@ -910,3 +910,112 @@ func TestGatewayUpLegacyLongFormBindAndMalformedAbort(t *testing.T) {
 		}
 	})
 }
+
+func TestGatewayUpIndentedRootAndMissingAppAbort(t *testing.T) {
+	t.Run("preserves /a:/b:ro from uniformly indented root compose with --- and x-meta decoy", func(t *testing.T) {
+		fake := newFakeGateway(t)
+		home := t.TempDir()
+		artifact := gwCLIHome(t, home, gwCLIPayload)
+
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		if err := os.MkdirAll(vaultB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		preExisting := "---\n" +
+			"  x-meta:\n" +
+			"    services:\n" +
+			"      app:\n" +
+			"        volumes:\n" +
+			"          - /decoy:/decoy:ro\n" +
+			"  services:\n" +
+			"    app:\n" +
+			"      volumes:\n" +
+			"        - /a:/b:ro\n"
+		gwSeedCompose(t, home, preExisting)
+
+		rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+		infoB := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-b",
+			EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+		res, err := Up(context.Background(), rootB, infoB, Options{Home: home, Out: &bytes.Buffer{}, Recreate: true, Runner: gwNoopRunner})
+		if err != nil {
+			t.Fatalf("Up: %v", err)
+		}
+		body, err := os.ReadFile(res.ComposePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		for _, want := range []string{
+			artifact + ":/usr/local/bin/ai-specs:ro",
+			"/a:/b:ro",
+			vaultB + ":" + vaultB + ":rw",
+		} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("compose lacks %q:\n%s", want, text)
+			}
+		}
+		if strings.Contains(text, "/decoy:/decoy:ro") {
+			t.Fatalf("decoy mount leaked into compose:\n%s", text)
+		}
+	})
+
+	t.Run("aborts without mutating compose or mounts.json when non-empty compose lacks services.app", func(t *testing.T) {
+		cases := []struct {
+			name   string
+			before string
+		}{
+			{
+				name:   "services without app",
+				before: "services:\n  postgres:\n    image: postgres:16-alpine\n",
+			},
+			{
+				name:   "unrecognized YAML root",
+				before: "custom_root:\n  key: value\n",
+			},
+			{
+				name: "root-level YAML merge key",
+				before: "  x-root: &root\n" +
+					"    services:\n" +
+					"      app:\n" +
+					"        volumes:\n" +
+					"          - /a:/b:ro\n" +
+					"  <<: *root\n",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				fake := newFakeGateway(t)
+				home := t.TempDir()
+				gwCLIHome(t, home, gwCLIPayload)
+
+				vaultB := filepath.Join(t.TempDir(), "vault-b")
+				if err := os.MkdirAll(vaultB, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				composePath := gwSeedCompose(t, home, tc.before)
+
+				rootB := gwProjectWithNameAndVault(t, "Project B", fake.srv.URL, vaultB)
+				infoB := Info{Active: true, Base: fake.srv.URL, Local: true, Reachable: true, Runtime: "container", Slug: "project-b",
+					EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY"}
+				ran := false
+				_, err := Up(context.Background(), rootB, infoB, Options{
+					Home: home, Out: &bytes.Buffer{}, Recreate: true,
+					Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { ran = true; return nil },
+				})
+				if err == nil {
+					t.Fatalf("expected error for %s, got nil", tc.name)
+				}
+				after, readErr := os.ReadFile(composePath)
+				if readErr != nil || string(after) != tc.before {
+					t.Fatalf("compose was mutated on abort:\n%s", after)
+				}
+				if _, statErr := os.Stat(syncpkg.GatewayMountsRegistryPath(home)); !os.IsNotExist(statErr) {
+					t.Fatalf("mounts.json should not exist after aborted migration (stat=%v)", statErr)
+				}
+				if ran {
+					t.Fatalf("docker ran despite migration abort")
+				}
+			})
+		}
+	})
+}

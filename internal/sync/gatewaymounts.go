@@ -261,7 +261,13 @@ func quoteYAMLDouble(s string) string {
 // Returns an error if any entry under services.app.volumes cannot be parsed or
 // uses an unsupported volume type.
 func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
+	mounts, _, err := parseComposeAppVolumes(body)
+	return mounts, err
+}
+
+func parseComposeAppVolumes(body string) (mounts []GatewayVolumeMount, hasApp bool, err error) {
 	lines := strings.Split(body, "\n")
+	rootIndent := -1
 	inServices := false
 	servicesIndent := -1
 	servicesChildIndent := -1
@@ -273,7 +279,6 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 	seqDashIndent := -1
 	var pending pendingComposeVolume
 
-	var mounts []GatewayVolumeMount
 	flushPending := func() error {
 		m, hasMount, err := pending.finalize()
 		pending = pendingComposeVolume{}
@@ -293,17 +298,34 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 			continue
 		}
 		indent := leadingSpaces(line)
+		if indent == 0 && isYAMLDocumentMarker(trimmed) {
+			if inVolumes {
+				if err := flushPending(); err != nil {
+					return nil, false, err
+				}
+				inVolumes = false
+				seqDashIndent = -1
+			}
+			inApp = false
+			appChildIndent = -1
+			inServices = false
+			servicesChildIndent = -1
+			continue
+		}
+		if rootIndent == -1 {
+			rootIndent = indent
+		}
 
 		if inVolumes {
 			if indent < volumesIndent || (indent == volumesIndent && !isYAMLListItem(trimmed)) {
 				if err := flushPending(); err != nil {
-					return nil, err
+					return nil, false, err
 				}
 				inVolumes = false
 				seqDashIndent = -1
 			} else if isYAMLListItem(trimmed) && (seqDashIndent == -1 || indent == seqDashIndent) {
 				if err := flushPending(); err != nil {
-					return nil, err
+					return nil, false, err
 				}
 				seqDashIndent = indent
 				afterDash := trimmed[1:]
@@ -324,33 +346,33 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 						keyIndent:  indent + 1 + spacesAfterDash,
 					}
 					if err := pending.applyField(key, rawVal); err != nil {
-						return nil, err
+						return nil, false, err
 					}
 					continue
 				}
 				if strings.HasPrefix(rest, "{") || strings.HasPrefix(rest, "[") {
-					return nil, fmt.Errorf("unsupported flow-style volume entry %q in services.app.volumes", rest)
+					return nil, false, fmt.Errorf("unsupported flow-style volume entry %q in services.app.volumes", rest)
 				}
 				spec, ok := unquoteYAMLScalar(rest)
 				if !ok {
-					return nil, fmt.Errorf("invalid volume entry %q in services.app.volumes", rest)
+					return nil, false, fmt.Errorf("invalid volume entry %q in services.app.volumes", rest)
 				}
 				spec, err := unescapeComposeVolumeString(spec)
 				if err != nil {
-					return nil, fmt.Errorf("invalid volume entry %q in services.app.volumes: %w", rest, err)
+					return nil, false, fmt.Errorf("invalid volume entry %q in services.app.volumes: %w", rest, err)
 				}
 				m, valid := parseVolumeSpec(spec)
 				if !valid {
-					return nil, fmt.Errorf("invalid volume specification %q in services.app.volumes", spec)
+					return nil, false, fmt.Errorf("invalid volume specification %q in services.app.volumes", spec)
 				}
 				mounts = append(mounts, m)
 				continue
 			} else {
 				if !pending.active {
-					return nil, fmt.Errorf("unexpected entry %q in services.app.volumes", trimmed)
+					return nil, false, fmt.Errorf("unexpected entry %q in services.app.volumes", trimmed)
 				}
 				if indent <= pending.dashIndent {
-					return nil, fmt.Errorf("invalid indentation for %q in services.app.volumes", trimmed)
+					return nil, false, fmt.Errorf("invalid indentation for %q in services.app.volumes", trimmed)
 				}
 				if pending.keyIndent == -1 {
 					pending.keyIndent = indent
@@ -358,19 +380,19 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 				if pending.inBindBlock {
 					if indent > pending.keyIndent {
 						if isYAMLListItem(trimmed) {
-							return nil, fmt.Errorf("unexpected list item %q in bind options under services.app.volumes", trimmed)
+							return nil, false, fmt.Errorf("unexpected list item %q in bind options under services.app.volumes", trimmed)
 						}
 						if pending.bindKeyIndent == -1 {
 							pending.bindKeyIndent = indent
 						} else if indent != pending.bindKeyIndent {
-							return nil, fmt.Errorf("invalid indentation for %q in bind options under services.app.volumes", trimmed)
+							return nil, false, fmt.Errorf("invalid indentation for %q in bind options under services.app.volumes", trimmed)
 						}
 						bindKey, bindRawVal, isKV := splitYAMLKeyValue(trimmed)
 						if !isKV {
-							return nil, fmt.Errorf("expected key: value in bind options under services.app.volumes, got %q", trimmed)
+							return nil, false, fmt.Errorf("expected key: value in bind options under services.app.volumes, got %q", trimmed)
 						}
 						if err := pending.applyBindOption(bindKey, bindRawVal); err != nil {
-							return nil, err
+							return nil, false, err
 						}
 						continue
 					}
@@ -378,14 +400,14 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 					pending.bindKeyIndent = -1
 				}
 				if indent != pending.keyIndent {
-					return nil, fmt.Errorf("invalid indentation for %q in long-form volume under services.app.volumes", trimmed)
+					return nil, false, fmt.Errorf("invalid indentation for %q in long-form volume under services.app.volumes", trimmed)
 				}
 				key, rawVal, isKV := splitYAMLKeyValue(trimmed)
 				if !isKV {
-					return nil, fmt.Errorf("expected key: value in long-form volume entry, got %q", trimmed)
+					return nil, false, fmt.Errorf("expected key: value in long-form volume entry, got %q", trimmed)
 				}
 				if err := pending.applyField(key, rawVal); err != nil {
-					return nil, err
+					return nil, false, err
 				}
 				continue
 			}
@@ -401,19 +423,27 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 			inApp = false
 			appChildIndent = -1
 		}
+		if indent < rootIndent {
+			return nil, false, fmt.Errorf("invalid indentation %d less than document root indentation %d at %q", indent, rootIndent, trimmed)
+		}
 
 		if !inServices {
-			if !isYAMLListItem(trimmed) && indent == 0 {
-				if k, rest, isKV := splitYAMLKeyValue(trimmed); isKV && k == "services" {
-					switch {
-					case rest == "" || strings.HasPrefix(rest, "#"):
-						inServices = true
-						servicesIndent = indent
-						servicesChildIndent = -1
-					case isEmptyYAMLMapValue(rest):
-						// Explicitly empty services map.
-					default:
-						return nil, fmt.Errorf("unsupported services value %q", rest)
+			if !isYAMLListItem(trimmed) && indent == rootIndent {
+				if k, rest, isKV := splitYAMLKeyValue(trimmed); isKV {
+					if k == "<<" {
+						return nil, false, fmt.Errorf("unsupported YAML merge key %q at document root (cannot safely migrate inherited services)", k)
+					}
+					if k == "services" {
+						switch {
+						case rest == "" || strings.HasPrefix(rest, "#"):
+							inServices = true
+							servicesIndent = indent
+							servicesChildIndent = -1
+						case isEmptyYAMLMapValue(rest):
+							// Explicitly empty services map.
+						default:
+							return nil, false, fmt.Errorf("unsupported services value %q", rest)
+						}
 					}
 				}
 			}
@@ -427,18 +457,20 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 					}
 					if indent == servicesChildIndent {
 						if k == "<<" {
-							return nil, fmt.Errorf("unsupported YAML merge key %q under services (cannot safely migrate inherited service volumes)", k)
+							return nil, false, fmt.Errorf("unsupported YAML merge key %q under services (cannot safely migrate inherited service volumes)", k)
 						}
 						if k == "app" {
 							switch {
 							case rest == "" || strings.HasPrefix(rest, "#"):
+								hasApp = true
 								inApp = true
 								appIndent = indent
 								appChildIndent = -1
 							case isEmptyYAMLMapValue(rest):
 								// Explicitly empty app map.
+								hasApp = true
 							default:
-								return nil, fmt.Errorf("unsupported services.app value %q", rest)
+								return nil, false, fmt.Errorf("unsupported services.app value %q", rest)
 							}
 						}
 					}
@@ -453,7 +485,7 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 				}
 				if indent == appChildIndent {
 					if k == "<<" || k == "extends" {
-						return nil, fmt.Errorf("unsupported %q under services.app (cannot safely migrate inherited volumes)", k)
+						return nil, false, fmt.Errorf("unsupported %q under services.app (cannot safely migrate inherited volumes)", k)
 					}
 					if k == "volumes" {
 						switch {
@@ -464,7 +496,7 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 						case rest == "[]" || strings.HasPrefix(rest, "[] ") || strings.HasPrefix(rest, "[]\t") || strings.HasPrefix(rest, "[]#"):
 							// Explicitly empty volumes list.
 						default:
-							return nil, fmt.Errorf("unsupported services.app.volumes value %q", rest)
+							return nil, false, fmt.Errorf("unsupported services.app.volumes value %q", rest)
 						}
 					}
 				}
@@ -472,9 +504,9 @@ func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 		}
 	}
 	if err := flushPending(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return mounts, nil
+	return mounts, hasApp, nil
 }
 
 type pendingComposeVolume struct {
@@ -617,6 +649,32 @@ func (p *pendingComposeVolume) finalize() (GatewayVolumeMount, bool, error) {
 
 func isYAMLListItem(trimmed string) bool {
 	return trimmed == "-" || strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "-\t")
+}
+
+func isYAMLDocumentMarker(trimmed string) bool {
+	for _, marker := range []string{"---", "..."} {
+		if trimmed == marker {
+			return true
+		}
+		if strings.HasPrefix(trimmed, marker) {
+			rest := strings.TrimSpace(trimmed[len(marker):])
+			if rest == "" || strings.HasPrefix(rest, "#") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasNonBlankNonCommentYAMLLines(body string) bool {
+	for _, raw := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 func splitYAMLKeyValue(s string) (key, rawVal string, ok bool) {
@@ -934,9 +992,13 @@ func SeedLegacyComposeMounts(home string, reg *GatewayMountRegistry, baseMounts 
 		}
 		return err
 	}
-	mounts, err := ParseComposeAppVolumes(string(body))
+	content := string(body)
+	mounts, hasApp, err := parseComposeAppVolumes(content)
 	if err != nil {
 		return fmt.Errorf("cannot migrate legacy volumes from %s: %w", composePath, err)
+	}
+	if !hasApp && hasNonBlankNonCommentYAMLLines(content) {
+		return fmt.Errorf("cannot migrate legacy volumes from %s: file is non-empty but has no recognized services.app block", composePath)
 	}
 	for _, m := range mounts {
 		if containsSameMount(baseMounts, m) {
@@ -1182,13 +1244,23 @@ func DiagnoseGatewayMounts(root, home, slug string) GatewayMountsDiagnosis {
 		}
 	} else {
 		composeExists = true
-		var parseErr error
-		composeMounts, parseErr = ParseComposeAppVolumes(string(body))
+		var (
+			hasApp   bool
+			parseErr error
+		)
+		composeMounts, hasApp, parseErr = parseComposeAppVolumes(string(body))
 		if parseErr != nil {
 			return GatewayMountsDiagnosis{
 				Severity: "ERROR",
 				Message:  fmt.Sprintf("invalid volumes in %s: %v", composePath, parseErr),
 				Guidance: fmt.Sprintf("fix or remove the unsupported volume entries under services.app.volumes in %s and run ai-specs gateway up --recreate", composePath),
+			}
+		}
+		if !hasApp && hasNonBlankNonCommentYAMLLines(string(body)) {
+			return GatewayMountsDiagnosis{
+				Severity: "ERROR",
+				Message:  fmt.Sprintf("cannot inspect legacy volumes in %s: file is non-empty but has no recognized services.app block", composePath),
+				Guidance: fmt.Sprintf("inspect %s and fix services.app or remove the file, then run ai-specs gateway up --recreate", composePath),
 			}
 		}
 	}
