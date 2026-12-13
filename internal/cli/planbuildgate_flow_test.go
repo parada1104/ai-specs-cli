@@ -329,3 +329,75 @@ func TestPlanBuildGateExemptsAgentConfigWhileTheDiffIsBlocked(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanBuildGateAskSubprocessHeadlessAndInteractive(t *testing.T) {
+	bin, _ := smokeSetup(t)
+
+	setupRepo := func(t *testing.T) string {
+		t.Helper()
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		return repo
+	}
+
+	runGateSubprocess := func(t *testing.T, repo string, extraEnv ...string) (string, string, int) {
+		t.Helper()
+		cmd := exec.Command(bin, "plan-build-gate")
+		cmd.Dir = repo
+		env := append(os.Environ(), "AI_SPECS_HOME="+t.TempDir(), "TRACKER_LEDGER_MODE=ask")
+		env = append(env, extraEnv...)
+		cmd.Env = env
+		cmd.Stdin = strings.NewReader(flowEvent(repo, "src/app.go"))
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		code := 0
+		if exit, ok := err.(*exec.ExitError); ok {
+			code = exit.ExitCode()
+		} else if err != nil {
+			t.Fatalf("run plan-build-gate: %v", err)
+		}
+		return stdout.String(), stderr.String(), code
+	}
+
+	t.Run("headless piped stdin blocks deterministically", func(t *testing.T) {
+		repo := setupRepo(t)
+		stdout, stderr, code := runGateSubprocess(t, repo, "CI=", "AI_SPECS_NONINTERACTIVE=", "AI_SPECS_ASK_TTY=")
+		if code != 2 || stdout != "" {
+			t.Fatalf("headless = (%d, %q, %q), want exit 2", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "no terminal is available; no opt-out was recorded; blocking.") {
+			t.Fatalf("stderr = %q", stderr)
+		}
+	})
+
+	t.Run("piped stdin with explicit interactive channel accepts opt-out", func(t *testing.T) {
+		repo := setupRepo(t)
+		ch := filepath.Join(t.TempDir(), "ask-ch")
+		if err := os.WriteFile(ch, []byte("y\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stdout, stderr, code := runGateSubprocess(t, repo, "CI=", "AI_SPECS_NONINTERACTIVE=", "AI_SPECS_ASK_TTY="+ch)
+		if code != 0 || stdout != "" {
+			t.Fatalf("interactive accept = (%d, %q, %q), want exit 0", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "opt-out recorded for work-start; proceeding.") {
+			t.Fatalf("stderr = %q", stderr)
+		}
+	})
+
+	t.Run("piped stdin with explicit interactive channel rejects opt-out", func(t *testing.T) {
+		repo := setupRepo(t)
+		ch := filepath.Join(t.TempDir(), "ask-ch")
+		if err := os.WriteFile(ch, []byte("n\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stdout, stderr, code := runGateSubprocess(t, repo, "CI=", "AI_SPECS_NONINTERACTIVE=", "AI_SPECS_ASK_TTY="+ch)
+		if code != 2 || stdout != "" {
+			t.Fatalf("interactive reject = (%d, %q, %q), want exit 2", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "no opt-out recorded for work-start; blocking.") {
+			t.Fatalf("stderr = %q", stderr)
+		}
+	})
+}

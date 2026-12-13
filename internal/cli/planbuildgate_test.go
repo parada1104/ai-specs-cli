@@ -6,10 +6,12 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/ai-specs/internal/planbuild"
@@ -601,7 +603,7 @@ func TestPlanBuildGateIgnoresAStoredCeremonyValue(t *testing.T) {
 	}
 }
 
-// In headless/non-TTY environments, planBuildGateAsk must check isTTY(stdin, stdout)
+// In headless/non-TTY environments, planBuildGateAsk must check terminal availability
 // before attempting to open /dev/tty so it never hangs in TUI/subprocess hosts.
 func TestPlanBuildGateAskHeadlessNonTTYBlocksWithoutOpeningDevTTY(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
@@ -615,3 +617,142 @@ func TestPlanBuildGateAskHeadlessNonTTYBlocksWithoutOpeningDevTTY(t *testing.T) 
 		t.Fatalf("stderr = %q, want non-TTY blocking message", stderr)
 	}
 }
+
+func TestPlanBuildGateAskInteractiveWithPipedStdin(t *testing.T) {
+	writeAskInput := func(t *testing.T, content string) string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "ask-tty")
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	t.Run("accept opt-out with piped JSON stdin", func(t *testing.T) {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		t.Setenv("TRACKER_LEDGER_MODE", "ask")
+		t.Setenv("CI", "")
+		t.Setenv("AI_SPECS_NONINTERACTIVE", "")
+		t.Setenv("AI_SPECS_ASK_TTY", writeAskInput(t, "y\n"))
+
+		code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go"))
+		if code != 0 || stdout != "" {
+			t.Fatalf("ask accept = (%d, %q, %q), want exit 0 and empty stdout", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "opt-out recorded for work-start; proceeding.") {
+			t.Fatalf("stderr = %q, want opt-out confirmation", stderr)
+		}
+	})
+
+	t.Run("reject opt-out with piped JSON stdin", func(t *testing.T) {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		t.Setenv("TRACKER_LEDGER_MODE", "ask")
+		t.Setenv("CI", "")
+		t.Setenv("AI_SPECS_NONINTERACTIVE", "")
+		t.Setenv("AI_SPECS_ASK_TTY", writeAskInput(t, "n\n"))
+
+		code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go"))
+		if code != 2 || stdout != "" {
+			t.Fatalf("ask reject = (%d, %q, %q), want exit 2", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "no opt-out recorded for work-start; blocking.") {
+			t.Fatalf("stderr = %q, want decline blocking message", stderr)
+		}
+	})
+
+	t.Run("EOF on interactive channel blocks cleanly", func(t *testing.T) {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		t.Setenv("TRACKER_LEDGER_MODE", "ask")
+		t.Setenv("CI", "")
+		t.Setenv("AI_SPECS_NONINTERACTIVE", "")
+		t.Setenv("AI_SPECS_ASK_TTY", writeAskInput(t, ""))
+
+		code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go"))
+		if code != 2 || stdout != "" {
+			t.Fatalf("ask EOF = (%d, %q, %q), want exit 2", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "no opt-out recorded for work-start; blocking.") {
+			t.Fatalf("stderr = %q, want EOF blocking message", stderr)
+		}
+	})
+
+	t.Run("CI=true forces headless block even when explicit channel is set", func(t *testing.T) {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		t.Setenv("TRACKER_LEDGER_MODE", "ask")
+		t.Setenv("CI", "true")
+		t.Setenv("AI_SPECS_ASK_TTY", writeAskInput(t, "y\n"))
+
+		code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go"))
+		if code != 2 || stdout != "" {
+			t.Fatalf("ask CI headless = (%d, %q, %q), want exit 2", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "no terminal is available; no opt-out was recorded; blocking.") {
+			t.Fatalf("stderr = %q, want headless blocking message", stderr)
+		}
+	})
+
+	t.Run("stalled interactive channel times out cleanly without hanging", func(t *testing.T) {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		t.Setenv("TRACKER_LEDGER_MODE", "ask")
+		t.Setenv("CI", "")
+		t.Setenv("AI_SPECS_NONINTERACTIVE", "")
+
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+
+		origTimeout := planBuildGateAskTimeout
+		origOpener := planBuildGateCustomAskChannel
+		planBuildGateAskTimeout = 25 * time.Millisecond
+		planBuildGateCustomAskChannel = func(stdout, stderr io.Writer) (io.ReadCloser, error) {
+			return r, nil
+		}
+		t.Cleanup(func() {
+			planBuildGateAskTimeout = origTimeout
+			planBuildGateCustomAskChannel = origOpener
+		})
+
+		code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go"))
+		if code != 2 || stdout != "" {
+			t.Fatalf("ask timeout = (%d, %q, %q), want exit 2", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "timed out waiting for work-start decision; no opt-out was recorded; blocking.") {
+			t.Fatalf("stderr = %q, want timeout blocking message", stderr)
+		}
+	})
+
+	t.Run("interactive channel read error blocks cleanly", func(t *testing.T) {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		t.Setenv("TRACKER_LEDGER_MODE", "ask")
+		t.Setenv("CI", "")
+		t.Setenv("AI_SPECS_NONINTERACTIVE", "")
+
+		origOpener := planBuildGateCustomAskChannel
+		planBuildGateCustomAskChannel = func(stdout, stderr io.Writer) (io.ReadCloser, error) {
+			return io.NopCloser(errReader{err: errors.New("boom")}), nil
+		}
+		t.Cleanup(func() {
+			planBuildGateCustomAskChannel = origOpener
+		})
+
+		code, stdout, stderr := runPlanBuildGateCLI(t, repo, planBuildGateEvent(repo, "Write", "src/x.go"))
+		if code != 2 || stdout != "" {
+			t.Fatalf("ask read error = (%d, %q, %q), want exit 2", code, stdout, stderr)
+		}
+		if !strings.Contains(stderr, "no opt-out recorded for work-start; blocking.") {
+			t.Fatalf("stderr = %q, want error blocking message", stderr)
+		}
+	})
+}
+
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
