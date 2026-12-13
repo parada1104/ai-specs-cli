@@ -13,11 +13,13 @@ package sync
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -35,7 +37,8 @@ const (
 )
 
 // metamcpServer is one gateway server row, reduced to the fields this CLI reads
-// and writes.
+// and writes. secrets records resolved env/header values so a rejected gateway
+// response that echoes the payload never leaks credentials into CLI output.
 type metamcpServer struct {
 	UUID        string
 	Name        string
@@ -46,6 +49,7 @@ type metamcpServer struct {
 	Env         map[string]string
 	URL         string
 	Headers     map[string]string
+	secrets     []string
 }
 
 // metamcpClient holds the session of one sync.
@@ -285,13 +289,70 @@ func (c *metamcpClient) createServer(server metamcpServer) (string, error) {
 	body := serverBody(server, "")
 	var row metamcpServerRow
 	if err := c.mutate(metamcpServerProc+".create", body, &row); err != nil {
-		return "", err
+		return "", redactServerSecrets(err, server)
 	}
 	return row.UUID, nil
 }
 
 func (c *metamcpClient) updateServer(server metamcpServer) error {
-	return c.mutate(metamcpServerProc+".update", serverBody(server, server.UUID), nil)
+	if err := c.mutate(metamcpServerProc+".update", serverBody(server, server.UUID), nil); err != nil {
+		return redactServerSecrets(err, server)
+	}
+	return nil
+}
+
+// redactServerSecrets strips any resolved credentials or HTTP header values
+// echoed back by MetaMCP in a rejected request error before returning it.
+func redactServerSecrets(err error, server metamcpServer) error {
+	if err == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var needles []string
+	add := func(val string) {
+		val = strings.TrimSpace(val)
+		if val == "" {
+			return
+		}
+		record := func(s string) {
+			if s == "" || seen[s] {
+				return
+			}
+			seen[s] = true
+			needles = append(needles, s)
+		}
+		record(val)
+		if enc, mErr := json.Marshal(val); mErr == nil && len(enc) >= 2 {
+			record(string(enc[1 : len(enc)-1]))
+		}
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if eErr := enc.Encode(val); eErr == nil {
+			s := strings.TrimSuffix(buf.String(), "\n")
+			if len(s) >= 2 {
+				record(s[1 : len(s)-1])
+			}
+		}
+	}
+	for _, s := range server.secrets {
+		add(s)
+	}
+	for _, h := range server.Headers {
+		add(h)
+		if _, tail, ok := strings.Cut(strings.TrimSpace(h), " "); ok {
+			add(tail)
+		}
+	}
+	if len(needles) == 0 {
+		return err
+	}
+	sort.Slice(needles, func(i, j int) bool { return len(needles[i]) > len(needles[j]) })
+	msg := err.Error()
+	for _, needle := range needles {
+		msg = strings.ReplaceAll(msg, needle, "[REDACTED]")
+	}
+	return errors.New(msg)
 }
 
 func (c *metamcpClient) deleteServer(uuid string) error {

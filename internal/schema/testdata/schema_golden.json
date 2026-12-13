@@ -515,15 +515,13 @@
       "validation": {}
      },
      "runtime": {
-      "default": "container",
-      "enum": [
-       "local",
-       "container",
-       "remote"
-      ],
-      "help_text": "Managed mode only. Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container.",
+      "default": null,
+      "enum": null,
+      "help_text": "Managed mode only (leave empty for endpoint mode or for the safe container default in managed mode). Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container.",
       "type": "string",
-      "validation": {}
+      "validation": {
+       "regex": "^(local|container|remote)$"
+      }
      },
      "server_name": {
       "default": "gateway",

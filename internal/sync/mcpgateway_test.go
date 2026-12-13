@@ -116,6 +116,10 @@ func TestGatewayRecipeConfigShape(t *testing.T) {
 	if fields["auth_env"].Validation == nil || !strings.Contains(fields["auth_env"].HelpText, "ai-specs.env") {
 		t.Fatalf("auth_env must validate a name and point at ai-specs.env: %+v", fields["auth_env"])
 	}
+	rt := fields["runtime"]
+	if rt == nil || rt.Required || rt.Default != nil || len(rt.Enum) != 0 || rt.Validation == nil {
+		t.Fatalf("runtime field = %+v, want optional string with no default/enum and validation regex so wizard does not clash with endpoint mode", rt)
+	}
 	raw, err := os.ReadFile(gatewayRecipeTOML)
 	if err != nil {
 		t.Fatal(err)

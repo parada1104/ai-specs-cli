@@ -319,6 +319,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		resolvedHooks = append(resolvedHooks, hooks...)
 	}
 
+	mcpStripServerMeta(recipeMCP)
 	recipeMCPDocument, err := mcpJSONDumpsIndent2(recipeMCP)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())

@@ -628,12 +628,32 @@ func TestGatewayRuntimeConfigValidation(t *testing.T) {
 		}
 	})
 	t.Run("runtime with endpoint mode", func(t *testing.T) {
-		manifest := gatewayManifest(t, "\n[mcp.fs]\ncommand = 'x'\n\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\nruntime = 'local'\n")
+		for _, rt := range []string{"local", "remote", "docker"} {
+			manifest := gatewayManifest(t, "\n[mcp.fs]\ncommand = 'x'\n\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\nruntime = '"+rt+"'\n")
+			merged := mcpReadServers(manifest)
+			var stderr strings.Builder
+			err := applyGatewayRecipeMCP(merged, manifest, &stderr)
+			if err == nil || err.Error() != `mcp-gateway: runtime applies only to mode "managed"` {
+				t.Fatalf("runtime=%q error = %v", rt, err)
+			}
+		}
+	})
+	t.Run("endpoint mode allows default container runtime without false rejection", func(t *testing.T) {
+		manifest := gatewayManifest(t, "\n[mcp.fs]\ncommand = 'x'\n\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\nauth_env = 'K'\nruntime = 'container'\n")
 		merged := mcpReadServers(manifest)
 		var stderr strings.Builder
-		err := applyGatewayRecipeMCP(merged, manifest, &stderr)
-		if err == nil || err.Error() != `mcp-gateway: runtime applies only to mode "managed"` {
-			t.Fatalf("error = %v", err)
+		if err := applyGatewayRecipeMCP(merged, manifest, &stderr); err != nil {
+			t.Fatalf("endpoint mode with runtime='container' falsely rejected: %v", err)
+		}
+		if !merged.has("gateway") {
+			t.Fatalf("gateway entry missing: %v", merged.keys)
+		}
+	})
+	t.Run("managed mode defaults absent runtime to container", func(t *testing.T) {
+		fake := newFakeMetaMCP(t)
+		root := rtProject(t, fake, "", rtStdio("npx"))
+		if cfg := GatewayManagedConfigFor(root); !cfg.Active || cfg.Runtime != "container" {
+			t.Fatalf("config = %+v, want active container default runtime", cfg)
 		}
 	})
 }
