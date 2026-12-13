@@ -133,3 +133,299 @@ func TestGatewayManagedDoctorInvalidRuntime(t *testing.T) {
 		Message:  `mcp-gateway: unknown runtime "cloud" (valid: local, container, remote)`,
 		Guidance: "fix [recipes.mcp-gateway.config] in ai-specs/ai-specs.toml"}})
 }
+
+func TestGatewayMountsDoctorDetectsCollisionsAndMismatches(t *testing.T) {
+	t.Run("collision across projects in registry", func(t *testing.T) {
+		home := t.TempDir()
+		rootA := t.TempDir()
+		rootB := t.TempDir()
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		if err := os.MkdirAll(vaultB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeManifest(t, rootB, "[project]\nname = 'Project B'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vaultB+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+
+		regDir := filepath.Join(home, "metamcp")
+		if err := os.MkdirAll(regDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		reg := map[string]any{
+			"version": 1,
+			"projects": map[string]any{
+				rootA: map[string]any{
+					"slug": "project-a",
+					"mounts": []map[string]string{
+						{"source": "/host/other-cli", "target": "/usr/local/bin/ai-specs", "mode": "ro"},
+					},
+				},
+			},
+		}
+		raw, _ := json.Marshal(reg)
+		if err := os.WriteFile(filepath.Join(regDir, "mounts.json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(rootB, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) == 0 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts", d.Checks)
+		}
+	})
+
+	t.Run("mismatch with docker-compose missing mount", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		vault := filepath.Join(t.TempDir(), "vault-a")
+		if err := os.MkdirAll(vault, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeManifest(t, root, "[project]\nname = 'Project A'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vault+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte("services:\n  app:\n    image: x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) == 0 || d.Checks[0].Severity != WARN || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want WARN gateway-mounts for missing mount in compose", d.Checks)
+		}
+	})
+
+	t.Run("mismatch with docker-compose different host path", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		vault := filepath.Join(t.TempDir(), "vault-a")
+		if err := os.MkdirAll(vault, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeManifest(t, root, "[project]\nname = 'Project A'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vault+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n      - /host/wrong-cli:/usr/local/bin/ai-specs:ro\n      - " + vault + ":" + vault + ":rw\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) == 0 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts for host path collision/mismatch", d.Checks)
+		}
+	})
+
+	t.Run("multi-project spaced mounts healthy OK", func(t *testing.T) {
+		home := t.TempDir()
+		rootA := t.TempDir()
+		rootB := t.TempDir()
+		vaultA := filepath.Join(t.TempDir(), "Vault A")
+		vaultB := filepath.Join(t.TempDir(), "Vault B")
+		for _, v := range []string{vaultA, vaultB} {
+			if err := os.MkdirAll(v, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeManifest(t, rootB, "[project]\nname = 'Project B'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vaultB+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mountsB, _, err := sync.GatewayProjectMounts(rootB, home)
+		if err != nil || len(mountsB) == 0 {
+			t.Fatalf("GatewayProjectMounts: %v, %v", mountsB, err)
+		}
+		cliPath := mountsB[0].Source
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		reg := map[string]any{
+			"version": 1,
+			"projects": map[string]any{
+				rootA: map[string]any{
+					"slug": "project-a",
+					"mounts": []map[string]string{
+						{"source": cliPath, "target": "/usr/local/bin/ai-specs", "mode": "ro"},
+						{"source": vaultA, "target": vaultA, "mode": "rw"},
+					},
+				},
+			},
+		}
+		raw, _ := json.Marshal(reg)
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "mounts.json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n" +
+			"      - " + cliPath + ":/usr/local/bin/ai-specs:ro\n" +
+			`      - "` + vaultA + `:` + vaultA + `:rw"` + "\n" +
+			`      - "` + vaultB + `:` + vaultB + `:rw"` + "\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(rootB, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != OK || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want single OK gateway-mounts", d.Checks)
+		}
+	})
+
+	t.Run("upgrade version mismatch reports actionable recreate instead of collision", func(t *testing.T) {
+		home := t.TempDir()
+		rootA := t.TempDir()
+		rootB := t.TempDir()
+		vaultA := filepath.Join(t.TempDir(), "vault-a")
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		for _, v := range []string{vaultA, vaultB} {
+			if err := os.MkdirAll(v, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeManifest(t, rootB, "[project]\nname = 'Project B'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vaultB+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mounts32, _, err := sync.GatewayProjectMounts(rootB, home)
+		if err != nil || len(mounts32) == 0 {
+			t.Fatalf("GatewayProjectMounts: %v, %v", mounts32, err)
+		}
+		cli32 := mounts32[0].Source
+		reg := map[string]any{
+			"version": 1,
+			"projects": map[string]any{
+				rootA: map[string]any{
+					"slug":              "project-a",
+					"needs_managed_cli": true,
+					"mounts":            []map[string]string{{"source": vaultA, "target": vaultA, "mode": "rw"}},
+				},
+			},
+		}
+		raw, _ := json.Marshal(reg)
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "mounts.json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n" +
+			"      - " + cli32 + ":/usr/local/bin/ai-specs:ro\n" +
+			"      - " + vaultA + ":" + vaultA + ":rw\n" +
+			"      - " + vaultB + ":" + vaultB + ":rw\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// Bump VERSION to 0.33.0 before recreating compose.
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.33.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(rootB, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want single gateway-mounts check", d.Checks)
+		}
+		if d.Checks[0].Guidance == "" || !containsSubstr(d.Checks[0].Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want actionable ai-specs gateway up --recreate", d.Checks[0].Guidance)
+		}
+		if containsSubstr(d.Checks[0].Message, "project-a") {
+			t.Fatalf("message reported cross-project collision instead of compose mismatch: %q", d.Checks[0].Message)
+		}
+	})
+
+	t.Run("internal collision in docker-compose.yml", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		writeManifest(t, root, managedManifestFor("http://127.0.0.1:12999")+"runtime = 'container'\n")
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n" +
+			"      - /host/one:/extra/target:rw\n" +
+			"      - /host/two:/extra/target:rw\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts for internal compose collision", d.Checks)
+		}
+		if !containsSubstr(d.Checks[0].Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", d.Checks[0].Guidance)
+		}
+	})
+}
+
+func TestGatewayMountsDoctorNegativeModes(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest string
+	}{
+		{"runtime local", managedManifestFor("http://127.0.0.1:12999") + "runtime = 'local'\n"},
+		{"runtime remote", managedManifestFor("http://127.0.0.1:12999") + "runtime = 'remote'\n"},
+		{"mode endpoint", "[project]\nname = 'My App'\n\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\n"},
+		{"no mcp-gateway", "[project]\nname = 'My App'\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Seed colliding compose/registry that should be ignored outside container managed mode.
+			if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"),
+				[]byte("services:\n  app:\n    volumes:\n      - /a:/x:rw\n      - /b:/x:rw\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			root := t.TempDir()
+			writeManifest(t, root, tc.manifest)
+			d := New(root, home)
+			d.checkGatewayMounts()
+			if len(d.Checks) != 0 {
+				t.Fatalf("expected no gateway-mounts checks for %s, got %+v", tc.name, d.Checks)
+			}
+		})
+	}
+}
+
+func containsSubstr(s, sub string) bool {
+	return len(sub) == 0 || (len(s) >= len(sub) && func() bool {
+		for i := 0; i <= len(s)-len(sub); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	}())
+}
