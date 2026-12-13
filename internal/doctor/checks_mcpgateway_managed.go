@@ -51,3 +51,21 @@ func (d *Doctor) checkGatewayManaged() {
 		d.add(OK, "gateway-managed", "MetaMCP endpoint "+cfg.Slug+" is registered")
 	}
 }
+
+// checkGatewayMounts validates container mount isolation and reports collisions
+// or compose mismatches across projects sharing the MetaMCP gateway.
+func (d *Doctor) checkGatewayMounts() {
+	cfg := sync.GatewayManagedConfigFor(d.Root)
+	if cfg.Invalid != "" || !cfg.Active || cfg.Runtime != "container" {
+		return
+	}
+	diag := sync.DiagnoseGatewayMounts(d.Root, d.Home, cfg.Slug)
+	switch diag.Severity {
+	case "ERROR":
+		d.add(ERROR, "gateway-mounts", diag.Message, diag.Guidance)
+	case "WARN":
+		d.add(WARN, "gateway-mounts", diag.Message, diag.Guidance)
+	case "OK":
+		d.add(OK, "gateway-mounts", diag.Message)
+	}
+}

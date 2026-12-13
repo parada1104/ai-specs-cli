@@ -247,3 +247,25 @@ func TestGatewayVaultDirProblemRefusesRoot(t *testing.T) {
 		t.Fatalf("problem = %q, want a refusal naming the filesystem root", problem)
 	}
 }
+
+// A spaced vault path rendered YAML-quoted in docker-compose.yml must be
+// recognized by sync so vault-canonical registers instead of being held.
+func TestGatewayRuntimeContainerManagedCLISpacedQuotedComposeRegisters(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	home := rtHome(t)
+	artifact := rtCLIHome(t, home, "verified")
+	vault := filepath.Join(t.TempDir(), "Mobile Documents", "Vault Alpha")
+	if err := os.MkdirAll(vault, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cliMount := "- " + artifact + ":" + rtCLIMount()
+	vaultMount := `- "` + vault + `:` + vault + `:rw"`
+	rtCompose(t, home, "services:\n  app:\n    volumes:\n      "+cliMount+"\n      "+vaultMount+"\n")
+	root := rtProject(t, fake, rtRuntimeConfig("container"), rtVaultStdio(vault))
+	_, _, stderr := mustManaged(t, root, fake)
+	rtAssertRegistered(t, fake, "my-app-vault", "ai-specs")
+	if strings.Contains(stderr, "incompatible") {
+		t.Fatalf("stderr = %q, want no hold warning for YAML-quoted spaced mount", stderr)
+	}
+}
