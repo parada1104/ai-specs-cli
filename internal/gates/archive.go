@@ -12,7 +12,29 @@ import (
 	"ai-specs.dev/ai-specs/internal/planbuild"
 )
 
-var datedArchiveRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-(.+)$`)
+var (
+	datedArchiveRe          = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-(.+)$`)
+	malformedDatedArchiveRe = regexp.MustCompile(`^(\d{1,4}-\d{1,2}-\d{1,2})-(.+)$`)
+	nearMatchVersionRe      = regexp.MustCompile(`^(?:v\d+|r\d+|\d+)$`)
+)
+
+// isNearMatchSuffix reports whether suffix is a variant/qualifier of slug
+// (e.g. foo-v2, foo-extra) rather than a distinct slug that merely shares a
+// prefix (e.g. sync-lock when slug is sync).
+func isNearMatchSuffix(suffix, slug string) bool {
+	if !strings.HasPrefix(suffix, slug+"-") {
+		return false
+	}
+	rest := strings.TrimPrefix(suffix, slug+"-")
+	if nearMatchVersionRe.MatchString(rest) {
+		return true
+	}
+	switch rest {
+	case "extra", "bis", "copy", "backup", "bak", "old", "new", "tmp", "temp", "wip", "draft", "retry", "final", "dup", "duplicate":
+		return true
+	}
+	return false
+}
 
 // resolveArchive resolves one exact dated archive, or the exact undated legacy
 // fallback, under the given planning tree ("openspec" or "odd"). Symlinked roots
@@ -66,7 +88,7 @@ func resolveArchive(archiveRoot, slug, tree string) (string, bool, []string) {
 				// Scope dated symlink blockers to the requested slug, mirroring the
 				// real-directory candidates: an unrelated dated symlink must not
 				// poison resolution for this slug.
-				if suffix == slug || strings.HasPrefix(suffix, slug+"-") {
+				if suffix == slug || isNearMatchSuffix(suffix, slug) {
 					symlinkBlockers = append(symlinkBlockers, fmt.Sprintf(
 						"archive candidate %s is a symlink and is rejected — an archive must "+
 							"be a real directory inside the planning tree", candidate))
@@ -79,6 +101,9 @@ func resolveArchive(archiveRoot, slug, tree string) (string, bool, []string) {
 		}
 		match := datedArchiveRe.FindStringSubmatch(name)
 		if match == nil {
+			if malformed := malformedDatedArchiveRe.FindStringSubmatch(name); malformed != nil && malformed[2] == slug {
+				invalidDates = append(invalidDates, candidate)
+			}
 			continue
 		}
 		suffix := match[2]
@@ -89,7 +114,7 @@ func resolveArchive(archiveRoot, slug, tree string) (string, bool, []string) {
 			} else {
 				invalidDates = append(invalidDates, candidate)
 			}
-		case strings.HasPrefix(suffix, slug+"-"):
+		case isNearMatchSuffix(suffix, slug):
 			nearMatches = append(nearMatches, candidate)
 		}
 	}
