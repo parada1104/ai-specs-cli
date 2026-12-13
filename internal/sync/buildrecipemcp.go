@@ -167,7 +167,7 @@ func BuildRecipeMCP(catalogDir string, recipeIDs []string, manifestMCP *mcpObj, 
 				continue
 			}
 			for _, key := range preset.config.keys {
-				if _, present := manifestCfg.get(key); present {
+				if val, present := manifestCfg.get(key); present && mcpManifestKeySet(key, val) {
 					warnf(stderr, "recipe '%s' mcp.id='%s' key '%s' conflicts with project manifest (manifest wins)", recipe.name, preset.id, key)
 				} else {
 					manifestCfg.set(key, preset.config.vals[key])
@@ -179,6 +179,26 @@ func BuildRecipeMCP(catalogDir string, recipeIDs []string, manifestMCP *mcpObj, 
 		resolveProviderMarkers(merged, catalogDir, recipeIDs, *aiSpecsHome, stderr)
 	}
 	return merged, nil
+}
+
+// mcpManifestKeySet reports whether a normalized manifest server key actually
+// carries a user-defined value rather than a placeholder injected by
+// mcpNormalizeServer for an omitted field (command/timeout=nil, args=[], env={}).
+func mcpManifestKeySet(key string, val any) bool {
+	if val == nil {
+		return false
+	}
+	switch key {
+	case "args":
+		if arr, ok := val.([]any); ok && len(arr) == 0 {
+			return false
+		}
+	case "env":
+		if obj, ok := val.(*mcpObj); ok && obj.len() == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // resolveProviderMarkers mirrors _resolve_provider_markers (:3131). It never

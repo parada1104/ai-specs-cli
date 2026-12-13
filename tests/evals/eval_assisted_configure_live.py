@@ -118,6 +118,13 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
         version = recipe_version(REPO_ROOT / "catalog", recipe_id)
         extra = str(meta.get("manifest_extra", ""))
         materialize_project(root, recipe_id, version, extra=extra)
+        post_sync_extra = str(meta.get("post_sync_manifest_extra", ""))
+        if post_sync_extra:
+            manifest_path = root / "ai-specs" / "ai-specs.toml"
+            manifest_path.write_text(
+                manifest_path.read_text(encoding="utf-8") + post_sync_extra,
+                encoding="utf-8",
+            )
         init_git_repo(root)
         if meta.get("fixture") == "submodule_one":
             add_initialized_submodule(root, path="libs/core", label="core", sources_dir=Path(root_tmp.name) / "remotes")

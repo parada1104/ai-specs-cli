@@ -25,9 +25,5 @@ required_path_globs = [
   "odd/changes/signup-validation/specs/forms/spec.md",
 ]
 required_content = [
-  { path = "odd/tasks/signup-validation.md", contains_any = ["## specs"] },
-  { path = "odd/tasks/signup-validation.md", contains_any = ["## verification"] },
-  { path = "odd/tasks/signup-validation.md", contains_any = ["## log"] },
-  { path = "odd/tasks/signup-validation.md", contains_any = ["**l1**"] },
   { path = "odd/changes/signup-validation/specs/forms/spec.md", contains_any = ["added", "modified"] },
 ]

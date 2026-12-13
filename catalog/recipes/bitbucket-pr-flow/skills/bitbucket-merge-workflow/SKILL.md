@@ -62,7 +62,7 @@ BB_VERSION=$(bb --version 2>&1)
 printf '%s\n' "$BB_VERSION"
 if ! printf '%s\n' "$BB_VERSION" | grep -q 'Version:'; then
   echo "**Blocker**: \`bb\` on PATH is not PHP bb-cli. Install PHP bb-cli from https://bb-cli.github.io (Homebrew: \`brew install bb-cli\`; never Homebrew formula/cask \`bb\`) and retry."
-  return 1
+  exit 1
 fi
 ```
 
@@ -84,12 +84,12 @@ USERNAME_LINES=$(printf '%s\n' "$AUTH_CAPTURE" | awk -F': ' '$1 == "Username" { 
 USERNAME_COUNT=$(printf '%s\n' "$USERNAME_LINES" | awk 'NF { n++ } END { print n+0 }')
 if [ "$USERNAME_COUNT" -ne 1 ]; then
   echo "**Blocker**: missing, empty, or multiple Username lines. \`bb\` is not authenticated. Run \`bb auth save\` and retry."
-  return 1
+  exit 1
 fi
 USERNAME=$(printf '%s\n' "$USERNAME_LINES" | awk -F': ' '{ gsub(/^ +| +$/, "", $2); print $2 }')
 if [ -z "$USERNAME" ]; then
   echo "**Blocker**: missing or empty Username. \`bb\` is not authenticated. Run \`bb auth save\` and retry."
-  return 1
+  exit 1
 fi
 printf '%s\n' "$USERNAME_LINES"
 ```
@@ -110,7 +110,18 @@ Then run **Runtime Preflight: Account Match** when `expected_owner` is set in
 ```bash
 # Runtime Preflight: Account Match (Bitbucket)
 # PHP bb-cli: capture bb auth show (not bb auth status). Username parse is conservative.
-EXPECTED_OWNER="{config.expected_owner}"
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+TOML_FILE="$ROOT/ai-specs/ai-specs.toml"
+[ -f "$TOML_FILE" ] || TOML_FILE="$ROOT/ai-specs.toml"
+EXPECTED_OWNER=""
+if [ -f "$TOML_FILE" ]; then
+  EXPECTED_OWNER=$(awk '
+    /^[[:space:]]*\[/ { s = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); in_sec = (s == "[recipes.bitbucket-pr-flow.config]"); next }
+    in_sec && /^[[:space:]]*expected_owner[[:space:]]*=/ {
+      v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v); gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
+    }
+  ' "$TOML_FILE")
+fi
 if [ -n "$EXPECTED_OWNER" ]; then
   AUTH_CAPTURE=$(bb auth show 2>&1)
   USERNAME_LINES=$(printf '%s\n' "$AUTH_CAPTURE" | awk -F': ' '$1 == "Username" { print }')
@@ -118,13 +129,13 @@ if [ -n "$EXPECTED_OWNER" ]; then
   if [ "$USERNAME_COUNT" -ne 1 ]; then
     echo "**Blocker**: missing, empty, or multiple Username lines. Stop rather than guessing."
     echo "bb has no 'auth switch'. Run: bb auth save"
-    return 1
+    exit 1
   fi
   ACTIVE=$(printf '%s\n' "$USERNAME_LINES" | awk -F': ' '{ gsub(/^ +| +$/, "", $2); print $2 }')
   if [ -z "$ACTIVE" ] || [ "$ACTIVE" != "$EXPECTED_OWNER" ]; then
     echo "**Blocker**: active bb account is '$ACTIVE'; expected '$EXPECTED_OWNER'."
     echo "bb has no 'auth switch'. Run: bb auth save"
-    return 1
+    exit 1
   fi
 fi
 ```
@@ -154,7 +165,9 @@ PHP merge-method flag. Never remotely delete a protected head.
 4. Resolve the Bitbucket remote and push the feature branch explicitly:
 
 ```bash
-REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1 || echo "origin")
+REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1)
+[ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+[ -n "$REMOTE" ] || REMOTE="origin"
 git push -u $REMOTE <branch-name>
 ```
 
@@ -207,37 +220,47 @@ verified PHP `bb pr merge` options. Do not add `--strategy squash` or
 `--close-source-branch`. Protected heads must not be deleted via Bitbucket UI
 "Close source branch", worktree cleanup, or remote branch delete.
 
-9. After the PR is merged, sync the integration branch. **Post-merge worktree /
-    local / remote branch cleanup runs only for feature heads.** For a
-    protected head, skip worktree remove, `git push $REMOTE --delete`, and
-    `git branch -D` for that head — only sync the base:
+9. After the PR is merged, leave any feature worktree first (`cd` to the main
+   repo root — never run `git checkout <base_branch>` or `git worktree remove`
+   from inside a feature worktree) and sync the integration branch.
 
-```bash
-git checkout <base_branch>
-REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1 || echo "origin")
-git pull --ff-only $REMOTE <base_branch>
-```
-
-For a **feature** head, leave the worktree first (`cd` to the main repo root —
-never remove while `$PWD` is inside the worktree). Prefer the worktree-flow
-cleanup script:
+   For a **feature** head, prefer the worktree-flow cleanup command (which removes
+   the worktree, deletes the remote/local branch, and syncs the base branch last):
 
 ```bash
 cd <main-repo-root>
 ai-specs worktree-cleanup
 ```
 
-Manual fallback only if the script is unavailable. After a successful merge,
-delete the **feature** remote branch using the same dynamic `$REMOTE`
-resolution. Never run remote delete for a protected head (`main`, `master`,
-`development`, `staging`, configured base/integration). Require explicit user
-instruction and stop without deleting if the worktree is dirty:
+   Manual fallback only if `ai-specs worktree-cleanup` is unavailable. After a
+   successful merge, delete the **feature** remote branch using the same dynamic
+   `$REMOTE` resolution, then delete the local branch and sync `<base_branch>`.
+   Never run remote delete for a protected head (`main`, `master`, `development`,
+   `staging`, configured base/integration). Require explicit user instruction and
+   stop without deleting if the worktree is dirty:
 
 ```bash
-REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1 || echo "origin")
+cd <main-repo-root>
+REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1)
+[ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+[ -n "$REMOTE" ] || REMOTE="origin"
 git worktree remove <absolute-path-to-worktree>
 git push "$REMOTE" --delete <branch-name>
 git branch -D <branch-name>
+git checkout <base_branch>
+git pull --ff-only "$REMOTE" <base_branch>
+```
+
+   For a **protected** head, skip `git worktree remove`, `git push "$REMOTE" --delete`,
+   and `git branch -D` — only sync the base from the main repo root:
+
+```bash
+cd <main-repo-root>
+REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1)
+[ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+[ -n "$REMOTE" ] || REMOTE="origin"
+git checkout <base_branch>
+git pull --ff-only "$REMOTE" <base_branch>
 ```
 
 > **Note**: `git branch -D` (capital D) is required when the merged PR does not

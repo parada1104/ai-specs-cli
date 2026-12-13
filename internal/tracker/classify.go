@@ -146,8 +146,13 @@ func detectShellActions(cmd string) []shellAction {
 		}
 		body := seg[idx:]
 		rest := nonflagArgs(body)
-		if command == "gh" && len(rest) >= 2 && rest[0] == "pr" && rest[1] == "create" {
+		switch {
+		case command == "gh" && len(rest) >= 2 && rest[0] == "pr" && rest[1] == "create":
 			actions = append(actions, shellAction{action: "pr_create", detail: prHead(body)})
+		case command == "glab" && len(rest) >= 2 && rest[0] == "mr" && rest[1] == "create":
+			actions = append(actions, shellAction{action: "pr_create", detail: mrHead(body)})
+		case command == "bb" && len(rest) >= 2 && (rest[0] == "pr" || rest[0] == "pull-request") && rest[1] == "create":
+			actions = append(actions, shellAction{action: "pr_create", detail: ""})
 		}
 	}
 	return actions
@@ -178,6 +183,39 @@ func prHead(body []string) string {
 		case "--assignee", "-a", "--attach", "--base", "-B", "--body", "-b", "--body-file", "-F",
 			"--label", "-l", "--milestone", "-m", "--project", "-p", "--recover", "--reviewer", "-r",
 			"--template", "-T", "--title", "-t", "--repo", "-R":
+			if i+1 < len(body) {
+				i++
+			}
+		}
+	}
+	return head
+}
+
+// mrHead follows glab mr create's --source-branch / -s options.
+func mrHead(body []string) string {
+	head := ""
+	for i := 0; i < len(body); i++ {
+		token := body[i]
+		if token == "--" {
+			break
+		}
+		if strings.HasPrefix(token, "--source-branch=") {
+			head = strings.TrimPrefix(token, "--source-branch=")
+			continue
+		}
+		if strings.HasPrefix(token, "-s") && token != "-s" {
+			head = strings.TrimPrefix(strings.TrimPrefix(token, "-s"), "=")
+			continue
+		}
+		switch token {
+		case "--source-branch", "-s":
+			if i+1 < len(body) {
+				i++
+				head = body[i]
+			}
+		case "--assignee", "-a", "--description", "-d", "--label", "-l",
+			"--milestone", "-m", "--reviewer", "--target-branch", "-b",
+			"--title", "-t", "--repo", "-R":
 			if i+1 < len(body) {
 				i++
 			}

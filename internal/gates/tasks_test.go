@@ -213,3 +213,16 @@ func TestPlanIgnoresUnknownSectionsAndProse(t *testing.T) {
 		t.Fatalf("plan = %+v, want the known sections only", plan)
 	}
 }
+
+func TestTaskRowPipeInsideBackticksAndRouteHeader(t *testing.T) {
+	for _, headerCol := range []string{"Route", "Path"} {
+		t.Run(headerCol, func(t *testing.T) {
+			tasks := "| ID | Spec | Task | " + headerCol + " | Commit |\n| --- | --- | --- | --- | --- |\n" +
+				"| T1 | S1 | Check `a | b` pipe | worker | pendiente |\n"
+			plan := planBlockers(t, planFixture("", tasks, ""))
+			if len(plan.Tasks) != 1 || plan.Tasks[0].Text != "Check `a | b` pipe" {
+				t.Fatalf("tasks = %+v, want backticked pipe preserved", plan.Tasks)
+			}
+		})
+	}
+}

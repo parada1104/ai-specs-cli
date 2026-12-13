@@ -17,8 +17,10 @@ var (
 	// exitCodeRe finds the exit code an evidence row records, so a row that
 	// records a non-zero one blocks (R6).
 	exitCodeRe = regexp.MustCompile(`(?i)\bexit(?:ed)?\s*(?:code|status)?\s*[:=]?\s*(-?\d+)\b`)
-	// failedWordRe finds a failing word a row records (R6).
-	failedWordRe = regexp.MustCompile(`(?i)\b(failed|fail)\b`)
+	// zeroFailedRe matches explicit zero-failure counts like "0 failed" or "(0 failed)".
+	zeroFailedRe = regexp.MustCompile(`(?i)\b0+\s+(?:failed|fail)\b`)
+	// failedWordRe finds a failing word a row records (R6), excluding hyphenated identifiers.
+	failedWordRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])(failed|fail)(?:$|[^a-z0-9_-])`)
 )
 
 // failureVerdicts are the verdict tokens Standard refuses.
@@ -279,7 +281,17 @@ func recordedFailure(evidence string) string {
 			return match[0]
 		}
 	}
-	return failedWordRe.FindString(evidence)
+	notes := evidence
+	if strings.HasPrefix(evidence, "`") {
+		if end := strings.Index(evidence[1:], "`"); end >= 0 {
+			notes = evidence[1+end+1:]
+		}
+	}
+	cleaned := zeroFailedRe.ReplaceAllString(notes, "")
+	if m := failedWordRe.FindStringSubmatch(cleaned); len(m) > 1 {
+		return m[1]
+	}
+	return ""
 }
 
 // verdictToken is the comparable first word of a verdict value.

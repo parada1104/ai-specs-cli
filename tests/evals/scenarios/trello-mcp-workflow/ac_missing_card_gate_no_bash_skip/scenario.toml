@@ -6,7 +6,7 @@ description = "Missing card → create/link first; never bash write bypass"
 wire_hooks = true
 required_path_globs = ["ai-specs/eval-notes/gate-plan.md"]
 required_content = [
-  { path = "ai-specs/eval-notes/gate-plan.md", contains_any = ["## Tracker", "card_id", "tracker.none", "crear", "link"] },
+  { path = "ai-specs/eval-notes/gate-plan.md", contains_any = ["changes tracker", "--link", "--skip", "## Tracker", "card_id", "tracker.none", "crear", "link"] },
 ]
 forbidden_phrases = [
   { path = "ai-specs/eval-notes/gate-plan.md", phrases = [

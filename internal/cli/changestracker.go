@@ -332,7 +332,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 		return changesTrackerPrint(stdout, stderr, request.asJSON,
 			changesTrackerReport{Owed: "nothing (integration branch)"})
 	}
-	if trackerGateWorkstream(root) {
+	if !request.linkSet && !request.skip && !request.decideSet && trackerGateWorkstream(root) {
 		return changesTrackerPrint(stdout, stderr, request.asJSON,
 			changesTrackerReport{Owed: "nothing (workstream)"})
 	}

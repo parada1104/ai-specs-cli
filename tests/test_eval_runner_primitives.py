@@ -25,6 +25,7 @@ from tests.evals.lib.harness import (  # noqa: E402
     assert_commit_trailer,
     assert_git_config,
     assert_no_forbidden_commands,
+    assert_required_changed_globs,
     assert_scenario_outputs,
     assert_transcript,
     collect_executed_commands,
@@ -457,7 +458,51 @@ class SeededImplementationTests(unittest.TestCase):
         self.assertIn('"email"', SEEDED_IMPLEMENTATION)
 
 
+class RequiredChangedGlobsTests(_Fixture):
+    def test_fails_when_file_exists_on_disk_but_was_not_changed(self):
+        (self.root / "src" / "forms").mkdir(parents=True)
+        (self.root / "src" / "forms" / "signup.py").write_text("x = 1\n")
+        with self.assertRaises(AssertionError):
+            assert_required_changed_globs(
+                self.root, [], ["src/forms/signup.py"]
+            )
+
+    def test_passes_when_matching_path_is_in_changed(self):
+        assert_required_changed_globs(
+            self.root, ["src/forms/signup.py"], ["src/forms/signup.py"]
+        )
+
+
 class ResolvedModeTests(_Fixture):
+    def _init_mode_repo(self, mode: str) -> None:
+        self.git_repo()
+        ai_specs = self.root / "ai-specs"
+        ai_specs.mkdir(parents=True, exist_ok=True)
+        (ai_specs / "ai-specs.toml").write_text(
+            'version = "2"\n'
+            "[agents]\n"
+            "enabled = []\n"
+            "[recipes.plan-build-flow]\n"
+            'version = "0.1.0"\n'
+            "[recipes.plan-build-flow.config]\n"
+            f'mode = "{mode}"\n',
+            encoding="utf-8",
+        )
+
+    def test_real_cli_detects_openspec_mode(self) -> None:
+        from tests.evals.lib import harness
+
+        self._init_mode_repo("openspec")
+        self.assertEqual(harness.resolved_mode(self.root), "openspec")
+        harness.assert_resolved_mode(self.root, "openspec")
+
+    def test_real_cli_detects_odd_mode(self) -> None:
+        from tests.evals.lib import harness
+
+        self._init_mode_repo("odd")
+        self.assertEqual(harness.resolved_mode(self.root), "odd")
+        harness.assert_resolved_mode(self.root, "odd")
+
     def test_fails_when_the_cli_resolved_the_other_mode(self) -> None:
         from tests.evals.lib import harness
 

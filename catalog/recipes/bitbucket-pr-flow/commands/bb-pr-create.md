@@ -42,7 +42,7 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
    printf '%s\n' "$BB_VERSION"
    if ! printf '%s\n' "$BB_VERSION" | grep -q 'Version:'; then
      echo "**Blocker**: \`bb\` on PATH is not PHP bb-cli. Install PHP bb-cli from https://bb-cli.github.io (Homebrew: \`brew install bb-cli\`; never Homebrew formula/cask \`bb\`) and retry."
-     return 1
+     exit 1
    fi
    ```
 
@@ -64,12 +64,12 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
    USERNAME_COUNT=$(printf '%s\n' "$USERNAME_LINES" | awk 'NF { n++ } END { print n+0 }')
    if [ "$USERNAME_COUNT" -ne 1 ]; then
      echo "**Blocker**: missing, empty, or multiple Username lines. \`bb\` is not authenticated. Run \`bb auth save\` and retry."
-     return 1
+     exit 1
    fi
    USERNAME=$(printf '%s\n' "$USERNAME_LINES" | awk -F': ' '{ gsub(/^ +| +$/, "", $2); print $2 }')
    if [ -z "$USERNAME" ]; then
      echo "**Blocker**: missing or empty Username. \`bb\` is not authenticated. Run \`bb auth save\` and retry."
-     return 1
+     exit 1
    fi
    printf '%s\n' "$USERNAME_LINES"
    ```
@@ -97,7 +97,18 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
    ```bash
    # Runtime Preflight: Account Match (Bitbucket)
    # PHP bb-cli: capture bb auth show (not bb auth status). Username parse is conservative.
-   EXPECTED_OWNER="{config.expected_owner}"
+   ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+   TOML_FILE="$ROOT/ai-specs/ai-specs.toml"
+   [ -f "$TOML_FILE" ] || TOML_FILE="$ROOT/ai-specs.toml"
+   EXPECTED_OWNER=""
+   if [ -f "$TOML_FILE" ]; then
+     EXPECTED_OWNER=$(awk '
+       /^[[:space:]]*\[/ { s = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); in_sec = (s == "[recipes.bitbucket-pr-flow.config]"); next }
+       in_sec && /^[[:space:]]*expected_owner[[:space:]]*=/ {
+         v = $0; sub(/^[^=]*=[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v); gsub(/^["'\'']|["'\'']$/, "", v); print v; exit
+       }
+     ' "$TOML_FILE")
+   fi
    if [ -n "$EXPECTED_OWNER" ]; then
      AUTH_CAPTURE=$(bb auth show 2>&1)
      USERNAME_LINES=$(printf '%s\n' "$AUTH_CAPTURE" | awk -F': ' '$1 == "Username" { print }')
@@ -105,13 +116,13 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
      if [ "$USERNAME_COUNT" -ne 1 ]; then
        echo "**Blocker**: missing, empty, or multiple Username lines. Stop rather than guessing."
        echo "bb has no 'auth switch'. Run: bb auth save"
-       return 1
+       exit 1
      fi
      ACTIVE=$(printf '%s\n' "$USERNAME_LINES" | awk -F': ' '{ gsub(/^ +| +$/, "", $2); print $2 }')
      if [ -z "$ACTIVE" ] || [ "$ACTIVE" != "$EXPECTED_OWNER" ]; then
        echo "**Blocker**: active bb account is '$ACTIVE'; expected '$EXPECTED_OWNER'."
        echo "bb has no 'auth switch'. Run: bb auth save"
-       return 1
+       exit 1
      fi
    fi
    ```
@@ -128,7 +139,9 @@ If unset, fall back to the recipe default (`development`) and to the runtime bri
 6. Resolve the Bitbucket remote and push the feature branch explicitly:
 
    ```bash
-   REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1 || echo "origin")
+   REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1)
+   [ -n "$REMOTE" ] || REMOTE=$(git remote | head -1)
+   [ -n "$REMOTE" ] || REMOTE="origin"
    git push -u $REMOTE <branch-name>
    ```
 

@@ -123,3 +123,21 @@ func TestLegacyChangeWithoutRowsIsNotSubjectToTheCommandRule(t *testing.T) {
 		t.Fatalf("standard = %+v, want OK without verification rows", result)
 	}
 }
+
+func TestVerificationCommandWithLeadingEnvVarResolves(t *testing.T) {
+	root := newRepo(t)
+	archiveWith(t, root, "std-env-cmd", "Depth: standard\n\n"+verificationPlan(1,
+		"- **S1: PASS** — `CGO_ENABLED=0 go test ./internal/gates/...`, exit 0\n"), archiveOpts{spec: true})
+
+	if result := CheckPremerge(root, "std-env-cmd", tierOpt(TierStandard)); !result.OK {
+		t.Fatalf("standard = %+v, want OK for leading env var assignment", result)
+	}
+
+	rootBad := newRepo(t)
+	archiveWith(t, rootBad, "std-env-bad", "Depth: standard\n\n"+verificationPlan(1,
+		"- **S1: PASS** — `FOO=bar definitely-not-a-real-binary`, exit 0\n"), archiveOpts{spec: true})
+
+	if result := CheckPremerge(rootBad, "std-env-bad", tierOpt(TierStandard)); result.OK {
+		t.Fatal("leading env var before missing binary must still block")
+	}
+}
