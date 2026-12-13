@@ -28,25 +28,65 @@ func tokenizeRun(stdin io.Reader, stdout io.Writer) int {
 	return 0
 }
 
-// splitPOSIX replicates python3 shlex.split(cmd, posix=True) token-for-token,
-// the exact tokenizer the frozen Bash reference's pass1 runs
-// (worktree-gate-legacy.sh:129-133, task 1.18 / design D9). The reference is
-// the specification: backslash outside quotes escapes ANY following character,
-// backslash inside double quotes is kept literally except before the quote
-// itself or another backslash (shlex escapedquotes = '"'), single quotes
-// disable all escaping, and '#' is an ordinary character everywhere.
-// Unterminated quotes or a trailing backslash yield (nil, false) exactly like
-// ValueError, and a whitespace-only input yields ([], true) like shlex.
+type token struct {
+	text              string
+	quoted            bool
+	unquotedRedirects []int
+	unquotedPipes     []int
+	start             int
+	end               int
+}
+
 func splitPOSIX(input string) ([]string, bool) {
-	tokens := []string{}
+	rich, ok := splitPOSIXTokens(input)
+	if !ok {
+		return nil, false
+	}
+	out := make([]string, 0, len(rich))
+	for _, t := range rich {
+		if !t.quoted && t.text == "\n" {
+			continue
+		}
+		out = append(out, t.text)
+	}
+	return out, true
+}
+
+// splitPOSIXTokens replicates python3 shlex.split(cmd, posix=True) token-for-token
+// while preserving quote metadata and treating unquoted newlines as command
+// separators.
+func splitPOSIXTokens(input string) ([]token, bool) {
+	tokens := []token{}
 	var current []byte
 	state := byte('b') // 'b' outside quotes, 's' single, 'd' double
-	escaped := false   // inside double quotes: pending backslash
-	flush := func() {
-		tokens = append(tokens, string(current))
-		current = current[:0]
-	}
+	escaped := false   // inside double quotes or outside quotes: pending backslash
+	sawQuote := false
+	var unquotedRedirs []int
+	var unquotedPipes []int
 	started := false
+	tokStart := -1
+	flush := func(end int) {
+		tokens = append(tokens, token{
+			text:              string(current),
+			quoted:            sawQuote,
+			unquotedRedirects: unquotedRedirs,
+			unquotedPipes:     unquotedPipes,
+			start:             tokStart,
+			end:               end,
+		})
+		current = current[:0]
+		sawQuote = false
+		unquotedRedirs = nil
+		unquotedPipes = nil
+		started = false
+		tokStart = -1
+	}
+	markStart := func(i int) {
+		if !started {
+			tokStart = i
+			started = true
+		}
+	}
 	for i := 0; i < len(input); i++ {
 		c := input[i]
 		if state == 's' {
@@ -55,7 +95,7 @@ func splitPOSIX(input string) ([]string, bool) {
 			} else {
 				current = append(current, c)
 			}
-			started = true
+			markStart(i)
 			continue
 		}
 		if state == 'd' {
@@ -75,45 +115,61 @@ func splitPOSIX(input string) ([]string, bool) {
 			} else {
 				current = append(current, c)
 			}
-			started = true
+			markStart(i)
 			continue
 		}
 		if escaped { // outside quotes: backslash escapes any char
 			current = append(current, c)
 			escaped = false
-			started = true
+			markStart(i)
 			continue
 		}
 		if c == '\\' {
 			escaped = true
-			started = true
+			sawQuote = true
+			markStart(i)
 			continue
 		}
 		if c == '\'' {
 			state = 's'
-			started = true
+			sawQuote = true
+			markStart(i)
 			continue
 		}
 		if c == '"' {
 			state = 'd'
-			started = true
+			sawQuote = true
+			markStart(i)
 			continue
 		}
-		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+		if c == '\n' {
 			if started {
-				flush()
-				started = false
+				flush(i)
+			}
+			if len(tokens) > 0 && (tokens[len(tokens)-1].text != "\n" || tokens[len(tokens)-1].quoted) {
+				tokens = append(tokens, token{text: "\n", start: i, end: i + 1})
 			}
 			continue
 		}
+		if c == ' ' || c == '\t' || c == '\r' {
+			if started {
+				flush(i)
+			}
+			continue
+		}
+		if c == '>' {
+			unquotedRedirs = append(unquotedRedirs, len(current))
+		} else if c == '|' {
+			unquotedPipes = append(unquotedPipes, len(current))
+		}
 		current = append(current, c)
-		started = true
+		markStart(i)
 	}
 	if escaped || state != 'b' {
 		return nil, false
 	}
 	if started {
-		flush()
+		flush(len(input))
 	}
 	return tokens, true
 }

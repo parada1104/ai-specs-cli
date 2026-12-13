@@ -523,3 +523,35 @@ func TestExplainRunCommandCwdSource(t *testing.T) {
 		t.Fatal("explain must not report protected-branch for linked worktree git -C")
 	}
 }
+
+func TestRunRedirectOffsetsAndNoclobberVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	wt := filepath.Join(t.TempDir(), "wt")
+	if out, err := exec.Command("git", "-C", primary, "worktree", "add", "-q", "-b", "feat", wt).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		{"quoted prefix foo'bar'>out blocks on main", `foo'bar'>out`, 2},
+		{"quoted prefix echo 'a'>out.txt blocks on main", `echo 'a'>out.txt`, 2},
+		{"quoted redirect before real redirect blocks on main", `echo "1>/tmp/fake">README.md`, 2},
+		{"noclobber cd wt then redirect to main blocks", "cd " + wt + " && echo x >| " + filepath.Join(primary, "README.md"), 2},
+		{"noclobber outside repo from main allows", "echo x >| " + outside, 0},
+		{"noclobber attached target on main blocks", `echo x >|target`, 2},
+		{"noclobber quoted pipe writes literal file on main", `echo x >'|' ` + outside, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}

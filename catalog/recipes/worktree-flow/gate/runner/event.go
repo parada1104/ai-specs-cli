@@ -63,33 +63,44 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 	if command == "" {
 		return Event{}
 	}
-	tokens, ok := splitPOSIX(command)
+	tokens, ok := splitPOSIXTokens(command)
 	if !ok {
 		return Event{}
 	}
-	segs := splitSegmentsWithSep(tokens)
-	overlays, finalS, finalSrc := recoverCwdWalk(segs, cwd, trusted)
-	seen := map[string]bool{}
+	segs := splitSegmentsWithTokens(tokens)
+	plainSegs := make([]segment, len(segs))
+	for i, s := range segs {
+		plainSegs[i] = segment{tokens: s.strs, sep: s.sep}
+	}
+	overlays, _, _ := recoverCwdWalk(plainSegs, cwd, trusted)
+	seen := map[WriteCandidate]bool{}
 	var candidates []WriteCandidate
 	add := func(path, base string, src cwdSource) {
 		path = scrub(path)
-		if path == "" || seen[path] {
+		if path == "" {
 			return
 		}
-		seen[path] = true
-		candidates = append(candidates, WriteCandidate{Path: path, Base: base, Source: src})
+		cand := WriteCandidate{Path: path, Base: base, Source: src}
+		if seen[cand] {
+			return
+		}
+		seen[cand] = true
+		candidates = append(candidates, cand)
 	}
 	for i, seg := range segs {
 		base, src := "", cwdSourceNone
 		if i < len(overlays) {
 			base, src = overlays[i].Base, overlays[i].Source
 		}
-		for _, p := range extractPass1(seg.tokens) {
+		for _, p := range extractPass1Tokens(seg.tokens) {
 			add(p, base, src)
 		}
-	}
-	for _, p := range extractPass2(command) {
-		add(p, finalS, finalSrc)
+		if !isReadOnlySearchCommand(seg.strs) && len(seg.tokens) > 0 {
+			rawSeg := command[seg.tokens[0].start:seg.tokens[len(seg.tokens)-1].end]
+			for _, p := range extractPass2(rawSeg) {
+				add(p, base, src)
+			}
+		}
 	}
 	return Event{Mode: "shell", Tool: tool, Cwd: cwd, CwdTrusted: trusted, Candidates: candidates}
 }

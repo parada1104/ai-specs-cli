@@ -242,3 +242,35 @@ func TestDefaultTool(t *testing.T) {
 		t.Fatalf("defaultTool(Write) = %q, want Write", got)
 	}
 }
+
+func TestDecideSuperrepoCentralPlanningExemptions(t *testing.T) {
+	remote := makeRemoteModule(t)
+	super := makeSuper(t, remote)
+	cmd := exec.Command("git", "-C", super, "checkout", "-q", "-B", "main")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git checkout main: %v\n%s", err, out)
+	}
+
+	allowed := []string{
+		filepath.Join(super, "openspec", "changes", "c1", "plan.md"),
+		filepath.Join(super, "odd", "changes", "c1", "plan.md"),
+		filepath.Join(super, "odd", "tasks", "t1.md"),
+	}
+	for _, p := range allowed {
+		if d := Decide(p, super, "auto", "auto", []string{"main", "development"}); !d.Allow {
+			t.Fatalf("Decide(%q) on superrepo main = block(%q), want allow", p, d.Branch)
+		}
+	}
+
+	blocked := []string{
+		filepath.Join(super, "odd", "specs", "s1", "spec.md"),
+		filepath.Join(super, "odd", "changes-evil", "x.md"),
+		filepath.Join(super, "src.py"),
+	}
+	for _, p := range blocked {
+		d := Decide(p, super, "auto", "auto", []string{"main", "development"})
+		if d.Allow || d.Branch != "main" {
+			t.Fatalf("Decide(%q) on superrepo main = %+v, want block(main)", p, d)
+		}
+	}
+}

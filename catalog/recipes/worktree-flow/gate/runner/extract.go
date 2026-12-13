@@ -1,11 +1,10 @@
 package runner
 
 import (
+	"path/filepath"
 	"regexp"
 	"strings"
 )
-
-var redirectPattern = regexp.MustCompile(`^(?:[0-9]*)(>>?)(.*)$`)
 
 // pass2 (interpreter writers). The reference Bash gate
 // (worktree-gate-legacy.sh) uses regex backreferences (\1, \3) to require a
@@ -72,10 +71,37 @@ func extractPass2(cmd string) []string {
 }
 
 func extractPass1(tokens []string) []string {
-	out := extractRedirects(tokens)
-	for i, t := range tokens {
+	rich := make([]token, len(tokens))
+	for i, s := range tokens {
+		var redirs, pipes []int
+		for j := 0; j < len(s); j++ {
+			if s[j] == '>' {
+				redirs = append(redirs, j)
+			} else if s[j] == '|' {
+				pipes = append(pipes, j)
+			}
+		}
+		rich[i] = token{
+			text:              s,
+			unquotedRedirects: redirs,
+			unquotedPipes:     pipes,
+		}
+	}
+	return extractPass1Tokens(rich)
+}
+
+func extractPass1Tokens(tokens []token) []string {
+	out := extractRedirectsTokens(tokens)
+	strs := make([]string, len(tokens))
+	for i, tok := range tokens {
+		strs[i] = tok.text
+	}
+	for i, t := range strs {
+		if !commandPosition(tokens[:i]) && !(t == "mv" && isGitMvPrefix(tokens[:i])) {
+			continue
+		}
 		if t == "tee" {
-			for _, arg := range tokens[i+1:] {
+			for _, arg := range strs[i+1:] {
 				if arg != "-a" && len(arg) > 0 && arg[0] != '-' {
 					out = append(out, arg)
 				}
@@ -83,22 +109,20 @@ func extractPass1(tokens []string) []string {
 			break
 		}
 		if t == "sed" || t == "perl" {
-			if hasI(t, tokens[i+1:]) {
-				args := nonFlags(tokens[i+1:])
+			if hasI(t, strs[i+1:]) {
+				args := nonFlags(strs[i+1:])
 				if len(args) > 0 {
 					out = append(out, args[len(args)-1])
 				}
 			}
 			break
 		}
-		// install and ln are common words as arguments (npm install, go
-		// install), so they only count in command position.
-		if t == "cp" || t == "mv" || (t == "install" || t == "ln") && commandPosition(tokens[:i]) {
-			if dir, ok := targetDir(tokens[i+1:]); ok {
+		if t == "cp" || t == "mv" || t == "install" || t == "ln" {
+			if dir, ok := targetDir(strs[i+1:]); ok {
 				out = append(out, dir)
 				break
 			}
-			args := nonFlags(tokens[i+1:])
+			args := nonFlags(strs[i+1:])
 			if len(args) > 0 {
 				out = append(out, args[len(args)-1])
 			}
@@ -108,13 +132,99 @@ func extractPass1(tokens []string) []string {
 	return dedupeStrings(out)
 }
 
-// commandPosition reports whether only wrappers (sudo, env, VAR=x ...) precede
-// the command word.
-func commandPosition(prefix []string) bool {
-	for _, p := range prefix {
+// isReadOnlySearchCommand reports whether a command segment invokes a
+// read-only search tool (rg, grep, git grep, ag) so pass2 interpreter regexes
+// do not fire on search patterns.
+func isReadOnlySearchCommand(tokens []string) bool {
+	i := 0
+	for i < len(tokens) {
+		p := tokens[i]
 		if p != "sudo" && p != "env" && p != "command" && !strings.Contains(p, "=") {
+			break
+		}
+		i++
+	}
+	if i >= len(tokens) {
+		return false
+	}
+	cmd := filepath.Base(tokens[i])
+	switch cmd {
+	case "rg", "grep", "egrep", "fgrep", "ag":
+		return true
+	case "git":
+		for j := i + 1; j < len(tokens); j++ {
+			t := tokens[j]
+			if t == "--" {
+				return false
+			}
+			if t == "-C" || t == "-c" || t == "--git-dir" || t == "--work-tree" {
+				j++
+				continue
+			}
+			if strings.HasPrefix(t, "-") {
+				continue
+			}
+			return t == "grep"
+		}
+	}
+	return false
+}
+
+// commandPosition reports whether only wrappers (sudo, env, VAR=x ...) precede
+// the command word since the last unquoted shell separator.
+func commandPosition(prefix []token) bool {
+	start := 0
+	for i, p := range prefix {
+		if !p.quoted && isShellSep(p.text) {
+			start = i + 1
+		}
+	}
+	for _, p := range prefix[start:] {
+		if p.text != "sudo" && p.text != "env" && p.text != "command" && !strings.Contains(p.text, "=") {
 			return false
 		}
+	}
+	return true
+}
+
+// isGitMvPrefix reports whether prefix is [wrappers...] git [global-flags...]
+// with no subcommand yet, so `git [-C dir] mv src dst` is recognized while
+// `git log --grep mv` is not.
+func isGitMvPrefix(prefix []token) bool {
+	start := 0
+	for i, p := range prefix {
+		if !p.quoted && isShellSep(p.text) {
+			start = i + 1
+		}
+	}
+	i := start
+	for i < len(prefix) {
+		p := prefix[i].text
+		if p != "sudo" && p != "env" && p != "command" && !strings.Contains(p, "=") {
+			break
+		}
+		i++
+	}
+	if i >= len(prefix) || !isGitWord(prefix[i].text) {
+		return false
+	}
+	for j := i + 1; j < len(prefix); j++ {
+		t := prefix[j].text
+		if t == "--" {
+			return false
+		}
+		if t == "-C" || t == "-c" || t == "--git-dir" || t == "--work-tree" {
+			j++
+			if j >= len(prefix) {
+				return false
+			}
+			continue
+		}
+		if strings.HasPrefix(t, "-") {
+			continue
+		}
+		// Another non-flag subcommand already appeared before mv.
+		return false
 	}
 	return true
 }
@@ -188,26 +298,62 @@ func nonFlags(ts []string) []string {
 	}
 	return out
 }
-func extractRedirects(tokens []string) []string {
+func containsInt(xs []int, target int) bool {
+	for _, x := range xs {
+		if x == target {
+			return true
+		}
+	}
+	return false
+}
+
+func extractRedirectsTokens(tokens []token) []string {
 	var out []string
 	for i := 0; i < len(tokens); i++ {
-		t := tokens[i]
-		if t == ">" || t == ">>" {
-			if i+1 < len(tokens) {
-				out = append(out, tokens[i+1])
-				i++
+		tok := tokens[i]
+		redirs := tok.unquotedRedirects
+		if len(redirs) == 0 {
+			continue
+		}
+		t := tok.text
+		consumedNext := false
+		for r := 0; r < len(redirs); r++ {
+			pos := redirs[r]
+			opEnd := pos + 1
+			if r+1 < len(redirs) && redirs[r+1] == pos+1 {
+				opEnd = pos + 2
+				r++
+			} else if pos+1 < len(t) && t[pos+1] == '|' && containsInt(tok.unquotedPipes, pos+1) {
+				opEnd = pos + 2
 			}
-			continue
+			targetEnd := len(t)
+			if r+1 < len(redirs) {
+				targetEnd = redirs[r+1]
+			}
+			target := t[opEnd:targetEnd]
+			if target != "" {
+				if target[0] != '&' {
+					out = append(out, target)
+				}
+				continue
+			}
+			if opEnd == len(t) && i+1 < len(tokens) {
+				next := tokens[i+1]
+				if len(next.unquotedRedirects) == 0 {
+					if next.text != "" && next.text[0] != '&' {
+						out = append(out, next.text)
+					}
+					consumedNext = true
+				} else if next.unquotedRedirects[0] > 0 {
+					nextTarget := next.text[:next.unquotedRedirects[0]]
+					if nextTarget[0] != '&' {
+						out = append(out, nextTarget)
+					}
+				}
+			}
 		}
-		m := redirectPattern.FindStringSubmatch(t)
-		if m == nil {
-			continue
-		}
-		if m[2] == "" && i+1 < len(tokens) {
-			out = append(out, tokens[i+1])
+		if consumedNext {
 			i++
-		} else if m[2] != "" && m[2][0] != '&' {
-			out = append(out, m[2])
 		}
 	}
 	return out

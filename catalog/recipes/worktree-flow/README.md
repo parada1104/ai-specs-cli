@@ -118,10 +118,10 @@ overrides or stale stamps warn and fall back safely to `auto`.
 Topology classification requires effective `repo_topology=monorepo-submodules`.
 Explicit `standalone` or `monorepo-apps` never gains a central bypass merely
 because initialized modules are present. For a proven initialized-submodule
-topology, the only protected superrepo planning exception is the component-aware
-canonical descendant `<superrepo>/openspec/changes/**` (including archive and
-nonexistent descendants). Symlink escapes, prefix lookalikes, unrelated
-repositories, and ambiguous Git relationships remain blocked or fail open
+topology, the only protected superrepo planning exceptions are the component-aware
+canonical descendants `<superrepo>/openspec/changes/**`, `<superrepo>/odd/changes/**`,
+and `<superrepo>/odd/tasks/**` (including archive and nonexistent descendants).
+Symlink escapes, prefix lookalikes, unrelated repositories, and ambiguous Git relationships remain blocked or fail open
 conservatively. Linked worktrees stay allowed before scope evaluation.
 Production authorization remains owned by the `plan-build-flow` gate; a central
 plan does not authorize subrepo code writes.
@@ -148,7 +148,7 @@ harness — see the coverage matrix in `docs/runtime-hooks.md`.
 | `integration_branch` | `main` | Branch worktrees are created from and merged into. |
 | `auto_remove_merged` | `true` | Whether merged worktrees are eligible for cleanup. |
 | `gate_mode` | `always` | Main-worktree gate mode: `always`, `ask`, or `off`. |
-| `gate_scope` | `auto` | Scope policy: `auto`, `superrepo`, or `subrepo`; only proven superrepo `openspec/changes/**` planning paths receive an exception. |
+| `gate_scope` | `auto` | Scope policy: `auto`, `superrepo`, or `subrepo`; only proven superrepo `openspec/changes/**`, `odd/changes/**`, and `odd/tasks/**` planning paths receive an exception. |
 | `gate_impl` | `auto` | Gate implementation: `auto` / `go`. |
 | `WORKTREE_GATE_SCOPE` | — | Optional per-invocation override of the stamped scope; invalid values warn and fall back safely. |
 | `repo_topology` | — | **Deprecated alias** of `[project].repo_topology`, read-only for one migration window. Declare topology on the project: `auto` (initialized `.gitmodules` → `monorepo-submodules`, else `standalone`), `standalone`, `monorepo-apps` (naming-only; same mechanics as standalone), or `monorepo-submodules`. |

@@ -9,9 +9,13 @@ import (
 
 func posixTokens(t *testing.T, cmd string) []string {
 	t.Helper()
-	tokens, ok := splitPOSIX(cmd)
+	rich, ok := splitPOSIXTokens(cmd)
 	if !ok {
-		t.Fatalf("splitPOSIX(%q) failed", cmd)
+		t.Fatalf("splitPOSIXTokens(%q) failed", cmd)
+	}
+	tokens := make([]string, len(rich))
+	for i, tok := range rich {
+		tokens[i] = tok.text
 	}
 	return tokens
 }
@@ -282,6 +286,14 @@ func TestRecoverCwdWalkSemantics(t *testing.T) {
 		ov := last(overlayOf(cmd))
 		if ov.Source != cwdSourceNone {
 			t.Fatalf("missing cd operand = %+v, want none", ov)
+		}
+	})
+
+	t.Run("multiline cd updates sequential S", func(t *testing.T) {
+		cmd := "cd " + dirA + "\necho x > rel"
+		ov := last(overlayOf(cmd))
+		if ov.Base != dirA || ov.Source != cwdSourceCommand {
+			t.Fatalf("multiline cd overlay = %+v, want base=%s source=command", ov, dirA)
 		}
 	})
 }

@@ -141,6 +141,20 @@ func TestExtractPass1WriterForms(t *testing.T) {
 		{"npm install foo", nil},
 		{"go install ./...", nil},
 		{"git ln foo", nil},
+		// tee/sed/perl/cp/mv are only writers in command position
+		{"rg cp catalog/", nil},
+		{"grep tee file.go", nil},
+		{"git log --grep mv", nil},
+		{"echo sed -i file", nil},
+		{"rg perl -i file", nil},
+		// wrappers still reach command position
+		{"sudo tee out.log", []string{"out.log"}},
+		{"env FOO=1 cp a b", []string{"b"}},
+		{"FOO=1 mv a b", []string{"b"}},
+		{"command sed -i s/a/b/ file", []string{"file"}},
+		{"env perl -i -pe s/a/b/ file", []string{"file"}},
+		// &> redirect
+		{"cmd &> out.log", []string{"out.log"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.cmd, func(t *testing.T) {
