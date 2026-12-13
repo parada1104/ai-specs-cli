@@ -287,3 +287,564 @@ func TestParseEventExtractPass2OnceWithFinalS(t *testing.T) {
 		t.Fatalf("pass2 rel = %+v, want command base=final S %s (not event cwd %s)", rel, dirA, eventDir)
 	}
 }
+
+func TestParseEventQuotedRedirectsIgnoredAndUnquotedKept(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	noWrite := []string{
+		`grep '>' foo.go`,
+		`rg '>>' catalog/`,
+		`gh pr create --body '> summary'`,
+		`echo \> foo.txt`,
+		`rg '&>' foo.go`,
+		`grep 'a && b' foo.go`,
+	}
+	for _, cmd := range noWrite {
+		raw := map[string]interface{}{
+			"tool_name":  "Bash",
+			"cwd":        eventDir,
+			"tool_input": map[string]interface{}{"command": cmd},
+		}
+		ev := parseEventJSON(t, raw, process)
+		if len(ev.Candidates) != 0 {
+			t.Fatalf("cmd %q produced false-positive candidates: %+v", cmd, ev.Candidates)
+		}
+	}
+
+	realWrite := []struct {
+		cmd, want string
+	}{
+		{`echo x > out.txt`, "out.txt"},
+		{`echo x >"out.txt"`, "out.txt"},
+		{`echo x 2>>"err.log"`, "err.log"},
+		{`cmd &> both.log`, "both.log"},
+	}
+	for _, tc := range realWrite {
+		raw := map[string]interface{}{
+			"tool_name":  "Bash",
+			"cwd":        eventDir,
+			"tool_input": map[string]interface{}{"command": tc.cmd},
+		}
+		ev := parseEventJSON(t, raw, process)
+		if len(ev.Candidates) != 1 || ev.Candidates[0].Path != tc.want {
+			t.Fatalf("cmd %q: got %+v, want [%s]", tc.cmd, ev.Candidates, tc.want)
+		}
+	}
+}
+
+func TestParseEventReadOnlySearchSkipsPass2AndUsesSubcommandCwd(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+	dirA := t.TempDir()
+	dirB := t.TempDir()
+
+	noPass2 := []string{
+		`rg 'open("a.txt", "w")' catalog/`,
+		`grep 'Path("a.txt").write_text("x")' file.py`,
+		`git grep 'fs.writeFile("a.js", x)'`,
+		`git -C ` + dirA + ` grep 'File.write("a.rb", x)'`,
+		`ag 'open("a.txt", "w")' src/`,
+	}
+	for _, cmd := range noPass2 {
+		raw := map[string]interface{}{
+			"tool_name":  "Bash",
+			"cwd":        eventDir,
+			"tool_input": map[string]interface{}{"command": cmd},
+		}
+		ev := parseEventJSON(t, raw, process)
+		if len(ev.Candidates) != 0 {
+			t.Fatalf("read-only search %q produced candidates: %+v", cmd, ev.Candidates)
+		}
+	}
+
+	// Chained read-only search + real interpreter write: only real write extracted.
+	chained := `rg 'open("a.txt", "w")' && python3 -c 'open("b.txt", "w")'`
+	ev := parseEventJSON(t, map[string]interface{}{
+		"tool_name":  "Bash",
+		"cwd":        eventDir,
+		"tool_input": map[string]interface{}{"command": chained},
+	}, process)
+	if len(ev.Candidates) != 1 || ev.Candidates[0].Path != "b.txt" {
+		t.Fatalf("chained %q: got %+v, want [b.txt]", chained, ev.Candidates)
+	}
+
+	// Read-only search with real shell redirect still extracts redirect.
+	redir := `rg 'open("a.txt", "w")' > out.txt`
+	ev = parseEventJSON(t, map[string]interface{}{
+		"tool_name":  "Bash",
+		"cwd":        eventDir,
+		"tool_input": map[string]interface{}{"command": redir},
+	}, process)
+	if len(ev.Candidates) != 1 || ev.Candidates[0].Path != "out.txt" {
+		t.Fatalf("search+redirect %q: got %+v, want [out.txt]", redir, ev.Candidates)
+	}
+
+	// Each subcommand uses its own effective cwd (not only final cwd).
+	multi := "cd " + dirA + "\npython3 -c 'Path(\"a.txt\").write_text(\"x\")'\ncd " + dirB + "\npython3 -c 'Path(\"b.txt\").write_text(\"x\")'"
+	ev = parseEventJSON(t, map[string]interface{}{
+		"tool_name":  "Bash",
+		"cwd":        eventDir,
+		"tool_input": map[string]interface{}{"command": multi},
+	}, process)
+	if len(ev.Candidates) != 2 {
+		t.Fatalf("multiline pass2: got %+v, want 2 candidates", ev.Candidates)
+	}
+	if ev.Candidates[0].Path != "a.txt" || ev.Candidates[0].Base != dirA || ev.Candidates[0].Source != cwdSourceCommand {
+		t.Fatalf("cand[0] = %+v, want a.txt base=%s source=command", ev.Candidates[0], dirA)
+	}
+	if ev.Candidates[1].Path != "b.txt" || ev.Candidates[1].Base != dirB || ev.Candidates[1].Source != cwdSourceCommand {
+		t.Fatalf("cand[1] = %+v, want b.txt base=%s source=command", ev.Candidates[1], dirB)
+	}
+
+	// Heredoc body lines preserve quotes for extractPass2 and inherit prior cd.
+	heredoc := "cd " + dirA + "\npython3 <<'PY'\nfrom pathlib import Path\nPath('gen.py').write_text('x')\nPY"
+	ev = parseEventJSON(t, map[string]interface{}{
+		"tool_name":  "Bash",
+		"cwd":        eventDir,
+		"tool_input": map[string]interface{}{"command": heredoc},
+	}, process)
+	if len(ev.Candidates) != 1 || ev.Candidates[0].Path != "gen.py" || ev.Candidates[0].Base != dirA {
+		t.Fatalf("heredoc pass2: got %+v, want [gen.py base=%s]", ev.Candidates, dirA)
+	}
+}
+
+func TestParseEventQuotedSeparatorsDoNotResetCommandPosition(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	noWrite := []string{
+		`grep '&&' cp file.go`,
+		`echo ';' tee out.log`,
+		`rg '|' sed -i foo.go`,
+		`grep ';' git mv a b`,
+		`rg '||' mv src dst`,
+	}
+	for _, cmd := range noWrite {
+		ev := parseEventJSON(t, map[string]interface{}{
+			"tool_name":  "Bash",
+			"cwd":        eventDir,
+			"tool_input": map[string]interface{}{"command": cmd},
+		}, process)
+		if len(ev.Candidates) != 0 {
+			t.Fatalf("quoted separator cmd %q produced false-positive candidates: %+v", cmd, ev.Candidates)
+		}
+	}
+}
+
+func TestParseEventSameRelativePathInDifferentCwdsNotDropped(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+	dirA := t.TempDir()
+	dirB := t.TempDir()
+
+	cmd := "cd " + dirA + "\necho x > out.txt\ncd " + dirB + "\necho y > out.txt"
+	ev := parseEventJSON(t, map[string]interface{}{
+		"tool_name":  "Bash",
+		"cwd":        eventDir,
+		"tool_input": map[string]interface{}{"command": cmd},
+	}, process)
+	if len(ev.Candidates) != 2 {
+		t.Fatalf("same relative path across two cwds: got %+v, want 2 candidates", ev.Candidates)
+	}
+	if ev.Candidates[0].Path != "out.txt" || ev.Candidates[0].Base != dirA {
+		t.Fatalf("cand[0] = %+v, want out.txt base=%s", ev.Candidates[0], dirA)
+	}
+	if ev.Candidates[1].Path != "out.txt" || ev.Candidates[1].Base != dirB {
+		t.Fatalf("cand[1] = %+v, want out.txt base=%s", ev.Candidates[1], dirB)
+	}
+}
+
+func TestParseEventUnquotedRedirectAfterQuoteInSameToken(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	cases := []struct {
+		cmd  string
+		want []string
+	}{
+		// Non-numeric / quoted prefixes before unquoted >
+		{`echo ''>out.txt`, []string{"out.txt"}},
+		{`echo "1">out.txt`, []string{"out.txt"}},
+		{`foo'bar'>out`, []string{"out"}},
+		{`echo 'a'>out.txt`, []string{"out.txt"}},
+		// Quoted > before real unquoted > in the same token
+		{`echo "1>/tmp/fake">README.md`, []string{"README.md"}},
+		{`echo '1>/tmp/fake'>>README.md`, []string{"README.md"}},
+		// Chained redirects in the same token and adjacent >>
+		{`a>b>c`, []string{"b", "c"}},
+		{`a>>b`, []string{"b"}},
+		{`echo x &>file`, []string{"file"}},
+		{`echo x &>>file`, []string{"file"}},
+		{`echo x &> file`, []string{"file"}},
+		{`echo x &>> file`, []string{"file"}},
+		// Operator at end of token takes next token
+		{`echo 'a'> out.txt`, []string{"out.txt"}},
+		{`echo x > target`, []string{"target"}},
+		// Quoted/escaped > without real redirect -> 0 candidates
+		{`echo 'a>b'`, nil},
+		{`echo a\>b`, nil},
+		// FD duplication ignored
+		{`echo x 2>&1`, nil},
+		{`echo x >&2`, nil},
+		{`echo x >&-`, nil},
+		{`echo x 2>&1 > out.txt`, []string{"out.txt"}},
+	}
+	for _, tc := range cases {
+		ev := parseEventJSON(t, map[string]interface{}{
+			"tool_name":  "Bash",
+			"cwd":        eventDir,
+			"tool_input": map[string]interface{}{"command": tc.cmd},
+		}, process)
+		var got []string
+		for _, c := range ev.Candidates {
+			got = append(got, c.Path)
+		}
+		if !equalStrings(got, tc.want) {
+			t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+		}
+	}
+}
+
+func TestParseEventNoclobberRedirectOperator(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	cases := []struct {
+		cmd  string
+		want []string
+	}{
+		{`echo x >| target`, []string{"target"}},
+		{`echo x 1>| target`, []string{"target"}},
+		{`echo x >|target`, []string{"target"}},
+		{`foo'bar'>|out`, []string{"out"}},
+		// Quoted pipe after > is a literal filename "|", not noclobber >|
+		{`echo x >'|'`, []string{"|"}},
+		{`echo x >'|' /tmp/outside.txt`, []string{"|"}},
+		{`echo x >"|" /tmp/outside.txt`, []string{"|"}},
+		{`echo x >\| /tmp/outside.txt`, []string{"|"}},
+	}
+	for _, tc := range cases {
+		ev := parseEventJSON(t, map[string]interface{}{
+			"tool_name":  "Bash",
+			"cwd":        eventDir,
+			"tool_input": map[string]interface{}{"command": tc.cmd},
+		}, process)
+		var got []string
+		for _, c := range ev.Candidates {
+			got = append(got, c.Path)
+		}
+		if !equalStrings(got, tc.want) {
+			t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+		}
+	}
+}
+
+func TestParseEventAttachedOperators(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+	}{
+		{"rg semicolon attached python", `rg foo;python3 -c 'open("README.md","w").write("x")'`, []string{"README.md"}},
+		{"rg and-and attached cp", `rg foo&&cp a README.md`, []string{"README.md"}},
+		{"grep or-or attached tee", `grep x f||tee README.md`, []string{"README.md"}},
+		{"rg pipe attached tee", `rg foo|tee README.md`, []string{"README.md"}},
+		{"rg pipe-amp attached tee", `rg foo|&tee README.md`, []string{"README.md"}},
+		{"rg amp attached cp", `rg foo&cp a README.md`, []string{"README.md"}},
+		{"rg semicolon attached sed -i", `rg foo;sed -i 's/a/b/' README.md`, []string{"README.md"}},
+		{"redirect semicolon attached", `echo x >out.txt;echo y >other.txt`, []string{"out.txt", "other.txt"}},
+		{"redirect adjacent semicolon", `a>b;c>d`, []string{"b", "d"}},
+		// Quoted / escaped operators remain literal arguments to read-only commands
+		{"rg single-quoted semicolon", `rg 'foo;cp a README.md'`, nil},
+		{"rg single-quoted python", `rg 'foo;open("README.md","w").write("x")' file`, nil},
+		{"grep double-quoted and-and", `grep "a&&tee README.md" file`, nil},
+		{"rg escaped semicolon", `rg foo\;cp a README.md`, nil},
+		{"rg escaped semicolon python", `rg foo\;python3 -c 'open("README.md","w").write("x")'`, nil},
+		// Existing redirect operators stay intact
+		{"noclobber attached", `echo x >|target`, []string{"target"}},
+		{"combined redirect &>", `cmd &>both.log`, []string{"both.log"}},
+		{"combined append &>>", `cmd &>>both.log`, []string{"both.log"}},
+		{"fd dup 2>&1", `echo x 2>&1`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseEventMultilineHeredocPass2(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+	dirA := t.TempDir()
+
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+		base string
+	}{
+		{
+			name: "python multiline open",
+			cmd:  "python3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"w\"\n).write(\"x\")\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "python multiline Path write_text with apostrophe comment",
+			cmd:  "python3 - <<'EOF'\n# don't break on apostrophe\nfrom pathlib import Path\nPath(\n  \"README.md\"\n).write_text(\"x\")\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "node multiline writeFileSync with tab-stripped heredoc",
+			cmd:  "node - <<-EOF\nconst fs = require('fs');\nfs.writeFileSync(\n  'README.md',\n  'x'\n);\n\tEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "ruby multiline File.write",
+			cmd:  "ruby - <<\"EOF\"\nFile.write(\n  'README.md',\n  'x'\n)\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "rg then multiline heredoc skips rg only",
+			cmd:  "rg 'open(\"ignored.txt\",\"w\")' file.py\npython3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"w\"\n).write(\"x\")\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "newline outside heredoc still splits segments",
+			cmd:  "rg foo\ncp a README.md",
+			want: []string{"README.md"},
+		},
+		{
+			name: "cd before multiline heredoc preserves command base",
+			cmd:  "cd " + dirA + " && python3 - <<'EOF'\nopen(\n  \"rel.txt\",\n  \"w\"\n).write(\"x\")\nEOF",
+			want: []string{"rel.txt"},
+			base: dirA,
+		},
+		{
+			name: "read-only multiline heredoc allows",
+			cmd:  "python3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"r\"\n).read()\nEOF",
+			want: nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+			if tc.base != "" && (len(ev.Candidates) == 0 || ev.Candidates[0].Base != tc.base || ev.Candidates[0].Source != cwdSourceCommand) {
+				t.Fatalf("cand[0] = %+v, want base=%s source=command", ev.Candidates, tc.base)
+			}
+		})
+	}
+}
+
+func TestParseEventShellHeredocExec(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+	wt := t.TempDir()
+
+	cases := []struct {
+		name     string
+		cmd      string
+		want     []string
+		wantBase string
+		wantSrc  cwdSource
+	}{
+		{
+			name: "bash heredoc cp",
+			cmd:  "bash <<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sh single-quoted heredoc redirect",
+			cmd:  "sh <<'EOF'\necho x > README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash -euo pipefail spaced heredoc sed -i",
+			cmd:  "bash -euo pipefail << EOF\nsed -i 's/a/b/' README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sh tab-stripped heredoc tee",
+			cmd:  "sh <<-EOF\n\ttee README.md\n\tEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sudo -E bash -s arg1 heredoc mv",
+			cmd:  "sudo -E bash -s arg1 <<EOF\nmv a README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "env -i sh -e heredoc cp",
+			cmd:  "env -i sh -e <<'EOF'\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "leading redirect before bash heredoc",
+			cmd:  "2>/dev/null bash <<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "if then sh heredoc",
+			cmd:  "if true; then sh <<EOF; fi\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash double-dash heredoc",
+			cmd:  "bash -- <<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash attached heredoc",
+			cmd:  "bash<<EOF\ncp src README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "sh attached single-quoted heredoc",
+			cmd:  "sh<<'EOF'\necho x > README.md\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash -e attached heredoc",
+			cmd:  "bash -e<<doc\ncp src README.md\ndoc",
+			want: []string{"README.md"},
+		},
+		{
+			name:     "cd wt before bash heredoc inherits wt base",
+			cmd:      "cd " + wt + " && bash <<EOF\ncp src README.md\nEOF",
+			want:     []string{"README.md"},
+			wantBase: wt,
+			wantSrc:  cwdSourceCommand,
+		},
+		{
+			name:     "cd inside bash heredoc updates base",
+			cmd:      "cd " + wt + " && bash <<EOF\ncd " + eventDir + " && cp src README.md\nEOF",
+			want:     []string{"README.md"},
+			wantBase: eventDir,
+			wantSrc:  cwdSourceCommand,
+		},
+		// Negatives
+		{
+			name: "cat heredoc ignored",
+			cmd:  "cat <<EOF\ncp src README.md\n> README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "cat heredoc outside redirect only extracts header redirect",
+			cmd:  "cat <<EOF > /tmp/outside.txt\ncp src README.md\n> README.md\nEOF",
+			want: []string{"/tmp/outside.txt"},
+		},
+		{
+			name: "cat heredoc repo redirect extracts header redirect",
+			cmd:  "cat <<EOF > README.md\nhello\nEOF",
+			want: []string{"README.md"},
+		},
+		{
+			name: "bash -c does not execute stdin heredoc",
+			cmd:  "bash -c 'echo ok' <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "bash -ec does not execute stdin heredoc",
+			cmd:  "bash -ec 'echo ok' <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "bash script.sh does not execute stdin heredoc",
+			cmd:  "bash script.sh <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+		{
+			name: "bash -- script.sh does not execute stdin heredoc",
+			cmd:  "bash -- script.sh <<EOF\ncp src README.md\nEOF",
+			want: nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+			if tc.wantBase != "" {
+				if len(ev.Candidates) == 0 || ev.Candidates[0].Base != tc.wantBase || ev.Candidates[0].Source != tc.wantSrc {
+					t.Fatalf("cand[0] = %+v, want base=%s src=%s", ev.Candidates, tc.wantBase, tc.wantSrc)
+				}
+			}
+		})
+	}
+}
+
+func TestParseEventAttachedOutputRedirects(t *testing.T) {
+	process := t.TempDir()
+	eventDir := t.TempDir()
+
+	cases := []struct {
+		name string
+		cmd  string
+		want []string
+	}{
+		{"tee >", `tee>/dev/null README.md`, []string{"README.md"}},
+		{"tee >>", `tee>>/dev/null README.md`, []string{"README.md"}},
+		{"tee >|", `tee>|/dev/null README.md`, []string{"README.md"}},
+		{"tee &>", `tee&>/dev/null README.md`, []string{"README.md"}},
+		{"tee &>>", `tee&>>/dev/null README.md`, []string{"README.md"}},
+		{"tee >&2", `tee>&2 README.md`, []string{"README.md"}},
+		{"cp arg >", `cp src README.md>/dev/null`, []string{"README.md"}},
+		{"bash > heredoc", "bash>/dev/null <<EOF\ncp src README.md\nEOF", []string{"README.md"}},
+		{"2>/dev/null cp", `2>/dev/null cp src README.md`, []string{"README.md"}},
+		{"echo '&'>README.md", `echo '&'>README.md`, []string{"README.md"}},
+		{"echo \"2\">/dev/null", `echo "2">/dev/null`, nil},
+		{"'tee>/dev/null' README.md", `'tee>/dev/null' README.md`, nil},
+		{"echo 'tee>/dev/null' README.md", `echo 'tee>/dev/null' README.md`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := parseEventJSON(t, map[string]interface{}{
+				"tool_name":  "Bash",
+				"cwd":        eventDir,
+				"tool_input": map[string]interface{}{"command": tc.cmd},
+			}, process)
+			var got []string
+			for _, c := range ev.Candidates {
+				got = append(got, c.Path)
+			}
+			if !equalStrings(got, tc.want) {
+				t.Fatalf("cmd %q: got %#v, want %#v", tc.cmd, got, tc.want)
+			}
+		})
+	}
+}

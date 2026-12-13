@@ -14,8 +14,8 @@ import (
 
 func (d *Doctor) checkPendingArchive() {
 	mode := planbuild.ResolveRepo(d.Root)
-	change := planbuild.Branch(d.Root)
-	if change == "" {
+	change, ok := planbuild.ChangeFromBranch(planbuild.Branch(d.Root))
+	if !ok {
 		return
 	}
 	reason := specs.PendingArchive(d.Root, mode, change)

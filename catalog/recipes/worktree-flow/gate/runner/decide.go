@@ -53,13 +53,12 @@ func Decide(candidate string, cwd string, scope, topology string, protected []st
 		return allow
 	}
 	owner := classify(repoRoot, common, topology)
-	central := RealPath(filepath.Join(repoRoot, "openspec", "changes"))
 	switch owner {
 	case ownerSuper:
 		// Explicit subrepo scope intentionally leaves superrepo writes to the
 		// caller (Melón central-planning workflow); central paths remain an
 		// explicit exception for the enforcing scopes.
-		if scope == "subrepo" || Inside(canonical, central) {
+		if scope == "subrepo" || isCentralPlanningPath(canonical, repoRoot) {
 			return allow
 		}
 		return Decision{Allow: false, Branch: branch}
@@ -71,6 +70,22 @@ func Decide(candidate string, cwd string, scope, topology string, protected []st
 	default:
 		return Decision{Allow: false, Branch: branch}
 	}
+}
+
+// isCentralPlanningPath checks whether canonical resides under one of the
+// canonical planning roots without following symlinks on the exempt roots
+// themselves (canonRepo is already canonicalized via RealPath).
+func isCentralPlanningPath(canonical, canonRepo string) bool {
+	for _, rel := range [][2]string{
+		{"openspec", "changes"},
+		{"odd", "changes"},
+		{"odd", "tasks"},
+	} {
+		if Inside(canonical, filepath.Join(canonRepo, rel[0], rel[1])) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsClaudeException mirrors the two case statements in resolve_and_check

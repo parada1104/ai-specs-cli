@@ -188,3 +188,67 @@ func TestMissingArchiveNamesBothAcceptedForms(t *testing.T) {
 	assertBlockerContains(t, result,
 		"missing archive at openspec/changes/archive/nowhere/ or a valid dated archive named YYYY-MM-DD-nowhere/")
 }
+
+func TestDistinctPrefixedArchiveDoesNotBlockFutureSlug(t *testing.T) {
+	t.Run("openspec none-tier branch sync with prior 2026-05-01-sync-lock", func(t *testing.T) {
+		root := newRepo(t)
+		archiveWith(t, root, "sync-lock", "Depth: light\n", archiveOpts{
+			proposal: true, archiveName: "2026-05-01-sync-lock",
+		})
+		result := CheckPremerge(root, "sync", nil)
+		if !result.OK {
+			t.Fatalf("distinct archive 2026-05-01-sync-lock must not block slug sync: %+v", result)
+		}
+	})
+
+	t.Run("openspec dated sync alongside prior 2026-05-01-sync-lock", func(t *testing.T) {
+		root := newRepo(t)
+		archiveWith(t, root, "sync-lock", "Depth: light\n", archiveOpts{
+			proposal: true, archiveName: "2026-05-01-sync-lock",
+		})
+		archived := archiveWith(t, root, "sync", "Depth: light\n", archiveOpts{
+			proposal: true, archiveName: "2026-06-01-sync",
+		})
+		result := CheckPremerge(root, "sync", tierOpt("light"))
+		if !result.OK || result.ArchivePath != archived {
+			t.Fatalf("result = %+v, want OK at %q", result, archived)
+		}
+	})
+
+	t.Run("odd branch sync with prior 2026-05-01-sync-lock", func(t *testing.T) {
+		root := oddRepo(t)
+		oddArchiveDir := filepath.Join(root, "odd", "changes", "archive", "2026-05-01-sync-lock")
+		mkdirAll(t, oddArchiveDir)
+		writeFile(t, filepath.Join(oddArchiveDir, "archived.md"), "change: sync-lock\ndate: 2026-05-01\n")
+		result := CheckPremergeOdd(root, "sync")
+		if !result.OK {
+			t.Fatalf("distinct odd archive 2026-05-01-sync-lock must not block slug sync: %+v", result)
+		}
+	})
+}
+
+func TestMalformedDateWithSingleDigitMonthDayIsRejected(t *testing.T) {
+	root := newRepo(t)
+	slug := "foo"
+	archiveWith(t, root, slug, "Depth: light\n", archiveOpts{
+		proposal: true, archiveName: "2026-5-1-" + slug,
+	})
+	result := CheckPremerge(root, slug, tierOpt("light"))
+	if result.OK {
+		t.Fatal("a malformed date prefix 2026-5-1- must block")
+	}
+	assertBlockerContains(t, result, "invalid dated archive candidate", "valid iso calendar date")
+}
+
+func TestVersionedNearMatchIsRejected(t *testing.T) {
+	root := newRepo(t)
+	slug := "foo"
+	candidate := archiveWith(t, root, slug, "Depth: light\n", archiveOpts{
+		proposal: true, archiveName: "2026-05-01-" + slug + "-v2",
+	})
+	result := CheckPremerge(root, slug, tierOpt("light"))
+	if result.OK {
+		t.Fatal("a -v2 near-match name must block")
+	}
+	assertBlockerContains(t, result, "near-match", filepath.Base(candidate))
+}

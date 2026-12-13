@@ -36,15 +36,19 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/ai-specs/internal/hook"
 	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/tty"
 	"ai-specs.dev/worktree-gate/runner"
 	shared "ai-specs.dev/worktree-gate/shared"
 )
@@ -55,6 +59,16 @@ const (
 	planBuildGateName = "plan-build-gate"
 	// planBuildGateCheckpoint is the checkpoint this host grades.
 	planBuildGateCheckpoint = "work-start"
+	// planBuildGateAskTTYEnv names an explicit interactive channel path (PTY,
+	// FIFO, or file) for `work-start` ask prompts when JSON arrives on piped stdin.
+	planBuildGateAskTTYEnv = "AI_SPECS_ASK_TTY"
+)
+
+var (
+	planBuildGateAskTimeout       = 60 * time.Second
+	planBuildGateCustomAskChannel func(stdout, stderr io.Writer) (io.ReadCloser, error)
+	errPlanBuildGateAskTimeout    = errors.New("timed out waiting for interactive decision")
+	errPlanBuildGateNoInteractive = errors.New("no interactive terminal channel available")
 )
 
 // planBuildGateUsage is the verb's help text, on stdout for --help/-h.
@@ -66,7 +80,10 @@ plan and no delta = none, either one = light, both = standard); odd mode derives
 no tier and never reads the plan. In both modes it refuses only when an
 objective refutation is proven: R1 a canonical spec (odd/specs/ or
 openspec/specs/) written without its delta, R2 a project-declared high-risk path
-without the evidence the project requires. Every refusal names the rule,
+without the evidence the project requires (in openspec, a committed plan; in odd,
+a Risk: item N (<reason>) commit trailer once a high-risk edit is committed, so
+the first write on a branch is never deadlocked before a commit can exist). Every
+refusal names the rule,
 the fact and the exits. No plan, declaration or authorization is required for a
 production write in any mode, and a worktree with no artifact and no product
 change is nothing to grade.
@@ -74,7 +91,9 @@ change is nothing to grade.
 Planning artifacts — openspec/changes/**, odd/changes/** and the plan documents
 under odd/tasks/** — are never graded, and neither is agent configuration, so a
 high-risk pattern that matches only a planning path has no effect. Every other
-write under odd/ is graded, and R2 grades the pending target wherever it lives.
+write under odd/ is graded; in openspec, R2 grades the pending target wherever
+it lives, and in odd it enforces the Risk: trailer once a high-risk edit is
+committed.
 
 Product work is every graded path outside the planning trees odd/ and openspec/,
 minus the project's own exclusions: [recipes.plan-build-flow.config]
@@ -86,6 +105,11 @@ The mode is read from [recipes.plan-build-flow.config] mode in
 ai-specs/ai-specs.toml: "auto" (default), "odd" or "openspec". "auto" resolves
 "odd" when the Gentle AI state directory <git-common-dir>/gentle-ai/ exists, and
 "openspec" otherwise. An explicit mode wins over the inference.
+
+Because hook JSON is piped on stdin, interactive work-start "ask" prompts never
+require stdin to be a terminal: they prompt only when stdout or stderr is a
+terminal (reading /dev/tty) or when AI_SPECS_ASK_TTY specifies an explicit
+interactive channel, and block deterministically in headless or CI runs.
 
 Options:
   --explain           Also report the rules that fired (and, in openspec mode,
@@ -180,7 +204,7 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	}
 	// Work-start fires before the first production write, and its block keeps
 	// precedence over the refutations below.
-	if facts.Production && !planBuildGateGradeLedger(repoRoot, stderr) {
+	if facts.Production && !planBuildGateGradeLedger(repoRoot, stdout, stderr) {
 		return 2
 	}
 	for _, blocker := range verdict.Blockers {
@@ -254,7 +278,7 @@ func planBuildGateRel(root, abs string) string {
 // decision as the shell host; a missing verdict allows, as the host's empty
 // output did. No mode flag is forwarded: Go resolves env, the witness-bound
 // recipe config and the warn default.
-func planBuildGateGradeLedger(repoRoot string, stderr io.Writer) bool {
+func planBuildGateGradeLedger(repoRoot string, stdout, stderr io.Writer) bool {
 	var out bytes.Buffer
 	rc := runner.Run(planBuildGateLedgerArgs(repoRoot), strings.NewReader(""), &out, io.Discard, "unknown")
 	verdict := out.String()
@@ -280,7 +304,7 @@ func planBuildGateGradeLedger(repoRoot string, stderr io.Writer) bool {
 		return true
 	}
 	if decision == "ask" {
-		return planBuildGateAsk(repoRoot, verdict, stderr)
+		return planBuildGateAsk(repoRoot, verdict, stdout, stderr)
 	}
 	if active == "1" && decision != "allow" {
 		fmt.Fprintf(stderr, "%s: %s at %s — %s\n",
@@ -295,24 +319,131 @@ func planBuildGateLedgerArgs(repoRoot string) []string {
 	return []string{"--ledger", "--checkpoint", planBuildGateCheckpoint, "--project-root", repoRoot}
 }
 
+func isPlanBuildGateTruthyEnv(key string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	return v != "" && v != "0" && v != "false" && v != "no" && v != "off"
+}
+
+func isPlanBuildGateNonInteractive() bool {
+	return isPlanBuildGateTruthyEnv("CI") || isPlanBuildGateTruthyEnv("AI_SPECS_NONINTERACTIVE")
+}
+
+func planBuildGateHasInteractiveCandidate(stdout, stderr io.Writer) bool {
+	if isPlanBuildGateNonInteractive() {
+		return false
+	}
+	if planBuildGateCustomAskChannel != nil {
+		return true
+	}
+	if strings.TrimSpace(os.Getenv(planBuildGateAskTTYEnv)) != "" {
+		return true
+	}
+	return tty.IsTerminal(stdout) || tty.IsTerminal(stderr)
+}
+
+func openPlanBuildGateAskChannel(stdout, stderr io.Writer) (io.ReadCloser, error) {
+	if isPlanBuildGateNonInteractive() {
+		return nil, errPlanBuildGateNoInteractive
+	}
+	if planBuildGateCustomAskChannel != nil {
+		return planBuildGateCustomAskChannel(stdout, stderr)
+	}
+	if explicit := strings.TrimSpace(os.Getenv(planBuildGateAskTTYEnv)); explicit != "" {
+		return os.Open(explicit)
+	}
+	if !tty.IsTerminal(stdout) && !tty.IsTerminal(stderr) {
+		return nil, errPlanBuildGateNoInteractive
+	}
+	return os.OpenFile("/dev/tty", os.O_RDWR, 0)
+}
+
+func readPlanBuildGateAskAnswer(opener func() (io.ReadCloser, error), timeout time.Duration) (string, bool, error) {
+	type readResult struct {
+		opened bool
+		answer string
+		err    error
+	}
+	done := make(chan readResult, 1)
+	var (
+		mu     sync.Mutex
+		ch     io.ReadCloser
+		closed bool
+	)
+	go func() {
+		opened, err := opener()
+		if err != nil {
+			done <- readResult{opened: false, err: err}
+			return
+		}
+		mu.Lock()
+		if closed {
+			mu.Unlock()
+			_ = opened.Close()
+			return
+		}
+		ch = opened
+		mu.Unlock()
+		answer, readErr := bufio.NewReader(opened).ReadString('\n')
+		_ = opened.Close()
+		done <- readResult{opened: true, answer: answer, err: readErr}
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case res := <-done:
+		return res.answer, res.opened, res.err
+	case <-timer.C:
+		mu.Lock()
+		closed = true
+		opened := ch
+		mu.Unlock()
+		if opened != nil {
+			_ = opened.Close()
+		}
+		return "", opened != nil, errPlanBuildGateAskTimeout
+	}
+}
+
 // planBuildGateAsk offers the human opt-out for an ask verdict. Unlike the
-// Tracker gate this host blocks: no terminal, a refused answer or a failed
-// record all refuse the write.
-func planBuildGateAsk(repoRoot, verdict string, stderr io.Writer) bool {
+// Tracker gate this host blocks: no terminal, a refused answer, EOF, timeout, or
+// a failed record all refuse the write. Because hook JSON arrives via piped
+// stdin, stdin is not required to be a terminal.
+func planBuildGateAsk(repoRoot, verdict string, stdout, stderr io.Writer) bool {
 	for _, side := range []string{"local", "remote", "code", "git"} {
 		value := planBuildGateField(verdict, "prompt.evidence."+side)
 		fmt.Fprintf(stderr, "  %s: %s\n", side, planBuildGateOr(value, "(unavailable)"))
 	}
 	fmt.Fprintf(stderr, "  choices: %s\n", planBuildGateField(verdict, "prompt.choices"))
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
+	if !planBuildGateHasInteractiveCandidate(stdout, stderr) {
 		fmt.Fprintf(stderr, "%s: %s needs a decision but no terminal is available; "+
 			"no opt-out was recorded; blocking.\n", planBuildGateName, planBuildGateCheckpoint)
 		return false
 	}
-	defer tty.Close()
+	if explicit := strings.TrimSpace(os.Getenv(planBuildGateAskTTYEnv)); explicit != "" && planBuildGateCustomAskChannel == nil {
+		if _, err := os.Stat(explicit); err != nil {
+			fmt.Fprintf(stderr, "%s: %s needs a decision but no terminal is available; "+
+				"no opt-out was recorded; blocking.\n", planBuildGateName, planBuildGateCheckpoint)
+			return false
+		}
+	}
 	fmt.Fprintf(stderr, "%s: opt out of the %s checkpoint? [y/N] ", planBuildGateName, planBuildGateCheckpoint)
-	answer, _ := bufio.NewReader(tty).ReadString('\n')
+	answer, opened, err := readPlanBuildGateAskAnswer(func() (io.ReadCloser, error) {
+		return openPlanBuildGateAskChannel(stdout, stderr)
+	}, planBuildGateAskTimeout)
+	if !opened && !errors.Is(err, errPlanBuildGateAskTimeout) {
+		fmt.Fprintf(stderr, "\n%s: %s needs a decision but no terminal is available; "+
+			"no opt-out was recorded; blocking.\n", planBuildGateName, planBuildGateCheckpoint)
+		return false
+	}
+	if errors.Is(err, errPlanBuildGateAskTimeout) {
+		fmt.Fprintf(stderr, "\n%s: timed out waiting for %s decision; "+
+			"no opt-out was recorded; blocking.\n", planBuildGateName, planBuildGateCheckpoint)
+		return false
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		fmt.Fprintf(stderr, "%s: no opt-out recorded for %s; blocking.\n", planBuildGateName, planBuildGateCheckpoint)
+		return false
+	}
 	switch strings.TrimSpace(answer) {
 	case "y", "Y", "yes", "YES", "Yes":
 		decide := fmt.Sprintf(`{"checkpoint":%q,"kind":"opt-out","choice":"continue"}`, planBuildGateCheckpoint)

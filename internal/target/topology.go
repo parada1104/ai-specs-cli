@@ -50,24 +50,24 @@ type ProjectTopology struct {
 }
 
 // runGitConfigPaths returns the submodule paths registered in .gitmodules
-// via `git config -f .gitmodules --get-regexp`. Empty set on any failure.
+// via `git config -f .gitmodules --null --get-regexp`. Empty set on any failure.
 func runGitConfigPaths(repoRoot string) map[string]bool {
-	out, code, ok := runGit(repoRoot, "config", "-f", ".gitmodules", "--get-regexp", `^submodule\..*\.path$`)
+	out, code, ok := runGit(repoRoot, "config", "-f", ".gitmodules", "--null", "--get-regexp", `^submodule\..*\.path$`)
 	paths := map[string]bool{}
 	if !ok || code != 0 {
 		return paths
 	}
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+	for _, rec := range strings.Split(out, "\x00") {
+		if rec == "" {
 			continue
 		}
-		// Python line.split(None, 1): first whitespace-run token + rest.
-		idx := strings.IndexFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
-		if idx < 0 {
+		nl := strings.IndexByte(rec, '\n')
+		if nl < 0 {
 			continue
 		}
-		paths[strings.TrimSpace(line[idx+1:])] = true
+		if p := strings.TrimSpace(rec[nl+1:]); p != "" {
+			paths[p] = true
+		}
 	}
 	return paths
 }
@@ -103,30 +103,62 @@ func runGit(repoRoot string, args ...string) (stdout string, exitCode int, ok bo
 // initialized submodule paths). Non-recursive (v1). Status prefixes
 // ' ', '+', 'U' count as initialized; '-' is skipped.
 func detectSubmodules(repoRoot string) (bool, []string) {
+	present, initialized, _ := detectSubmoduleStates(repoRoot)
+	return present, initialized
+}
+
+// detectSubmoduleStates returns (gitmodules_present, initialized, uninitialized)
+// for registered submodules in repoRoot. Non-recursive (v1). Status prefixes
+// ' ', '+', 'U' count as initialized; '-' counts as uninitialized.
+func detectSubmoduleStates(repoRoot string) (bool, []string, []string) {
 	if !isFile(repoRoot + "/.gitmodules") {
-		return false, nil
+		return false, nil, nil
 	}
 	registered := runGitConfigPaths(repoRoot)
-	var initialized []string
+	var initialized, uninitialized []string
 	for _, line := range runSubmoduleStatus(repoRoot) {
-		if line == "" {
+		prefix, path, ok := parseSubmoduleStatusLine(line, registered)
+		if !ok {
 			continue
 		}
-		prefix := line[0]
-		rest := strings.Fields(line[1:]) // Python line[1:].split()
-		if len(rest) < 2 {
-			continue
-		}
-		path := rest[1]
-		if !registered[path] {
-			continue
-		}
-		if prefix != '-' {
+		if prefix == '-' {
+			uninitialized = append(uninitialized, path)
+		} else {
 			initialized = append(initialized, path)
 		}
 	}
 	sort.Strings(initialized)
-	return true, initialized
+	sort.Strings(uninitialized)
+	return true, initialized, uninitialized
+}
+
+// parseSubmoduleStatusLine extracts the status prefix and registered submodule
+// path from one `git submodule status` line without splitting the path on
+// internal spaces, stripping the optional trailing ` (<describe>)` only when
+// the full remainder is not itself a registered path.
+func parseSubmoduleStatusLine(line string, registered map[string]bool) (byte, string, bool) {
+	if len(line) < 2 {
+		return 0, "", false
+	}
+	prefix := line[0]
+	afterPrefix := line[1:]
+	sp := strings.IndexByte(afterPrefix, ' ')
+	if sp <= 0 || sp+1 >= len(afterPrefix) {
+		return 0, "", false
+	}
+	rest := afterPrefix[sp+1:]
+	if registered[rest] {
+		return prefix, rest, true
+	}
+	if strings.HasSuffix(rest, ")") {
+		if idx := strings.LastIndex(rest, " ("); idx > 0 {
+			cand := rest[:idx]
+			if registered[cand] {
+				return prefix, cand, true
+			}
+		}
+	}
+	return 0, "", false
 }
 
 // resolveRepoTopology mirrors util.resolve_repo_topology.
@@ -152,7 +184,7 @@ func resolveRepoTopology(repoRoot, configValue string) TopologyResolution {
 	// The Python original wraps detection in try/except and degrades to
 	// standalone; detection here never errors, so the degradation path is
 	// structural (git absent/failing → empty submodules).
-	present, subs := detectSubmodules(repoRoot)
+	present, subs, uninit := detectSubmoduleStates(repoRoot)
 	if configured == "monorepo-submodules" {
 		return TopologyResolution{
 			Resolved:          "monorepo-submodules",
@@ -163,7 +195,7 @@ func resolveRepoTopology(repoRoot, configValue string) TopologyResolution {
 		}
 	}
 	resolved := "standalone"
-	if len(subs) > 0 {
+	if len(subs) > 0 || len(uninit) > 0 {
 		resolved = "monorepo-submodules"
 	}
 	return TopologyResolution{

@@ -15,11 +15,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/specs"
 )
 
-const changesFinishUsage = `Usage: ai-specs changes finish [<change>] --root <planning-root> [--date YYYY-MM-DD]
+const changesFinishUsage = `Usage: ai-specs changes finish [<change>] --root <planning-root> [--date YYYY-MM-DD] [--change <name>]
 
 Promote the change's deltas, verify the parity while the delta still exists,
 archive the change and grade the branch — in that order and in one step, so the
@@ -31,6 +32,7 @@ the branch it just prepared.
 
 Options:
   <change>            Change override; wins over --change and the branch pairing
+  --change <name>     Explicit change override, for CI and detached HEAD
   --root <path>       Resolved planning root (never the process cwd). Required
   --date YYYY-MM-DD   Archive date; defaults to today in UTC
 
@@ -107,8 +109,11 @@ func runChangesFinish(args []string, stdout, stderr io.Writer) int {
 	if root == "" {
 		return finishUsageError(stderr, "ERROR: --root is required (the resolved planning root)")
 	}
-	if override != "" {
+	if change == "" && override != "" {
 		change = override
+	}
+	if change != "" {
+		change = planbuild.NormalizeChange(change)
 	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
@@ -134,6 +139,36 @@ func runChangesFinish(args []string, stdout, stderr io.Writer) int {
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		// Already archived, or never a folder: finish is a no-op that grades.
 		return finishGrade(abs, change, stdout, stderr)
+	}
+
+	// In openspec mode, validate pre-archive before promoting or archiving so a
+	// failing gate leaves canonical specs and the active folder untouched.
+	if mode == planbuild.ModeOpenspec {
+		var baseValue *string
+		if recorded, ok := gatesTarget(abs); ok {
+			baseValue = &recorded
+		}
+		prearchive := gates.CheckPrearchive(abs, change, nil, baseValue)
+		paritySkipped := make(map[string]struct{})
+		if planbuild.HasDeltaDir(folder) {
+			for _, b := range specs.CheckFolderParity(abs, folder) {
+				paritySkipped["changes/"+change+": "+b] = struct{}{}
+			}
+		}
+		var prearchiveBlockers []string
+		for _, b := range prearchive.Blockers {
+			if _, ok := paritySkipped[b]; ok {
+				continue
+			}
+			prearchiveBlockers = append(prearchiveBlockers, b)
+		}
+		if len(prearchiveBlockers) > 0 {
+			fmt.Fprintln(stderr, "changes finish: BLOCKED")
+			for _, blocker := range prearchiveBlockers {
+				fmt.Fprintf(stderr, "  - %s\n", blocker)
+			}
+			return 1
+		}
 	}
 
 	// 1. Promote while the delta still exists: the parity evidence is only
@@ -170,7 +205,7 @@ func runChangesFinish(args []string, stdout, stderr io.Writer) int {
 func finishGrade(root, change string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "changes finish: promoting, verifying and archiving are done for %s; "+
 		"the branch is ready for its pull request\n", change)
-	code := runGatesPremerge([]string{change, "--root", root}, stdout, stderr)
+	code := runGatesPremerge([]string{"--change", change, "--root", root}, stdout, stderr)
 	if code == 0 {
 		fmt.Fprintf(stdout, "changes finish: nothing left to do at merge time — open the pull request\n")
 	}
