@@ -791,3 +791,48 @@ func TestBuildRecipeMCPWarningStrings(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildRecipeMCPPartialManifestOverrideInheritsPresetDefaults(t *testing.T) {
+	catalog := t.TempDir()
+	writeSyncCatalogRecipe(t, catalog, "pw",
+		"[recipe]\nid = \"pw\"\nname = \"Playwright\"\ndescription = \"pw\"\nversion = \"1.0.0\"\n\n"+
+			"[[provides.mcp]]\nid = \"playwright\"\ncommand = \"npx\"\nargs = [\"@playwright/mcp@latest\"]\ntimeout = 30000\n"+
+			"[provides.mcp.env]\nPW_MODE = \"default\"\n")
+
+	manifestDoc, err := toml.Parse([]byte("[mcp.playwright]\nargs = [\"@playwright/mcp@latest\", \"--headless\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestMCP := mcpReadServers(manifestDoc)
+
+	var stderr bytes.Buffer
+	merged, err := BuildRecipeMCP(catalog, []string{"pw"}, manifestMCP, nil, &stderr)
+	if err != nil {
+		t.Fatalf("BuildRecipeMCP: %v", err)
+	}
+	pwRaw, ok := merged.get("playwright")
+	if !ok {
+		t.Fatal("playwright missing from merged MCP")
+	}
+	pw, ok := pwRaw.(*mcpObj)
+	if !ok {
+		t.Fatalf("playwright = %T, want *mcpObj", pwRaw)
+	}
+	if cmd, _ := pw.get("command"); cmd != "npx" {
+		t.Fatalf("command = %#v, want \"npx\"", cmd)
+	}
+	if timeout, _ := pw.get("timeout"); timeout != int64(30000) {
+		t.Fatalf("timeout = %#v, want int64(30000)", timeout)
+	}
+	if envRaw, _ := pw.get("env"); envRaw == nil {
+		t.Fatal("env is nil, want preset env")
+	} else if envObj, ok := envRaw.(*mcpObj); !ok || envObj.len() != 1 {
+		t.Fatalf("env = %#v, want {PW_MODE: default}", envRaw)
+	}
+	if args, _ := pw.get("args"); len(args.([]any)) != 2 {
+		t.Fatalf("args = %#v, want 2 elements from manifest", args)
+	}
+	if strings.Contains(stderr.String(), "key 'command' conflicts") || strings.Contains(stderr.String(), "key 'timeout' conflicts") {
+		t.Fatalf("unexpected conflict warning for unset keys:\n%s", stderr.String())
+	}
+}

@@ -321,3 +321,44 @@ func TestVerificationRowForUndeclaredSpecBlocks(t *testing.T) {
 	}
 	assertBlockerContains(t, result, "S9", "S1-S2")
 }
+
+func TestVerificationRowZeroFailedAndFailNamedScriptPass(t *testing.T) {
+	cases := map[string]string{
+		"zero failed parens": "`go test ./...`, exit 0 (0 failed)",
+		"zero failed count":  "`go test ./...`, 12 passed, 0 failed",
+		"fail-open script":   "`./scripts/fail-open.sh`, exit 0",
+	}
+	for name, evidence := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := newRepo(t)
+			writeFile(t, filepath.Join(root, "scripts", "fail-open.sh"), "#!/bin/sh\nexit 0\n")
+			archiveWith(t, root, "verify-pass-fail-word", "Depth: standard\n\n"+verificationPlan(1,
+				"- **S1: PASS** — "+evidence+"\n"), archiveOpts{spec: true})
+
+			result := CheckPremerge(root, "verify-pass-fail-word", tierOpt(TierStandard))
+			if !result.OK {
+				t.Fatalf("evidence %q = %+v, want OK", evidence, result)
+			}
+		})
+	}
+}
+
+func TestVerificationRowGenuineFailureCountsBlock(t *testing.T) {
+	cases := map[string]string{
+		"one failed":    "`go test ./...`, 1 failed",
+		"status failed": "`go test ./...`, status: failed",
+		"bare FAIL":     "`go test ./...`, FAIL",
+	}
+	for name, evidence := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := planEvidenceArchive(t, "verify-real-fail", TierStandard, 1,
+				"- **S1: PASS** — "+evidence+"\n", archiveOpts{spec: true})
+
+			result := CheckPremerge(root, "verify-real-fail", tierOpt(TierStandard))
+			if result.OK {
+				t.Fatalf("evidence %q must block", evidence)
+			}
+			assertBlockerContains(t, result, "verification for S1")
+		})
+	}
+}

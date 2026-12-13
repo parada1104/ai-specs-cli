@@ -258,13 +258,25 @@ func undeclaredTaskSpecs(task PlanTask, declared map[string]bool) []string {
 	return blockers
 }
 
-// tableCells splits one markdown table row into trimmed cells.
+// tableCells splits one markdown table row into trimmed cells without splitting
+// pipes inside inline backtick spans.
 func tableCells(line string) []string {
 	inner := strings.Trim(strings.TrimSpace(line), "|")
-	cells := strings.Split(inner, "|")
-	for index, cell := range cells {
-		cells[index] = strings.TrimSpace(cell)
+	var cells []string
+	start := 0
+	inBacktick := false
+	for i := 0; i < len(inner); i++ {
+		switch inner[i] {
+		case '`':
+			inBacktick = !inBacktick
+		case '|':
+			if !inBacktick {
+				cells = append(cells, strings.TrimSpace(inner[start:i]))
+				start = i + 1
+			}
+		}
 	}
+	cells = append(cells, strings.TrimSpace(inner[start:]))
 	return cells
 }
 
@@ -287,10 +299,11 @@ func planTableHeaderOK(cells []string) bool {
 		return false
 	}
 	third := strings.ToLower(cells[2])
+	fourth := strings.ToLower(cells[3])
 	return strings.ToLower(cells[0]) == "id" &&
 		strings.ToLower(cells[1]) == "spec" &&
 		(third == "tarea" || third == "task") &&
-		strings.ToLower(cells[3]) == "ruta" &&
+		(fourth == "ruta" || fourth == "route" || fourth == "path") &&
 		strings.ToLower(cells[4]) == "commit"
 }
 

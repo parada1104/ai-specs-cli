@@ -14,8 +14,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+var envAssignRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
 // checkVerificationCommands resolves the command of every graded row against the
 // machine that records it. A row without a command is already refused by the
@@ -53,13 +56,16 @@ func repoRelative(root, path string) string {
 	return relative
 }
 
-// firstWord is the shell word that decides whether a command can run.
+// firstWord is the shell word that decides whether a command can run,
+// skipping leading VAR=val environment variable assignments.
 func firstWord(command string) string {
-	fields := strings.Fields(command)
-	if len(fields) == 0 {
-		return ""
+	for _, field := range strings.Fields(command) {
+		if envAssignRe.MatchString(field) {
+			continue
+		}
+		return field
 	}
-	return fields[0]
+	return ""
 }
 
 // commandResolves reports whether the first shell word of a recorded command can

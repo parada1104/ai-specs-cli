@@ -245,7 +245,8 @@ func TestChangesTrackerRejectsUsageErrors(t *testing.T) {
 	}
 }
 
-// S16: a worktree that is not a change owes nothing, so the verb opens no row.
+// S16: a read-only workstream query owes nothing and opens no row, while an
+// explicit --link / --skip on a fresh worktree still records in the ledger (S5/B2).
 func TestChangesTrackerWorkstreamOwesNothing(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
@@ -254,13 +255,34 @@ func TestChangesTrackerWorkstreamOwesNothing(t *testing.T) {
 	before := readLedgerBytes(t, common)
 
 	code, stdout, stderr := runChangesTrackerCLI(t, home,
-		"tracker", "--root", repo, "--checkpoint", "apply-start", "--link", "card-9")
+		"tracker", "--root", repo, "--checkpoint", "apply-start")
 	want := "owed: nothing (workstream)\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("workstream = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
 	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
 		t.Fatalf("a workstream recorded a ledger row")
+	}
+}
+
+// S5 (B2): --link on a fresh worktree (no plan, no delta, no edits yet) must
+// persist the item in the tracker ledger instead of silently returning owed: nothing.
+func TestChangesTrackerLinkRecordsOnFreshWorktree(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, false)
+	gitTest(t, repo, "checkout", "-q", "-b", "feat/fresh-worktree")
+	home := t.TempDir()
+
+	code, stdout, stderr := runChangesTrackerCLI(t, home,
+		"tracker", "--root", repo, "--checkpoint", "apply-start",
+		"--link", "card-42", "--url", "https://example.test/card/42", "--json")
+	want := `{"provider":"trello-mcp-workflow","mode":"ask","item":"card-42",` +
+		`"url":"https://example.test/card/42","decision":"allow","recorded":"link"}` + "\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Fatalf("fresh worktree link = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
+	}
+	if store := trackerLoadStore(t, common); len(store.Items) != 1 || store.Items[0].ItemID != "card-42" {
+		t.Fatalf("store = %+v, want the one card-42 row", store.Items)
 	}
 }
 
