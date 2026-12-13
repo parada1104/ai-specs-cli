@@ -347,13 +347,17 @@
     "mcp_descriptions": [
      {
       "key": "jinna",
-      "text": "Local OpenProject provider MCP server using the direct APIv3 client."
+      "text": "Local OpenProject provider MCP server (`mode = \"local\"` or `\"both\"`) using the direct APIv3 client."
+     },
+     {
+      "key": "jinna-remote",
+      "text": "Official OpenProject remote `/mcp` HTTP endpoint (`mode = \"remote\"` or `\"both\"`)."
      }
     ],
     "workflow_rules": [
      {
       "key": "jinna-provider-installation",
-      "text": "Use the local OpenProject provider binary `jinna`; if it is unavailable, use the explicit verified GitHub Release installation flow before configuring its MCP server."
+      "text": "For local `jinna mcp` (`mode = \"local\"` or `\"both\"`), use the local OpenProject provider binary `jinna` (installing via the verified GitHub Release flow if unavailable); `mode = \"remote\"` uses only the official OpenProject `/mcp` HTTP endpoint (`jinna-remote`) and does not require the local binary."
      },
      {
       "key": "openproject-remote-service",
@@ -361,7 +365,7 @@
      },
      {
       "key": "jinna-mcp-no-fallback",
-      "text": "Use local `jinna mcp` explicitly. Do not proxy, switch, or replay writes through OpenProject's official remote /mcp endpoint automatically."
+      "text": "Use local `jinna mcp` (`jinna`) or the official OpenProject remote `/mcp` endpoint (`jinna-remote`) explicitly per configured `mode`. Do not proxy, switch, or replay writes between them automatically."
      }
     ]
    },
@@ -382,7 +386,19 @@
    "commands": [],
    "config": {
     "extra": {},
-    "fields": {},
+    "fields": {
+     "mode": {
+      "default": "local",
+      "enum": [
+       "local",
+       "remote",
+       "both"
+      ],
+      "help_text": "MCP transport mode: local (local jinna mcp stdio server, default), remote (official OpenProject /mcp HTTP endpoint as jinna-remote), or both (register both jinna and jinna-remote explicitly with no fallback).",
+      "type": "string",
+      "validation": {}
+     }
+    },
     "tables": {}
    },
    "conflicts_with": [],

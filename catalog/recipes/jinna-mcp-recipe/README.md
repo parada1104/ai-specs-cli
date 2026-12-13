@@ -54,11 +54,29 @@ Do not put token values in `ai-specs.toml`, generated runtime files, MCP argumen
 
 ## MCP behavior
 
-After a verified provider is available, the recipe materializes the local stdio server:
+The recipe supports three explicit transport modes via `[recipes.jinna-mcp-recipe.config]`:
+
+| `mode` | Registered MCP server(s) | Transport |
+| --- | --- | --- |
+| `local` *(default)* | `jinna` | Local stdio (`jinna mcp`) calling OpenProject APIv3 |
+| `remote` | `jinna-remote` | Official OpenProject remote `/mcp` HTTP endpoint (`url = "${OPENPROJECT_BASE_URL}/mcp"`, `Authorization: Bearer ${OPENPROJECT_API_TOKEN}`) |
+| `both` | `jinna` and `jinna-remote` | Both transports registered side by side with distinct names |
+
+```toml
+[recipes.jinna-mcp-recipe]
+enabled = true
+
+[recipes.jinna-mcp-recipe.config]
+mode = "local" # "local" (default) | "remote" | "both"
+```
+
+In `local` (default) and `both`, once a verified provider is available, the recipe materializes the local stdio server:
 
 ```text
 jinna mcp
 ```
+
+In `remote` and `both`, the recipe materializes the official OpenProject remote `/mcp` HTTP server as `jinna-remote` without requiring the local `jinna` binary for `remote`-only mode.
 
 The provider calls OpenProject APIv3 directly. The official OpenProject remote `/mcp` endpoint is a separate operator-selected integration. This recipe never proxies, automatically switches, or replays failed writes between the local provider and the official endpoint.
 

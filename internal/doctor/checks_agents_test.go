@@ -541,3 +541,30 @@ func TestCheckEnabledAgentsResolvedProviderMcpCounts(t *testing.T) {
 		t.Errorf("last = %+v", last)
 	}
 }
+
+func TestCheckEnabledAgentsJinnaRemoteModeCountsWithoutLocalBinary(t *testing.T) {
+	f := newDepFixture(t)
+	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n[recipes.jinna-mcp-recipe.config]\nmode = \"remote\"\n")
+	writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", "\n"+providerDep()+jinnaMcpPreset))
+	d := New(f.root, f.home)
+	d.checkEnabledAgents()
+	for _, c := range d.Checks {
+		if c.Name == "mcp" {
+			t.Errorf("unexpected mcp check in remote mode: %+v", c)
+		}
+	}
+	if last := d.Checks[len(d.Checks)-1]; last.Name != "mcp-claude" {
+		t.Errorf("last = %+v, want mcp-claude", last)
+	}
+}
+
+func TestCheckRecipeCLIDepsSkipsJinnaInRemoteMode(t *testing.T) {
+	f := newDepFixture(t)
+	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n[recipes.jinna-mcp-recipe.config]\nmode = \"remote\"\n")
+	writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", "\n"+providerDep()+jinnaMcpPreset))
+	d := New(f.root, f.home)
+	d.checkRecipeCLIDeps()
+	if len(d.Checks) != 0 {
+		t.Fatalf("remote mode must not warn about missing jinna CLI binary, got checks = %+v", d.Checks)
+	}
+}
