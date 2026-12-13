@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,10 @@ func TestComposeVolumeFormatAndParseRoundTrip(t *testing.T) {
 	// Also test single-quoted YAML scalar compatibility.
 	b.WriteString("      - '/tmp/Single Quoted:/tmp/Single Quoted:ro' # trailing comment\n")
 
-	parsed := ParseComposeAppVolumes(b.String())
+	parsed, err := ParseComposeAppVolumes(b.String())
+	if err != nil {
+		t.Fatalf("ParseComposeAppVolumes: %v", err)
+	}
 	if len(parsed) != 4 {
 		t.Fatalf("parsed %d mounts = %+v, want 4", len(parsed), parsed)
 	}
@@ -193,7 +197,10 @@ func TestComposeVolumeDollarEscapingRoundTrip(t *testing.T) {
 	}
 
 	compose := "services:\n  app:\n    volumes:\n      - " + formatted + "\n"
-	parsed := ParseComposeAppVolumes(compose)
+	parsed, err := ParseComposeAppVolumes(compose)
+	if err != nil {
+		t.Fatalf("ParseComposeAppVolumes: %v", err)
+	}
 	if len(parsed) != 1 || parsed[0].Source != vault || parsed[0].Target != vault || parsed[0].Mode != "rw" {
 		t.Fatalf("parsed = %+v, want exact round-trip for %q", parsed, vault)
 	}
@@ -223,7 +230,10 @@ func TestParseComposeAppVolumesDefensiveYAML(t *testing.T) {
       - # note: a:b
       - /right/mount:/right/mount:rw
 `
-	parsed := ParseComposeAppVolumes(compose)
+	parsed, err := ParseComposeAppVolumes(compose)
+	if err != nil {
+		t.Fatalf("ParseComposeAppVolumes: %v", err)
+	}
 	if len(parsed) != 1 {
 		t.Fatalf("parsed = %+v, want 1 mount (/right/mount)", parsed)
 	}
@@ -277,5 +287,159 @@ func TestWriteFileAtomic0600CleansTempOnRenameFailure(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Name() != "mounts.json" {
 		t.Fatalf("leftover temp files after rename failure: %v", entries)
+	}
+}
+
+func TestParseComposeAppVolumesLongSyntax(t *testing.T) {
+	compose := `services:
+  postgres:
+    volumes:
+      - type: volume
+        source: pgdata
+        target: /var/lib/postgresql/data
+  app:
+    volumes:
+      - type: bind
+        source: /usr/local/bin/ai-specs-linux
+        target: /usr/local/bin/ai-specs
+        read_only: true
+      - type: bind # inline comment
+        source: "/Users/robert/My Vault/$$HOME"
+        target: '/Users/robert/My Vault/$$HOME'
+        read_only: false
+      -
+        type: bind
+        source: /tmp/plain-rw
+        target: /tmp/plain-rw
+        bind:
+          create_host_path: true
+    depends_on:
+      - postgres
+`
+	parsed, err := ParseComposeAppVolumes(compose)
+	if err != nil {
+		t.Fatalf("ParseComposeAppVolumes: %v", err)
+	}
+	want := []GatewayVolumeMount{
+		{Source: "/usr/local/bin/ai-specs-linux", Target: "/usr/local/bin/ai-specs", Mode: "ro"},
+		{Source: "/Users/robert/My Vault/$HOME", Target: "/Users/robert/My Vault/$HOME", Mode: "rw"},
+		{Source: "/tmp/plain-rw", Target: "/tmp/plain-rw", Mode: "rw"},
+	}
+	if len(parsed) != len(want) {
+		t.Fatalf("parsed %d mounts = %+v, want %d", len(parsed), parsed, len(want))
+	}
+	for i := range want {
+		if !sameVolumeMount(parsed[i], want[i]) {
+			t.Errorf("mount %d = %+v, want %+v", i, parsed[i], want[i])
+		}
+	}
+}
+
+func TestParseComposeAppVolumesRejectsMalformedOrUnsupported(t *testing.T) {
+	cases := []struct {
+		name    string
+		volumes string
+	}{
+		{"long syntax missing source", "      - type: bind\n        target: /data\n"},
+		{"long syntax missing target", "      - type: bind\n        source: /data\n"},
+		{"long syntax missing type", "      - source: /a\n        target: /b\n"},
+		{"long syntax unsupported type volume", "      - type: volume\n        source: pgdata\n        target: /data\n"},
+		{"long syntax unsupported type tmpfs", "      - type: tmpfs\n        target: /tmp\n"},
+		{"long syntax invalid read_only", "      - type: bind\n        source: /a\n        target: /b\n        read_only: maybe\n"},
+		{"long syntax unknown field", "      - type: bind\n        source: /a\n        target: /b\n        extra_field: 1\n"},
+		{"short syntax missing target", "      - /only/source\n"},
+		{"short syntax unterminated quote", "      - \"/unclosed:/target:rw\n"},
+		{"flow style map", "      - { type: bind, source: /a, target: /b }\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			compose := "services:\n  app:\n    volumes:\n" + tc.volumes
+			if mounts, err := ParseComposeAppVolumes(compose); err == nil {
+				t.Fatalf("expected error for %s, got mounts=%+v", tc.name, mounts)
+			}
+		})
+	}
+}
+
+func TestSeedLegacyComposeMountsAbortsOnMalformedVolume(t *testing.T) {
+	home := t.TempDir()
+	composeDir := filepath.Join(home, "metamcp")
+	if err := os.MkdirAll(composeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(composeDir, "docker-compose.yml"),
+		[]byte("services:\n  app:\n    volumes:\n      - type: bind\n        source: /a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg := GatewayMountRegistry{Version: 1, Projects: map[string]GatewayProjectMountEntry{}}
+	if err := SeedLegacyComposeMounts(home, &reg, nil); err == nil {
+		t.Fatalf("expected error for malformed legacy volume, got nil")
+	}
+	if len(reg.Legacy) != 0 || reg.LegacyNeedsManagedCLI {
+		t.Fatalf("registry was mutated on error: %+v", reg)
+	}
+}
+
+func TestDiagnoseGatewayMountsDetectsLeftoverMount(t *testing.T) {
+	home := t.TempDir()
+	root := t.TempDir()
+	vault := filepath.Join(t.TempDir(), "vault-active")
+	retired := filepath.Join(t.TempDir(), "vault-retired")
+	for _, v := range []string{vault, retired} {
+		if err := os.MkdirAll(v, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(root, "ai-specs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "[project]\nname = 'My App'\n\n" +
+		"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n" +
+		"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '" + vault + "'\n\n" +
+		"[recipes.mcp-gateway]\nenabled = true\n\n" +
+		"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n"
+	if err := os.WriteFile(filepath.Join(root, "ai-specs", "ai-specs.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	projMounts, _, err := GatewayProjectMounts(root, home)
+	if err != nil || len(projMounts) == 0 {
+		t.Fatalf("GatewayProjectMounts: %v, %v", projMounts, err)
+	}
+	cliSrc := projMounts[0].Source
+
+	if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	reg := GatewayMountRegistry{
+		Version: 1,
+		Projects: map[string]GatewayProjectMountEntry{
+			CanonicalProjectKey(root): {
+				Slug:            "my-app",
+				NeedsManagedCLI: true,
+				Mounts:          []GatewayVolumeMount{{Source: vault, Target: vault, Mode: "rw"}},
+			},
+		},
+	}
+	raw, _ := json.Marshal(reg)
+	if err := os.WriteFile(GatewayMountsRegistryPath(home), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	compose := "services:\n  app:\n    volumes:\n" +
+		"      - " + cliSrc + ":/usr/local/bin/ai-specs:ro\n" +
+		"      - " + vault + ":" + vault + ":rw\n" +
+		"      - " + retired + ":" + retired + ":rw\n"
+	if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	diag := DiagnoseGatewayMounts(root, home, "my-app")
+	if diag.Severity != "WARN" {
+		t.Fatalf("diag = %+v, want WARN for leftover retired mount", diag)
+	}
+	if !strings.Contains(diag.Guidance, "ai-specs gateway up --recreate") {
+		t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", diag.Guidance)
 	}
 }

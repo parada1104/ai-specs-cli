@@ -385,6 +385,86 @@ func TestGatewayMountsDoctorDetectsCollisionsAndMismatches(t *testing.T) {
 			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", d.Checks[0].Guidance)
 		}
 	})
+
+	t.Run("leftover retired mount in docker-compose.yml", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		vaultB := filepath.Join(t.TempDir(), "vault-b")
+		retiredVault := filepath.Join(t.TempDir(), "vault-retired")
+		for _, v := range []string{vaultB, retiredVault} {
+			if err := os.MkdirAll(v, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeManifest(t, root, "[project]\nname = 'Project B'\n\n"+
+			"[mcp.vault]\ncommand = 'ai-specs'\nargs = ['mcp', 'vault-fs']\n\n"+
+			"[mcp.vault.env]\nCANONICAL_VAULT_PATH = '"+vaultB+"'\n\n"+
+			"[recipes.mcp-gateway]\nenabled = true\n\n"+
+			"[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = 'http://127.0.0.1:12999'\nruntime = 'container'\n")
+		if err := os.WriteFile(filepath.Join(home, "VERSION"), []byte("0.32.0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mountsB, _, err := sync.GatewayProjectMounts(root, home)
+		if err != nil || len(mountsB) == 0 {
+			t.Fatalf("GatewayProjectMounts: %v, %v", mountsB, err)
+		}
+		cliPath := mountsB[0].Source
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		reg := map[string]any{
+			"version": 1,
+			"projects": map[string]any{
+				root: map[string]any{
+					"slug":              "project-b",
+					"needs_managed_cli": true,
+					"mounts":            []map[string]string{{"source": vaultB, "target": vaultB, "mode": "rw"}},
+				},
+			},
+		}
+		raw, _ := json.Marshal(reg)
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "mounts.json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n" +
+			"      - " + cliPath + ":/usr/local/bin/ai-specs:ro\n" +
+			"      - " + vaultB + ":" + vaultB + ":rw\n" +
+			"      - " + retiredVault + ":" + retiredVault + ":rw\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != WARN || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want WARN gateway-mounts for leftover retired mount", d.Checks)
+		}
+		if !containsSubstr(d.Checks[0].Guidance, "ai-specs gateway up --recreate") {
+			t.Fatalf("guidance = %q, want ai-specs gateway up --recreate", d.Checks[0].Guidance)
+		}
+	})
+
+	t.Run("malformed or unsupported volume in docker-compose.yml", func(t *testing.T) {
+		home := t.TempDir()
+		root := t.TempDir()
+		writeManifest(t, root, managedManifestFor("http://127.0.0.1:12999")+"runtime = 'container'\n")
+		if err := os.MkdirAll(filepath.Join(home, "metamcp"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		compose := "services:\n  app:\n    volumes:\n" +
+			"      - type: volume\n" +
+			"        source: mydata\n" +
+			"        target: /data\n"
+		if err := os.WriteFile(filepath.Join(home, "metamcp", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		d := New(root, home)
+		d.checkGatewayMounts()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != ERROR || d.Checks[0].Name != "gateway-mounts" {
+			t.Fatalf("checks = %+v, want ERROR gateway-mounts for unsupported volume in compose", d.Checks)
+		}
+	})
 }
 
 func TestGatewayMountsDoctorNegativeModes(t *testing.T) {

@@ -256,8 +256,11 @@ func quoteYAMLDouble(s string) string {
 
 // ParseComposeAppVolumes extracts volume mounts declared under
 // services -> app -> volumes (strictly enforcing direct-child hierarchy),
-// unquoting YAML scalars and unescaping Docker Compose `$$` -> `$`.
-func ParseComposeAppVolumes(body string) []GatewayVolumeMount {
+// supporting both short-form (`source:target[:mode]`) and long-form (`type: bind`)
+// YAML entries, unquoting YAML scalars and unescaping Docker Compose `$$` -> `$`.
+// Returns an error if any entry under services.app.volumes cannot be parsed or
+// uses an unsupported volume type.
+func ParseComposeAppVolumes(body string) ([]GatewayVolumeMount, error) {
 	lines := strings.Split(body, "\n")
 	inServices := false
 	servicesIndent := -1
@@ -267,8 +270,22 @@ func ParseComposeAppVolumes(body string) []GatewayVolumeMount {
 	appChildIndent := -1
 	inVolumes := false
 	volumesIndent := -1
+	seqDashIndent := -1
+	var pending pendingComposeVolume
 
 	var mounts []GatewayVolumeMount
+	flushPending := func() error {
+		m, hasMount, err := pending.finalize()
+		pending = pendingComposeVolume{}
+		if err != nil {
+			return err
+		}
+		if hasMount {
+			mounts = append(mounts, m)
+		}
+		return nil
+	}
+
 	for _, raw := range lines {
 		line := strings.TrimSuffix(raw, "\r")
 		trimmed := strings.TrimSpace(line)
@@ -278,18 +295,79 @@ func ParseComposeAppVolumes(body string) []GatewayVolumeMount {
 		indent := leadingSpaces(line)
 
 		if inVolumes {
-			if indent < volumesIndent || (indent == volumesIndent && !strings.HasPrefix(trimmed, "-")) {
-				inVolumes = false
-			} else if strings.HasPrefix(trimmed, "-") {
-				rest := strings.TrimSpace(strings.TrimPrefix(trimmed, "-"))
-				if spec, ok := unquoteYAMLScalar(rest); ok {
-					spec = strings.ReplaceAll(spec, "$$", "$")
-					if m, valid := parseVolumeSpec(spec); valid {
-						mounts = append(mounts, m)
-					}
+			if indent < volumesIndent || (indent == volumesIndent && !isYAMLListItem(trimmed)) {
+				if err := flushPending(); err != nil {
+					return nil, err
 				}
+				inVolumes = false
+				seqDashIndent = -1
+			} else if isYAMLListItem(trimmed) && (seqDashIndent == -1 || indent == seqDashIndent) {
+				if err := flushPending(); err != nil {
+					return nil, err
+				}
+				seqDashIndent = indent
+				afterDash := trimmed[1:]
+				spacesAfterDash := leadingSpaces(afterDash)
+				rest := strings.TrimSpace(afterDash)
+				if rest == "" {
+					pending = pendingComposeVolume{active: true, dashIndent: indent, keyIndent: -1}
+					continue
+				}
+				if strings.HasPrefix(rest, "#") {
+					pending = pendingComposeVolume{active: true, dashIndent: indent, keyIndent: -1, commentOnly: true}
+					continue
+				}
+				if key, rawVal, isKV := splitYAMLKeyValue(rest); isKV {
+					pending = pendingComposeVolume{
+						active:     true,
+						dashIndent: indent,
+						keyIndent:  indent + 1 + spacesAfterDash,
+					}
+					if err := pending.applyField(key, rawVal); err != nil {
+						return nil, err
+					}
+					continue
+				}
+				if strings.HasPrefix(rest, "{") || strings.HasPrefix(rest, "[") {
+					return nil, fmt.Errorf("unsupported flow-style volume entry %q in services.app.volumes", rest)
+				}
+				spec, ok := unquoteYAMLScalar(rest)
+				if !ok {
+					return nil, fmt.Errorf("invalid volume entry %q in services.app.volumes", rest)
+				}
+				spec = strings.ReplaceAll(spec, "$$", "$")
+				m, valid := parseVolumeSpec(spec)
+				if !valid {
+					return nil, fmt.Errorf("invalid volume specification %q in services.app.volumes", spec)
+				}
+				mounts = append(mounts, m)
 				continue
 			} else {
+				if !pending.active {
+					return nil, fmt.Errorf("unexpected entry %q in services.app.volumes", trimmed)
+				}
+				if indent <= pending.dashIndent {
+					return nil, fmt.Errorf("invalid indentation for %q in services.app.volumes", trimmed)
+				}
+				if pending.keyIndent == -1 {
+					pending.keyIndent = indent
+				}
+				if pending.inNestedBlock {
+					if indent > pending.keyIndent {
+						continue
+					}
+					pending.inNestedBlock = false
+				}
+				if indent != pending.keyIndent {
+					return nil, fmt.Errorf("invalid indentation for %q in long-form volume under services.app.volumes", trimmed)
+				}
+				key, rawVal, isKV := splitYAMLKeyValue(trimmed)
+				if !isKV {
+					return nil, fmt.Errorf("expected key: value in long-form volume entry, got %q", trimmed)
+				}
+				if err := pending.applyField(key, rawVal); err != nil {
+					return nil, err
+				}
 				continue
 			}
 		}
@@ -314,7 +392,7 @@ func ParseComposeAppVolumes(body string) []GatewayVolumeMount {
 			continue
 		}
 		if !inApp {
-			if !strings.HasPrefix(trimmed, "-") && strings.Contains(trimmed, ":") {
+			if !isYAMLListItem(trimmed) && strings.Contains(trimmed, ":") {
 				if servicesChildIndent == -1 || indent < servicesChildIndent {
 					servicesChildIndent = indent
 				}
@@ -326,17 +404,162 @@ func ParseComposeAppVolumes(body string) []GatewayVolumeMount {
 			}
 			continue
 		}
-		if !strings.HasPrefix(trimmed, "-") && strings.Contains(trimmed, ":") {
+		if !isYAMLListItem(trimmed) && strings.Contains(trimmed, ":") {
 			if appChildIndent == -1 || indent < appChildIndent {
 				appChildIndent = indent
 			}
-			if indent == appChildIndent && isYAMLMapKey(trimmed, "volumes") {
-				inVolumes = true
-				volumesIndent = indent
+			if indent == appChildIndent && strings.HasPrefix(trimmed, "volumes:") {
+				rest := strings.TrimSpace(trimmed[len("volumes:"):])
+				switch {
+				case rest == "" || strings.HasPrefix(rest, "#"):
+					inVolumes = true
+					volumesIndent = indent
+					seqDashIndent = -1
+				case rest == "[]" || strings.HasPrefix(rest, "[] ") || strings.HasPrefix(rest, "[]\t") || strings.HasPrefix(rest, "[]#"):
+					// Explicitly empty volumes list.
+				default:
+					return nil, fmt.Errorf("unsupported services.app.volumes value %q", rest)
+				}
 			}
 		}
 	}
-	return mounts
+	if err := flushPending(); err != nil {
+		return nil, err
+	}
+	return mounts, nil
+}
+
+type pendingComposeVolume struct {
+	active        bool
+	commentOnly   bool
+	dashIndent    int
+	keyIndent     int
+	inNestedBlock bool
+	hasType       bool
+	volType       string
+	hasSource     bool
+	source        string
+	hasTarget     bool
+	target        string
+	hasReadOnly   bool
+	readOnly      bool
+}
+
+func (p *pendingComposeVolume) applyField(key, rawVal string) error {
+	switch key {
+	case "type":
+		val, ok := unquoteYAMLScalar(rawVal)
+		if !ok || strings.TrimSpace(val) == "" {
+			return fmt.Errorf("invalid or empty volume type in services.app.volumes")
+		}
+		if val != "bind" {
+			return fmt.Errorf("unsupported volume type %q in services.app.volumes (only \"bind\" is supported)", val)
+		}
+		p.hasType = true
+		p.volType = val
+	case "source":
+		val, ok := unquoteYAMLScalar(rawVal)
+		if !ok {
+			return fmt.Errorf("invalid volume source %q in services.app.volumes", rawVal)
+		}
+		val = strings.ReplaceAll(val, "$$", "$")
+		if strings.TrimSpace(val) == "" {
+			return fmt.Errorf("empty volume source in services.app.volumes")
+		}
+		p.hasSource = true
+		p.source = val
+	case "target":
+		val, ok := unquoteYAMLScalar(rawVal)
+		if !ok {
+			return fmt.Errorf("invalid volume target %q in services.app.volumes", rawVal)
+		}
+		val = strings.ReplaceAll(val, "$$", "$")
+		if strings.TrimSpace(val) == "" {
+			return fmt.Errorf("empty volume target in services.app.volumes")
+		}
+		p.hasTarget = true
+		p.target = val
+	case "read_only":
+		val, ok := unquoteYAMLScalar(rawVal)
+		if !ok {
+			return fmt.Errorf("invalid read_only value %q in services.app.volumes", rawVal)
+		}
+		switch strings.ToLower(strings.TrimSpace(val)) {
+		case "true":
+			p.hasReadOnly = true
+			p.readOnly = true
+		case "false":
+			p.hasReadOnly = true
+			p.readOnly = false
+		default:
+			return fmt.Errorf("invalid read_only value %q in services.app.volumes", val)
+		}
+	case "bind", "consistency":
+		if _, ok := unquoteYAMLScalar(rawVal); !ok {
+			// Empty or comment-only header introduces a nested block (e.g. bind.create_host_path).
+			if strings.TrimSpace(rawVal) == "" || strings.HasPrefix(strings.TrimSpace(rawVal), "#") {
+				p.inNestedBlock = true
+			} else {
+				return fmt.Errorf("invalid %s value %q in services.app.volumes", key, rawVal)
+			}
+		}
+	default:
+		return fmt.Errorf("unsupported volume field %q in services.app.volumes", key)
+	}
+	return nil
+}
+
+func (p *pendingComposeVolume) finalize() (GatewayVolumeMount, bool, error) {
+	if !p.active {
+		return GatewayVolumeMount{}, false, nil
+	}
+	if p.keyIndent == -1 && !p.hasType && !p.hasSource && !p.hasTarget && !p.hasReadOnly {
+		if p.commentOnly {
+			return GatewayVolumeMount{}, false, nil
+		}
+		return GatewayVolumeMount{}, false, fmt.Errorf("empty volume entry in services.app.volumes")
+	}
+	if !p.hasType {
+		return GatewayVolumeMount{}, false, fmt.Errorf("long-form volume entry in services.app.volumes is missing required \"type\" field")
+	}
+	if p.volType != "bind" {
+		return GatewayVolumeMount{}, false, fmt.Errorf("unsupported volume type %q in services.app.volumes (only \"bind\" is supported)", p.volType)
+	}
+	if !p.hasSource || strings.TrimSpace(p.source) == "" {
+		return GatewayVolumeMount{}, false, fmt.Errorf("bind volume in services.app.volumes is missing required \"source\" field")
+	}
+	if !p.hasTarget || strings.TrimSpace(p.target) == "" {
+		return GatewayVolumeMount{}, false, fmt.Errorf("bind volume in services.app.volumes is missing required \"target\" field")
+	}
+	mode := "rw"
+	if p.hasReadOnly && p.readOnly {
+		mode = "ro"
+	}
+	return GatewayVolumeMount{
+		Source: p.source,
+		Target: p.target,
+		Mode:   mode,
+	}, true, nil
+}
+
+func isYAMLListItem(trimmed string) bool {
+	return trimmed == "-" || strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "-\t")
+}
+
+func splitYAMLKeyValue(s string) (key, rawVal string, ok bool) {
+	if s == "" || s[0] == '"' || s[0] == '\'' || s[0] == '#' {
+		return "", "", false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] == ':' && i > 0 && (i+1 == len(s) || s[i+1] == ' ' || s[i+1] == '\t') {
+			key = strings.TrimSpace(s[:i])
+			if key == "" {
+				return "", "", false
+			}
+			return key, strings.TrimSpace(s[i+1:]), true
+		}
+	}
+	return "", "", false
 }
 
 func leadingSpaces(line string) int {
@@ -456,8 +679,12 @@ func ComposeHasMount(composePath, source, target, mode string) bool {
 	if err != nil {
 		return false
 	}
+	mounts, err := ParseComposeAppVolumes(string(body))
+	if err != nil {
+		return false
+	}
 	want := GatewayVolumeMount{Source: source, Target: target, Mode: mode}
-	for _, m := range ParseComposeAppVolumes(string(body)) {
+	for _, m := range mounts {
 		if sameVolumeMount(m, want) {
 			return true
 		}
@@ -562,13 +789,20 @@ func SaveGatewayMountRegistry(home string, reg GatewayMountRegistry) error {
 // managed CLI mount under <home>/cache/bin/ai-specs/*/linux-*/ai-specs is
 // recorded version-independently via LegacyNeedsManagedCLI instead of pinning
 // a stale version in Legacy.
-func SeedLegacyComposeMounts(home string, reg *GatewayMountRegistry, baseMounts []GatewayVolumeMount) {
+func SeedLegacyComposeMounts(home string, reg *GatewayMountRegistry, baseMounts []GatewayVolumeMount) error {
 	composePath := filepath.Join(home, "metamcp", "docker-compose.yml")
 	body, err := os.ReadFile(composePath)
 	if err != nil {
-		return
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
 	}
-	for _, m := range ParseComposeAppVolumes(string(body)) {
+	mounts, err := ParseComposeAppVolumes(string(body))
+	if err != nil {
+		return fmt.Errorf("cannot migrate legacy volumes from %s: %w", composePath, err)
+	}
+	for _, m := range mounts {
 		if containsSameMount(baseMounts, m) {
 			continue
 		}
@@ -581,6 +815,7 @@ func SeedLegacyComposeMounts(home string, reg *GatewayMountRegistry, baseMounts 
 		}
 		reg.Legacy = append(reg.Legacy, m)
 	}
+	return nil
 }
 
 // GatewayRegistryNeedsManagedCLI reports whether any registered project (or
@@ -597,7 +832,11 @@ func GatewayRegistryNeedsManagedCLI(home string) bool {
 		if readErr != nil {
 			return false
 		}
-		for _, m := range ParseComposeAppVolumes(string(body)) {
+		mounts, parseErr := ParseComposeAppVolumes(string(body))
+		if parseErr != nil {
+			return false
+		}
+		for _, m := range mounts {
 			if isManagedCLIMount(home, m) {
 				return true
 			}
@@ -798,7 +1037,15 @@ func DiagnoseGatewayMounts(root, home, slug string) GatewayMountsDiagnosis {
 	)
 	if body, err := os.ReadFile(composePath); err == nil {
 		composeExists = true
-		composeMounts = ParseComposeAppVolumes(string(body))
+		var parseErr error
+		composeMounts, parseErr = ParseComposeAppVolumes(string(body))
+		if parseErr != nil {
+			return GatewayMountsDiagnosis{
+				Severity: "ERROR",
+				Message:  fmt.Sprintf("invalid volumes in %s: %v", composePath, parseErr),
+				Guidance: fmt.Sprintf("fix or remove the unsupported volume entries under services.app.volumes in %s and run ai-specs gateway up --recreate", composePath),
+			}
+		}
 	}
 
 	if composeExists {
@@ -816,7 +1063,13 @@ func DiagnoseGatewayMounts(root, home, slug string) GatewayMountsDiagnosis {
 	}
 
 	if !regExists && composeExists {
-		SeedLegacyComposeMounts(home, &reg, baseMounts)
+		if err := SeedLegacyComposeMounts(home, &reg, baseMounts); err != nil {
+			return GatewayMountsDiagnosis{
+				Severity: "ERROR",
+				Message:  err.Error(),
+				Guidance: fmt.Sprintf("fix or remove the unsupported volume entries under services.app.volumes in %s and run ai-specs gateway up --recreate", composePath),
+			}
+		}
 	}
 
 	if _, existingErr := CombineGatewayMounts(home, baseMounts, reg); existingErr != nil {
@@ -889,6 +1142,23 @@ func DiagnoseGatewayMounts(root, home, slug string) GatewayMountsDiagnosis {
 				Message: fmt.Sprintf(
 					"compose %s is missing %d configured mount(s), starting with %s:%s:%s",
 					composePath, len(missing), missing[0].Source, missing[0].Target, normalizeMountMode(missing[0].Mode),
+				),
+				Guidance: "run ai-specs gateway up --recreate",
+			}
+		}
+		var extra []GatewayVolumeMount
+		for _, cm := range composeMounts {
+			if containsSameMount(baseMounts, cm) || containsSameMount(combined, cm) {
+				continue
+			}
+			extra = append(extra, cm)
+		}
+		if len(extra) > 0 {
+			return GatewayMountsDiagnosis{
+				Severity: "WARN",
+				Message: fmt.Sprintf(
+					"compose %s has %d leftover mount(s) no longer configured, starting with %s:%s:%s",
+					composePath, len(extra), extra[0].Source, extra[0].Target, normalizeMountMode(extra[0].Mode),
 				),
 				Guidance: "run ai-specs gateway up --recreate",
 			}
