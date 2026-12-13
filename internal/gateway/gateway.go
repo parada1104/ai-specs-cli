@@ -7,7 +7,8 @@ package gateway
 // bootstrap is not reliable.
 //
 // The package never prints or returns a secret except as the value it writes into
-// ai-specs.env.
+// ai-specs.env or the global credentials store (the administrator values only;
+// the endpoint API key goes to ai-specs.env alone).
 
 import (
 	"context"
@@ -24,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"ai-specs.dev/ai-specs/internal/credentials"
 	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/upgrade"
@@ -70,6 +72,10 @@ type Result struct {
 	CreatedAPIKey bool
 	EnvPath       string
 	EnvWrote      bool
+	// StoredCredentials names the administrator variables this run stored in the
+	// global credentials store (names only); CredentialsDir is that store.
+	StoredCredentials []string
+	CredentialsDir    string
 }
 
 // Options carries the seams: the runner executes docker, the clock and timeout
@@ -191,7 +197,8 @@ func appURLSuffix(port string) string {
 
 // Up brings a local gateway to a working state: it installs and starts it when
 // nothing answers, creates the administrator and the endpoint key on a first
-// boot, and writes the variable values the recipe reads into ai-specs.env.
+// boot, stores the administrator values in the global credentials store, and
+// writes only the endpoint API key into ai-specs.env.
 func Up(ctx context.Context, root string, info Info, opts Options) (Result, error) {
 	if !info.Active {
 		return Result{}, fmt.Errorf(
@@ -279,6 +286,13 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	if password == "" {
 		password = generateSecret()
 	}
+	// Stored before the bootstrap: a failed first boot then retries with the same
+	// administrator values instead of losing the password it was created with.
+	stored, credDir, err := storeAdminCredentials(root, info, email, password)
+	result.StoredCredentials, result.CredentialsDir = stored, credDir
+	if err != nil {
+		return result, err
+	}
 	keyName := opts.KeyName
 	if keyName == "" {
 		keyName = apiKeyName
@@ -291,7 +305,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	result.CreatedAPIKey = bootstrap.CreatedKey
 	result.EndpointURL = endpointURL(info)
 
-	values := map[string]string{info.EmailEnv: email, info.PasswordEnv: password}
+	values := map[string]string{}
 	if info.AuthEnv == "" {
 		if opts.Out != nil {
 			fmt.Fprintf(opts.Out, "  ! the recipe declares no auth_env: the endpoint API key was created as %q but not written anywhere; declare auth_env to store its value\n", keyName)
@@ -305,6 +319,28 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	}
 	result.EnvPath, result.EnvWrote = path, wrote
 	return result, nil
+}
+
+// storeAdminCredentials keeps the administrator values the bootstrap uses in the
+// global credentials store, for each name that nothing resolves yet. A name that
+// already resolves (process env, ai-specs.env or the store) is neither overwritten
+// nor copied, so the store only ever gains values (S2/S4).
+func storeAdminCredentials(root string, info Info, email, password string) ([]string, string, error) {
+	dir := credentials.DefaultDir()
+	var stored []string
+	for _, item := range []struct{ name, value string }{{info.EmailEnv, email}, {info.PasswordEnv, password}} {
+		if item.name == "" || sync.GatewayEnvValue(root, item.name) != "" {
+			continue
+		}
+		if dir == "" {
+			return stored, dir, fmt.Errorf("mcp-gateway: no home directory for the ai-specs credentials store (set AI_SPECS_HOME)")
+		}
+		if err := (credentials.Store{Dir: dir}).Set(item.name, item.value); err != nil {
+			return stored, dir, fmt.Errorf("mcp-gateway: storing %s: %w", item.name, err)
+		}
+		stored = append(stored, item.name)
+	}
+	return stored, dir, nil
 }
 
 // effectiveImage is the image the compose runs: the configured one verbatim

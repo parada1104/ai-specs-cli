@@ -97,7 +97,7 @@ auth_env = "METAMCP_ENDPOINT_KEY"  # endpoint API key, value in ai-specs.env
 | `auth_env` | none | name of the variable holding the **endpoint** API key |
 | `runtime` | `container` | managed only: `local`, `container` or `remote` — where the gateway runs (see "Runtime and the server matrix") |
 | `image` | pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3` | managed only: optional override for the CLI-managed container image; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support; see "Running a locally built MetaMCP image") |
-| `admin_email_env` / `admin_password_env` | `METAMCP_ADMIN_EMAIL` / `METAMCP_ADMIN_PASSWORD` | names of the variables holding the administrator session credentials |
+| `admin_email_env` / `admin_password_env` | `METAMCP_ADMIN_EMAIL` / `METAMCP_ADMIN_PASSWORD` | names of the variables holding the administrator session credentials; the values live in the global `ai-specs credentials` store (a process or `ai-specs.env` value of the same name overrides it) |
 
 ### Runtime and the server matrix
 
@@ -142,8 +142,8 @@ unverified, or the vault directory does not exist.
    cookie-session only: an `sk_mt_...` key does **not** authenticate it).
 2. Reconciles each `[mcp.<name>]` as `<project>-<name>`: STDIO with command, args
    and env, HTTP with url and headers.
-3. Resolves every `${VAR}` in `env` to its **value** from `ai-specs.env` (falling
-   back to the process environment) and stores it in the gateway, so the MCP runs
+3. Resolves every `${VAR}` in `env` to its **value** (process environment, then
+   `ai-specs.env`, then the global credentials store) and stores it in the gateway, so the MCP runs
    inside the gateway with the right environment even when the agent UI loads no
    env. The values therefore live in the gateway's database — this is deliberate,
    and it is why the gateway should be one you control.
@@ -172,9 +172,12 @@ a MetaMCP the CLI manages itself: its own compose file under
 credentials kept in that 0600 file), no MetaMCP checkout to clone. It then waits
 until the gateway answers, creates the administrator through the MetaMCP API
 (`POST /api/auth/sign-up/email`; MetaMCP's own env bootstrap is unreliable),
-creates the endpoint API key, and writes the values into `ai-specs.env` — **only
-the keys the project does not already set**, and never into the manifest, a
-generated file or the terminal.
+creates the endpoint API key, stores the administrator email and password in the
+global `ai-specs credentials` store, and writes only the endpoint API key into
+`ai-specs.env` — **only the keys nothing already sets**, and never into the manifest,
+a generated file or the terminal. A stored or resolvable value is never overwritten.
+Existing projects whose secrets come from CI/CD environment variables are not
+migrated: the process environment still wins.
 
 - A gateway that already answers is left untouched: the command says so and exits 0 —
   unless `--recreate` is given. `--recreate` skips that early return, re-runs every
@@ -222,8 +225,9 @@ pull fails. Leave `image` empty to go back to the pinned image.
 
 ### Manual fallback
 
-If you run MetaMCP yourself, start it however you like and put the admin email,
-password and endpoint API key in `ai-specs.env` under the recipe's variable names.
+If you run MetaMCP yourself, start it however you like and put the endpoint API key in
+`ai-specs.env`, and the admin email and password in `ai-specs credentials set <NAME>`
+(or in the process environment or `ai-specs.env` under the recipe's variable names).
 `ai-specs gateway up` then reports the gateway as already running and does nothing
 (unless `--recreate` regenerates its compose sources and restarts it).
 
