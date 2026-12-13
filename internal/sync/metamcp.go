@@ -103,7 +103,7 @@ func (c *metamcpClient) signIn(email, password string) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		// The body may echo the attempt; never surface it.
-		return fmt.Errorf("mcp-gateway: sign-in to %s failed (status %d): check the administrator variables in ai-specs.env", c.base, resp.StatusCode)
+		return fmt.Errorf("mcp-gateway: sign-in to %s failed (status %d): check the administrator variables (ai-specs credentials, ai-specs.env or the environment)", c.base, resp.StatusCode)
 	}
 	for _, cookie := range resp.Cookies() {
 		c.cookie = cookie.Name + "=" + cookie.Value

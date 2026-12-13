@@ -66,6 +66,7 @@ const (
 	routeGates                              // native: the `gates` family remainder — usage/help/unknown (GO-20 U2e U-B)
 	routeGatesPremerge                      // native: `gates premerge`, port of lib/_internal/premerge_guardian.py (GO-20 U2e U-B)
 	routeGateway                            // native: the `gateway` family — guided MetaMCP install (metamcp-guided-install T3)
+	routeCredentials                        // native: the `credentials` family — global encrypted secret store (ROB-3)
 	routeTracker                            // native: the `tracker` family remainder — usage/help/unknown (GO-20 U2e U-C)
 	routeTrackerSlug                        // native: `tracker slug`, port of ledger_bridge.change_slug (GO-20 U2e U-C)
 	routeTrackerEvidence                    // native: `tracker evidence`, port of ledger_bridge.evidence_payload (GO-20 U2e U-C)
@@ -279,6 +280,9 @@ func Route(args []string) route {
 	if args[0] == "gateway" {
 		return route{kind: routeGateway}
 	}
+	if args[0] == "credentials" {
+		return route{kind: routeCredentials}
+	}
 	if args[0] == "tracker" {
 		if len(args) > 1 {
 			switch args[1] {
@@ -463,6 +467,9 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeGateway:
 		// args[0]=gateway: the family remainder sees the subcommand slot.
 		return runGatewayDispatch(args[1:], home, stdin, stdout, stderr)
+	case routeCredentials:
+		// args[0]=credentials: the family remainder sees the subcommand slot.
+		return runCredentialsDispatch(args[1:], stdin, stdout, stderr)
 	case routeGates:
 		// args[0]=gates: the family remainder sees the subcommand slot.
 		return runGatesDispatch(args[1:], stdout, stderr)

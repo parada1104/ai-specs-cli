@@ -1,0 +1,276 @@
+// Package credentials is the global encrypted secret store behind
+// `ai-specs credentials`: one flat set of environment-variable names and their
+// values per user, shared by every project (no per-project namespaces).
+//
+// Layout under Dir (0700): `key` holds 32 random bytes (0600) and `store.enc`
+// holds a versioned AES-256-GCM sealing of the JSON name→value map (0600). The
+// key lives beside the store, so the encryption protects against accidental
+// disclosure (backups, grep, a shared file), not against a local attacker that
+// can already read the user's files. Standard library only.
+package credentials
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+const (
+	keyFile   = "key"
+	storeFile = "store.enc"
+	keySize   = 32
+)
+
+// magic versions the store format; it is also the GCM additional data.
+var magic = []byte("AISCRED1")
+
+var nameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// ValidName reports whether name is a usable environment-variable name.
+func ValidName(name string) bool { return nameRe.MatchString(name) }
+
+// DefaultDir is `$AI_SPECS_HOME/credentials`, or `~/.ai-specs/credentials`
+// when AI_SPECS_HOME is unset, so every caller (the CLI verb, sync, doctor)
+// reads the same store regardless of where the binary was launched from.
+func DefaultDir() string {
+	if home := strings.TrimSpace(os.Getenv("AI_SPECS_HOME")); home != "" {
+		return filepath.Join(home, "credentials")
+	}
+	userHome, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(userHome, ".ai-specs", "credentials")
+}
+
+// Lookup returns the trimmed value of name from the default store, or "" when
+// the store is absent, unreadable or lacks the name. It never writes.
+func Lookup(name string) string {
+	dir := DefaultDir()
+	if dir == "" || name == "" {
+		return ""
+	}
+	values, err := Store{Dir: dir}.Values()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(values[name])
+}
+
+// Store is one credentials directory.
+type Store struct{ Dir string }
+
+// Status is the store's state for reporting; it never carries values.
+type Status struct {
+	Dir        string
+	Exists     bool
+	Count      int
+	Names      []string
+	LoosePerms []string
+	Err        error
+}
+
+// Values decrypts the store. A missing store reads as empty and creates nothing.
+func (s Store) Values() (map[string]string, error) {
+	raw, err := os.ReadFile(filepath.Join(s.Dir, storeFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	key, err := os.ReadFile(filepath.Join(s.Dir, keyFile))
+	if err != nil {
+		return nil, fmt.Errorf("credentials: the store exists but its key is unreadable: %w", err)
+	}
+	return open(key, raw)
+}
+
+// Set stores name=value. It refuses invalid names, empty values, and a store
+// it cannot decrypt (it never mints a new key over existing data).
+func (s Store) Set(name, value string) error {
+	if !ValidName(name) {
+		return fmt.Errorf("credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)", name)
+	}
+	if value == "" {
+		return fmt.Errorf("credentials: empty value for %s (use unset to remove it)", name)
+	}
+	values, err := s.Values()
+	if err != nil {
+		return err
+	}
+	values[name] = value
+	return s.save(values)
+}
+
+// Unset removes name and reports whether it was present.
+func (s Store) Unset(name string) (bool, error) {
+	if !ValidName(name) {
+		return false, fmt.Errorf("credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)", name)
+	}
+	values, err := s.Values()
+	if err != nil {
+		return false, err
+	}
+	if _, ok := values[name]; !ok {
+		return false, nil
+	}
+	delete(values, name)
+	return true, s.save(values)
+}
+
+// Status inspects the store without writing.
+func (s Store) Status() Status {
+	st := Status{Dir: s.Dir}
+	if _, err := os.Stat(filepath.Join(s.Dir, storeFile)); err == nil {
+		st.Exists = true
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		st.Exists, st.Err = true, err
+		return st
+	}
+	if !st.Exists {
+		return st
+	}
+	for path, want := range map[string]os.FileMode{
+		s.Dir: 0o700, filepath.Join(s.Dir, keyFile): 0o600, filepath.Join(s.Dir, storeFile): 0o600,
+	} {
+		if info, err := os.Stat(path); err == nil && info.Mode().Perm()&^want != 0 {
+			st.LoosePerms = append(st.LoosePerms, path)
+		}
+	}
+	sort.Strings(st.LoosePerms)
+	values, err := s.Values()
+	if err != nil {
+		st.Err = err
+		return st
+	}
+	for name := range values {
+		st.Names = append(st.Names, name)
+	}
+	sort.Strings(st.Names)
+	st.Count = len(st.Names)
+	return st
+}
+
+func (s Store) save(values map[string]string) error {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(s.Dir, 0o700); err != nil {
+		return err
+	}
+	key, err := s.ensureKey()
+	if err != nil {
+		return err
+	}
+	plain, err := json.Marshal(values)
+	if err != nil {
+		return err
+	}
+	sealed, err := seal(key, plain)
+	if err != nil {
+		return err
+	}
+	// shortcut: last writer wins between concurrent `credentials set` runs; add a lock if that becomes real.
+	return writeAtomic(filepath.Join(s.Dir, storeFile), sealed)
+}
+
+func (s Store) ensureKey() ([]byte, error) {
+	path := filepath.Join(s.Dir, keyFile)
+	key, err := os.ReadFile(path)
+	if err == nil {
+		if len(key) != keySize {
+			return nil, fmt.Errorf("credentials: %s is not a %d-byte key", path, keySize)
+		}
+		return key, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(s.Dir, storeFile)); err == nil {
+		return nil, fmt.Errorf("credentials: %s is missing but the store exists; refusing to replace the key", path)
+	}
+	key = make([]byte, keySize)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	return key, writeAtomic(path, key)
+}
+
+func seal(key, plain []byte) ([]byte, error) {
+	aead, err := newAEAD(key)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	out := append(append([]byte{}, magic...), nonce...)
+	return aead.Seal(out, nonce, plain, magic), nil
+}
+
+func open(key, raw []byte) (map[string]string, error) {
+	aead, err := newAEAD(key)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.HasPrefix(raw, magic) || len(raw) < len(magic)+aead.NonceSize() {
+		return nil, errors.New("credentials: store.enc has an unknown format")
+	}
+	body := raw[len(magic):]
+	plain, err := aead.Open(nil, body[:aead.NonceSize()], body[aead.NonceSize():], magic)
+	if err != nil {
+		return nil, errors.New("credentials: store.enc cannot be decrypted (damaged or wrong key)")
+	}
+	values := map[string]string{}
+	if err := json.Unmarshal(plain, &values); err != nil {
+		return nil, fmt.Errorf("credentials: decrypted store is not valid: %w", err)
+	}
+	return values, nil
+}
+
+func newAEAD(key []byte) (cipher.AEAD, error) {
+	if len(key) != keySize {
+		return nil, fmt.Errorf("credentials: key must be %d bytes", keySize)
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+func writeAtomic(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
