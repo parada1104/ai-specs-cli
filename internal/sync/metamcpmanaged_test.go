@@ -532,6 +532,169 @@ X-Missing-Again = 'prefix-${MISSING_HTTP_VAR}'
 	}
 }
 
+func TestGatewayManagedInterpolatesHTTPURLSlashNormalization(t *testing.T) {
+	cases := []struct {
+		name        string
+		template    string
+		env         map[string]string
+		wantURL     string
+		wantWarning string
+	}{
+		{
+			name:     "single trailing slash on base URL",
+			template: "${OPENPROJECT_BASE_URL}/mcp",
+			env:      map[string]string{"OPENPROJECT_BASE_URL": "https://jinna.nnodes.com/"},
+			wantURL:  "https://jinna.nnodes.com/mcp",
+		},
+		{
+			name:     "multiple trailing slashes on base URL",
+			template: "${OPENPROJECT_BASE_URL}/mcp",
+			env:      map[string]string{"OPENPROJECT_BASE_URL": "https://jinna.nnodes.com///"},
+			wantURL:  "https://jinna.nnodes.com/mcp",
+		},
+		{
+			name:     "subpath with trailing slash",
+			template: "${OPENPROJECT_BASE_URL}/mcp",
+			env:      map[string]string{"OPENPROJECT_BASE_URL": "https://jinna.nnodes.com/openproject/"},
+			wantURL:  "https://jinna.nnodes.com/openproject/mcp",
+		},
+		{
+			name:     "without trailing slash unchanged",
+			template: "${OPENPROJECT_BASE_URL}/mcp",
+			env:      map[string]string{"OPENPROJECT_BASE_URL": "https://jinna.nnodes.com"},
+			wantURL:  "https://jinna.nnodes.com/mcp",
+		},
+		{
+			name:     "query string with embedded URL preserved intact",
+			template: "${OPENPROJECT_BASE_URL}/mcp?next=https://other.example/cb",
+			env:      map[string]string{"OPENPROJECT_BASE_URL": "https://jinna.nnodes.com/"},
+			wantURL:  "https://jinna.nnodes.com/mcp?next=https://other.example/cb",
+		},
+		{
+			name:     "segment variable with leading slash",
+			template: "https://jinna.nnodes.com/${MCP_PATH}",
+			env:      map[string]string{"MCP_PATH": "/mcp"},
+			wantURL:  "https://jinna.nnodes.com/mcp",
+		},
+		{
+			name:     "bare variable syntax with trailing slash",
+			template: "$OPENPROJECT_BASE_URL/mcp",
+			env:      map[string]string{"OPENPROJECT_BASE_URL": "https://jinna.nnodes.com/"},
+			wantURL:  "https://jinna.nnodes.com/mcp",
+		},
+		{
+			name:     "scheme-only variable not corrupted",
+			template: "${SCHEME}/mcp",
+			env:      map[string]string{"SCHEME": "https://"},
+			wantURL:  "https:///mcp",
+		},
+		{
+			name:     "double slash after scheme not treated as segment slash",
+			template: "https://${HOST_PART}/mcp",
+			env:      map[string]string{"HOST_PART": "/weird-host/"},
+			wantURL:  "https:///weird-host/mcp",
+		},
+		{
+			name:        "missing variable preserves placeholder and warns once",
+			template:    "${OPENPROJECT_BASE_URL}/mcp",
+			env:         map[string]string{"OPENPROJECT_BASE_URL": ""},
+			wantURL:     "${OPENPROJECT_BASE_URL}/mcp",
+			wantWarning: "OPENPROJECT_BASE_URL",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := newFakeMetaMCP(t)
+			managedEnv(t)
+			t.Setenv("OPENPROJECT_BASE_URL", "")
+			t.Setenv("MCP_PATH", "")
+			t.Setenv("SCHEME", "")
+			t.Setenv("HOST_PART", "")
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+
+			mcp := "\n[mcp.svc]\ntype = 'http'\nurl = '" + tc.template + "'\n" +
+				"\n[mcp.svc.headers]\nX-Raw-Base = '${OPENPROJECT_BASE_URL}/raw'\n"
+			root := t.TempDir()
+			writeManaged(t, root, fake, "", mcp)
+			_, _, errOut := mustManaged(t, root, fake)
+
+			srv := fake.server("my-app-svc")
+			if srv == nil {
+				t.Fatalf("my-app-svc not registered")
+			}
+			if srv["url"] != tc.wantURL {
+				t.Fatalf("url = %q, want %q", srv["url"], tc.wantURL)
+			}
+			if tc.wantWarning != "" {
+				if strings.Count(errOut, tc.wantWarning) != 1 {
+					t.Fatalf("stderr = %q, want exactly one warning for %s", errOut, tc.wantWarning)
+				}
+			}
+			// Headers must still use gatewayInterpolateString without slash trimming.
+			if base := tc.env["OPENPROJECT_BASE_URL"]; base != "" {
+				headers, _ := srv["headers"].(map[string]any)
+				if got := headers["X-Raw-Base"]; got != base+"/raw" {
+					t.Fatalf("header X-Raw-Base = %q, want %q (headers must not trim slashes)", got, base+"/raw")
+				}
+			}
+		})
+	}
+}
+
+func TestGatewayManagedRedactsTrimmedURLSecretOnRejection(t *testing.T) {
+	managedEnv(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/auth/sign-in/email":
+			http.SetCookie(w, &http.Cookie{Name: "better-auth.session_token", Value: "tok", Path: "/"})
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"user":{"email":"admin@example.test"}}`))
+		case strings.HasSuffix(r.URL.Path, "frontend.mcpServers.list"):
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"result":{"data":{"success":true,"data":[]}}}`))
+		case strings.HasSuffix(r.URL.Path, "frontend.mcpServers.create"):
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			rawURL, _ := body["url"].(string)
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": map[string]any{"message": "rejected url: " + rawURL},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	t.Setenv("OPENPROJECT_BASE_URL", "https://user:url-secret-tok@jinna.nnodes.com/")
+	root := t.TempDir()
+	path := filepath.Join(root, "ai-specs", "ai-specs.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifestText := "[project]\nname = 'My App'\n" +
+		"\n[mcp.jinna_remote]\ntype = 'http'\nurl = '${OPENPROJECT_BASE_URL}/mcp'\n" +
+		"\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = '" +
+		srv.URL + "'\nauth_env = 'GW_KEY'\n"
+	if err := os.WriteFile(path, []byte(manifestText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, out, errOut, err := runManaged(t, root, nil)
+	if err == nil {
+		t.Fatalf("expected createServer refusal error")
+	}
+	combined := err.Error() + out + errOut
+	if strings.Contains(combined, "url-secret-tok") {
+		t.Fatalf("rejected MetaMCP response leaked trimmed URL secret: %s", combined)
+	}
+	if !strings.Contains(err.Error(), "[REDACTED]") {
+		t.Fatalf("error = %q, want [REDACTED] placeholder", err.Error())
+	}
+}
+
 func TestGatewayManagedRedactsEchoedCredentialsOnRejection(t *testing.T) {
 	managedEnv(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

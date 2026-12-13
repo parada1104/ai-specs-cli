@@ -312,3 +312,79 @@ auth_env = 'GW_KEY'
 		}
 	})
 }
+
+func TestJinnaRecipeManagedTrailingSlashNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		mode       string
+		withBinary bool
+	}{
+		{mode: "remote", withBinary: false},
+		{mode: "both", withBinary: true},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			fake := newFakeMetaMCP(t)
+			managedEnv(t)
+			home := jinnaFakeHome(t, tc.withBinary)
+			t.Setenv("OPENPROJECT_BASE_URL", "https://jinna.nnodes.com/")
+			t.Setenv("OPENPROJECT_API_TOKEN", "op-secret-tok")
+			t.Setenv("OPENPROJECT_AUTH", "")
+
+			root := t.TempDir()
+			tomlPath := filepath.Join(root, "ai-specs", "ai-specs.toml")
+			if err := os.MkdirAll(filepath.Dir(tomlPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			manifest := `[project]
+name = 'Jinna App'
+
+[recipes.jinna-mcp-recipe]
+enabled = true
+
+[recipes.jinna-mcp-recipe.config]
+mode = '` + tc.mode + `'
+
+[recipes.mcp-gateway]
+enabled = true
+
+[recipes.mcp-gateway.config]
+mode = 'managed'
+provider = 'metamcp'
+runtime = 'local'
+url = '` + fake.srv.URL + `'
+auth_env = 'GW_KEY'
+`
+			if err := os.WriteFile(tomlPath, []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			outPath := filepath.Join(t.TempDir(), "recipe-mcp.json")
+			var stdout, stderr bytes.Buffer
+			_, err := MaterializeRecipes(MaterializeRequest{
+				ProjectRoot:  root,
+				AISpecsHome:  home,
+				RecipeMCPOut: &outPath,
+				Stdout:       &stdout,
+				Stderr:       &stderr,
+			})
+			if err != nil {
+				t.Fatalf("materialize failed: %v\nstderr: %s", err, stderr.String())
+			}
+			remoteSrv := fake.server("jinna-app-jinna-remote")
+			if remoteSrv == nil || remoteSrv["type"] != "STREAMABLE_HTTP" {
+				t.Fatalf("remote server = %v", remoteSrv)
+			}
+			if remoteSrv["url"] != "https://jinna.nnodes.com/mcp" {
+				t.Fatalf("remote url = %q, want https://jinna.nnodes.com/mcp", remoteSrv["url"])
+			}
+			if tc.mode == "both" {
+				localSrv := fake.server("jinna-app-jinna")
+				if localSrv == nil || localSrv["type"] != "STDIO" {
+					t.Fatalf("local server = %v", localSrv)
+				}
+				localEnv, _ := localSrv["env"].(map[string]any)
+				if localEnv["OPENPROJECT_BASE_URL"] != "https://jinna.nnodes.com/" {
+					t.Fatalf("stdio env OPENPROJECT_BASE_URL = %q, want original value preserved", localEnv["OPENPROJECT_BASE_URL"])
+				}
+			}
+		})
+	}
+}

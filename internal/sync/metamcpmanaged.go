@@ -324,7 +324,7 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 		if url != "" && (command == "" || mcpIsHTTPType(gatewayObjString(cfg, "type"))) {
 			var secrets []string
 			server.Type = metamcpServerHTTP
-			server.URL = gatewayInterpolateString(url, "url", root, stderr, warned, &secrets)
+			server.URL = gatewayInterpolateURL(url, "url", root, stderr, warned, &secrets)
 			server.Headers = gatewayResolvedHeaders(gatewayObjValue(cfg, "headers"), root, stderr, warned, &secrets)
 			server.secrets = secrets
 			out = append(out, server)
@@ -363,6 +363,56 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 		out = append(out, server)
 	}
 	return out, held
+}
+
+// gatewayInterpolateURL expands ${VAR}/$VAR references in an HTTP server URL
+// and trims duplicate slash boundaries where a resolved value meets a literal
+// "/" in the template, without altering scheme separators ("://"), query
+// strings, fragments, or literal URLs without variables.
+func gatewayInterpolateURL(value, label, root string, stderr io.Writer, warned map[string]bool, secrets *[]string) string {
+	matches := gatewayVarRefRe.FindAllStringSubmatchIndex(value, -1)
+	if len(matches) == 0 {
+		return value
+	}
+	var b strings.Builder
+	cursor := 0
+	for _, idx := range matches {
+		start, end := idx[0], idx[1]
+		b.WriteString(value[cursor:start])
+		varName := ""
+		if idx[2] >= 0 {
+			varName = value[idx[2]:idx[3]]
+		} else if idx[4] >= 0 {
+			varName = value[idx[4]:idx[5]]
+		}
+		if resolved := gatewayEnvValue(root, varName); resolved != "" {
+			normalized := resolved
+			if end < len(value) && value[end] == '/' {
+				if trimmed := strings.TrimRight(normalized, "/"); !strings.HasSuffix(trimmed, ":") {
+					normalized = trimmed
+				}
+			}
+			if start > 0 && value[start-1] == '/' && !strings.HasSuffix(value[:start], "://") {
+				normalized = strings.TrimLeft(normalized, "/")
+			}
+			if secrets != nil {
+				*secrets = append(*secrets, resolved)
+				if normalized != resolved && normalized != "" {
+					*secrets = append(*secrets, normalized)
+				}
+			}
+			b.WriteString(normalized)
+		} else {
+			if !warned[varName] {
+				warned[varName] = true
+				warnf(stderr, "mcp-gateway: %s references %s, which is neither in ai-specs.env nor in the environment; the gateway keeps the literal placeholder", label, varName)
+			}
+			b.WriteString(value[start:end])
+		}
+		cursor = end
+	}
+	b.WriteString(value[cursor:])
+	return b.String()
 }
 
 // gatewayInterpolateString expands whole-value and embedded ${VAR}/$VAR
