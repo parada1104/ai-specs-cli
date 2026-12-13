@@ -2,8 +2,10 @@ package credentials
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -220,5 +222,189 @@ func TestConcurrentFirstWritersShareOneKey(t *testing.T) {
 		if _, err := s.Values(); err != nil {
 			t.Fatalf("round %d: store unreadable after concurrent first writes: %v", round, err)
 		}
+	}
+}
+
+// Follow-up 1: Set/Unset are serialized, so concurrent writers never lose a key.
+func TestStoreConcurrentSetPreservesAllKeys(t *testing.T) {
+	for _, preexisting := range []bool{false, true} {
+		s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+		if preexisting {
+			if err := s.Set("SEED", "v"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var wg sync.WaitGroup
+		errs := make(chan error, 8)
+		for i := 0; i < 8; i++ {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				errs <- s.Set(fmt.Sprintf("K%d", i), fmt.Sprintf("v%d", i))
+			}(i)
+		}
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("preexisting=%v: Set: %v", preexisting, err)
+			}
+		}
+		values, err := s.Values()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 8; i++ {
+			if got := values[fmt.Sprintf("K%d", i)]; got != fmt.Sprintf("v%d", i) {
+				t.Fatalf("preexisting=%v: K%d = %q; values = %v", preexisting, i, got, values)
+			}
+		}
+	}
+}
+
+// TestHelperProcessSet is the child of TestStoreMultiProcessSetPreservesAllKeys.
+func TestHelperProcessSet(t *testing.T) {
+	if os.Getenv("AI_SPECS_CREDENTIALS_HELPER") != "1" {
+		t.Skip("helper process only")
+	}
+	s := Store{Dir: os.Getenv("AI_SPECS_CREDENTIALS_HELPER_DIR")}
+	name := os.Getenv("AI_SPECS_CREDENTIALS_HELPER_NAME")
+	if err := s.Set(name, "value-"+name); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func TestStoreMultiProcessSetPreservesAllKeys(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "credentials")
+	const n = 8
+	cmds := make([]*exec.Cmd, n)
+	outs := make([]*bytes.Buffer, n)
+	for i := range cmds {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcessSet$", "-test.count=1")
+		cmd.Env = append(os.Environ(), "AI_SPECS_CREDENTIALS_HELPER=1",
+			"AI_SPECS_CREDENTIALS_HELPER_DIR="+dir, fmt.Sprintf("AI_SPECS_CREDENTIALS_HELPER_NAME=P%d", i))
+		outs[i] = &bytes.Buffer{}
+		cmd.Stdout, cmd.Stderr = outs[i], outs[i]
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		cmds[i] = cmd
+	}
+	for i, cmd := range cmds {
+		if err := cmd.Wait(); err != nil {
+			t.Fatalf("helper %d: %v\n%s", i, err, outs[i])
+		}
+	}
+	values, err := (Store{Dir: dir}).Values()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < n; i++ {
+		name := fmt.Sprintf("P%d", i)
+		if values[name] != "value-"+name {
+			t.Fatalf("%s lost across processes; values = %v", name, values)
+		}
+	}
+}
+
+func TestLockFileStaysOutOfStatus(t *testing.T) {
+	s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+	if err := s.Set("A", "1"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(s.Dir, lockFile))
+	if err != nil {
+		t.Fatalf("lock file: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Fatalf("lock file mode = %o, want 600", got)
+	}
+	if err := os.Chmod(filepath.Join(s.Dir, lockFile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := s.Status()
+	if st.Err != nil || st.Count != 1 || len(st.LoosePerms) != 0 || len(st.Names) != 1 || st.Names[0] != "A" {
+		t.Fatalf("status = %+v; the lock file must not count", st)
+	}
+	// A no-op unset on an absent store creates nothing.
+	absent := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+	if removed, err := absent.Unset("A"); err != nil || removed {
+		t.Fatalf("unset on absent store = %v, %v", removed, err)
+	}
+	if _, err := os.Stat(absent.Dir); !os.IsNotExist(err) {
+		t.Fatal("a no-op unset created the store directory")
+	}
+}
+
+// Follow-up 2 (R4-001): without hard links, the key is created exclusively in place.
+func TestEnsureKeyFallsBackWhenLinkUnsupported(t *testing.T) {
+	restore := func(link func(string, string) error, write func(*os.File, []byte) error) func() {
+		oldLink, oldWrite := linkFile, writeKeyData
+		linkFile, writeKeyData = link, write
+		return func() { linkFile, writeKeyData = oldLink, oldWrite }
+	}
+	unsupported := func(string, string) error { return &os.LinkError{Op: "link", Err: errors.ErrUnsupported} }
+
+	t.Run("creates the key 0600", func(t *testing.T) {
+		defer restore(unsupported, writeKeyData)()
+		s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+		if err := s.Set("A", "1"); err != nil {
+			t.Fatalf("Set without hard links: %v", err)
+		}
+		info, err := os.Stat(filepath.Join(s.Dir, keyFile))
+		if err != nil || info.Mode().Perm() != 0o600 || info.Size() != keySize {
+			t.Fatalf("key = %v, %v", info, err)
+		}
+		if v, err := s.Values(); err != nil || v["A"] != "1" {
+			t.Fatalf("values = %v, %v", v, err)
+		}
+		assertNoTemp(t, s.Dir)
+	})
+
+	t.Run("adopts a key that appeared meanwhile", func(t *testing.T) {
+		winner := bytes.Repeat([]byte{7}, keySize)
+		raced := func(_ string, path string) error {
+			if err := os.WriteFile(path, winner, 0o600); err != nil {
+				return err
+			}
+			return &os.LinkError{Op: "link", Err: errors.ErrUnsupported}
+		}
+		defer restore(raced, writeKeyData)()
+		s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+		if err := s.Set("A", "1"); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(filepath.Join(s.Dir, keyFile))
+		if !bytes.Equal(got, winner) {
+			t.Fatal("the fallback replaced the key another writer created")
+		}
+		if v, err := s.Values(); err != nil || v["A"] != "1" {
+			t.Fatalf("store not sealed with the adopted key: %v, %v", v, err)
+		}
+	})
+
+	t.Run("removes a partial key when the write fails", func(t *testing.T) {
+		failing := func(*os.File, []byte) error { return errors.New("disk full") }
+		defer restore(unsupported, failing)()
+		s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+		if err := s.Set("A", "1"); err == nil {
+			t.Fatal("Set succeeded although the key write failed")
+		}
+		if _, err := os.Stat(filepath.Join(s.Dir, keyFile)); !os.IsNotExist(err) {
+			t.Fatalf("partial key left behind: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(s.Dir, storeFile)); !os.IsNotExist(err) {
+			t.Fatal("store written without a key")
+		}
+		assertNoTemp(t, s.Dir)
+	})
+}
+
+func assertNoTemp(t *testing.T, dir string) {
+	t.Helper()
+	matches, _ := filepath.Glob(filepath.Join(dir, ".tmp-*"))
+	if len(matches) != 0 {
+		t.Fatalf("temp files left behind: %v", matches)
 	}
 }

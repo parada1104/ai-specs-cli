@@ -23,6 +23,7 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
 | T3 | S3 | Doctor `credentials` row: path, count, perms, damage — never values | worker | 933794aa |
 | T4 | S4 | mcp-gateway: prompt admin email/password at recipe add, store in credentials; `gateway up` writes only the API key to ai-specs.env; docs | worker | 38c33093 |
 | T5 | S1-S5 | Isolated E2E QA in `mktemp -d`, `./tests/validate.sh`, `ai-specs gates premerge`, assess/review/verify | inline | 4b46b1c3 |
+| T6 | S1 | Cody follow-up: serialize `Set`/`Unset` (flock + in-process mutex), close R4-001 with an O_EXCL fallback | inline | "fix(credentials): serialize store writes…" |
 
 ## Log
 
@@ -65,3 +66,19 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
   `os.Link` key publish fails cleanly on filesystems without hard links (FAT/exFAT, some FUSE/SMB) — later work.
   Independent re-verify: S1-S5 PASS, no blockers. Delivery (push/PR/merge) waits for Cody's review and Robert's
   explicit authorization.
+- **L9.** Cody's pre-PR follow-up (`/Users/robert/proyectos/nnodes/ai-specs-cli/.git/encargos/rob-3-followup.md`),
+  verbatim scope: "1. Serializar `Store.Set` y `Store.Unset` entre goroutines y procesos" (remove the `last writer wins`
+  shortcut; `lock_unix.go`/`lock_other.go` mirroring `internal/gateway/mountslock_*.go`; `<dir>/.credentials.lock`
+  0600 in a 0700 dir; lock before `Values()` until after `save`; the lock file must not affect `Status()`);
+  "2. Cerrar `R4-001` en `ensureKey`" (keep `os.Link`; on `fs.ErrExist` adopt the winner; on any other error fall back
+  to `os.OpenFile(O_WRONLY|O_CREATE|O_EXCL, 0o600)` + Write + Sync + Close, removing a partial file, retrying on
+  `fs.ErrExist`); "3. TDD y cierre local" (named tests, `go test -race`, `validate.sh`, premerge, SHA256SUMS, one
+  atomic commit, no push/PR/merge).
+- **L10.** T6: RED observed for `TestStoreConcurrentSetPreservesAllKeys` (only K7 survived),
+  `TestStoreMultiProcessSetPreservesAllKeys` (8 helper processes, only P2 survived), `TestLockFileStaysOutOfStatus`
+  (no lock file), `TestEnsureKeyFallsBackWhenLinkUnsupported` (link unsupported → Set failed). GREEN under `-race`.
+  `Unset` reads first and only locks when the name exists, so a no-op unset creates nothing. `go.mod`/`go.sum`
+  unchanged; `GOOS=windows go vet ./internal/credentials/` clean.
+- **L11.** T6 checks: `go test -race -count=1 ./internal/credentials/... ./internal/doctor/... ./internal/gateway/...` OK;
+  `./tests/validate.sh` 3/3 OK; `bin/SHA256SUMS` regenerated with go1.24.13; `ai-specs gates premerge --root .
+  --base origin/development` → OK. Commit recorded in T6 row.

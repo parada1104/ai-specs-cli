@@ -28,7 +28,20 @@ import (
 const (
 	keyFile   = "key"
 	storeFile = "store.enc"
+	lockFile  = ".credentials.lock"
 	keySize   = 32
+)
+
+// Seams for tests: linkFile publishes the key exclusively; writeKeyData fills
+// the key file on the no-hard-link fallback.
+var (
+	linkFile     = os.Link
+	writeKeyData = func(f *os.File, data []byte) error {
+		if _, err := f.Write(data); err != nil {
+			return err
+		}
+		return f.Sync()
+	}
 )
 
 // magic versions the store format; it is also the GCM additional data.
@@ -105,6 +118,11 @@ func (s Store) Set(name, value string) error {
 	if strings.TrimSpace(value) == "" {
 		return fmt.Errorf("credentials: empty value for %s (use unset to remove it)", name)
 	}
+	unlock, err := acquireLock(s.Dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	values, err := s.Values()
 	if err != nil {
 		return err
@@ -118,6 +136,17 @@ func (s Store) Unset(name string) (bool, error) {
 	if !ValidName(name) {
 		return false, fmt.Errorf("credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)", name)
 	}
+	// An absent name needs no write, so a no-op unset creates nothing.
+	if values, err := s.Values(); err != nil {
+		return false, err
+	} else if _, ok := values[name]; !ok {
+		return false, nil
+	}
+	unlock, err := acquireLock(s.Dir)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	values, err := s.Values()
 	if err != nil {
 		return false, err
@@ -162,11 +191,9 @@ func (s Store) Status() Status {
 	return st
 }
 
+// save seals values into store.enc; callers hold the store lock.
 func (s Store) save(values map[string]string) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return err
-	}
-	if err := os.Chmod(s.Dir, 0o700); err != nil {
+	if err := ensureDir(s.Dir); err != nil {
 		return err
 	}
 	key, err := s.ensureKey()
@@ -181,7 +208,6 @@ func (s Store) save(values map[string]string) error {
 	if err != nil {
 		return err
 	}
-	// shortcut: last writer wins between concurrent `credentials set` runs; add a lock if that becomes real.
 	return writeAtomic(filepath.Join(s.Dir, storeFile), sealed)
 }
 
@@ -205,13 +231,45 @@ func (s Store) ensureKey() ([]byte, error) {
 		return nil, err
 	}
 	// Publish the key exclusively: a concurrent first writer that loses the race
-	// adopts the winner's key instead of sealing the store with its own.
-	if err := writeExclusive(path, key); errors.Is(err, fs.ErrExist) {
+	// adopts the winner's key instead of sealing the store with its own. A
+	// filesystem without hard links (FAT/exFAT, some FUSE/SMB) falls back to an
+	// O_EXCL create in place (R4-001).
+	err = writeExclusive(path, key)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		err = createExclusive(path, key)
+	}
+	if errors.Is(err, fs.ErrExist) {
 		return s.ensureKey()
-	} else if err != nil {
+	}
+	if err != nil {
 		return nil, err
 	}
 	return key, nil
+}
+
+// createExclusive creates path with O_EXCL (0600) and removes it again when the
+// write or sync fails, so no partial key is ever left behind.
+func createExclusive(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	err = writeKeyData(f, data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+		return err
+	}
+	return nil
+}
+
+func ensureDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o700)
 }
 
 func seal(key, plain []byte) ([]byte, error) {
@@ -266,7 +324,7 @@ func writeExclusive(path string, data []byte) error {
 		return err
 	}
 	defer os.Remove(tmp)
-	return os.Link(tmp, path)
+	return linkFile(tmp, path)
 }
 
 func writeAtomic(path string, data []byte) error {
