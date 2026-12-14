@@ -724,6 +724,28 @@ func mergeCommitInCandidates(repoRoot, oid string, candidates []string) bool {
 	return false
 }
 
+// deliveryMergedCleanup proves a branch merged from its delivery record (S8): the
+// record's merged_sha is in a base candidate and its approved_head_sha is exactly the tip
+// being removed. A missing record, a moved tip, or a merged_sha outside base proves
+// nothing, and an unreadable ledger proves nothing. It reads the ledger and local git
+// only: no provider CLI and no network.
+func deliveryMergedCleanup(repoRoot, branch, sha string, candidates []string) bool {
+	common := RealPath(gitCommon(repoRoot))
+	if common == "" || branch == "" || sha == "" {
+		return false
+	}
+	record, ok, err := ledger.ReadDelivery(ledger.LedgerAt(common), branch)
+	if err != nil || !ok || record.MergedSHA == "" || record.ApprovedHeadSHA != sha {
+		return false
+	}
+	for _, candidate := range candidates {
+		if candidateHasMergedTipCleanup(repoRoot, record.MergedSHA, candidate) {
+			return true
+		}
+	}
+	return false
+}
+
 // mergeEvidenceWorktreeObservation fills the merge fields of a normalized
 // observation. It short-circuits before provider acquisition whenever the port
 // can already decide, so a detached or dirty candidate — and a locally-proven
@@ -741,6 +763,12 @@ func mergeEvidenceWorktreeObservation(repoRoot, branch, sha string, candidates [
 	}
 	obs.LocalMerged = isMergedWithCandidates(repoRoot, sha, candidates)
 	if obs.LocalMerged {
+		return obs
+	}
+	// The delivery record is provider-neutral evidence and needs no network, so it is
+	// read before any provider acquisition below (S8).
+	obs.DeliveryMerged = deliveryMergedCleanup(repoRoot, branch, sha, candidates)
+	if obs.DeliveryMerged {
 		return obs
 	}
 	// Every returned commit is already bound to this candidate's tip, so the

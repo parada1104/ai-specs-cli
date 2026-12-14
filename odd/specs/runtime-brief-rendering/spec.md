@@ -52,7 +52,7 @@ The brief renderer MUST accept a `--resolved-config <path>` input
 renderer MUST read `bindings`, `recipes` and `enabled` from it and emit: the project name
 (`[project].name`), the enabled runtimes (`[agents].enabled`), the integration branch (the
 bound `worktree-isolation` recipe's `integration_branch`, else `worktree-flow`'s, else
-`git-pr-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
+`vcs-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
 is enabled), the vault scope (the bound `canonical-store` recipe's `vault_scope`), the
 tracker board id (the bound `tracker` recipe's `board_id`), the test command (the bound
 `test-runner` recipe's `test_command`, else `tdd-flow`'s), the VCS provider bullet, and the
@@ -116,19 +116,20 @@ bound recipe has no `board_id`.
 ### Requirement: VCS provider bullet uses binding recipe id
 
 The Runtime Flow VCS supplemental bullet MUST be emitted from the bound `vcs-pr-flow`
-recipe id using a fixed id→label map. It MUST NOT read `provider` from
-`recipes[<bound-id>].config`.
+recipe id. Only the `vcs-flow` recipe carries a provider: its label is derived from
+`recipes.vcs-flow.config.provider` (`github` → GitHub and `gh`, `gitlab` → GitLab and
+`glab`, `bitbucket` → Bitbucket and `bb`), with `github` as the declared default. Any
+other bound id renders the generic label.
 
-#### Scenario: Recipe id drives provider label
-- GIVEN `resolved-config` has `bindings.vcs-pr-flow = "git-pr-flow"`
-- AND `recipes.git-pr-flow.config` contains only `base_branch`
+#### Scenario: Provider drives the label
+- GIVEN `resolved-config` has `bindings.vcs-pr-flow = "vcs-flow"`
+- AND `recipes.vcs-flow.config.provider = "gitlab"`
 - WHEN the Runtime Flow section renders
-- THEN the VCS bullet names GitHub and the `gh` CLI
-- AND does not require a `provider` config key
+- THEN the VCS bullet names GitLab and the `glab` CLI
 
 #### Scenario: Base branch still configurable
-- GIVEN `bindings.vcs-pr-flow = "gitlab-mr-flow"`
-- AND `recipes.gitlab-mr-flow.config.base_branch = "main"`
+- GIVEN `bindings.vcs-pr-flow = "vcs-flow"`
+- AND `recipes.vcs-flow.config.base_branch = "main"`
 - WHEN the Runtime Flow section renders
 - THEN the VCS bullet includes `base branch: \`main\``
 

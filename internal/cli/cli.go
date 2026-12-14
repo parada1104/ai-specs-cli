@@ -80,6 +80,9 @@ const (
 	routeMCPVaultFS                         // native: `mcp vault-fs`, the CLI-served vault filesystem MCP server (T4)
 	routeTrackerCardGate                    // native: `tracker-card-gate`, the CLI-served Tracker card gate (T6)
 	routePlanBuildGate                      // native: `plan-build-gate`, the CLI-served planning gate (T7)
+	routeDelivery                           // native: `delivery`, usage for the delivery/PR ledger section (ROB-6)
+	routeDeliveryRecord                     // native: `delivery record`, upsert a branch's delivery/PR record
+	routeDeliveryShow                       // native: `delivery show`, print a branch's delivery/PR record
 	routeUnknown                            // unknown command: usage error, exit 2
 )
 
@@ -298,6 +301,17 @@ func Route(args []string) route {
 		}
 		return route{kind: routeTracker}
 	}
+	if args[0] == "delivery" {
+		if len(args) > 1 {
+			switch args[1] {
+			case "record":
+				return route{kind: routeDeliveryRecord}
+			case "show":
+				return route{kind: routeDeliveryShow}
+			}
+		}
+		return route{kind: routeDelivery}
+	}
 	return route{kind: routeUnknown}
 }
 
@@ -459,6 +473,13 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeChangesTarget:
 		// args[0]=changes, args[1]=target: the verb's own grammar sees args[2:].
 		return runChangesTarget(args[2:], stdout, stderr)
+	case routeDelivery:
+		return runDeliveryDispatch(args[1:], stdout, stderr)
+	case routeDeliveryRecord:
+		// args[0]=delivery, args[1]=record: the verb's own grammar sees args[2:].
+		return runDeliveryRecord(args[2:], stdout, stderr)
+	case routeDeliveryShow:
+		return runDeliveryShow(args[2:], stdout, stderr)
 	case routeChangesTracker:
 		// args[0]=changes, args[1]=tracker: the verb's own grammar sees args[2:].
 		// It records the answer through the in-process ledger runner and never

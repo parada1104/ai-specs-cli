@@ -8,7 +8,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-
 RUNTIME_SKILL_DIRS = {
     "claude": ".claude/skills",
     "opencode": ".opencode/skills",
@@ -132,7 +131,7 @@ def setup_runtime_skills(
     *,
     catalog_root: Path | None = None,
 ) -> Path:
-    """Copy recipe SKILL.md into the runtime discovery path."""
+    """Copy the recipe skill directory into the runtime discovery path."""
     catalog = catalog_root or (Path(__file__).resolve().parents[3] / "catalog")
     src, skill_id = resolve_recipe_skill(
         recipe_id, catalog_root=catalog, project_root=root
@@ -142,10 +141,11 @@ def setup_runtime_skills(
     if not rel:
         raise ValueError(f"no skill dir mapping for runtime {runtime}")
 
+    # Copy the whole skill directory, not only SKILL.md: a skill may ship sibling
+    # files it links to (the vcs-merge-workflow skill's per-provider adapters/).
     dest_dir = root / rel / skill_id
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src.parent, dest_dir, dirs_exist_ok=True)
     dest = dest_dir / "SKILL.md"
-    shutil.copy2(src, dest)
 
     # Minimal brief so the agent sees workflow rules when AGENTS.md is loaded.
     agents = root / "AGENTS.md"

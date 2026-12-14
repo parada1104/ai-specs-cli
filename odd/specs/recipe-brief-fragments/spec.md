@@ -306,23 +306,19 @@ The documentation MUST cover:
 
 ### Requirement: workflow_rules of unbound VCS sibling recipes are excluded
 
-When the renderer merges `workflow_rules` fragments, it SHALL exclude the fragments of the
-VCS sibling recipes (`git-pr-flow`, `gitlab-mr-flow`, `bitbucket-pr-flow`) that are not bound
-to the `vcs-pr-flow` capability. When `vcs-pr-flow` is bound, only the bound sibling's
-fragments are kept among the siblings; when it is not bound, the fragments of all three siblings
-are excluded. Other enabled recipes are unaffected.
+The three per-provider VCS sibling recipes are retired (S6): the one VCS recipe `vcs-flow`
+is provider-neutral and has no sibling to exclude. The renderer MUST contribute the
+`workflow_rules` fragments of every enabled recipe, including `vcs-flow`, and MUST NOT
+read or name the retired `git-pr-flow`, `gitlab-mr-flow` or `bitbucket-pr-flow` ids.
 
-#### Scenario: Only the bound VCS sibling contributes workflow_rules
+#### Scenario: vcs-flow contributes workflow_rules when enabled
 
-- **GIVEN** `git-pr-flow` and `gitlab-mr-flow` are enabled and both declare `workflow_rules` fragments
-- **AND** `vcs-pr-flow` is bound to `git-pr-flow`
+- **GIVEN** `vcs-flow` is enabled and declares `workflow_rules` fragments
 - **WHEN** the AGENTS.md renderer renders `## Workflow Rules`
-- **THEN** the fragments of `git-pr-flow` MUST appear
-- **AND** the fragments of `gitlab-mr-flow` MUST NOT appear
+- **THEN** the fragments of `vcs-flow` MUST appear
 
-#### Scenario: No VCS binding excludes all VCS siblings
+#### Scenario: Retired ids contribute nothing
 
-- **GIVEN** `git-pr-flow` is enabled and declares `workflow_rules` fragments
-- **AND** `vcs-pr-flow` is not bound
-- **WHEN** the AGENTS.md renderer renders `## Workflow Rules`
-- **THEN** the fragments of `git-pr-flow` MUST NOT appear
+- **GIVEN** a manifest still names `git-pr-flow`
+- **WHEN** the manifest is synced
+- **THEN** the id is migrated to `vcs-flow` before rendering, so no fragment of a retired id appears

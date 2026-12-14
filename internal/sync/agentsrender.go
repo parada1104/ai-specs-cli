@@ -34,6 +34,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/lock"
 	"ai-specs.dev/ai-specs/internal/target"
 	"ai-specs.dev/ai-specs/internal/toml"
@@ -55,11 +56,25 @@ type vcsLabel struct {
 	cli  string
 }
 
-// _VCS_RECIPE_LABELS — bound vcs-pr-flow recipe id → (display name, CLI slug).
-var vcsRecipeLabels = map[string]vcsLabel{
-	"git-pr-flow":       {name: "GitHub", cli: "gh"},
-	"gitlab-mr-flow":    {name: "GitLab", cli: "glab"},
-	"bitbucket-pr-flow": {name: "Bitbucket", cli: "bb"},
+// vcsProviderLabels maps the vcs-flow `provider` config value to (display name, CLI slug).
+var vcsProviderLabels = map[string]vcsLabel{
+	"github":    {name: "GitHub", cli: "gh"},
+	"gitlab":    {name: "GitLab", cli: "glab"},
+	"bitbucket": {name: "Bitbucket", cli: "bb"},
+}
+
+// vcsProviderLabel resolves the bound recipe's label. Only vcs-flow carries a
+// provider; any other bound id gets the generic label.
+func vcsProviderLabel(recipes map[string]any, recipeID string) (vcsLabel, bool) {
+	if recipeID != config.VCSRecipeID {
+		return vcsLabel{}, false
+	}
+	provider, _ := cfgField(recipes, recipeID, "provider").(string)
+	if provider == "" {
+		provider = "github" // vcs-flow's declared default
+	}
+	label, ok := vcsProviderLabels[provider]
+	return label, ok
 }
 
 // _CONFIG_PLACEHOLDER_RE.
@@ -244,7 +259,7 @@ func sectionProject(manifest *toml.Table, resolved map[string]any) []string {
 		integrationBranch = cfgField(recipes, "worktree-flow", "integration_branch")
 	}
 	if !pyTruthy(integrationBranch) {
-		integrationBranch = cfgField(recipes, "git-pr-flow", "base_branch")
+		integrationBranch = cfgField(recipes, config.VCSRecipeID, "base_branch")
 	}
 	if pyTruthy(integrationBranch) {
 		lines = append(lines, "- **Integration branch**: `"+pyStr(integrationBranch)+"`")
@@ -403,7 +418,7 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 	var label *vcsLabel
 	if pyTruthy(vcsRaw) {
 		baseBranch = cfgField(recipes, vcsRecipeID, "base_branch")
-		if l, ok := vcsRecipeLabels[vcsRecipeID]; ok {
+		if l, ok := vcsProviderLabel(recipes, vcsRecipeID); ok {
 			label = &l
 		} else {
 			// The unknown-id path also prints a warning to stderr in Python;
@@ -518,32 +533,13 @@ func sectionConflictPolicy(brief *toml.Table, resolved map[string]any) []string 
 // fragment filter.
 func sectionWorkflowRules(brief *toml.Table, resolved map[string]any) []string {
 	mode := tableStringDefault(brief, "workflow_rules_mode", agentsBriefModeAppend)
-	bindings := resolvedMap(resolved, "bindings")
-	boundVCSRaw := mapGetAny(bindings, "vcs-pr-flow")
-	boundVCS, _ := boundVCSRaw.(string)
-
+	// vcs-flow is the only VCS recipe and its rules are provider-neutral, so
+	// every enabled recipe contributes (no sibling provider to exclude).
 	enabled := resolvedEnabledSet(resolved)
-	vcsSiblings := map[string]bool{
-		"git-pr-flow":       true,
-		"gitlab-mr-flow":    true,
-		"bitbucket-pr-flow": true,
-	}
-	var recipeIDs map[string]bool
-	if pyTruthy(boundVCSRaw) {
-		excluded := map[string]bool{}
-		for id := range vcsSiblings {
-			if id != boundVCS {
-				excluded[id] = true
-			}
-		}
-		recipeIDs = setDifference(enabled, excluded)
-	} else {
-		recipeIDs = setDifference(enabled, vcsSiblings)
-	}
 
 	var recipeItems []recipeFragment
 	if mode != agentsBriefModeReplace {
-		recipeItems = collectRecipeBriefFragments(resolved, "workflow_rules", recipeIDs)
+		recipeItems = collectRecipeBriefFragments(resolved, "workflow_rules", enabled)
 	}
 	return bulletLines("Workflow Rules", mergeSectionBullets(recipeItems, tableList(brief, "workflow_rules")))
 }
@@ -1312,7 +1308,7 @@ func warnUnknownVCS(resolved map[string]any, stderr io.Writer) {
 	if !ok || id == "" {
 		return
 	}
-	if _, known := vcsRecipeLabels[id]; known {
+	if id == config.VCSRecipeID {
 		return
 	}
 	fmt.Fprintf(stderr, "\u26a0 ai-specs: VCS recipe '%s' is not in the known label set; using generic label 'VCS PR (custom)'\n", id)

@@ -238,6 +238,9 @@ type CliDep struct {
 	Installer     string
 	Repository    string
 	ReleasePolicy string
+	// WhenConfig gates the dep on the effective config: it is in force only when
+	// every key equals its value (see Recipe.CliDepsFor).
+	WhenConfig map[string]string
 }
 
 type InitWorkflow struct {
@@ -1031,7 +1034,7 @@ func parseCliDeps(raw any, context string) ([]*CliDep, error) {
 	allowed := map[string]bool{
 		"binary": true, "purpose": true, "required": true, "install_url": true,
 		"version_check": true, "min_version": true, "installer": true,
-		"repository": true, "release_policy": true,
+		"repository": true, "release_policy": true, "when_config": true,
 	}
 	out := []*CliDep{}
 	for idx, item := range rawList {
@@ -1082,6 +1085,10 @@ func parseCliDeps(raw any, context string) ([]*CliDep, error) {
 		if err != nil {
 			return nil, err
 		}
+		whenConfig, err := parseWhenConfig(getOrNil(tbl, "when_config"), ctx+".when_config")
+		if err != nil {
+			return nil, err
+		}
 		if installer != "" && installer != "github-release" {
 			return nil, ve("%s.installer: unsupported installer '%s'", ctx, installer)
 		}
@@ -1105,9 +1112,75 @@ func parseCliDeps(raw any, context string) ([]*CliDep, error) {
 			Installer:     installer,
 			Repository:    repository,
 			ReleasePolicy: releasePolicy,
+			WhenConfig:    whenConfig,
 		})
 	}
 	return out, nil
+}
+
+// parseWhenConfig reads a dep's `when_config` inline table of config key to
+// expected string value. Absent means the dep is unconditional.
+func parseWhenConfig(raw any, context string) (map[string]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	tbl, ok := raw.(*toml.Table)
+	if !ok {
+		return nil, ve("%s: expected table, got %s", context, pyTypeName(raw))
+	}
+	out := map[string]string{}
+	for _, key := range keys(tbl) {
+		value, _ := get(tbl, key)
+		s, isStr := value.(string)
+		if !isStr {
+			return nil, ve("%s.%s: expected string, got %s", context, key, pyTypeName(value))
+		}
+		out[key] = s
+	}
+	return out, nil
+}
+
+// sortedKeys returns a map's keys in lexical order, so a validation error names
+// the same key on every run.
+func sortedKeys(m map[string]string) []string {
+	keysOut := make([]string, 0, len(m))
+	for k := range m {
+		keysOut = append(keysOut, k)
+	}
+	sort.Strings(keysOut)
+	return keysOut
+}
+
+// CliDepsFor returns the CLI deps in force for the given effective config, in
+// declaration order. A key missing from values takes the config field's
+// default; a dep with no when_config is always in force.
+func (r *Recipe) CliDepsFor(values map[string]any) []*CliDep {
+	effective := func(key string) (any, bool) {
+		if v, ok := values[key]; ok {
+			return v, true
+		}
+		if r.ConfigSchema != nil {
+			if field, ok := r.ConfigSchema.Fields[key]; ok && field.Default != nil {
+				return field.Default, true
+			}
+		}
+		return nil, false
+	}
+	out := []*CliDep{}
+	for _, dep := range r.CliDeps {
+		applies := true
+		for key, want := range dep.WhenConfig {
+			v, ok := effective(key)
+			if !ok || fmt.Sprint(v) != want {
+				applies = false
+				break
+			}
+		}
+		if applies {
+			out = append(out, dep)
+		}
+	}
+	return out
 }
 
 func parseConfig(raw any, context string) (*ConfigSchema, error) {
@@ -1575,6 +1648,13 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 	cliDeps, err := parseCliDeps(getOrNil(deps, "cli"), "[deps.cli]")
 	if err != nil {
 		return nil, err
+	}
+	for idx, dep := range cliDeps {
+		for _, key := range sortedKeys(dep.WhenConfig) {
+			if _, declared := configSchema.Fields[key]; !declared {
+				return nil, ve("[deps.cli][%d].when_config: key '%s' is not a declared [config] field", idx, key)
+			}
+		}
 	}
 	init, err := parseInit(getOrNil(data, "init"), "[init]", recipeDir)
 	if err != nil {

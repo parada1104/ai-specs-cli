@@ -1,0 +1,92 @@
+[recipe]
+id = "vcs-flow"
+name = "VCS Flow"
+description = "Unified PR/MR and merge flow for feature branches on GitHub, GitLab or Bitbucket (provider = github | gitlab | bitbucket)"
+version = "1.0.0"
+author = "ai-specs"
+license = "MIT"
+tags = ["vcs"]
+
+[[capabilities]]
+id = "vcs-pr-flow"
+
+[[hooks]]
+event = "on-sync"
+action = "validate-config"
+
+[[deps.cli]]
+binary = "gh"
+purpose = "Create and manage GitHub pull requests"
+required = true
+install_url = "https://cli.github.com/"
+version_check = "gh --version"
+min_version = "2.0.0"
+when_config = { provider = "github" }
+
+[[deps.cli]]
+binary = "glab"
+purpose = "Create and manage GitLab merge requests"
+required = true
+install_url = "https://gitlab.com/gitlab-org/cli#installation"
+version_check = "glab --version"
+min_version = "1.0.0"
+when_config = { provider = "gitlab" }
+
+[[deps.cli]]
+binary = "jq"
+purpose = "Parse GitLab API JSON responses in the MR flow"
+required = true
+install_url = "https://jqlang.github.io/jq/download/"
+when_config = { provider = "gitlab" }
+
+[[deps.cli]]
+binary = "bb"
+purpose = "Create and manage Bitbucket pull requests (@pilatos/bitbucket-cli)"
+required = true
+install_url = "https://www.npmjs.com/package/@pilatos/bitbucket-cli"
+version_check = "bb --version"
+min_version = "1.4.1"
+when_config = { provider = "bitbucket" }
+
+[config.provider]
+required = false
+type = "string"
+default = "github"
+enum = ["github", "gitlab", "bitbucket"]
+validation.regex = '^(github|gitlab|bitbucket)$'
+help_text = "VCS host for the PR/MR flow: github (gh), gitlab (glab + jq) or bitbucket (@pilatos/bitbucket-cli, bb)."
+
+[config.base_branch]
+required = false
+type = "string"
+default = "main"
+help_text = "Integration/base branch for PRs/MRs (e.g. main or development). PRs/MRs target this branch."
+
+[config.expected_owner]
+required = false
+type = "string"
+default = ""
+help_text = "Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) that should own the remote in multi-account setups. Leave empty to skip owner checks."
+
+[config.auto_switch_account]
+required = false
+type = "bool"
+default = false
+help_text = "GitHub only: if true, try gh auth switch when the active account does not match expected_owner. GitLab and Bitbucket block on a mismatch instead."
+
+[provides]
+skills = [{ id = "vcs-merge-workflow", source = "bundled" }]
+commands = [{ id = "pr-create", path = "commands/pr-create.md" }]
+
+[provides.brief]
+workflow_rules = [
+    "Use a PR/MR-based merge workflow; all changes to `{config.base_branch}` go through a pull or merge request.",
+    "VCS/PR provider: use the bound provider's CLI for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`).",
+    "Do not push directly to `{config.base_branch}`; always open a PR/MR from a feature branch.",
+    "After a merged PR/MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists.",
+    "After a merged PR/MR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`.",
+]
+
+[[provides.docs]]
+source = "README.md"
+target = "ai-specs/recipes/vcs-flow/README.md"

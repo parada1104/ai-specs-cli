@@ -72,9 +72,7 @@ never touches the foundational layer.
 | [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Install and configure the local OpenProject provider | — | `jinna` | OpenProject env references |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
-| [`git-pr-flow`](#git-pr-flow) | Specific | Branch → PR → approval-gated merge (GitHub) | `vcs-pr-flow` | — | `base_branch`, `expected_owner`, `auto_switch_account` |
-| [`gitlab-mr-flow`](#gitlab-mr-flow) | Specific | Branch → MR → approval-gated merge (GitLab) | `vcs-pr-flow` | — | `base_branch`, `expected_owner` |
-| [`bitbucket-pr-flow`](#bitbucket-pr-flow) | Specific | Branch → PR → approval-gated merge (Bitbucket) | `vcs-pr-flow` | — | `base_branch`, `expected_owner` |
+| [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account` |
 | [`trello-mcp-workflow`](#trello-mcp-workflow) | Specific | Trello board integration (tracker) + card-per-change gate | `tracker` (+ 4 trello-* capabilities) | `trello` | **`board_id` (required)**, `default_list`, `epic_list`, `gate_mode` |
 | [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in a vault MCP | `canonical-store` | `vault-canonical` | `vault_scope`, `decisions_folder`, `sessions_folder` |
 
@@ -91,9 +89,7 @@ installer on an interactive TTY.
 
 | Recipe | Binary | Purpose | Required |
 |--------|--------|---------|----------|
-| `git-pr-flow` | `gh` | GitHub PR create/merge | yes |
-| `gitlab-mr-flow` | `glab`, `jq` | GitLab MR flow + JSON parsing | yes |
-| `bitbucket-pr-flow` | `bb` | Bitbucket PR create/merge | yes |
+| `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab), `bb` (bitbucket) | PR/MR create/merge; only the selected provider's CLI is checked | yes |
 | `trello-mcp-workflow` | `npx` | Trello MCP server runtime | yes |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
@@ -591,126 +587,55 @@ Declare topology on the project instead (CLI-owned, independent of worktree-flow
 repo_topology = "auto"
 ```
 
-## git-pr-flow
+## vcs-flow
 
-**GitHub branch → PR → merge flow.** Pushes the branch, opens a PR against the
-configured base, and merges *only* after explicit user approval. Uses the `gh` CLI.
-Sibling recipes cover GitLab and Bitbucket; select the host through `[[bindings]]`.
-Long-lived heads (`main` / `development` / `staging` / configured base) are not
-deleted after merge; prefer `release/vX.Y.Z` into `main`. The skill warns when
-repo-wide `delete_branch_on_merge` is enabled.
-
-- **Provides:** skill `git-merge-workflow`, command `/pr-create`; capability
-  `vcs-pr-flow`.
-- **Config:**
-
-  | Key | Type | Required | Default | Description |
-  |-----|------|----------|---------|-------------|
-  | `base_branch` | string | no | `main` | Base branch the PR targets. |
-  | `expected_owner` | string | no | `""` | Account username this repo expects; activates auth preflight when set. |
-  | `auto_switch_account` | boolean | no | `false` | gh only: auto-switch CLI account on mismatch (requires gh ≥ 2.50.0). |
-
-- **Full README:** [`catalog/recipes/git-pr-flow/README.md`](../catalog/recipes/git-pr-flow/README.md)
-
-```toml
-[recipes.git-pr-flow]
-enabled = true
-version = "1.3.0"
-
-[recipes.git-pr-flow.config]
-base_branch = "development"
-expected_owner = ""
-auto_switch_account = false
-
-[[bindings]]
-capability = "vcs-pr-flow"
-recipe = "git-pr-flow"
-```
-
-## gitlab-mr-flow
-
-**GitLab branch → MR → merge flow.** Uses the `glab` CLI. Sibling of
-[`git-pr-flow`](#git-pr-flow) and [`bitbucket-pr-flow`](#bitbucket-pr-flow).
+**Unified branch → PR/MR → merge flow** for GitHub, GitLab and Bitbucket. One
+recipe replaces the retired `git-pr-flow`, `gitlab-mr-flow` and
+`bitbucket-pr-flow`: `provider` selects the host CLI. Merges happen *only* after
+explicit user approval. Long-lived heads (`main` / `development` / `staging` /
+configured base) are not deleted after merge; prefer `release/vX.Y.Z` into `main`.
 Installs no MCP server.
 
-- **Provides:** skill `gitlab-merge-workflow`, command `/mr-create`; capability
-  `vcs-pr-flow`.
+- **Provides:** skill `vcs-merge-workflow` (with per-provider adapters under
+  `adapters/`), command `/pr-create`; capability `vcs-pr-flow`.
 - **Config:**
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
-  | `base_branch` | string | no | `development` | Base branch the MR targets. |
-  | `expected_owner` | string | no | `""` | Account username this repo expects; activates auth preflight when set. |
-  | `auto_switch_account` | boolean | no | `false` | Reserved for API parity; glab has no auth switch — mismatch blocks with guidance. |
+  | `provider` | enum | no | `github` | `github` (gh), `gitlab` (glab + jq) or `bitbucket` (`@pilatos/bitbucket-cli`, bb). Unknown values are rejected by sync. |
+  | `base_branch` | string | no | `main` | Base branch the PR/MR targets. |
+  | `expected_owner` | string | no | `""` | Account or owner the remote should belong to; activates the auth and owner checks when set. |
+  | `auto_switch_account` | boolean | no | `false` | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block instead. |
 
-- **Full README:** [`catalog/recipes/gitlab-mr-flow/README.md`](../catalog/recipes/gitlab-mr-flow/README.md)
+- **CLI dependencies:** only the selected provider's CLI is checked by
+  `ai-specs doctor`: `gh` ≥ 2.0.0 for `github`; `glab` and `jq` for `gitlab`;
+  `bb` for `bitbucket`, where `bb --version` must print a bare semver
+  (`min_version = "1.4.1"`). Bitbucket is `@pilatos/bitbucket-cli` only
+  (`npm i -g @pilatos/bitbucket-cli`); other `bb` binaries are not supported.
+- **Delivery record:** the flow records the PR/MR URL, provider, base branch,
+  approved head SHA and merged SHA with `ai-specs delivery record`.
+- **Full README:** [`catalog/recipes/vcs-flow/README.md`](../catalog/recipes/vcs-flow/README.md)
 
 ```toml
-[recipes.gitlab-mr-flow]
+[recipes.vcs-flow]
 enabled = true
-version = "1.2.0"
+version = "1.0.0"
 
-[recipes.gitlab-mr-flow.config]
-base_branch = "development"
+[recipes.vcs-flow.config]
+provider = "github"
+base_branch = "main"
 expected_owner = ""
 auto_switch_account = false
 
 [[bindings]]
 capability = "vcs-pr-flow"
-recipe = "gitlab-mr-flow"
+recipe = "vcs-flow"
 ```
 
-## bitbucket-pr-flow
-
-**Bitbucket branch → PR → merge flow.** Uses PHP [`bb-cli`](https://bb-cli.github.io)
-(Homebrew formula `bb-cli`, binary `bb`). Sibling of
-[`git-pr-flow`](#git-pr-flow) and [`gitlab-mr-flow`](#gitlab-mr-flow).
-Installs no MCP server. On a TTY, missing `bb` may offer `brew install bb-cli`
-on macOS (and Linux with Homebrew); apt-only Linux falls back to the install URL.
-Never install Homebrew formula or cask `bb` (getbb.app).
-
-- **Provides:** skill `bitbucket-merge-workflow`, command `/bb-pr-create`; capability
-  `vcs-pr-flow`.
-- **Config:**
-
-  | Key | Type | Required | Default | Description |
-  |-----|------|----------|---------|-------------|
-  | `base_branch` | string | no | `development` | Base branch the PR targets. |
-  | `expected_owner` | string | no | `""` | Account username this repo expects; activates auth preflight when set. |
-  | `auto_switch_account` | boolean | no | `false` | Reserved for API parity; PHP bb-cli has no auth switch — mismatch blocks with `bb auth save` guidance. |
-
-- **Host CLI:** PHP `bb-cli` `1.4.1+` (`version_check = "bb --version"`,
-  `min_version = "1.4.1"`). Recipe `version = "1.3.0"` is the catalog recipe
-  version, not the host floor.
-- **Identity guard:** `command -v bb` is not enough. Preflight runs
-  `bb --version` and confirms PHP `bb-cli` (plus the PHP `Username:` /
-  redacted `bb auth show` shape). A TypeScript Bitbucket CLI is not PHP
-  `bb-cli` and is blocked with `brew install bb-cli` /
-  https://bb-cli.github.io guidance.
-- **Auth note:** PHP `bb-cli` uses a redacted `bb auth show` capture to
-  inspect credentials (emit only `Username`; never print `AppPassword`;
-  reject missing, empty, or multiple Username lines) and `bb auth save` to
-  remediate (not `bb auth status`, and not a login subcommand).
-- **Post-merge cleanup:** delete the feature remote branch
-  (`git push $REMOTE --delete`). Never remotely delete protected heads
-  (`main`, `master`, `development`, `staging`, configured base/integration).
-
-- **Full README:** [`catalog/recipes/bitbucket-pr-flow/README.md`](../catalog/recipes/bitbucket-pr-flow/README.md)
-
-```toml
-[recipes.bitbucket-pr-flow]
-enabled = true
-version = "1.3.0"
-
-[recipes.bitbucket-pr-flow.config]
-base_branch = "development"
-expected_owner = ""
-auto_switch_account = false
-
-[[bindings]]
-capability = "vcs-pr-flow"
-recipe = "bitbucket-pr-flow"
-```
+Migration: sync rewrites an existing `[recipes.git-pr-flow]`,
+`[recipes.gitlab-mr-flow]` or `[recipes.bitbucket-pr-flow]` entry to
+`[recipes.vcs-flow]` with `provider` set to the old host, keeping `base_branch`
+and `expected_owner`.
 
 ## trello-mcp-workflow
 

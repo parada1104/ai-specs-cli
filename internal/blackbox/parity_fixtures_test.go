@@ -31,6 +31,13 @@ var (
 	// Every selector with an mcp_config_path/mcp_key pair; copilot only counts as enabled.
 	parityAllMCPAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
 	parityAllRecipes   = []string{
+		"jinna-mcp-recipe", "plan-build-flow", "playwright-mcp", "playwright-ui-flow",
+		"session-context", "tdd-flow", "trello-mcp-workflow",
+		"vault-canonical-store", "vcs-flow", "worktree-flow",
+	}
+	// parityLegacyAllRecipes is the manifest the recipe-remove-configure golden was
+	// frozen against: the three VCS recipes ROB-6 S6 retired, plus the rest.
+	parityLegacyAllRecipes = []string{
 		"bitbucket-pr-flow", "git-pr-flow", "gitlab-mr-flow", "jinna-mcp-recipe",
 		"plan-build-flow", "playwright-mcp", "playwright-ui-flow",
 		"session-context", "tdd-flow", "trello-mcp-workflow",
@@ -141,6 +148,11 @@ func paritySetupManifestOnly(t *testing.T, project string) {
 
 func paritySetupAllRecipes(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest(parityClaude(), parityAllRecipes, ""))
+	parityAISpecsDirs(t, project)
+}
+
+func paritySetupLegacyAllRecipes(t *testing.T, project string) {
+	parityManifestPut(t, project, parityManifest(parityClaude(), parityLegacyAllRecipes, ""))
 	parityAISpecsDirs(t, project)
 }
 
@@ -678,7 +690,7 @@ var parityCorpus = []parityFixture{
 	{
 		name:        "recipe-remove-configure",
 		description: "S3 gaps `recipe configure` and `recipe remove`: configure an enabled recipe, remove one, then list.",
-		setup:       paritySetupAllRecipes,
+		setup:       paritySetupLegacyAllRecipes,
 		steps: []parityStep{
 			parityRoot("recipe", "configure", "bitbucket-pr-flow"),
 			parityRoot("recipe", "remove", "tdd-flow"),

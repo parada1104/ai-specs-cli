@@ -259,7 +259,7 @@ requires `## Log` with `L1`; light keeps it optional.
   mode refuses it: no tier is derived) and a coherence assertion, never a choice; a value that contradicts the derived tier blocks
   naming the derived tier and both exits, and `--tier full` blocks with the
   migration message. `--base <ref>` pins the diff the refutations grade; without
-  it the guardian uses the project's `[recipes.git-pr-flow.config] base_branch`,
+  it the guardian uses the project's `[recipes.vcs-flow.config] base_branch`,
   tried as `origin/<base>`, `<base>`, then `main` or `master`.
 - **Posture is `advise` unless the project requires it:** `ai-specs changes next
   --root <repo-root>` prints the one next step, the `target:` the answer was
