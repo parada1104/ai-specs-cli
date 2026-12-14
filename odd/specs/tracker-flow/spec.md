@@ -1,3 +1,5 @@
+# tracker-flow Specification
+
 ## Purpose
 
 Provider-neutral tracker integration for ai-specs SDD/ODD workflows. One recipe, `tracker-flow`,
@@ -5,7 +7,7 @@ selects its provider with `provider = trello | linear | jinna`; the provider cho
 the config keys and the item kind, while the workflow, the tags and the tracker ledger stay the same.
 It replaces the retired `trello-mcp-workflow` recipe (ROB-14).
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: One tracker-flow recipe replaces trello-mcp-workflow
 

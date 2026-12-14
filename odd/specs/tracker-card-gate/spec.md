@@ -10,7 +10,7 @@ fail-open behavior, optional shell-mode coverage, and the dogfood default.
 
 ### Requirement: Pre-tool-use tracker card gate hook
 
-The `trello-mcp-workflow` recipe SHALL distribute two non-blocking `pre-tool-use`
+The `tracker-flow` recipe (every `provider`) SHALL distribute two non-blocking `pre-tool-use`
 runtime hooks through `[[provides.hooks]]` with `blocking = false`:
 `tracker-card-gate` (matcher `Edit|Write|MultiEdit|NotebookEdit`) and
 `tracker-card-gate-shell` (matcher `Bash|Shell|Execute|Terminal`). Both SHALL be
@@ -32,11 +32,11 @@ The proof that work is tracked SHALL be the ledger row written by
 `ai-specs changes tracker --root <root> --link <id> [--url <url>]`, or a recorded
 exemption (a `--skip` decline, an `exempt` write, or an adjudication). A `## Tracker`
 text section SHALL NOT be proof and SHALL NOT be read by the gate. The gate MUST NOT
-call Trello MCP.
+call any tracker provider's MCP.
 
 #### Scenario: Hooks are declared non-blocking and CLI-served
 
-- **GIVEN** the catalog `trello-mcp-workflow` recipe
+- **GIVEN** the catalog `tracker-flow` recipe
 - **WHEN** `recipe.toml` is inspected
 - **THEN** it MUST declare `[[provides.hooks]]` entries `tracker-card-gate` and
   `tracker-card-gate-shell`, each with `event = "pre-tool-use"` and
@@ -227,7 +227,7 @@ outside this requirement's default.
 #### Scenario: Dogfood ai-specs.toml sets warn
 
 - **GIVEN** this repository's `ai-specs/ai-specs.toml`
-- **WHEN** the `trello-mcp-workflow` recipe config is read
+- **WHEN** the `tracker-flow` recipe config is read
 - **THEN** `gate_mode` MUST be `warn`
 
 ### Requirement: Anti-bypass brief and skill guidance
@@ -242,8 +242,34 @@ is intentionally untracked, to record the decline with
 
 #### Scenario: Brief forbids the unavailable excuse for a missing link
 
-- **GIVEN** the catalog `trello-mcp-workflow` recipe
+- **GIVEN** the catalog `tracker-flow` recipe
 - **WHEN** its skill and brief workflow rules are read
 - **THEN** they MUST forbid treating a missing recorded link as Trello unavailability
 - **AND** MUST direct the agent to record the link with `--link`, or the decline with
   `--skip`, instead of bypassing the gate
+
+### Requirement: Gate item noun and legacy id follow the bound provider
+
+The item noun the tracker gate uses in its verdict and link messages, and the
+`native_type` that `ai-specs changes tracker` records for a linked item, follow the bound
+provider: `card` for `trello`, `issue` for `linear`, `work package` for `jinna`, and `item`
+for any other value. The provider is read from `[recipes.tracker-flow.config].provider` in
+`ai-specs/ai-specs.toml`; an unset provider takes the `trello` default. A recipe id other than
+`tracker-flow` keeps its id-keyed mapping. The legacy fallback recipe id that the ledger
+status and doctor read is `tracker-flow`. Traces S1: "`tracker-flow` soporta `provider = trello | linear | jinna` manteniendo un único contrato de tags y tracker ledger."
+A stored ledger item keeps the `provider_id` it was written with.
+
+#### Scenario: Linear provider names an issue
+- **GIVEN** `[recipes.tracker-flow.config]` sets `provider = "linear"`
+- **WHEN** the tracker gate reports a missing item
+- **THEN** the item is named an issue, not a card
+
+#### Scenario: Unset provider names a card
+- **GIVEN** `[recipes.tracker-flow]` is enabled without a `provider` key
+- **WHEN** the tracker gate reports a missing item
+- **THEN** the item is named a card
+
+Pinned: `TestTrackerItemNounFollowsTheTrackerFlowProvider` and
+`TestTrackerItemNounKeepsTheIDKeyedMappingForOtherRecipes` (`internal/cli/tracker_item_noun_test.go`).
+The legacy id constants (`legacyTrackerRecipeID` in `internal/doctor/checks_tracker.go`,
+`statusLegacyTrackerRecipe` in `internal/cli/changesstatus.go`) have no test that pins them by name.

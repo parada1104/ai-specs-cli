@@ -116,7 +116,7 @@ Materialize, vendor, skill-resolution, flatten, and orphan cleanup MUST resolve 
 The per-project runtime snapshot (`runtime.toml` in the CLI-home project cache)
 SHALL carry a `[worktree_gate]` table only while `worktree-flow` is enabled. A
 successful sync with no recipe contributing the snapshot SHALL remove it. When
-only `trello-mcp-workflow` remains enabled, the snapshot SHALL keep its
+only `tracker-flow` remains enabled, the snapshot SHALL keep its
 `[tracker_gate]` hint and SHALL NOT carry a `[worktree_gate]` table, so the
 worktree verbs read no policy from it. A failed sync SHALL keep the snapshot the
 previous successful sync published.
@@ -127,9 +127,9 @@ previous successful sync published.
 - WHEN `worktree-flow` is disabled and the sync succeeds
 - THEN `runtime.toml` SHALL NOT exist
 
-#### Scenario: Disabling worktree-flow while trello-mcp-workflow stays enabled
+#### Scenario: Disabling worktree-flow while tracker-flow stays enabled
 
-- GIVEN a project synced with `worktree-flow` and `trello-mcp-workflow` enabled
+- GIVEN a project synced with `worktree-flow` and `tracker-flow` enabled
 - WHEN `worktree-flow` is disabled and the sync succeeds
 - THEN `runtime.toml` SHALL contain `[tracker_gate]` and SHALL NOT contain `[worktree_gate]`
 

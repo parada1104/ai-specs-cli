@@ -440,10 +440,17 @@ ERROR).
 
 ### Requirement: Doctor counts MCP servers contributed by recipes
 
-The MCP readiness check SHALL count the servers an enabled recipe contributes,
+The MCP readiness check SHALL count the servers an enabled recipe contributes (only the `[[provides.mcp]]` presets in force for its effective config, see recipe-schema),
 not only the project manifest's `[mcp.*]` entries. A project whose only MCP
 servers come from recipes SHALL NOT report `no [mcp.*] entries declared`, and
 the per-agent MCP configuration check SHALL run in that case.
+
+#### Scenario: Presets not in force are not counted
+
+- **GIVEN** `tracker-flow` is enabled with `provider = "jinna"` and the manifest declares no `[mcp.*]` table
+- **WHEN** `doctor` runs
+- **THEN** no MCP server contributed by a `tracker-flow` preset is counted
+- **AND** the `no [mcp.*] entries declared` warning still appears
 
 #### Scenario: A recipe-only project is not reported as having no MCP
 

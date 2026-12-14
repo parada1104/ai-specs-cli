@@ -13,7 +13,7 @@ and keep tracker consultation optional when no tracker capability is bound.
 `session-bootstrap` (core bundled skill `bundled-skills/session-bootstrap`) SHALL be
 capability-agnostic and MUST consult the bound **tracker** capability for **new** or
 **ambiguous** changes / focus resolution when a project has a **tracker** capability
-bound (auto-bound or explicitly bound to a provider such as `trello-mcp-workflow`).
+bound (auto-bound or explicitly bound to a provider recipe such as `tracker-flow` with `provider = "trello"`).
 
 Memory-first ordering MAY remain (query memory, then runtime brief), but
 tracker consultation is no longer optional on the new/ambiguous path. The soft
