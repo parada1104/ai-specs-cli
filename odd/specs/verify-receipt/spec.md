@@ -1,4 +1,6 @@
-## ADDED Requirements
+# verify-receipt Specification
+
+## Requirements
 
 ### Requirement: Verify receipt command
 

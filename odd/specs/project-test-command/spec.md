@@ -1,4 +1,6 @@
-## ADDED Requirements
+# project-test-command Specification
+
+## Requirements
 
 ### Requirement: Declared test commands from [project]
 
