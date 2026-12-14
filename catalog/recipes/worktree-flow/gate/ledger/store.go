@@ -121,6 +121,7 @@ const (
 	SectionWorktree Section = "worktree"
 	SectionTracker  Section = "tracker"
 	SectionPlan     Section = "plan"
+	SectionDelivery Section = "delivery"
 )
 
 // Decision is one append-only entry in an item's decisions[] (A6).

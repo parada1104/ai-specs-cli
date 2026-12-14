@@ -23,7 +23,7 @@ import (
 
 const (
 	rcpProsePortWorktreeFlow  = "worktree-flow"
-	rcpProsePortGitPRFlow     = "git-pr-flow"
+	rcpProsePortGitPRFlow     = "vcs-flow"
 	rcpProsePortUnconditional = "Create a dedicated worktree for changes that write artifacts or modify code."
 )
 
@@ -496,24 +496,23 @@ func TestRcpProsePortWorktreeRecipeRegistersTheManagedPostMergeTemplate(t *testi
 
 // --- test_git_pr_flow_recipe.py: GitPrFlowRecipeTests ---
 
-func TestRcpProsePortGitPRFlowHasNoProviderConfig(t *testing.T) {
+// The provider is a config key of the unified recipe (C1), defaulting to github.
+func TestRcpProsePortGitPRFlowHasProviderConfigDefaultingToGithub(t *testing.T) {
 	e := rcpProsePortNew(t)
 	e.add(rcpProsePortGitPRFlow)
 	manifest := ReadFile(t, e.manifestPath())
-	_, section, ok := strings.Cut(manifest, "[recipes.git-pr-flow.config]")
+	_, section, ok := strings.Cut(manifest, "[recipes.vcs-flow.config]")
 	if !ok {
 		t.Fatalf("recipe add must write the config section for config-field recipes:\n%s", manifest)
 	}
-	rcpProsePortWantNotIn(t, section, "provider")
+	rcpProsePortWantIn(t, section, `provider = "github"`)
 }
 
 func TestRcpProsePortGitPRFlowValidatesAndDeclaresTheCapability(t *testing.T) {
 	e := rcpProsePortNew(t)
 	r := e.add(rcpProsePortGitPRFlow)
-	rcpProsePortWantIn(t, r.Stdout, "Recipe 'git-pr-flow' added to the manifest.", "- skills: git-merge-workflow", "- commands: pr-create")
-	e.add("gitlab-mr-flow")
-	sync := e.mustSync()
-	rcpProsePortWantIn(t, sync.Stderr, "capability ambiguity: capability.id='vcs-pr-flow' declared by git-pr-flow, gitlab-mr-flow")
+	rcpProsePortWantIn(t, r.Stdout, "Recipe 'vcs-flow' added to the manifest.", "- skills: vcs-merge-workflow", "- commands: pr-create")
+	e.mustSync()
 }
 
 func TestRcpProsePortGitPRFlowBriefSurfacesPostMergeSyncAndCleanup(t *testing.T) {
@@ -538,7 +537,7 @@ func TestRcpProsePortGitPRFlowMaterializesSkillAndCommandButNoDoc(t *testing.T) 
 	e := rcpProsePortNew(t)
 	e.add(rcpProsePortGitPRFlow)
 	e.mustSync()
-	rcpProsePortWantFile(t, e.skill(rcpProsePortGitPRFlow, "git-merge-workflow"), "bundled skill")
+	rcpProsePortWantFile(t, e.skill(rcpProsePortGitPRFlow, "vcs-merge-workflow"), "bundled skill")
 	rcpProsePortWantFile(t, filepath.Join(e.cache(), "commands", "pr-create.md"), "command pr-create")
 	rcpProsePortWantMissing(t, e.path("ai-specs", "recipes", rcpProsePortGitPRFlow, "README.md"), "the recipe doc stays in the catalog")
 }
@@ -549,7 +548,7 @@ func TestRcpProsePortGitPRFlowDoesNotStagePremergeGuardianIntoTheProject(t *test
 	e.mustSync()
 	rcpProsePortWantMissing(t, e.path("ai-specs", "bin", "premerge_guardian.py"), "no in-project guardian")
 	// The VCS skill must not carry or invoke the Plan Build artifact guardian.
-	rcpProsePortWantNotIn(t, ReadFile(t, e.skill(rcpProsePortGitPRFlow, "git-merge-workflow")),
+	rcpProsePortWantNotIn(t, ReadFile(t, e.skill(rcpProsePortGitPRFlow, "vcs-merge-workflow")),
 		"premerge_guardian.py", "ai-specs/bin/premerge_guardian.py")
 }
 
@@ -563,7 +562,7 @@ func TestRcpProsePortCanonicalGuardianIsTheNativeGate(t *testing.T) {
 
 func rcpProsePortSkill(t *testing.T) string {
 	t.Helper()
-	return rcpProsePortCatalog(t, rcpProsePortGitPRFlow, "skills", "git-merge-workflow", "SKILL.md")
+	return rcpProsePortCatalog(t, rcpProsePortGitPRFlow, "skills", "vcs-merge-workflow", "SKILL.md")
 }
 
 func TestRcpProsePortGitSkillDoesNotRequireAnOpenspecChangeFolder(t *testing.T) {
@@ -641,7 +640,8 @@ func TestRcpProsePortGitSkillClassifiesProtectedHeads(t *testing.T) {
 }
 
 func TestRcpProsePortGitSkillPreflightChecksDeleteBranchOnMerge(t *testing.T) {
-	rcpProsePortWantIn(t, rcpProsePortSkill(t), "delete_branch_on_merge",
+	// The GitHub-only preflight lives in the GitHub adapter, not the shared skill.
+	rcpProsePortWantIn(t, rcpProsePortCatalog(t, rcpProsePortGitPRFlow, "skills", "vcs-merge-workflow", "adapters", "github.md"), "delete_branch_on_merge",
 		"gh api -X PATCH repos/$REPO -f delete_branch_on_merge=false")
 }
 
@@ -692,7 +692,7 @@ func rcpProsePortActive(t *testing.T, script, status string) string {
 
 func rcpProsePortAccountAwk(t *testing.T) string {
 	t.Helper()
-	return rcpProsePortAwk(t, rcpProsePortCatalog(t, rcpProsePortGitPRFlow, "commands", "pr-create.md"))[0]
+	return rcpProsePortAwk(t, rcpProsePortCatalog(t, rcpProsePortGitPRFlow, "skills", "vcs-merge-workflow", "adapters", "github.md"))[0]
 }
 
 func TestRcpProsePortAccountAwkExtractsTheActiveAccount(t *testing.T) {
@@ -731,16 +731,15 @@ func TestRcpProsePortAccountAwkAllCopiesShareTheSameExtraction(t *testing.T) {
 	seen := map[string]bool{}
 	n := 0
 	for _, text := range []string{
-		rcpProsePortCatalog(t, rcpProsePortGitPRFlow, "commands", "pr-create.md"),
-		rcpProsePortSkill(t),
+		rcpProsePortCatalog(t, rcpProsePortGitPRFlow, "skills", "vcs-merge-workflow", "adapters", "github.md"),
 	} {
 		for _, script := range rcpProsePortAwk(t, text) {
 			seen[rcpProsePortNormalize(script)] = true
 			n++
 		}
 	}
-	if n < 2 {
-		t.Errorf("found %d awk copies, want at least 2", n)
+	if n < 1 {
+		t.Errorf("found %d awk copies, want at least 1 in the GitHub adapter", n)
 	}
 	if len(seen) != 1 {
 		t.Errorf("awk copies diverge: %d distinct programs", len(seen))

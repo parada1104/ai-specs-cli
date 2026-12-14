@@ -266,15 +266,34 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 			fmt.Fprintf(req.Stderr, "skip config for %s: %v\n", rid, err)
 			continue
 		}
-		// The gate fires BEFORE the fields check — _configure_recipes' order,
-		// even for a recipe that declares no config at all (S37).
-		if len(loaded.CliDeps) > 0 {
-			outcome := depGate(loaded)
+		// A recipe whose CLI deps follow its config (vcs-flow's provider) is
+		// configured first and gated last with the answers (ROB-6 S3), so the gate
+		// probes the provider the user picked. Every other recipe keeps the gate
+		// BEFORE the fields check — _configure_recipes' order, even for a recipe
+		// that declares no config at all (S37).
+		conditional := recipeDepsDependOnConfig(loaded)
+		gate := func(r *schema.Recipe) (skip bool, err error) {
+			outcome := depGate(r)
 			if outcome.Err != nil {
-				return fail(outcome.Err)
+				return false, outcome.Err
 			}
 			if !outcome.Proceed {
 				fmt.Fprintf(req.Stderr, "Skipped %s (missing CLI deps)\n", rid)
+				return true, nil
+			}
+			return false, nil
+		}
+		// gateAnswered gates a conditional recipe with its answers merged over the
+		// defaults (nil answers are the defaults).
+		gateAnswered := func(answers map[string]any) (bool, error) {
+			return gate(recipeForConfig(loaded, answers))
+		}
+		if len(loaded.CliDeps) > 0 && !conditional {
+			skip, err := gate(loaded)
+			if err != nil {
+				return fail(err)
+			}
+			if skip {
 				continue
 			}
 		}
@@ -283,6 +302,11 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 		// repo_topology still gets the confirm, then the filtered schema below
 		// prompts nothing (S35).
 		if loaded.ConfigSchema == nil || len(loaded.ConfigSchema.Fields) == 0 {
+			if conditional {
+				if _, err := gateAnswered(nil); err != nil {
+					return fail(err)
+				}
+			}
 			continue
 		}
 		doNow, ok := tui.Confirm(req.Stdout, keys, "Configure "+rid+" now?", true)
@@ -291,6 +315,11 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 			return cancel()
 		}
 		if !doNow {
+			if conditional {
+				if _, err := gateAnswered(nil); err != nil {
+					return fail(err)
+				}
+			}
 			continue
 		}
 		// existing_config is init_tui's literal `{}`: the wizard only runs when
@@ -308,7 +337,22 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 			// stays unconfigured and the loop CONTINUES (recorded EOF
 			// divergence in the unit document: legacy Ctrl-D surfaces
 			// EOFError and cancels the whole wizard instead).
+			if conditional {
+				if _, err := gateAnswered(nil); err != nil {
+					return fail(err)
+				}
+			}
 			continue
+		}
+		if conditional {
+			// A declined gate leaves the recipe unconfigured, as the gate-first arm does.
+			skip, err := gateAnswered(values)
+			if err != nil {
+				return fail(err)
+			}
+			if skip {
+				continue
+			}
 		}
 		// init_tui.py's project-owned promotion (:266-270): the schema filter
 		// keeps repo_topology out of every prompt (S18), so nothing can reach

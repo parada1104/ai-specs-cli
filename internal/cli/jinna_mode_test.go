@@ -62,7 +62,7 @@ func TestConfigureRecipesJinnaRemoteSkipsCLIDepGate(t *testing.T) {
 		wiz := &scriptedModeWizard{choice: "remote"}
 		depGateCalls := 0
 		seams := recipeTailSeams{
-			depGate: func(*schema.Recipe) wizardDepGateOutcome {
+			depGate: func(*schema.Recipe, map[string]any) wizardDepGateOutcome {
 				depGateCalls++
 				return wizardDepGateOutcome{Proceed: false}
 			},
@@ -106,7 +106,7 @@ func TestConfigureRecipesJinnaRemoteSkipsCLIDepGate(t *testing.T) {
 		wiz := &scriptedModeWizard{choice: "local"}
 		depGateCalls := 0
 		seams := recipeTailSeams{
-			depGate: func(*schema.Recipe) wizardDepGateOutcome {
+			depGate: func(*schema.Recipe, map[string]any) wizardDepGateOutcome {
 				depGateCalls++
 				return wizardDepGateOutcome{Proceed: false}
 			},

@@ -32,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -473,7 +474,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// own read failure) died with the driver: the native gate has neither
 		// a vendor tree to refuse over nor a second read to fail.
 		configureNow := hasConfig
-		if recipeID == "jinna-mcp-recipe" && hasConfig {
+		// A recipe whose CLI deps follow its config (vcs-flow's provider) takes the
+		// wizard-first arm, so the gate probes the answered provider, not the default.
+		if hasConfig && (recipeID == "jinna-mcp-recipe" || recipeDepsDependOnConfig(loaded)) {
 			prompts, closeKeys, rc = seams.openWizard(stdin, stdout)
 			if rc != 0 || prompts == nil || closeKeys == nil {
 				fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
@@ -490,7 +493,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 				case wok:
 					writeConfig := true
 					if len(loaded.CliDeps) > 0 && !jinnaRemoteOnlyMode(recipeID, values, existing) {
-						outcome := seams.depGate(loaded)
+						outcome := seams.depGate(loaded, mergeRecipeConfig(existing, values))
 						switch {
 						case outcome.Err != nil:
 							fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
@@ -509,7 +512,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 			}
 			configureNow = false
 		} else if len(loaded.CliDeps) > 0 {
-			outcome := seams.depGate(loaded)
+			outcome := seams.depGate(loaded, manifestRecipeConfig(tomlPath, recipeID))
 			// The error arm goes FIRST: gateOutcome reports a failure with
 			// Proceed still false, so testing !Proceed first would word every
 			// gate error as a decline and report success the gate never
@@ -530,7 +533,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
 					configureNow = false
 				} else {
-					recipePrintCLIDepGuidance(loaded, stdout)
+					recipePrintCLIDepGuidance(loaded, manifestRecipeConfig(tomlPath, recipeID), stdout)
 				}
 			}
 		}
@@ -1958,7 +1961,7 @@ func configureGrounding(root string, recipe *schema.Recipe, manifest *toml.Table
 	}
 	grounding.set("init", initNode)
 
-	cliDeps := append([]*schema.CliDep(nil), recipe.CliDeps...)
+	cliDeps := append([]*schema.CliDep(nil), recipe.CliDepsFor(wizardExistingConfig(manifest, recipe.ID))...)
 	sort.SliceStable(cliDeps, func(i, j int) bool { return cliDeps[i].Binary < cliDeps[j].Binary })
 	depNodes := make([]rcJSON, 0, len(cliDeps))
 	for _, dep := range cliDeps {
@@ -2824,7 +2827,7 @@ type recipeTailSeams struct {
 	// recipe travels by value because the caller has already parsed it; the
 	// old seam took an id only because it was a separate process that had to
 	// re-read the catalog.
-	depGate func(recipe *schema.Recipe) wizardDepGateOutcome
+	depGate func(recipe *schema.Recipe, config map[string]any) wizardDepGateOutcome
 	// envOffer runs the harness env offer against the project root, returning
 	// the error its caller words (production: openInitWizardKeys +
 	// sync.OfferHarnessEnv — which soft-fails internally, so the error only
@@ -2841,12 +2844,12 @@ type recipeTailSeams struct {
 func productionRecipeTailSeams(home string, stdin io.Reader, stdout, stderr io.Writer) recipeTailSeams {
 	return recipeTailSeams{
 		openWizard: openRecipeWizardPrompts,
-		depGate: func(loaded *schema.Recipe) wizardDepGateOutcome {
+		depGate: func(loaded *schema.Recipe, config map[string]any) wizardDepGateOutcome {
 			// No raw-mode window is open at either call site (`recipe add`
 			// closes the confirm's first, this loop opens per recipe), so
 			// recipeDepGate opens ONE for the gate's own questions and closes
 			// it before returning — questionary's per-prompt takeover.
-			return recipeDepGate(home, stdin, stdout, stderr, loaded)
+			return recipeDepGate(home, stdin, stdout, stderr, loaded, config)
 		},
 		envOffer: func(root string, recipeIDs []string) (err error) {
 			defer func() {
@@ -2993,8 +2996,9 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		}
 		// For jinna-mcp-recipe, prompt for mode first so remote-only setups
 		// do not get blocked by a missing local `jinna` binary before reaching
-		// the mode prompt.
-		if rid == "jinna-mcp-recipe" && loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0 {
+		// the mode prompt. A recipe whose CLI deps follow its config (vcs-flow)
+		// is configured first too, so the gate probes the answered provider.
+		if (rid == "jinna-mcp-recipe" || recipeDepsDependOnConfig(loaded)) && loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0 {
 			prompts, closeKeys, rc := seams.openWizard(stdin, stdout)
 			if rc != 0 || prompts == nil || closeKeys == nil {
 				continue
@@ -3009,7 +3013,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 				continue
 			}
 			if len(loaded.CliDeps) > 0 && !jinnaRemoteOnlyMode(rid, values, existingByID[rid]) {
-				outcome := seams.depGate(loaded)
+				outcome := seams.depGate(loaded, mergeRecipeConfig(existingByID[rid], values))
 				switch {
 				case outcome.Err != nil:
 					fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", outcome.Err)
@@ -3034,7 +3038,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		// The gate BEFORE the fields check — configure_selected_recipes'
 		// order, even for a recipe that declares no config at all.
 		if len(loaded.CliDeps) > 0 {
-			outcome := seams.depGate(loaded)
+			outcome := seams.depGate(loaded, existingByID[rid])
 			switch {
 			case outcome.Err != nil:
 				// configure_selected_recipes is NOT wrapped in main (Python:
@@ -3190,9 +3194,9 @@ func depGuidanceDisplay(binary, installURL string) string {
 // then the two frozen lines. Python's dep_install import failure falls back
 // to the raw install_url — in-process this port is the load's constant
 // success side, so only the display branch is reachable.
-func recipePrintCLIDepGuidance(r *schema.Recipe, stdout io.Writer) {
+func recipePrintCLIDepGuidance(r *schema.Recipe, values map[string]any, stdout io.Writer) {
 	fmt.Fprintln(stdout)
-	for _, dep := range r.CliDeps {
+	for _, dep := range r.CliDepsFor(values) {
 		if !dep.Required {
 			continue
 		}
@@ -3205,4 +3209,48 @@ func recipePrintCLIDepGuidance(r *schema.Recipe, stdout io.Writer) {
 	}
 	fmt.Fprintln(stdout, "required CLI dependencies are still missing; install them and re-run, or continue with:")
 	fmt.Fprintln(stdout, "  ai-specs configure-recipes")
+}
+
+// mergeRecipeConfig is the effective config a wizard run selects CLI deps by:
+// the manifest's recipe config with the answers the user just gave on top.
+func mergeRecipeConfig(existing, values map[string]any) map[string]any {
+	out := make(map[string]any, len(existing)+len(values))
+	maps.Copy(out, existing)
+	maps.Copy(out, values)
+	return out
+}
+
+// manifestRecipeConfig is one recipe's [recipes.<id>.config] as the manifest on
+// disk holds it, or nil when the manifest cannot be read.
+func manifestRecipeConfig(manifestPath, recipeID string) map[string]any {
+	data, err := config.LoadManifest(manifestPath)
+	if err != nil {
+		return nil
+	}
+	return wizardExistingConfig(data, recipeID)
+}
+
+// recipeDepsDependOnConfig reports whether a recipe's CLI deps are selected by
+// config (`when_config`): the dep gate then runs only once the answers are known.
+func recipeDepsDependOnConfig(r *schema.Recipe) bool {
+	for _, dep := range r.CliDeps {
+		if len(dep.WhenConfig) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// recipeForConfig is the recipe with its CLI deps narrowed to the ones in force
+// for the answers (a missing key takes its default), each without its
+// when_config: the dep gate then probes exactly those deps.
+func recipeForConfig(r *schema.Recipe, answers map[string]any) *schema.Recipe {
+	narrowed := *r
+	narrowed.CliDeps = nil
+	for _, dep := range r.CliDepsFor(answers) {
+		cp := *dep
+		cp.WhenConfig = nil
+		narrowed.CliDeps = append(narrowed.CliDeps, &cp)
+	}
+	return &narrowed
 }

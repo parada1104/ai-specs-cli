@@ -12,8 +12,8 @@ package cli
 // Two modes, selected by argv exactly as the script did:
 //
 //	hook mode  no --root/--checkpoint/--stage. One pre-tool-use event on stdin
-//	           maps a product path write to `apply-start` and `gh pr create`
-//	           to `pr-review`.
+//	           maps a product path write to `apply-start` and a PR/MR creation
+//	           (`gh pr create`, `glab mr create`, `bb pr create`) to `pr-review`.
 //	host mode  `--root <root> --checkpoint pre-merge`, or the retained `--stage
 //	           pre-merge` alias, grades the lifecycle checkpoint directly.
 //	           `archive-close` is NOT a host checkpoint: tracker item closure is

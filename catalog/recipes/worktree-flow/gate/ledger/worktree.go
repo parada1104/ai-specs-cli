@@ -50,6 +50,9 @@ type WorktreeObservation struct {
 	LocalMerged       bool
 	PRMergeCommit     string
 	MergeCommitInBase bool
+	// DeliveryMerged is the delivery record's proof (S8): acquisition found its merged_sha
+	// in a base candidate and its approved_head_sha equal to this tip.
+	DeliveryMerged bool
 }
 
 // WorktreeOutcome is the deterministic verdict for one candidate. Merged is the
@@ -75,7 +78,7 @@ func EvaluateWorktree(obs WorktreeObservation) WorktreeOutcome {
 		return WorktreeOutcome{Reason: WorktreeReasonDetached}
 	case obs.Dirty:
 		return WorktreeOutcome{Reason: WorktreeReasonDirty}
-	case obs.LocalMerged || (obs.PRMergeCommit != "" && obs.MergeCommitInBase):
+	case obs.LocalMerged || obs.DeliveryMerged || (obs.PRMergeCommit != "" && obs.MergeCommitInBase):
 		return WorktreeOutcome{Merged: true, Reason: WorktreeReasonMerged}
 	default:
 		return WorktreeOutcome{Reason: WorktreeReasonUnmerged}

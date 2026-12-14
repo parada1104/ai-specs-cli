@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Opt-in live eval runner for vcs-pr-flow sibling recipes only.
+# Opt-in live eval runner for the vcs-flow recipe (one scenario set per provider).
 # Does NOT run plan-build-flow or other capability clients.
 #
 # Usage:
 #   ./tests/evals/run-live-vcs.sh
 #   EVALS_RUNTIMES=opencode,claude \
-#     EVALS_SCENARIOS=git-pr-flow/ac_protected_head_no_delete ./tests/evals/run-live-vcs.sh
+#     EVALS_SCENARIOS=github/ac_protected_head_no_delete ./tests/evals/run-live-vcs.sh
 #
 # Models:
 #   claude              → opus (Claude Code subscription)
@@ -24,10 +24,10 @@ export EVALS_TRIALS="${EVALS_TRIALS:-1}"
 export EVALS_TIMEOUT_SEC="${EVALS_TIMEOUT_SEC:-600}"
 export EVALS_MAX_TURNS="${EVALS_MAX_TURNS:-16}"
 
-echo "client=vcs-pr-flow"
+echo "client=vcs-flow"
 echo "EVALS_PREFER=$EVALS_PREFER"
 echo "EVALS_RUNTIMES=${EVALS_RUNTIMES:-"(from prefer)"}"
-echo "EVALS_SCENARIOS=${EVALS_SCENARIOS:-"(all vcs live)"}"
+echo "EVALS_SCENARIOS=${EVALS_SCENARIOS:-"(all vcs-flow live)"}"
 echo "EVALS_MODEL=${EVALS_MODEL:-"(defaults: claude=opus; cursor-agent=composer-2.5; others=cursorapi/composer-2.5)"}"
 
 python3 -m unittest tests.evals.eval_vcs_pr_flow_live -v

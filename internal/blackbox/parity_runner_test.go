@@ -112,8 +112,28 @@ var parityNewHelpLines = []struct{ id, line, why string }{
 		"change-ledger-v2 T8: a verb the frozen goldens predate."},
 	{"N20-changes-target-help-verb",
 		"  changes target --root <repo-root>  Record the branch this worktree integrates into (--set overrides)\n",
-		"change-ledger-v2 T8b: a verb the frozen goldens predate."},
+		"change-ledger-v2 T8b: a verb the frozen goldens predate."}, {"N21-delivery-help-verb",
+		"  delivery record|show --root <repo-root> --branch <b>  Record or show a branch's delivery/PR record (ledger section)\n",
+		"ROB-6 T2: the delivery/PR ledger verb the frozen goldens predate."},
 }
+
+// parityTreeDeviations are frozen tree entries a registered deviation replaces
+// with the live entry for one fixture. Only the entry named here is waived; the
+// live content is pinned by its own test (TestParityAllRecipesSetupEnablesTheShippedCatalog).
+var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
+	{"N22-vcs-flow-replaces-vcs-recipes", "all-recipes-enabled", "ai-specs/ai-specs.toml",
+		"ROB-6 S6: the manifest names [recipes.vcs-flow] where the frozen one named the three retired VCS recipes; frozen goldens predate it"},
+}
+
+// The retired VCS recipes' lines in the frozen sync output of the all-recipes
+// fixture: their recipe blocks, their names in the syncing list, and the two
+// capability/tag warnings that only three VCS providers could produce.
+var (
+	parityRetiredVCSBlock = regexp.MustCompile(`(?m)^  ▸ recipe (?:bitbucket-pr-flow|git-pr-flow|gitlab-mr-flow)\n(?:    .*\n)*`)
+	parityRetiredVCSList  = regexp.MustCompile(`(?m)^  syncing recipes → .*$`)
+	parityRetiredVCSName  = regexp.MustCompile(`(?:bitbucket-pr-flow|git-pr-flow|gitlab-mr-flow), `)
+	parityRetiredVCSWarn  = regexp.MustCompile(`(?m)^  ! (?:capability ambiguity: capability\.id='vcs-pr-flow' declared by bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow\.|tag overlap: recipes bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow share tag 'vcs').*\n`)
+)
 
 var parityNorms = parityBuildNorms()
 
@@ -216,6 +236,18 @@ func parityBuildNorms() []parityNorm {
 				return strings.ReplaceAll(text, h.line, "")
 			}})
 	}
+	norms = append(norms, parityNorm{"N22-vcs-flow-replaces-vcs-recipes", []string{"stdout", "stderr"},
+		"ROB-6 S6: the three VCS recipes are replaced by vcs-flow; the frozen sync output lists them, the live output does not",
+		func(text string, c parityCtx) string {
+			if !c.verb("sync") {
+				return text
+			}
+			text = parityRetiredVCSBlock.ReplaceAllString(text, "")
+			text = parityRetiredVCSWarn.ReplaceAllString(text, "")
+			return parityRetiredVCSList.ReplaceAllStringFunc(text, func(line string) string {
+				return parityRetiredVCSName.ReplaceAllString(line, "")
+			})
+		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",
 		func(text string, c parityCtx) string {
@@ -620,6 +652,21 @@ func parityCompare(t *testing.T, goldens, cli string, fx parityFixture, mode, ga
 	if mutate != nil {
 		mutate(&live)
 	}
+	for _, d := range parityTreeDeviations {
+		if d.fixture != fx.name {
+			continue
+		}
+		for i := range golden.steps {
+			if i >= len(live.steps) {
+				break
+			}
+			if _, ok := golden.steps[i].tree[d.rel]; ok {
+				if l, ok := live.steps[i].tree[d.rel]; ok {
+					golden.steps[i].tree[d.rel] = l
+				}
+			}
+		}
+	}
 	return parityDiff(golden, live), note
 }
 
@@ -670,4 +717,37 @@ func parityGateBinary(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dest
+}
+
+// TestParityAllRecipesSetupEnablesTheShippedCatalog pins the content the N22 tree
+// deviation waives: the all-recipes manifest names the shipped catalog (vcs-flow,
+// no retired VCS id) and sync leaves that manifest byte-identical.
+func TestParityAllRecipesSetupEnablesTheShippedCatalog(t *testing.T) {
+	project := filepath.Join(TempDir(t), "project")
+	mustMkdir(t, project)
+	paritySetupAllRecipes(t, project)
+	manifestPath := filepath.Join(project, "ai-specs", "ai-specs.toml")
+	before := ReadFile(t, manifestPath)
+
+	for _, retired := range []string{"git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow"} {
+		if strings.Contains(before, retired) {
+			t.Errorf("all-recipes manifest still names retired %s:\n%s", retired, before)
+		}
+	}
+	if !strings.Contains(before, "[recipes.vcs-flow]\nenabled = true\n") {
+		t.Errorf("all-recipes manifest does not enable vcs-flow:\n%s", before)
+	}
+	for _, id := range parityAllRecipes {
+		if _, err := os.Stat(filepath.Join(repoRoot, "catalog", "recipes", id, "recipe.toml")); err != nil {
+			t.Errorf("all-recipes lists %s, which is not in the shipped catalog: %v", id, err)
+		}
+	}
+
+	r := RunWith(t, project, Options{Home: IsolatedHome(t, true)}, "sync", project)
+	if strings.Contains(r.Stdout, "migrated [recipes.") {
+		t.Errorf("sync migrated a manifest that names no retired id:\n%s", r.Stdout)
+	}
+	if got := ReadFile(t, manifestPath); got != before {
+		t.Errorf("sync changed the all-recipes manifest:\n%s", got)
+	}
 }

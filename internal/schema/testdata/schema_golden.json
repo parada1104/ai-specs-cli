@@ -1,346 +1,5 @@
 {
  "clean": {
-  "catalog/recipes/bitbucket-pr-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "Use a PR-based merge workflow; all changes to `{config.base_branch}` go through a pull request."
-     },
-     {
-      "key": null,
-      "text": "VCS/PR provider: Bitbucket (bb CLI). Use bb for all PR operations."
-     },
-     {
-      "key": null,
-      "text": "Do not push directly to `{config.base_branch}`; always open a PR from a feature branch."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
-     }
-    ]
-   },
-   "capabilities": [
-    "vcs-pr-flow"
-   ],
-   "cli_deps": [
-    {
-     "binary": "bb",
-     "install_url": "https://bb-cli.github.io",
-     "installer": "",
-     "min_version": "1.4.1",
-     "purpose": "Create and manage Bitbucket pull requests",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "bb --version"
-    }
-   ],
-   "commands": [
-    {
-     "id": "bb-pr-create",
-     "path": "commands/bb-pr-create.md"
-    }
-   ],
-   "config": {
-    "extra": {},
-    "fields": {
-     "auto_switch_account": {
-      "default": false,
-      "enum": null,
-      "help_text": "PHP bb-cli has no `bb auth switch`. Leave false; a mismatch blocks and the user must run `bb auth save`. See https://bb-cli.github.io/authentication",
-      "type": "bool",
-      "validation": {}
-     },
-     "base_branch": {
-      "default": "development",
-      "enum": null,
-      "help_text": "Integration/base branch for PRs (e.g. main or development). PRs target this branch.",
-      "type": "string",
-      "validation": {}
-     },
-     "expected_owner": {
-      "default": "",
-      "enum": null,
-      "help_text": "Bitbucket workspace or user that should own the remote (multi-account). Leave empty to skip.",
-      "type": "string",
-      "validation": {}
-     }
-    },
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Bitbucket PR and merge flow for feature branches (via bb CLI)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/bitbucket-pr-flow/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "bitbucket-pr-flow",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "Bitbucket PR Flow",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "bitbucket-merge-workflow",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "vcs",
-    "bitbucket"
-   ],
-   "templates": [],
-   "version": "1.3.0"
-  },
-  "catalog/recipes/git-pr-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "Use a PR-based merge workflow; all changes to `{config.base_branch}` go through a pull request."
-     },
-     {
-      "key": null,
-      "text": "VCS/PR provider: GitHub (gh CLI). Use gh for all PR operations."
-     },
-     {
-      "key": null,
-      "text": "Do not push directly to `{config.base_branch}`; always open a PR from a feature branch."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
-     }
-    ]
-   },
-   "capabilities": [
-    "vcs-pr-flow"
-   ],
-   "cli_deps": [
-    {
-     "binary": "gh",
-     "install_url": "https://cli.github.com/",
-     "installer": "",
-     "min_version": "2.0.0",
-     "purpose": "Create and manage GitHub pull requests",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "gh --version"
-    }
-   ],
-   "commands": [
-    {
-     "id": "pr-create",
-     "path": "commands/pr-create.md"
-    }
-   ],
-   "config": {
-    "extra": {},
-    "fields": {
-     "auto_switch_account": {
-      "default": false,
-      "enum": null,
-      "help_text": "If true, try gh auth switch when the active account does not match expected_owner. Requires gh CLI: https://cli.github.com/",
-      "type": "bool",
-      "validation": {}
-     },
-     "base_branch": {
-      "default": "main",
-      "enum": null,
-      "help_text": "Integration/base branch for PRs (e.g. main or development). PRs target this branch.",
-      "type": "string",
-      "validation": {}
-     },
-     "expected_owner": {
-      "default": "",
-      "enum": null,
-      "help_text": "GitHub org or user that should own the remote (for multi-account gh). Leave empty to skip owner checks. See: gh auth status / gh auth switch.",
-      "type": "string",
-      "validation": {}
-     }
-    },
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "GitHub PR and merge flow for feature branches (via gh CLI)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/git-pr-flow/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "git-pr-flow",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "Git PR Flow",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "git-merge-workflow",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "vcs",
-    "github"
-   ],
-   "templates": [],
-   "version": "1.5.0"
-  },
-  "catalog/recipes/gitlab-mr-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "Use a MR-based merge workflow; all changes to `{config.base_branch}` go through a merge request."
-     },
-     {
-      "key": null,
-      "text": "VCS/MR provider: GitLab (glab CLI). Use glab for all MR operations."
-     },
-     {
-      "key": null,
-      "text": "Do not push directly to `{config.base_branch}`; always open an MR from a feature branch."
-     },
-     {
-      "key": null,
-      "text": "After a merged MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
-     },
-     {
-      "key": null,
-      "text": "After a merged MR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
-     }
-    ]
-   },
-   "capabilities": [
-    "vcs-pr-flow"
-   ],
-   "cli_deps": [
-    {
-     "binary": "glab",
-     "install_url": "https://gitlab.com/gitlab-org/cli#installation",
-     "installer": "",
-     "min_version": "1.0.0",
-     "purpose": "Create and manage GitLab merge requests",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "glab --version"
-    },
-    {
-     "binary": "jq",
-     "install_url": "https://jqlang.github.io/jq/download/",
-     "installer": "",
-     "min_version": "",
-     "purpose": "Parse GitLab API JSON responses in the MR flow",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": ""
-    }
-   ],
-   "commands": [
-    {
-     "id": "mr-create",
-     "path": "commands/mr-create.md"
-    }
-   ],
-   "config": {
-    "extra": {},
-    "fields": {
-     "auto_switch_account": {
-      "default": false,
-      "enum": null,
-      "help_text": "If true, prefer re-auth when the active glab account does not match expected_owner. Install: https://gitlab.com/gitlab-org/cli#installation",
-      "type": "bool",
-      "validation": {}
-     },
-     "base_branch": {
-      "default": "development",
-      "enum": null,
-      "help_text": "Integration/base branch for MRs (e.g. main or development). MRs target this branch.",
-      "type": "string",
-      "validation": {}
-     },
-     "expected_owner": {
-      "default": "",
-      "enum": null,
-      "help_text": "GitLab group or user that should own the remote (multi-account). Leave empty to skip. See: glab auth status — https://gitlab.com/gitlab-org/cli",
-      "type": "string",
-      "validation": {}
-     }
-    },
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "GitLab MR and merge flow for feature branches (via glab CLI)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/gitlab-mr-flow/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "gitlab-mr-flow",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "GitLab MR Flow",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "gitlab-merge-workflow",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "vcs",
-    "gitlab"
-   ],
-   "templates": [],
-   "version": "1.4.0"
-  },
   "catalog/recipes/jinna-mcp-recipe/recipe.toml": {
    "author": "ai-specs",
    "brief": {
@@ -1457,6 +1116,173 @@
     }
    ],
    "version": "1.2.0"
+  },
+  "catalog/recipes/vcs-flow/recipe.toml": {
+   "author": "ai-specs",
+   "brief": {
+    "workflow_rules": [
+     {
+      "key": null,
+      "text": "Use a PR/MR-based merge workflow; all changes to `{config.base_branch}` go through a pull or merge request."
+     },
+     {
+      "key": null,
+      "text": "VCS/PR provider: use the bound provider's CLI for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`)."
+     },
+     {
+      "key": null,
+      "text": "Do not push directly to `{config.base_branch}`; always open a PR/MR from a feature branch."
+     },
+     {
+      "key": null,
+      "text": "After a merged PR/MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
+     },
+     {
+      "key": null,
+      "text": "After a merged PR/MR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
+     }
+    ]
+   },
+   "capabilities": [
+    "vcs-pr-flow"
+   ],
+   "cli_deps": [
+    {
+     "binary": "gh",
+     "install_url": "https://cli.github.com/",
+     "installer": "",
+     "min_version": "2.0.0",
+     "purpose": "Create and manage GitHub pull requests",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "gh --version",
+     "when_config": {
+      "provider": "github"
+     }
+    },
+    {
+     "binary": "glab",
+     "install_url": "https://gitlab.com/gitlab-org/cli#installation",
+     "installer": "",
+     "min_version": "1.0.0",
+     "purpose": "Create and manage GitLab merge requests",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "glab --version",
+     "when_config": {
+      "provider": "gitlab"
+     }
+    },
+    {
+     "binary": "jq",
+     "install_url": "https://jqlang.github.io/jq/download/",
+     "installer": "",
+     "min_version": "",
+     "purpose": "Parse GitLab API JSON responses in the MR flow",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "",
+     "when_config": {
+      "provider": "gitlab"
+     }
+    },
+    {
+     "binary": "bb",
+     "install_url": "https://www.npmjs.com/package/@pilatos/bitbucket-cli",
+     "installer": "",
+     "min_version": "1.4.1",
+     "purpose": "Create and manage Bitbucket pull requests (@pilatos/bitbucket-cli)",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "bb --version",
+     "when_config": {
+      "provider": "bitbucket"
+     }
+    }
+   ],
+   "commands": [
+    {
+     "id": "pr-create",
+     "path": "commands/pr-create.md"
+    }
+   ],
+   "config": {
+    "extra": {},
+    "fields": {
+     "auto_switch_account": {
+      "default": false,
+      "enum": null,
+      "help_text": "GitHub only: if true, try gh auth switch when the active account does not match expected_owner. GitLab and Bitbucket block on a mismatch instead.",
+      "type": "bool",
+      "validation": {}
+     },
+     "base_branch": {
+      "default": "main",
+      "enum": null,
+      "help_text": "Integration/base branch for PRs/MRs (e.g. main or development). PRs/MRs target this branch.",
+      "type": "string",
+      "validation": {}
+     },
+     "expected_owner": {
+      "default": "",
+      "enum": null,
+      "help_text": "Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) that should own the remote in multi-account setups. Leave empty to skip owner checks.",
+      "type": "string",
+      "validation": {}
+     },
+     "provider": {
+      "default": "github",
+      "enum": [
+       "github",
+       "gitlab",
+       "bitbucket"
+      ],
+      "help_text": "VCS host for the PR/MR flow: github (gh), gitlab (glab + jq) or bitbucket (@pilatos/bitbucket-cli, bb).",
+      "type": "string",
+      "validation": {
+       "regex": "^(github|gitlab|bitbucket)$"
+      }
+     }
+    },
+    "tables": {}
+   },
+   "conflicts_with": [],
+   "description": "Unified PR/MR and merge flow for feature branches on GitHub, GitLab or Bitbucket (provider = github | gitlab | bitbucket)",
+   "docs": [
+    {
+     "source": "README.md",
+     "target": "ai-specs/recipes/vcs-flow/README.md"
+    }
+   ],
+   "hooks": [
+    {
+     "action": "validate-config",
+     "event": "on-sync"
+    }
+   ],
+   "id": "vcs-flow",
+   "init": null,
+   "license": "MIT",
+   "mcp": [],
+   "name": "VCS Flow",
+   "runtime_hooks": [],
+   "skills": [
+    {
+     "id": "vcs-merge-workflow",
+     "path": "",
+     "source": "bundled",
+     "url": ""
+    }
+   ],
+   "tags": [
+    "vcs"
+   ],
+   "templates": [],
+   "version": "1.0.0"
   },
   "catalog/recipes/worktree-flow/recipe.toml": {
    "author": "ai-specs",

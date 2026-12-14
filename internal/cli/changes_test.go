@@ -586,6 +586,10 @@ func parityHelpSnapshot(stdout string) string {
 	const targetLine = "  changes target --root <repo-root>  Record the branch this worktree " +
 		"integrates into (--set overrides)\n"
 	stdout = strings.ReplaceAll(stdout, targetLine, "")
+	// N21: `delivery` is the verb ROB-6 adds, and the frozen legacy goldens predate it.
+	const deliveryLine = "  delivery record|show --root <repo-root> --branch <b>  Record or show a " +
+		"branch's delivery/PR record (ledger section)\n"
+	stdout = strings.ReplaceAll(stdout, deliveryLine, "")
 	const hubPrefix = "  hub [path] Interactive status + command menu (also bare "
 	const helpAnchor = "\n  help Show this help"
 	if start := strings.Index(stdout, hubPrefix); start >= 0 {

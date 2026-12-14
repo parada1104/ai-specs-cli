@@ -183,14 +183,15 @@ func TestSpGuardPortVCSBulletUsesRecipeID(t *testing.T) {
 		want                          []string
 		wantNot                       []string
 	}{
-		{"github", "git-pr-flow", "1.3.0", "base_branch = 'main'",
+		{"github", "vcs-flow", "1.0.0", "provider = 'github'\nbase_branch = 'main'",
 			[]string{"VCS/PR provider: GitHub (`gh` CLI)", "base branch: `main`"}, nil},
-		{"gitlab", "gitlab-mr-flow", "1.2.0", "base_branch = 'main'",
+		{"gitlab", "vcs-flow", "1.0.0", "provider = 'gitlab'\nbase_branch = 'main'",
 			[]string{"VCS/PR provider: GitLab (`glab` CLI)", "base branch: `main`"}, []string{"(`gh` CLI)"}},
-		{"bitbucket", "bitbucket-pr-flow", "1.3.0", "base_branch = 'develop'",
+		{"bitbucket", "vcs-flow", "1.0.0", "provider = 'bitbucket'\nbase_branch = 'develop'",
 			[]string{"VCS/PR provider: Bitbucket (`bb` CLI)", "base branch: `develop`"}, []string{"(`gh` CLI)"}},
-		{"stale provider ignored", "gitlab-mr-flow", "1.2.0", "base_branch = 'main'\nprovider = 'github'",
-			[]string{"VCS/PR provider: GitLab (`glab` CLI)"}, []string{"VCS/PR provider: github"}},
+		// S6: a retired id is migrated before the bullet renders, so its label follows the id.
+		{"retired gitlab id migrates first", "gitlab-mr-flow", "1.2.0", "base_branch = 'main'",
+			[]string{"VCS/PR provider: GitLab (`glab` CLI)", "base branch: `main`"}, []string{"(`gh` CLI)"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -362,21 +363,24 @@ func TestSpGuardPortSyncFansHookToEveryHarness(t *testing.T) {
 	}
 }
 
-func TestSpGuardPortSyncWarnsOnStaleProviderConfigInVCSRecipe(t *testing.T) {
+// S6: a provider key inside a retired section conflicts with the id's provider,
+// so the migration refuses and names the key instead of guessing.
+func TestSpGuardPortSyncRefusesProviderKeyInRetiredVCSRecipe(t *testing.T) {
 	e := spGuardPortNew(t)
-	e.manifest(spGuardPortVCSManifest("stale-provider-warning", "gitlab-mr-flow", "1.2.0",
-		"base_branch = 'main'\nprovider = 'github'"))
+	manifest := spGuardPortVCSManifest("stale-provider-refusal", "gitlab-mr-flow", "1.2.0",
+		"base_branch = 'main'\nprovider = 'github'")
+	e.manifest(manifest)
 
 	r := e.run("sync")
 
-	if r.Code != 0 {
-		t.Fatalf("sync must succeed with a stale provider key, exit %d\n%s", r.Code, r.Stderr)
+	if r.Code != 1 {
+		t.Fatalf("sync must refuse a provider key in a retired section, exit %d\n%s", r.Code, r.Stderr)
 	}
-	low := strings.ToLower(r.Stderr)
-	for _, n := range []string{"provider", "unknown"} {
-		if !strings.Contains(low, n) {
-			t.Errorf("stderr must mention %q:\n%s", n, r.Stderr)
-		}
+	if !strings.Contains(r.Stderr, "already sets provider") {
+		t.Errorf("stderr must name the provider key conflict:\n%s", r.Stderr)
+	}
+	if got := ReadFile(t, e.path("ai-specs/ai-specs.toml")); got != manifest {
+		t.Errorf("refused migration changed the manifest:\n%s", got)
 	}
 }
 

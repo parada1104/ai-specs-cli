@@ -170,9 +170,7 @@ func TestScafPortCatalogConfigFieldsHaveHelpText(t *testing.T) {
 	}{
 		{"trello-mcp-workflow", []string{"board_id", "default_list", "epic_list"}},
 		{"worktree-flow", []string{"integration_branch", "worktrees_dir", "gate_mode"}},
-		{"git-pr-flow", []string{"base_branch", "expected_owner", "auto_switch_account"}},
-		{"gitlab-mr-flow", []string{"base_branch", "expected_owner", "auto_switch_account"}},
-		{"bitbucket-pr-flow", []string{"base_branch", "expected_owner", "auto_switch_account"}},
+		{"vcs-flow", []string{"provider", "base_branch", "expected_owner", "auto_switch_account"}},
 		{"vault-canonical-store", []string{"vault_scope", "decisions_folder", "sessions_folder"}},
 		{"tdd-flow", []string{"test_command"}},
 	}

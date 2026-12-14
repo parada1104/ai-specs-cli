@@ -15,6 +15,7 @@ package blackbox
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -197,4 +198,119 @@ func TestRecipeAddTTYPipedCounterpartMatchesDeclinedInteractiveManifest(t *testi
 	recipeAddWantContains(t, "stdout", res.Stdout, "Next steps:", "Configure required values: ai-specs configure-recipes")
 	recipeAddWantAbsent(t, "output", res.Output(), "Configure now?", "Configure anyway?", "Skipped jinna-flow")
 	recipeAddWantText(t, recipeAddManifestText(t, project), recipeAddTTYPlaceholder)
+}
+
+// recipeAddTTYRunPath is recipeAddTTYRun over an explicit PATH.
+func recipeAddTTYRunPath(t *testing.T, project, id, home, path string, stages []PTYStage) PTYResult {
+	t.Helper()
+	return RunPTY(t, PTYSpec{
+		Argv:    []string{binary, "recipe", "add", id, project},
+		Dir:     project,
+		Home:    home,
+		Env:     map[string]string{"PATH": path},
+		Stages:  stages,
+		Timeout: recipeAddTTYTimeout,
+	})
+}
+
+// recipeAddTTYShOnlyPath is a hermetic PATH holding only `sh`: every CLI dep a
+// vcs-flow provider names is then missing, so the gate's probe is fully determined.
+func recipeAddTTYShOnlyPath(t *testing.T) string {
+	t.Helper()
+	dir := TempDir(t)
+	if err := os.Symlink("/bin/sh", filepath.Join(dir, "sh")); err != nil {
+		t.Fatalf("linking sh into the hermetic PATH: %v", err)
+	}
+	return dir
+}
+
+// recipeAddTTYAfter is the transcript from the first marker on; the provider
+// help line sits before that marker, so it never counts as an answer.
+func recipeAddTTYAfter(output, marker string) string {
+	i := strings.Index(output, marker)
+	if i < 0 {
+		return ""
+	}
+	return output[i:]
+}
+
+// recipeAddTTYVcsFlowAnswers answers vcs-flow's wizard in its sorted key order
+// (auto_switch_account, base_branch, expected_owner, provider), taking the
+// defaults for the first three and the given provider keys for the last.
+func recipeAddTTYVcsFlowAnswers(providerKeys string) []PTYStage {
+	return []PTYStage{
+		{Marker: "Configure now?", Payload: "\r"},
+		{Marker: "vcs-flow.auto_switch_account", Payload: "\r"},
+		{Marker: "vcs-flow.base_branch", Payload: "\r"},
+		{Marker: "vcs-flow.expected_owner", Payload: "\r"},
+		{Marker: "vcs-flow.provider", Payload: providerKeys},
+	}
+}
+
+// ROB-6 S3: vcs-flow's CLI deps follow the provider answered in the wizard, so the
+// gate runs after the answer: a gitlab pick is never asked about gh.
+func TestRecipeAddTTYVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
+	project := recipeAddProject(t, recipeAddManifest, nil)
+	stages := append(recipeAddTTYVcsFlowAnswers("j\r"), PTYStage{Marker: "Configure anyway?", Payload: "n\r"}) // github -> gitlab
+	res := recipeAddTTYRunPath(t, project, "vcs-flow", IsolatedHome(t, true), recipeAddTTYShOnlyPath(t), stages)
+
+	recipeAddTTYWantExit(t, res, 0)
+	after := recipeAddTTYAfter(res.Output, "vcs-flow.provider")
+	if strings.Contains(after, "gh") {
+		t.Errorf("gitlab pick mentions gh after the provider answer:\n%q", after)
+	}
+	recipeAddWantContains(t, "output", res.Output,
+		"2 required CLI tool(s) missing. Configure anyway? (y/N) no",
+		"Skipped vcs-flow (missing CLI deps)")
+}
+
+// The github default keeps gating gh: the answer is taken first, then the gate probes gh.
+func TestRecipeAddTTYVcsFlowGithubDefaultStillGatesGh(t *testing.T) {
+	project := recipeAddProject(t, recipeAddManifest, nil)
+	stages := append(recipeAddTTYVcsFlowAnswers("\r"), PTYStage{Marker: "Configure anyway?", Payload: "n\r"}) // keep github
+	res := recipeAddTTYRunPath(t, project, "vcs-flow", IsolatedHome(t, true), recipeAddTTYShOnlyPath(t), stages)
+
+	recipeAddTTYWantExit(t, res, 0)
+	recipeAddWantContains(t, "output", res.Output,
+		"1 required CLI tool(s) missing. Configure anyway? (y/N) no",
+		"Skipped vcs-flow (missing CLI deps)")
+	// The gate panel names the probed tools just before its question.
+	panel := recipeAddTTYAfter(res.Output, "vcs-flow.provider")
+	if i := strings.Index(panel, "Configure anyway?"); i >= 0 {
+		panel = panel[:i]
+	}
+	if !strings.Contains(panel, "gh") {
+		t.Errorf("github default did not gate gh:\n%q", panel)
+	}
+}
+
+// configure-recipes walks the enabled recipes the same way: vcs-flow's wizard
+// answers come first, then the gate probes the answered provider.
+func TestConfigureRecipesVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
+	project := recipeAddProject(t, recipeAddManifest+
+		"\n[recipes.vcs-flow]\nenabled = true\n\n[recipes.vcs-flow.config]\n"+
+		"provider = \"github\"\nbase_branch = \"main\"\nexpected_owner = \"\"\nauto_switch_account = false\n", nil)
+	res := RunPTY(t, PTYSpec{
+		Argv: []string{binary, "configure-recipes", project},
+		Dir:  project,
+		Home: IsolatedHome(t, true),
+		Env:  map[string]string{"PATH": recipeAddTTYShOnlyPath(t)},
+		Stages: []PTYStage{
+			{Marker: "vcs-flow.auto_switch_account", Payload: "\r"},
+			{Marker: "vcs-flow.base_branch", Payload: "\r"},
+			{Marker: "vcs-flow.expected_owner", Payload: "\r"},
+			{Marker: "vcs-flow.provider", Payload: "j\r"}, // github -> gitlab
+			{Marker: "Configure anyway?", Payload: "n\r"},
+		},
+		Timeout: recipeAddTTYTimeout,
+	})
+
+	recipeAddTTYWantExit(t, res, 0)
+	after := recipeAddTTYAfter(res.Output, "vcs-flow.provider")
+	if strings.Contains(after, "gh") {
+		t.Errorf("configure-recipes asked about gh after a gitlab pick:\n%q", after)
+	}
+	recipeAddWantContains(t, "output", res.Output,
+		"2 required CLI tool(s) missing. Configure anyway? (y/N) no",
+		"Skipped vcs-flow (missing CLI deps)")
 }

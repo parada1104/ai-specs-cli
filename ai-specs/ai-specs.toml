@@ -44,9 +44,10 @@ worktrees_dir = ".worktrees"
 integration_branch = "development"
 gate_mode="ask"
 
-[recipes.git-pr-flow]
+[recipes.vcs-flow]
 enabled = true
-[recipes.git-pr-flow.config]
+[recipes.vcs-flow.config]
+provider = "github"
 base_branch = "development"
 expected_owner = "parada1104"
 auto_switch_account = true

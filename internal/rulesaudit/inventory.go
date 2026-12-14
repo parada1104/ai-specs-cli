@@ -33,7 +33,7 @@ const (
 // recipeCatalog mirrors RECIPE_CATALOG (emitted verbatim in sources).
 var recipeCatalog = []string{
 	"worktree-flow",
-	"git-pr-flow",
+	"vcs-flow",
 	"tdd-flow",
 	"trello-mcp-workflow",
 	"vault-canonical-store",
@@ -43,7 +43,7 @@ var recipeCatalog = []string{
 // the order of candidate_recipes.
 var recipeKeywordOrder = []string{
 	"worktree-flow",
-	"git-pr-flow",
+	"vcs-flow",
 	"tdd-flow",
 	"trello-mcp-workflow",
 	"vault-canonical-store",
@@ -51,7 +51,7 @@ var recipeKeywordOrder = []string{
 
 var recipeKeywords = map[string][]string{
 	"worktree-flow":         {"worktree"},
-	"git-pr-flow":           {"pull request", "git pr", "open pr"},
+	"vcs-flow":              {"pull request", "git pr", "open pr"},
 	"tdd-flow":              {"tdd", "test-driven", "red-green", "run tests first"},
 	"trello-mcp-workflow":   {"trello", "trello board", "trello card"},
 	"vault-canonical-store": {"vault", "obsidian", "canonical vault"},
@@ -320,7 +320,7 @@ func defaultRecipesForStack(stackHints []string) []string {
 		recipes = append(recipes, "worktree-flow", "tdd-flow")
 	}
 	if containsString(stackHints, "node") {
-		recipes = append(recipes, "git-pr-flow")
+		recipes = append(recipes, "vcs-flow")
 	}
 	seen := map[string]bool{}
 	ordered := []string{}

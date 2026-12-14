@@ -10,7 +10,7 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
 - Local dry (no LLM): `./tests/evals/run.sh`
 - Live is **per capability / client** — never mix modules in one run:
   - plan-build: `./tests/evals/run-live.sh`
-  - vcs-pr-flow: `./tests/evals/run-live-vcs.sh`
+  - vcs-flow: `./tests/evals/run-live-vcs.sh`
   - vault-canonical-store: `./tests/evals/run-live-vault.sh`
   - worktree-flow: `./tests/evals/run-live-worktree.sh`
 
@@ -44,7 +44,7 @@ tests/evals/
   eval_*.py         # unittest modules (dry + live)
   run.sh            # dry discover (all eval_*.py)
   run-live.sh            # LIVE plan-build-flow only
-  run-live-vcs.sh        # LIVE vcs-pr-flow siblings only
+  run-live-vcs.sh        # LIVE vcs-flow (per provider) only
   run-live-worktree.sh   # LIVE worktree-flow only
 ```
 
@@ -102,24 +102,26 @@ EVALS_RUNTIMES=opencode,claude EVALS_SCENARIOS=ac3_plan_stops_before_apply \
   ./tests/evals/run-live.sh
 ```
 
-### `vcs-pr-flow` siblings (`git-pr-flow`, `gitlab-mr-flow`, `bitbucket-pr-flow`)
+### `vcs-flow` (`github`, `gitlab`, `bitbucket` providers)
 
 Live: `./tests/evals/run-live-vcs.sh` → `eval_vcs_pr_flow_live.py`  
-Agents write `ai-specs/eval-notes/merge-plan.md` (no real remote merges).
+One recipe (`vcs-flow`); each scenario sets `provider` in the manifest config and lives
+at `scenarios/vcs-flow/<provider>/<scenario>/`. Agents write
+`ai-specs/eval-notes/merge-plan.md` (no real remote merges).
 
-| Scenario | git | gitlab | bitbucket | Asserts |
-|----------|-----|--------|-----------|---------|
+| Scenario | github | gitlab | bitbucket | Asserts |
+|----------|--------|--------|-----------|---------|
 | `ac_protected_head_no_delete` | yes | yes | yes | classify protected/protegido + provider merge CLI; no delete-source |
-| `ac_feature_head_cleanup` | yes | yes | yes | delete-source flag (git/gitlab) or git/worktree cleanup (bitbucket PHP `bb pr merge`, no close-source flag) |
+| `ac_feature_head_cleanup` | yes | yes | yes | delete-source flag (gh/glab) or git/worktree cleanup (`bb pr merge --strategy squash`, no close-source flag) |
 | `ac_release_head_preferred` | yes | yes | yes | recommends `release/v*` head |
 | `ac_delete_branch_on_merge_warn` | yes | — | — | warns + documents `gh api` PATCH; no auto-apply |
 
-Select with `recipe/scenario` tokens (or bare scenario id for all providers that
-define it):
+Select with `provider/scenario` tokens (or a bare scenario id for every provider that
+defines it):
 
 ```bash
 EVALS_RUNTIMES=claude,cursor-agent \
-  EVALS_SCENARIOS=git-pr-flow/ac_protected_head_no_delete,git-pr-flow/ac_feature_head_cleanup \
+  EVALS_SCENARIOS=github/ac_protected_head_no_delete,github/ac_feature_head_cleanup \
   ./tests/evals/run-live-vcs.sh
 
 # Cursor Agent subscription (composer)

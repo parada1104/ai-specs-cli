@@ -233,7 +233,7 @@ func (f WriteFacts) notes() []string {
 		return append(notes, "the diff was not graded: no base ref resolves in this root (no declared "+
 			"base_branch and none of the integration branch names exists), so there is no diff to grade "+
 			"and no declared high-risk pattern could be read. Fetch the base branch or declare "+
-			"[recipes.git-pr-flow.config] base_branch; the pending target is still graded.")
+			"[recipes.vcs-flow.config] base_branch; the pending target is still graded.")
 	case !f.DiffKnown:
 		return append(notes, fmt.Sprintf("the diff was not graded: `git diff` against `%s` produced no "+
 			"usable answer (a shallow clone, or no such history in this root). The pending target is "+
