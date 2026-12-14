@@ -450,6 +450,29 @@ var vcsRetiredRecipes = []struct{ id, provider, baseBranch string }{
 	{"bitbucket-pr-flow", "bitbucket", "development"},
 }
 
+// renameBindingRecipe returns bindings (as toml.Table.Any renders them) with every
+// recipe = from replaced by to; anything that is not a list of tables is returned as is.
+func renameBindingRecipe(bindings any, from, to string) any {
+	rename := func(m map[string]any) {
+		if m["recipe"] == from {
+			m["recipe"] = to
+		}
+	}
+	switch list := bindings.(type) {
+	case []any:
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok {
+				rename(m)
+			}
+		}
+	case []map[string]any:
+		for _, m := range list {
+			rename(m)
+		}
+	}
+	return bindings
+}
+
 // MigrateVCSRecipe rewrites one retired VCS recipe section
 // ([recipes.git-pr-flow], [recipes.gitlab-mr-flow] or
 // [recipes.bitbucket-pr-flow]) to [recipes.vcs-flow] with provider set to the
@@ -487,7 +510,11 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 		return "", "", fmt.Errorf("declares both [recipes.%s] and [recipes.%s]; keep one provider recipe and remove the other by hand. ai-specs.toml was not modified.", vcsRetiredRecipes[present[0]].id, vcsRetiredRecipes[present[1]].id)
 	}
 	old := vcsRetiredRecipes[present[0]]
-	oldTable, _ := recipes.Table(old.id)
+	oldTable, ok := recipes.Table(old.id)
+	if !ok || oldTable == nil {
+		value, _ := recipes.Get(old.id)
+		return "", "", fmt.Errorf("[recipes.%s] is not a table (found %T); fix or remove it by hand. ai-specs.toml was not modified.", old.id, value)
+	}
 	hasBase := false
 	if oldCfg, ok := oldTable.Table("config"); ok && oldCfg != nil {
 		if _, ok := oldCfg.Get("provider"); ok {
@@ -503,6 +530,7 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 	// An explicit [[bindings]] entry naming the old id is rewritten too, so the
 	// binding keeps resolving to the renamed recipe.
 	bindingRe := regexp.MustCompile(`^(\s*recipe\s*=\s*["'])` + regexp.QuoteMeta(old.id) + `(["'])`)
+	bindingsHeaderRe := regexp.MustCompile(`^\s*\[\[\s*bindings\s*\]\]`)
 	setLines := "provider = \"" + old.provider + "\"\n"
 	if !hasBase {
 		setLines += "base_branch = \"" + old.baseBranch + "\"\n"
@@ -510,7 +538,7 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 	var sb strings.Builder
 	hasConfig := false
 	for _, seg := range splitSegments(original) {
-		inBindings := seg.hasHeader && strings.HasPrefix(strings.TrimSpace(seg.header), "[[bindings]]")
+		inBindings := seg.hasHeader && bindingsHeaderRe.MatchString(seg.header)
 		for i, line := range seg.lines {
 			if i == 0 && seg.hasHeader {
 				isConfig := configRe.MatchString(line)
@@ -552,10 +580,13 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 	if _, stillOld := newRecipes.Get(old.id); stillOld {
 		return "", "", fmt.Errorf("the rewrite still declares [recipes.%s]. ai-specs.toml was not modified.", old.id)
 	}
-	want := map[string]any{}
-	if oldTable != nil {
-		want = oldTable.Any()
+	// Every binding that named the old id must name vcs-flow and every other binding
+	// must be unchanged; a binding the line rewrite missed fails here, before writing.
+	wantBindings := renameBindingRecipe(manifest.Any()["bindings"], old.id, VCSRecipeID)
+	if !reflect.DeepEqual(parsed.Any()["bindings"], wantBindings) {
+		return "", "", fmt.Errorf("the rewrite would leave [[bindings]] naming %s or change another binding; fix the bindings by hand. ai-specs.toml was not modified.", old.id)
 	}
+	want := oldTable.Any()
 	cfg := map[string]any{}
 	if oldCfg, ok := want["config"].(map[string]any); ok {
 		cfg = oldCfg
