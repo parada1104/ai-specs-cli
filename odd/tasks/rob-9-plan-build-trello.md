@@ -42,6 +42,9 @@ inside a submodule discovers the central manifest), so no spec delta. Branch
   `ai-specs worktree-gate`). Specs: S3-S7. route: worker (context backstop) + parent fixups. commit: 761c34f3.
 - T5 — Regenerate `bin/SHA256SUMS`, `verify-cli-sums.sh`, `./tests/validate.sh`, premerge
   gate, CLI PTY run, evidence + Engram. Specs: S8. route: inline. commit: 048dabe5 (sums) + this evidence commit.
+- T6 — R1 (P1, PR #792 review): a foreign ancestor manifest never hides a submodule's Git
+  owner; a nested submodule keeps its closer owner. Specs: S1, S2. route: inline (TDD).
+  commit: c666f594 + f319592c (fix), 8752de35 (sums).
 
 ## Log
 
@@ -85,4 +88,27 @@ inside a submodule discovers the central manifest), so no spec delta. Branch
   works. Advisory: a nested submodule (`super -> apps/mid -> libs/leaf`) whose only manifest is
   the outermost superproject now resolves that manifest (base stayed openspec); a closer
   manifest in `mid` still wins through the ancestor walk.
-
+- L9 — User request (verbatim): «Lee /Users/robert/proyectos/nnodes/ai-specs-cli/.git/encargos/rob-9-r1.md
+  y ejecuta con TDD el fix P1 de R1 en esta rama feat/rob-9-plan-build-trello, con commits locales y
+  verificación completa. Sin push ni PR; avísame al terminar.» Finding: `centralManifestRoot`
+  returned the nearest ancestor manifest first, so a linked worktree of project A's submodule
+  inside project B (own `ai-specs.toml`) resolved B and lost A's odd gate. RED observed:
+  `TestResolveScopeSubmoduleWorktreeInsideAForeignProjectKeepsTheGitOwner` (root scope, B) and
+  `TestSubrepoWorktreeFlow/a_worktree_inside_a_foreign_project_keeps_its_owner's_odd_gate`
+  (gate exit 2 naming `openspec/changes/foreign/specs/`). First fix (Git owner first, c666f594)
+  regressed the L8 nested case: `TestResolveScopeNestedSubmoduleKeepsTheCloserOwner` RED
+  (resolved outermost super, because `submoduleSuperproject` maps the first `/.git/modules/`).
+  Final order (f319592c): owning ancestor (`isSubrepoOf`) → Git owner with manifest → bare
+  ancestor (previous fallback). GREEN: `go test -count=1 ./internal/planbuild/...`,
+  `TestSubrepoWorktreeFlow`; sums regenerated with go1.24.13, `verify-cli-sums.sh` ok (4 digests);
+  `ai-specs gates premerge --root . --base origin/development` → `premerge-guardian: OK`.
+- L10 — T6 closure: `GOFLAGS=-timeout=30m ./tests/validate.sh` exit 0 on 8752de35
+  (`validate.sh: all 3 checks passed`, `run.sh: all 3 phases passed`). Native review (RDD,
+  escalated item 3, lenses risk/reliability) closed approved: lineage `review-9409415564baeef8`,
+  authority burned, no findings. Independent verify: finding, S1, S2 MET; RED reproduced on
+  7618a7d3; differential base vs candidate byte-identical for 10/10 non-foreign scenarios
+  (standalone, superproject, submodule checkout, inner/outer worktree, nested closer mid, nested
+  outer-only, undeclared nested). Advisory (pre-existing, identical at base): a manifest-less Git
+  owner's worktree inside a foreign `artifact_scope = "subrepo"` project still reports
+  `Declared/Artifact = subrepo` from that project, with `ManifestRoot = session` and openspec mode;
+  no caller routes on it.
