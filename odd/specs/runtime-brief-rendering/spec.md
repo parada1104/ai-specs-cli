@@ -232,27 +232,6 @@ decision as the root.
 - **THEN** sync MUST fail with an explicit error indicating `AGENTS.md` is missing
 - **AND** the error MUST guide the user to create the file manually or enable rendering
 
-### Requirement: Default template pre-enables session-context recipe
-
-The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST ship with
-`[recipes.session-context]` enabled by default (`enabled = true`). This ensures
-recipe materialization produces a non-empty `enabled` list on a fresh project
-without any user edits.
-
-#### Scenario: Fresh template parse yields session-context enabled
-
-- GIVEN a freshly written `ai-specs.toml` produced from the default template
-- WHEN recipe materialization builds `resolved-config.json`
-- THEN the `enabled` list in the resolved config MUST contain `"session-context"`
-- AND `session-context.brief_fragments` MUST be present in the resolved output
-
-#### Scenario: Template default does not include project-specific values
-
-- GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
-- WHEN recipe materialization resolves the config
-- THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
-  or any other project-specific token beyond `PROJECT_NAME`
-
 ### Requirement: init renders a non-empty AGENTS.md immediately
 
 After writing `ai-specs.toml`, `ai-specs init` MUST run recipe materialization (resolved
@@ -267,19 +246,20 @@ message indicating render was disabled. If `AGENTS.md` already exists, init MUST
 The bare one-line placeholder MUST NOT be the final init output when render is
 enabled and the render succeeds.
 
-The rendered brief (when render is enabled) MUST include at least the baseline
-behavioral sections contributed by `session-context`: one `## Workflow Rules`
-bullet and two `## Conflict Policy` bullets.
+The rendered brief (when render is enabled) MUST include the behavioral sections that the enabled
+recipes and the manifest `[brief]` contribute. No recipe is enabled by default, so a fresh project
+renders its project-identity sections and no `## Conflict Policy` section unless a recipe or the
+manifest `[brief]` supplies one. The precedence order is never written into `AGENTS.md`
+(see `context-precedence`).
 
-#### Scenario: Fresh init produces non-empty behavioral brief
+#### Scenario: Fresh init produces a non-empty brief
 
 - GIVEN a new project directory with no existing `ai-specs.toml` or `AGENTS.md`
 - AND the manifest does NOT set `[brief].render = false`
 - WHEN `ai-specs init` completes successfully
-- THEN `AGENTS.md` MUST contain a `## Workflow Rules` section with at least one bullet
-- AND MUST contain a `## Conflict Policy` section with at least two bullets
-- AND those bullets MUST match the fragments declared in
-  `catalog/recipes/session-context/recipe.toml [provides.brief]`
+- THEN `AGENTS.md` MUST NOT be the one-line placeholder
+- AND MUST contain the project-identity sections declared by the manifest `[brief]`
+- AND MUST NOT contain a precedence order
 
 #### Scenario: Init with render disabled creates placeholder only
 
@@ -355,13 +335,12 @@ preserved) MUST be honored at both init-time and sync-time when rendering is ena
 ### Requirement: Fragment deduplication on additional recipe enable
 
 The renderer MUST NOT produce duplicate bullets when additional recipes contribute
-fragments to the same sections as `session-context`. Key-based and exact-string
-deduplication (from the existing `Fragment deduplication` requirement) applies
-across `session-context` and all additionally enabled recipes.
+fragments to the same sections. Key-based and exact-string deduplication (from the existing
+`Fragment deduplication` requirement) applies across all enabled recipes.
 
 #### Scenario: No duplication when second recipe provides same key
 
-- GIVEN `session-context` is enabled (contributing `conflict-policy-source-authority`)
+- GIVEN a recipe is enabled that contributes `conflict-policy-source-authority` to `## Conflict Policy`
 - AND the user enables a second recipe contributing a fragment with the same
   `key = "conflict-policy-source-authority"`
 - WHEN the brief renderer renders the manifest
@@ -805,3 +784,21 @@ cache, not the committed project surface.
 - **WHEN** the brief renderer emits `## Useful Commands`
 - **THEN** the harness literacy bullet mentions the three harness skill ids
 - **AND** it does NOT say the skills live under `ai-specs/skills/`
+
+### Requirement: Default template pre-enables no recipe
+
+The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST NOT enable any recipe by
+default. The core bundled skills reach a fresh project on `ai-specs sync` without one.
+
+#### Scenario: Fresh template has no recipes table
+
+- GIVEN a freshly written `ai-specs.toml` produced from the default template
+- WHEN it is parsed
+- THEN it MUST NOT contain a `[recipes]` table or any `[recipes.<id>]` entry
+
+#### Scenario: Template default does not include project-specific values
+
+- GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
+- WHEN recipe materialization resolves the config
+- THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
+  or any other project-specific token beyond `PROJECT_NAME`

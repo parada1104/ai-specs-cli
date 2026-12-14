@@ -25,9 +25,9 @@ bilingual session bootstrap into the core bundled skills. Branch
 ## Tasks
 
 - [x] T1 — S2, S3 — inline + worker (test/golden fix-ups) — core `bundled-skills/context-precedence` + `bundled-skills/session-bootstrap`, spec deltas — commit: 25e68138
-- [ ] T2 — S4 — inline — sync drops a retired `[recipes.session-context]` segment with a notice; orphan cleanup removes its cache — commit: _pending_ (same commit as T3: alone it reds the init/sync goldens)
-- [ ] T3 — S1, S2 — worker — delete the recipe and the catalog mirror; update init defaults, rules-audit, templates, docs, tests, goldens — commit: _pending_
-- [ ] T4 — S5 — inline — rebuild `bin/SHA256SUMS`, promote/archive deltas, full gates — commit: _pending_
+- [x] T2 — S4 — inline — sync drops a retired `[recipes.session-context]` segment with a notice; orphan cleanup removes its cache — commit: 192fd530 (with T3: alone it reds the init/sync goldens)
+- [x] T3 — S1, S2 — worker — delete the recipe and the catalog mirror; update init defaults, rules-audit, templates, docs, tests, goldens — commit: 192fd530
+- [x] T4 — S5 — inline — rebuild `bin/SHA256SUMS`, promote/archive deltas, full gates — commits: 7479250b (sums), de5d02e8 (delta fix), archive = the commit that records this line
 
 ## Log
 
@@ -48,3 +48,11 @@ bilingual session bootstrap into the core bundled skills. Branch
   `ai-specs/ai-specs.toml`, `ai-specs/.ai-specs.lock` and `AGENTS.md` stay untouched by this
   branch. After release, an ordinary `ai-specs sync` drops `[recipes.session-context]` from them
   by itself (S4); trimming the repo's `[brief] conflict_policy` is a separate follow-up.
+- **L6** — `./tests/validate.sh` failed only on go test's default 10m timeout in
+  `internal/blackbox` (pre-existing, recorded in ROB-5 L7). `GOFLAGS=-timeout=30m
+  ./tests/validate.sh` → `validate.sh: all 3 checks passed` (blackbox 800.704s).
+- **L7** — `changes finish` blocked on the REMOVED requirement "Default template pre-enables
+  session-context recipe"; the removal follows directly from S1 (the recipe leaves the catalog), so
+  it was promoted with `ai-specs specs promote rob-7-session-context --root . --allow-removed`,
+  replaced by the ADDED "Default template pre-enables no recipe". `changes finish` then archived
+  to `odd/changes/archive/2026-12-14-rob-7-session-context/` with `premerge-guardian: OK`.
