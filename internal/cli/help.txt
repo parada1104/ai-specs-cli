@@ -29,6 +29,7 @@ Commands:
   changes status --root <repo-root>  Report the phase and what the worktree owes, composed read-only
   changes next --root <repo-root>  Print the one next step, its checkpoint and its posture
   changes target --root <repo-root>  Record the branch this worktree integrates into (--set overrides)
+  delivery record|show --root <repo-root> --branch <b>  Record or show a branch's delivery/PR record (ledger section)
   worktree-gate [gate args...]  Run the worktree gate (arguments passed through unchanged)
   worktree-cleanup [--dry-run]  Remove merged worktrees and branches (policy from the last sync)
   mcp vault-fs  Serve the vault filesystem MCP server (used by .mcp.json; reads CANONICAL_VAULT_PATH)
