@@ -8,7 +8,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-
 RUNTIME_SKILL_DIRS = {
     "claude": ".claude/skills",
     "opencode": ".opencode/skills",

@@ -22,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/projectcache"
 	"ai-specs.dev/ai-specs/internal/target"
 	"ai-specs.dev/ai-specs/internal/toml"
@@ -271,6 +272,15 @@ func (r *runner) run(opts options) int {
 	}
 	if rc != 0 {
 		return 1
+	}
+
+	// S6: a retired VCS recipe section is rewritten to [recipes.vcs-flow] before
+	// any step reads the manifest; a refusal leaves the manifest untouched.
+	if oldID, provider, err := config.MigrateVCSRecipe(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	} else if oldID != "" {
+		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", oldID, config.VCSRecipeID, provider)
 	}
 
 	fmt.Fprintln(r.stdout, "")

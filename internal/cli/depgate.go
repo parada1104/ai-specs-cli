@@ -49,7 +49,7 @@ func gateOutcome(ok bool, err error) wizardDepGateOutcome {
 // read, the console (stderr — every panel and offer line), the offer's TTY
 // guard, and the streams an install child inherits. The probe, the package
 // runner and the provider install keep their production defaults.
-func gateRequest(home string, stdin io.Reader, stdout, stderr io.Writer, recipe *schema.Recipe) deps.GateRequest {
+func gateRequest(home string, stdin io.Reader, stdout, stderr io.Writer, recipe *schema.Recipe, values map[string]any) deps.GateRequest {
 	out := stderr
 	if out == nil {
 		out = io.Discard
@@ -61,6 +61,7 @@ func gateRequest(home string, stdin io.Reader, stdout, stderr io.Writer, recipe 
 		TTY:    isTTY(stdin, stdout),
 		Stdin:  stdin,
 		Stdout: stdout,
+		Config: values,
 	}
 }
 
@@ -71,7 +72,7 @@ func initDepGate(req initWizardRequest, keys tui.KeySource, recipe *schema.Recip
 	if keys == nil {
 		return wizardDepGateOutcome{Err: errors.New("the CLI-dep gate has no terminal to prompt on")}
 	}
-	request := gateRequest(req.Home, req.Stdin, req.Stdout, req.Stderr, recipe)
+	request := gateRequest(req.Home, req.Stdin, req.Stdout, req.Stderr, recipe, nil)
 	request.Prompt = func(message string, def bool) (bool, bool) {
 		return tui.Confirm(req.Stdout, keys, message, def)
 	}
@@ -85,7 +86,7 @@ func initDepGate(req initWizardRequest, keys tui.KeySource, recipe *schema.Recip
 // recipeDepGate is the `recipe add` and `configure-recipes` adapter: no window
 // is open when the gate runs, so it opens one for its own questions and closes
 // it on the way out — the same per-prompt takeover the sibling confirms use.
-func recipeDepGate(home string, stdin io.Reader, stdout, stderr io.Writer, recipe *schema.Recipe) wizardDepGateOutcome {
+func recipeDepGate(home string, stdin io.Reader, stdout, stderr io.Writer, recipe *schema.Recipe, values map[string]any) wizardDepGateOutcome {
 	file, ok := stdin.(*os.File)
 	if !ok {
 		return wizardDepGateOutcome{Err: errors.New("the CLI-dep gate needs a terminal stdin")}
@@ -95,7 +96,7 @@ func recipeDepGate(home string, stdin io.Reader, stdout, stderr io.Writer, recip
 		return wizardDepGateOutcome{Err: fmt.Errorf("the CLI-dep gate cannot open the terminal: %v", err)}
 	}
 	defer terminal.Close()
-	request := gateRequest(home, stdin, stdout, stderr, recipe)
+	request := gateRequest(home, stdin, stdout, stderr, recipe, values)
 	request.Prompt = func(message string, def bool) (bool, bool) {
 		return tui.Confirm(stdout, terminal, message, def)
 	}

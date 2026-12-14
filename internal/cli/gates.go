@@ -56,7 +56,7 @@ Options:
                       is the folder paired by the branch, or the only active one.
   --base <ref>        Ref the branch is diffed against by the objective
                       refutations (R-a, R-b, R-c) of a change. Default: the
-                      project's [recipes.git-pr-flow.config] base_branch, tried
+                      project's [recipes.vcs-flow.config] base_branch, tried
                       as origin/<base>, <base>, then main or master. CI passes
                       the pull request's base sha here.
   --tier <tier>       openspec only (odd mode refuses it: no tier is derived).

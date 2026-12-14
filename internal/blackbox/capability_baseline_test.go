@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,11 +14,15 @@ import (
 
 const baselineVCSCapability = "vcs-pr-flow"
 
-// baselineVCSAdapters holds the asset ids that belong to the adapter, not to the capability.
+// baselineVCSAdapters holds the asset ids of the one vcs-flow provider recipe.
+// The shared skill and command are provider-neutral; each host is an adapter
+// file under that skill (ROB-6 C1), so there is no per-provider recipe id.
 var baselineVCSAdapters = []struct{ recipe, skill, command string }{
-	{"git-pr-flow", "git-merge-workflow", "pr-create"},
-	{"bitbucket-pr-flow", "bitbucket-merge-workflow", "bb-pr-create"},
+	{"vcs-flow", "vcs-merge-workflow", "pr-create"},
 }
+
+// baselineVCSProviders are the adapter files of the vcs-merge-workflow skill.
+var baselineVCSProviders = []string{"github", "gitlab", "bitbucket"}
 
 // baselineConfigKeys is the shared config surface every vcs-pr-flow adapter exposes.
 var baselineConfigKeys = []string{"base_branch", "expected_owner", "auto_switch_account"}
@@ -89,11 +94,18 @@ func baselineProviders(recipes map[string]string, capability string) []string {
 	return out
 }
 
-func TestCapabilityBaselineGitAndBitbucketBothProvideVcsPrFlow(t *testing.T) {
-	providers := baselineProviders(baselineRecipes(t), baselineVCSCapability)
+func TestCapabilityBaselineVcsFlowProvidesVcsPrFlow(t *testing.T) {
+	recipes := baselineRecipes(t)
+	providers := baselineProviders(recipes, baselineVCSCapability)
 	for _, adapter := range baselineVCSAdapters {
 		if !slices.Contains(providers, adapter.recipe) {
 			t.Errorf("%s must declare capability %s", adapter.recipe, baselineVCSCapability)
+		}
+	}
+	// S6: the three per-provider recipes are retired; the baseline has one provider.
+	for _, retired := range []string{"git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow"} {
+		if _, ok := recipes[retired]; ok {
+			t.Errorf("retired recipe %s must not remain in the catalog", retired)
 		}
 	}
 }
@@ -140,10 +152,8 @@ func TestCapabilityBaselineKeysAreSharedAcrossAllProviders(t *testing.T) {
 	}
 }
 
-func TestCapabilityBaselineAdapterAssetIDsStayProviderSpecific(t *testing.T) {
+func TestCapabilityBaselineAdapterAssetIDsStayProviderNeutral(t *testing.T) {
 	recipes := baselineRecipes(t)
-	commands := map[string]string{}
-	skills := map[string]string{}
 	for _, adapter := range baselineVCSAdapters {
 		text := recipes[adapter.recipe]
 		if !baselineProvideIDs(t, text, providesCommands)[adapter.command] {
@@ -152,21 +162,13 @@ func TestCapabilityBaselineAdapterAssetIDsStayProviderSpecific(t *testing.T) {
 		if !baselineProvideIDs(t, text, providesSkills)[adapter.skill] {
 			t.Errorf("%s skill %s not provided", adapter.recipe, adapter.skill)
 		}
-		commands[adapter.recipe] = adapter.command
-		skills[adapter.recipe] = adapter.skill
 	}
-	distinct := func(m map[string]string) int {
-		seen := map[string]bool{}
-		for _, v := range m {
-			seen[v] = true
+	// The provider-specific part is one adapter file per host under the shared skill.
+	for _, provider := range baselineVCSProviders {
+		rel := filepath.Join("catalog", "recipes", "vcs-flow", "skills", "vcs-merge-workflow", "adapters", provider+".md")
+		if _, err := os.Stat(filepath.Join(repoRoot, rel)); err != nil {
+			t.Errorf("provider adapter %s missing: %v", rel, err)
 		}
-		return len(seen)
-	}
-	if distinct(commands) != len(commands) {
-		t.Errorf("adapter command ids must stay distinct: %v", commands)
-	}
-	if distinct(skills) != len(skills) {
-		t.Errorf("adapter skill ids must stay distinct: %v", skills)
 	}
 }
 

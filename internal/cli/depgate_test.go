@@ -21,7 +21,7 @@ import (
 // failure arm instead of prompting on a terminal that does not exist.
 func TestRecipeDepGateNeedsFileStdin(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	outcome := recipeDepGate(t.TempDir(), strings.NewReader(""), &stdout, &stderr, &schema.Recipe{})
+	outcome := recipeDepGate(t.TempDir(), strings.NewReader(""), &stdout, &stderr, &schema.Recipe{}, nil)
 	if outcome.Proceed {
 		t.Errorf("Proceed = true over a non-file stdin, want false: %+v", outcome)
 	}
