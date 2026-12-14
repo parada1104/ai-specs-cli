@@ -173,7 +173,7 @@ var initTuiPTYDefaultAgents = []string{"claude", "cursor", "opencode"}
 
 // ---- TestInitTuiPTYE2E: the real wizard against the repository catalog ----
 
-// Enter through every question: defaults give the default agents and the session-context recipe.
+// Enter through every question: defaults give the default agents and no recipe (session-context retired, ROB-7).
 func TestInitTuiPTYE2EAcceptDefaultsWritesTomlWithDefaultRecipes(t *testing.T) {
 	w := initTuiPTYNew(t, true, "proj", nil)
 	res := w.run(t, append(initTuiPTYThroughAgents(),
@@ -181,8 +181,7 @@ func TestInitTuiPTYE2EAcceptDefaultsWritesTomlWithDefaultRecipes(t *testing.T) {
 		PTYStage{Marker: initTuiPTYConfirm, Payload: initTuiPTYEnter}))
 	initTuiPTYWantExit(t, res, 0)
 	initTuiPTYWantContains(t, res, "tui:     yes", "(from TUI)")
-	initTuiPTYWantManifest(t, w, initTuiPTYManifest("proj", "auto", initTuiPTYDefaultAgents,
-		initTuiPTYRecipeBlock("session-context")))
+	initTuiPTYWantManifest(t, w, initTuiPTYManifest("proj", "auto", initTuiPTYDefaultAgents))
 }
 
 // Ctrl-A Ctrl-K clears the prefilled name, then a custom name is typed.
@@ -196,8 +195,7 @@ func TestInitTuiPTYE2ECustomNameWritesToml(t *testing.T) {
 		{Marker: initTuiPTYConfirm, Payload: initTuiPTYEnter},
 	})
 	initTuiPTYWantExit(t, res, 0)
-	initTuiPTYWantManifest(t, w, initTuiPTYManifest("my-app", "auto", initTuiPTYDefaultAgents,
-		initTuiPTYRecipeBlock("session-context")))
+	initTuiPTYWantManifest(t, w, initTuiPTYManifest("my-app", "auto", initTuiPTYDefaultAgents))
 }
 
 // Declining the final confirm is a cancel: exit 1 and nothing is written.
@@ -244,7 +242,7 @@ func TestInitTuiPTYE2ECheckboxToggleChangesAgentSelection(t *testing.T) {
 	})
 	initTuiPTYWantExit(t, res, 0)
 	initTuiPTYWantManifest(t, w, initTuiPTYManifest("custom-app", "auto",
-		[]string{"claude", "cursor", "opencode", "codex", "pi"}, initTuiPTYRecipeBlock("session-context")))
+		[]string{"claude", "cursor", "opencode", "codex", "pi"}))
 }
 
 func TestInitTuiPTYE2ECtrlCDuringCheckboxCancelsCleanly(t *testing.T) {

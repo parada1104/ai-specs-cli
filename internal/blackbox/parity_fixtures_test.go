@@ -32,7 +32,7 @@ var (
 	parityAllMCPAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
 	parityAllRecipes   = []string{
 		"jinna-mcp-recipe", "plan-build-flow", "playwright-ui-flow",
-		"session-context", "tdd-flow", "trello-mcp-workflow",
+		"tdd-flow", "trello-mcp-workflow",
 		"vault-canonical-store", "vcs-flow", "worktree-flow",
 	}
 	// parityLegacyAllRecipes is the manifest the recipe-remove-configure golden was
@@ -41,7 +41,7 @@ var (
 	parityLegacyAllRecipes = []string{
 		"bitbucket-pr-flow", "git-pr-flow", "gitlab-mr-flow", "jinna-mcp-recipe",
 		"plan-build-flow", "playwright-mcp", "playwright-ui-flow",
-		"session-context", "tdd-flow", "trello-mcp-workflow",
+		"tdd-flow", "trello-mcp-workflow",
 		"vault-canonical-store", "worktree-flow",
 	}
 )
@@ -135,7 +135,7 @@ func paritySetupRulesAuditInventory(t *testing.T, project string) {
 			"\n"+
 			"### Conflict policy\n"+
 			"Follow the worktree flow.\n")
-	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"}, []string{"tdd-flow", "session-context"}, ""))
+	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"}, []string{"tdd-flow"}, ""))
 	parityPut(t, project, "ai-specs/skills/local-skill/SKILL.md", "# local skill\n")
 	parityPut(t, project, "package-lock.json", "{}\n")
 	parityPut(t, project, "pyproject.toml", "[project]\nname = 'fixture'\n")
@@ -290,7 +290,7 @@ func parityLegCacheRoot(t *testing.T, project string) string {
 }
 
 func paritySetupOrphanCleanup(t *testing.T, project string) {
-	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tdd-flow", "session-context"},
+	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tdd-flow"},
 		"\n[[deps]]\n"+
 			"id = \"vendor-one\"\n"+
 			"source = \"../dep-src\"\n"+
@@ -432,7 +432,7 @@ func paritySetupROMirror(t *testing.T, project string) {
 // agree between two scratch roots (an environment artifact, not behavior).
 func paritySetupDoctorHealthy(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"},
-		[]string{"tdd-flow", "session-context", "worktree-flow"}, ""))
+		[]string{"tdd-flow", "worktree-flow"}, ""))
 	parityAISpecsDirs(t, project)
 }
 

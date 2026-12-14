@@ -41,7 +41,7 @@
         }
       ],
       "rc": 0,
-      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  vendored-skill\n    source:     https://github.com/example/vendored.git\n    subdir:     nested\n    ref:        v1.2.3\n    status:     ✓ installed\n    license:    MIT\n\n  unsynced-skill\n    source:     https://github.com/example/unsynced.git\n    ref:        deadbeef\n    status:     ✗ not synced\n\n\n── Bundled skills (CLI-shipped) ──\n  cached-skill\n    Bundled description\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  context-precedence\n    \u003e\n  testing-foundation\n    \u003e\n",
+      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  vendored-skill\n    source:     https://github.com/example/vendored.git\n    subdir:     nested\n    ref:        v1.2.3\n    status:     ✓ installed\n    license:    MIT\n\n  unsynced-skill\n    source:     https://github.com/example/unsynced.git\n    ref:        deadbeef\n    status:     ✗ not synced\n\n\n── Bundled skills (CLI-shipped) ──\n  cached-skill\n    Bundled description\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  testing-foundation\n    \u003e\n",
       "stderr": "",
       "tree": [
         {
@@ -78,7 +78,7 @@
       "name": "no manifest",
       "input": [],
       "rc": 0,
-      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  (ai-specs.toml not found — run 'ai-specs init' first)\n\n── Bundled skills (CLI-shipped) ──\n  (none)\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  context-precedence\n    \u003e\n  testing-foundation\n    \u003e\n",
+      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  (ai-specs.toml not found — run 'ai-specs init' first)\n\n── Bundled skills (CLI-shipped) ──\n  (none)\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  testing-foundation\n    \u003e\n",
       "stderr": "",
       "tree": []
     },
@@ -119,7 +119,7 @@
         }
       ],
       "rc": 0,
-      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  (none)\n\n── Bundled skills (CLI-shipped) ──\n  (none)\n\n── Local skills (ai-specs/skills/) ──\n  bare-skill  (no SKILL.md)\n  local-skill\n    A local skill description\n\n── Available catalog skills (catalog/skills/) ──\n  context-precedence\n    \u003e\n  testing-foundation\n    \u003e\n",
+      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  (none)\n\n── Bundled skills (CLI-shipped) ──\n  (none)\n\n── Local skills (ai-specs/skills/) ──\n  bare-skill  (no SKILL.md)\n  local-skill\n    A local skill description\n\n── Available catalog skills (catalog/skills/) ──\n  testing-foundation\n    \u003e\n",
       "stderr": "",
       "tree": [
         {
@@ -193,7 +193,7 @@
         }
       ],
       "rc": 0,
-      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  (none)\n\n── Bundled skills (CLI-shipped) ──\n  (none)\n\n── Local skills (ai-specs/skills/) ──\n  bare-skill  (no SKILL.md)\n  local-skill\n    A local skill description\n\n── Available catalog skills (catalog/skills/) ──\n  context-precedence\n    \u003e\n  testing-foundation\n    \u003e\n",
+      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  (none)\n\n── Bundled skills (CLI-shipped) ──\n  (none)\n\n── Local skills (ai-specs/skills/) ──\n  bare-skill  (no SKILL.md)\n  local-skill\n    A local skill description\n\n── Available catalog skills (catalog/skills/) ──\n  testing-foundation\n    \u003e\n",
       "stderr": "",
       "tree": [
         {
@@ -345,7 +345,7 @@
         }
       ],
       "rc": 0,
-      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  vendored-skill\n    source:     https://github.com/example/vendored.git\n    subdir:     nested\n    ref:        v1.2.3\n    status:     ✓ installed\n    license:    MIT\n\n  unsynced-skill\n    source:     https://github.com/example/unsynced.git\n    ref:        deadbeef\n    status:     ✗ not synced\n\n\n── Bundled skills (CLI-shipped) ──\n  cached-skill\n    Bundled description\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  context-precedence\n    \u003e\n  testing-foundation\n    \u003e\n",
+      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  vendored-skill\n    source:     https://github.com/example/vendored.git\n    subdir:     nested\n    ref:        v1.2.3\n    status:     ✓ installed\n    license:    MIT\n\n  unsynced-skill\n    source:     https://github.com/example/unsynced.git\n    ref:        deadbeef\n    status:     ✗ not synced\n\n\n── Bundled skills (CLI-shipped) ──\n  cached-skill\n    Bundled description\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  testing-foundation\n    \u003e\n",
       "stderr": "",
       "tree": [
         {
@@ -419,7 +419,7 @@
         }
       ],
       "rc": 0,
-      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  vendored-skill\n    source:     https://github.com/example/vendored.git\n    subdir:     nested\n    ref:        v1.2.3\n    status:     ✓ installed\n    license:    MIT\n\n  unsynced-skill\n    source:     https://github.com/example/unsynced.git\n    ref:        deadbeef\n    status:     ✗ not synced\n\n\n── Bundled skills (CLI-shipped) ──\n  cached-skill\n    Bundled description\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  context-precedence\n    \u003e\n  testing-foundation\n    \u003e\n",
+      "stdout": "=== ai-specs skills list ===\nProject: \u003cDIR\u003e\n\n── Registered deps ([[deps]]) ──\n  vendored-skill\n    source:     https://github.com/example/vendored.git\n    subdir:     nested\n    ref:        v1.2.3\n    status:     ✓ installed\n    license:    MIT\n\n  unsynced-skill\n    source:     https://github.com/example/unsynced.git\n    ref:        deadbeef\n    status:     ✗ not synced\n\n\n── Bundled skills (CLI-shipped) ──\n  cached-skill\n    Bundled description\n\n── Local skills (ai-specs/skills/) ──\n  (not found)\n\n── Available catalog skills (catalog/skills/) ──\n  testing-foundation\n    \u003e\n",
       "stderr": "",
       "tree": [
         {

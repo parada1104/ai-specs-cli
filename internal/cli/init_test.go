@@ -458,10 +458,8 @@ func TestInitForcedTUIWithoutATTYFallsBack(t *testing.T) {
 		t.Fatalf("exit = %d, want 0; stderr=%q", rc, errW.String())
 	}
 	// The wizard's refusal is the first thing on stderr and it printed nothing
-	// itself (S15). The classic run that follows may add the brief-render
-	// fallback this stub home has produced since T4a (the template manifest
-	// enables session-context, which a catalog-less home cannot materialize),
-	// so the pin is the fallback line FIRST, not an empty tail.
+	// itself (S15). The classic run that follows may write more stderr, so the
+	// pin is the fallback line FIRST, not an empty tail.
 	lines := strings.Split(errW.String(), "\n")
 	if len(lines) == 0 || lines[0] != "  · TUI unavailable — falling back to classic init" {
 		t.Errorf("stderr = %q, want the fallback line first", errW.String())
@@ -798,10 +796,10 @@ func mustReadDir(t *testing.T, dir string) []os.DirEntry {
 }
 
 // TestInitRenderFailureWritesThePlaceholder drives the native init verb into a
-// real baseline-render failure, nothing injected: the isolated home has no recipe
-// catalog, so the template's enabled recipe cannot be materialized and
-// RenderBaselineBrief returns non-zero inside renderInitBrief. The fallback
-// contract is then observed end to end: exit 0, the warning, the placeholder when
+// real baseline-render failure: TMPDIR names a missing directory, so the render's
+// resolved-config temp file cannot be created and renderInitBrief takes the
+// fallback branch. (The default template enables no recipe, so the render no
+// longer fails on the catalog.) The fallback contract is then observed end to end: exit 0, the warning, the placeholder when
 // AGENTS.md was missing, and the user's bytes when it was present. The Python
 // row test_native_chain_failure_writes_the_placeholder (bash seam) is retired
 // only with lib/ in PR4b; this test is its native route equivalent.
@@ -817,6 +815,7 @@ func TestInitRenderFailureWritesThePlaceholder(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
+		t.Setenv("TMPDIR", filepath.Join(base, "no-such-tmp"))
 		if preexisting != nil {
 			if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), preexisting, 0o644); err != nil {
 				t.Fatal(err)
@@ -862,12 +861,12 @@ func TestInitRenderFailureWritesThePlaceholder(t *testing.T) {
 	})
 }
 
-// TestInitTemplateDefaultEnablesSessionContextWithoutDogfoodTokens pins the
-// shipped manifest template: a fresh init pre-enables session-context (the
-// behavioral brief source) and carries no token from the ai-specs-cli dogfood
-// project. The retired Python suite read the resolved-config JSON the
+// TestInitTemplateDefaultEnablesNoRecipeWithoutDogfoodTokens pins the shipped
+// manifest template: a fresh init enables no recipe (session-context retired into
+// the core bundled skills, ROB-7) and carries no token from the ai-specs-cli
+// dogfood project. The retired Python suite read the resolved-config JSON the
 // materializer wrote to a temp file; the template's own bytes are the contract.
-func TestInitTemplateDefaultEnablesSessionContextWithoutDogfoodTokens(t *testing.T) {
+func TestInitTemplateDefaultEnablesNoRecipeWithoutDogfoodTokens(t *testing.T) {
 	home := wizardTestHome(t)
 	dir := filepath.Join(t.TempDir(), "tmpl-default")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -887,21 +886,8 @@ func TestInitTemplateDefaultEnablesSessionContextWithoutDogfoodTokens(t *testing
 	if err != nil {
 		t.Fatalf("parse manifest: %v", err)
 	}
-	rawRecipes, _ := manifest.Get("recipes")
-	recipes, ok := rawRecipes.(*toml.Table)
-	if !ok {
-		t.Fatalf("recipes is %T, want a table", rawRecipes)
-	}
-	rawSession, present := recipes.Get("session-context")
-	if !present {
-		t.Fatal("the default template must declare [recipes.session-context]")
-	}
-	session, ok := rawSession.(*toml.Table)
-	if !ok {
-		t.Fatalf("session-context is %T, want a table", rawSession)
-	}
-	if enabled, _ := session.Get("enabled"); enabled != true {
-		t.Errorf("[recipes.session-context].enabled = %v, want true", enabled)
+	if rawRecipes, present := manifest.Get("recipes"); present {
+		t.Errorf("the default template must enable no recipe, found [recipes] = %v", rawRecipes)
 	}
 
 	// The retired assertion ran against the resolved-config JSON, which carries
