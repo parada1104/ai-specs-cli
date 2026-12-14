@@ -60,11 +60,11 @@ Never expose env-backed secrets from MCP config in generated docs or comments.
 - Preserve unrelated worktree changes; never revert changes you did not make.
 - Before dispatching a write-capable subagent or task, verify which git repository, worktree, and branch yourself (`git rev-parse --show-toplevel`, `git branch --show-current`, `git worktree list`). Under monorepo-submodules, confirming which-repo via show-toplevel is mandatory. Do not rely solely on runtime pre-tool-use hooks — they may not fire for delegated/subprocess tool calls on opencode/pi/omp.
 - If a structured Edit/Write/MultiEdit call is blocked or errors for any reason while on a protected branch, that is never grounds to retry the write via bash/shell (heredoc, `python3 -c`, `cat >`, `tee`, `sed -i`). With `gate_mode = always`, create a dedicated worktree first (e.g. `/worktree-new`) and write there instead; with `gate_mode = ask`, ask the user which destination to use — worktree (recommended), feature branch in place, or explicit protected-branch override — and wait; with `gate_mode = off`, the gate does not block.
-- Use a PR-based merge workflow; all changes to `development` go through a pull request.
-- VCS/PR provider: GitHub (gh CLI). Use gh for all PR operations.
-- Do not push directly to `development`; always open a PR from a feature branch.
-- After a merged PR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists.
-- After a merged PR, sync `development` in the main worktree before further work: `git checkout development` then `git pull --ff-only`.
+- Use a PR/MR-based merge workflow; all changes to `development` go through a pull or merge request.
+- VCS/PR provider: use the bound provider's CLI for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`).
+- Do not push directly to `development`; always open a PR/MR from a feature branch.
+- After a merged PR/MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists.
+- After a merged PR/MR, sync `development` in the main worktree before further work: `git checkout development` then `git pull --ff-only`.
 - A session works on one explicit user request or tracker card; resolve focus from memory and tracker before starting.
 - Follow red-green-refactor discipline: write a failing test first, then implement, then clean up.
 - Run the full test suite before committing; do not leave the suite in a failing state.

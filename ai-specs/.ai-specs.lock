@@ -6,12 +6,12 @@
 # detection; recipe/skill content hashes are not tracked.
 
 [meta]
-cli_version = "0.31.0"
-synced_at = "2026-12-09T02:04:55Z"
+cli_version = "0.33.1"
+synced_at = "2026-12-14T16:22:19Z"
 
 [managed.".claude/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".claude/commands/tdd.md"]
@@ -20,7 +20,7 @@ recipe = "tdd-flow"
 kind = "recipe-command"
 
 [managed.".claude/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
+sha256 = "449b6209be0dcccc015f2bbde3b538d0b350cdbc4b9ac46e741d7bccfc7732d5"
 recipe = "trello-mcp-workflow"
 kind = "recipe-command"
 
@@ -35,8 +35,8 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed.".cursor/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".cursor/commands/tdd.md"]
@@ -45,7 +45,7 @@ recipe = "tdd-flow"
 kind = "recipe-command"
 
 [managed.".cursor/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
+sha256 = "449b6209be0dcccc015f2bbde3b538d0b350cdbc4b9ac46e741d7bccfc7732d5"
 recipe = "trello-mcp-workflow"
 kind = "recipe-command"
 
@@ -67,8 +67,8 @@ kind = "template"
 policy = "auto"
 
 [managed.".omp/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".omp/commands/tdd.md"]
@@ -77,7 +77,7 @@ recipe = "tdd-flow"
 kind = "recipe-command"
 
 [managed.".omp/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
+sha256 = "449b6209be0dcccc015f2bbde3b538d0b350cdbc4b9ac46e741d7bccfc7732d5"
 recipe = "trello-mcp-workflow"
 kind = "recipe-command"
 
@@ -92,8 +92,8 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed.".opencode/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".opencode/commands/tdd.md"]
@@ -102,7 +102,7 @@ recipe = "tdd-flow"
 kind = "recipe-command"
 
 [managed.".opencode/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
+sha256 = "449b6209be0dcccc015f2bbde3b538d0b350cdbc4b9ac46e741d7bccfc7732d5"
 recipe = "trello-mcp-workflow"
 kind = "recipe-command"
 
@@ -117,7 +117,7 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed."AGENTS.md"]
-sha256 = "b2b2397109d810aa2d670c223c7077b462658cb781e6ed2f188f67915d2d68ae"
+sha256 = "226c95dbfe0f341ed2aca0fc9c0192effa359dacccee8ff0a52d2a36d122e854"
 kind = "runtime-brief"
 policy = "never-force"
 
@@ -192,21 +192,21 @@ policy = "auto"
 "CLAUDE.md" = "ai-specs:link"
 
 [mcp.".cursor/mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp.".mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp.".omp/mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp.".pi/mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp."opencode.json"]
-"trello" = "0d8eb57ebad152ce5969ec5a68212d9bd27cd2ab23e7315b7d88a16431d876c0"
+"trello" = "b8112f5af7da48b43a7a8a4cbf7625ad6e1bec74793a6fa6804725015dc386a6"
 "vault-canonical" = "82a77fca9453855ec211673d64c36654c8d2d26a282fa3978eaa74e615ab3bda"
