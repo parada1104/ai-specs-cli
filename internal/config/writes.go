@@ -118,12 +118,16 @@ func (v valueState) topLevel() bool { return v.multiline == "" && v.depth == 0 }
 func (v *valueState) scan(line string) {
 	for i := 0; i < len(line); i++ {
 		if v.multiline != "" {
-			end := strings.Index(line[i:], v.multiline)
-			if end < 0 {
-				return
+			if v.multiline == `"""` && line[i] == '\\' {
+				i++ // an escaped character never closes a basic string
+			} else if strings.HasPrefix(line[i:], v.multiline) {
+				i += 2 // the delimiter's last quote
+				// up to two more quotes still belong to the string's content
+				for extra := 0; extra < 2 && i+1 < len(line) && line[i+1] == v.multiline[0]; extra++ {
+					i++
+				}
+				v.multiline = ""
 			}
-			i += end + len(v.multiline) - 1
-			v.multiline = ""
 			continue
 		}
 		switch c := line[i]; c {

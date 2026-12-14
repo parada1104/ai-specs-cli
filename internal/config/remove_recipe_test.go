@@ -150,3 +150,24 @@ func TestRemoveRecipeSegmentsHandlesMultiLineNestedArray(t *testing.T) {
 		t.Fatalf("manifest:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// TOML 1.0 multi-line quote corners: an escaped quote does not close a """
+// string, and a string may close with up to two extra quotes (re-verify).
+func TestRemoveDepSegmentHonoursMultiLineQuoteEscapesAndClosings(t *testing.T) {
+	const neighbour = "  [tools]\n  x = 1\n"
+	for name, value := range map[string]string{
+		"escaped quote run":  "note = \"\"\"\n\\\"\"\"\n  [tools]\nx = 1 #\"\"\"\n",
+		"four-quote closing": "a = [\"\"\"hello \"\"\"\"]\n",
+		"five-quote literal": "a = ['''hello ''''']\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeManifest(t, "[[deps]]\nid = \"first\"\n"+value+"\n"+neighbour)
+			if _, err := RemoveDepSegment(path, "first"); err != nil {
+				t.Fatalf("RemoveDepSegment: %v", err)
+			}
+			if got := readManifest(t, path); got != neighbour {
+				t.Fatalf("manifest:\n%s\nwant:\n%s", got, neighbour)
+			}
+		})
+	}
+}
