@@ -64,7 +64,6 @@ never touches the foundational layer.
 
 | Recipe | Tier | Focus | Provides capability | Installs MCP | Key config |
 |--------|------|-------|---------------------|--------------|------------|
-| [`session-context`](#session-context) | Foundational | Session-start focus resolution + conflict policy | `session-bootstrap`, `conflict-policy` | — | — (consumes `memory`, `tracker`, `canonical-store`) |
 | [`tdd-flow`](#tdd-flow) | Foundational | Red-green-refactor with a configurable test command | `test-runner` | — | `test_command` |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface | `ui-browser-testing` | — | `ui_test_command`, `ui_smoke_command`, `playwright_config` |
 | [`playwright-mcp`](#playwright-mcp) | Specific | Exploratory browser automation via `@playwright/mcp` (add-on) | — (augments base) | `playwright` | — (override via `[mcp.playwright]`) |
@@ -103,27 +102,13 @@ installer on an interactive TTY.
 | `jinna-mcp-recipe` | `jinna` | Local OpenProject provider MCP server; interactive GitHub Release installer | yes |
 
 
-## session-context
+## session-context (retired)
 
-**Tool-agnostic session-start discipline.** Resolves the active focus from the
-`memory` capability first, then the runtime brief (`AGENTS.md`), and
-cross-checks the `tracker` on every session bootstrap. Bundles the
-canonical conflict-resolution policy used when context sources disagree. Catches
-referential ambiguity ("siguiente card", "continuar", "apply" without a named
-change) and asks one concrete question instead of guessing.
-
-- **Provides:** skills `session-bootstrap`, `context-precedence`; capabilities
-  `session-bootstrap`, `conflict-policy`.
-- **Consumes (by convention):** `memory`, `tracker`, `canonical-store` — bind
-  concrete providers in the manifest.
-- **Config:** none.
-- **Full README:** [`catalog/recipes/session-context/README.md`](../catalog/recipes/session-context/README.md)
-
-```toml
-[recipes.session-context]
-enabled = true
-version = "2.0.0"
-```
+`session-context` was retired into the core bundled skills (ROB-7). `session-bootstrap` and
+`context-precedence` now ship with every project on `ai-specs sync`, without enabling a recipe.
+`ai-specs sync` removes a leftover `[recipes.session-context]` segment from
+`ai-specs/ai-specs.toml` and prints `  ✓ recipe 'session-context' is retired (now core: session-bootstrap, context-precedence); removed it from ai-specs/ai-specs.toml`.
+Drop any `ai-specs recipe add session-context` from your scripts: it is no longer a catalog recipe.
 
 ## tdd-flow
 

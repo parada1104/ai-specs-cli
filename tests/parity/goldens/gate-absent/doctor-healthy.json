@@ -8,8 +8,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "  ! tag overlap: recipes session-context, worktree-flow share tag 'infra' (same capability category).\n",
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow, session-context, worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "",
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow, worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
    "tree": [
     [
      ".claude",
@@ -184,7 +184,7 @@
      [
       "file",
       "0o644",
-      "557e85727f9801983bd1dc21759f08045afc83741ce02f34dfdfd328d24da6c2"
+      "1fe0af3ce04c0070c2373337361f56e83fa34945694104986d12bd9e0d7d98f3"
      ]
     ],
     [
@@ -216,7 +216,7 @@
      [
       "file",
       "0o600",
-      "bd2a60aa81eb838284ea906acac62354c6c5b096b30d118f03abe39822d9d8d0"
+      "28ba554ed84e50e58457b346f2775bc995defdcb5b3e15b27255e22b4ae1b674"
      ]
     ],
     [
@@ -232,7 +232,7 @@
      [
       "file",
       "0o644",
-      "184cf8a108b7fb3d433b848914f2d906be3b8ab1304978ac911ebfe179502d93"
+      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
      ]
     ],
     [
@@ -435,7 +435,7 @@
      [
       "file",
       "0o644",
-      "557e85727f9801983bd1dc21759f08045afc83741ce02f34dfdfd328d24da6c2"
+      "1fe0af3ce04c0070c2373337361f56e83fa34945694104986d12bd9e0d7d98f3"
      ]
     ],
     [
@@ -467,7 +467,7 @@
      [
       "file",
       "0o600",
-      "bd2a60aa81eb838284ea906acac62354c6c5b096b30d118f03abe39822d9d8d0"
+      "28ba554ed84e50e58457b346f2775bc995defdcb5b3e15b27255e22b4ae1b674"
      ]
     ],
     [
@@ -483,7 +483,7 @@
      [
       "file",
       "0o644",
-      "184cf8a108b7fb3d433b848914f2d906be3b8ab1304978ac911ebfe179502d93"
+      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
      ]
     ],
     [
@@ -685,7 +685,7 @@
      [
       "file",
       "0o644",
-      "557e85727f9801983bd1dc21759f08045afc83741ce02f34dfdfd328d24da6c2"
+      "1fe0af3ce04c0070c2373337361f56e83fa34945694104986d12bd9e0d7d98f3"
      ]
     ],
     [
@@ -717,7 +717,7 @@
      [
       "file",
       "0o600",
-      "bd2a60aa81eb838284ea906acac62354c6c5b096b30d118f03abe39822d9d8d0"
+      "28ba554ed84e50e58457b346f2775bc995defdcb5b3e15b27255e22b4ae1b674"
      ]
     ],
     [
@@ -733,7 +733,7 @@
      [
       "file",
       "0o644",
-      "184cf8a108b7fb3d433b848914f2d906be3b8ab1304978ac911ebfe179502d93"
+      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
      ]
     ],
     [

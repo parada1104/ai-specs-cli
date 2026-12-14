@@ -26,9 +26,6 @@ enabled = true
 [recipes.git-pr-flow.config]
 base_branch = "development"
 
-[recipes.session-context]
-enabled = true
-
 [recipes.tdd-flow]
 enabled = true
 [recipes.tdd-flow.config]

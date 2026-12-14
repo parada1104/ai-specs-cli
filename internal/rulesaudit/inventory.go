@@ -34,7 +34,6 @@ const (
 var recipeCatalog = []string{
 	"worktree-flow",
 	"git-pr-flow",
-	"session-context",
 	"tdd-flow",
 	"trello-mcp-workflow",
 	"vault-canonical-store",
@@ -48,7 +47,6 @@ var recipeKeywordOrder = []string{
 	"tdd-flow",
 	"trello-mcp-workflow",
 	"vault-canonical-store",
-	"session-context",
 }
 
 var recipeKeywords = map[string][]string{
@@ -57,7 +55,6 @@ var recipeKeywords = map[string][]string{
 	"tdd-flow":              {"tdd", "test-driven", "red-green", "run tests first"},
 	"trello-mcp-workflow":   {"trello", "trello board", "trello card"},
 	"vault-canonical-store": {"vault", "obsidian", "canonical vault"},
-	"session-context":       {"session context", "session bootstrap", "bootstrap session"},
 }
 
 // Classification buckets (CLASSIFICATION_BUCKETS) are documentation only: the
@@ -318,7 +315,7 @@ func stackHints(root string) []string {
 
 // defaultRecipesForStack mirrors RulesInventory._default_recipes_for_stack.
 func defaultRecipesForStack(stackHints []string) []string {
-	recipes := []string{"session-context"}
+	var recipes []string
 	if containsString(stackHints, "python") || containsString(stackHints, "node") {
 		recipes = append(recipes, "worktree-flow", "tdd-flow")
 	}
@@ -326,7 +323,7 @@ func defaultRecipesForStack(stackHints []string) []string {
 		recipes = append(recipes, "git-pr-flow")
 	}
 	seen := map[string]bool{}
-	var ordered []string
+	ordered := []string{}
 	for _, recipe := range recipes {
 		if containsString(recipeCatalog, recipe) && !seen[recipe] {
 			seen[recipe] = true

@@ -95,7 +95,7 @@
    ],
    "rc": 0,
    "stderr": "",
-   "stdout": "=== ai-specs skills list ===\nProject: <TEMP>\n\n\u2500\u2500 Registered deps ([[deps]]) \u2500\u2500\n  (none)\n\n\u2500\u2500 Bundled skills (CLI-shipped) \u2500\u2500\n  (none)\n\n\u2500\u2500 Local skills (ai-specs/skills/) \u2500\u2500\n  (empty)\n\n\u2500\u2500 Available catalog skills (catalog/skills/) \u2500\u2500\n  context-precedence\n    >\n  testing-foundation\n    >\n",
+   "stdout": "=== ai-specs skills list ===\nProject: <TEMP>\n\n\u2500\u2500 Registered deps ([[deps]]) \u2500\u2500\n  (none)\n\n\u2500\u2500 Bundled skills (CLI-shipped) \u2500\u2500\n  (none)\n\n\u2500\u2500 Local skills (ai-specs/skills/) \u2500\u2500\n  (empty)\n\n\u2500\u2500 Available catalog skills (catalog/skills/) \u2500\u2500\n  testing-foundation\n    >\n",
    "tree": [
     [
      "ai-specs",

@@ -24,9 +24,9 @@ bilingual session bootstrap into the core bundled skills. Branch
 
 ## Tasks
 
-- [ ] T1 — S2, S3 — inline — core `bundled-skills/context-precedence` + `bundled-skills/session-bootstrap`, spec deltas — commit: _pending_
-- [ ] T2 — S4 — inline — sync drops a retired `[recipes.session-context]` segment with a notice; orphan cleanup removes its cache — commit: _pending_
-- [ ] T3 — S1, S2 — inline — delete the recipe and the catalog mirror; update init defaults, rules-audit, templates, docs, tests, goldens — commit: _pending_
+- [x] T1 — S2, S3 — inline + worker (test/golden fix-ups) — core `bundled-skills/context-precedence` + `bundled-skills/session-bootstrap`, spec deltas — commit: 25e68138
+- [ ] T2 — S4 — inline — sync drops a retired `[recipes.session-context]` segment with a notice; orphan cleanup removes its cache — commit: _pending_ (same commit as T3: alone it reds the init/sync goldens)
+- [ ] T3 — S1, S2 — worker — delete the recipe and the catalog mirror; update init defaults, rules-audit, templates, docs, tests, goldens — commit: _pending_
 - [ ] T4 — S5 — inline — rebuild `bin/SHA256SUMS`, promote/archive deltas, full gates — commit: _pending_
 
 ## Log
@@ -41,3 +41,10 @@ bilingual session bootstrap into the core bundled skills. Branch
 - **L3** — Decision: the single order lives only in the core `context-precedence` skill; the
   brief renderer keeps no built-in precedence text (the canonical spec forbids repeating the
   order in `AGENTS.md`). `session-bootstrap` points to that skill instead of its own list.
+- **L4** — Consequence of L3: a fresh project with no recipes renders no `## Conflict Policy`
+  section (it came only from the retired recipe); delta `runtime-brief-rendering` records it.
+  Fresh `init` and the init wizard pre-enable no recipe any more.
+- **L5** — Dogfood isolation (`dogfood-verification-isolation`): the repo's own
+  `ai-specs/ai-specs.toml`, `ai-specs/.ai-specs.lock` and `AGENTS.md` stay untouched by this
+  branch. After release, an ordinary `ai-specs sync` drops `[recipes.session-context]` from them
+  by itself (S4); trimming the repo's `[brief] conflict_policy` is a separate follow-up.

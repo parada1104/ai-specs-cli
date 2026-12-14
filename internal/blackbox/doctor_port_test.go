@@ -557,7 +557,8 @@ func TestDocPortCacheManagedCommands(t *testing.T) {
 // census gap) and test_render_disabled_with_recipe_fragments_reports_warn.
 func TestDocPortBriefRenderDisabledReportsInfoAndDeadFragments(t *testing.T) {
 	f := docPortNew(t)
-	f.appendManifest("\n[brief]\nrender = false\n")
+	// tdd-flow contributes brief fragments; the fresh init enables no recipe to dead-letter.
+	f.appendManifest("\n[recipes.tdd-flow]\nenabled = true\n\n[brief]\nrender = false\n")
 	res := f.doctor()
 	docPortWantExit(t, res, 0)
 	docPortWantRow(t, res.Stdout, "INFO", "brief-render", "[brief].render = false")

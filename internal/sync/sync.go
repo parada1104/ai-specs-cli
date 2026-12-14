@@ -303,6 +303,12 @@ func (r *runner) run(opts options) int {
 			return 1
 		}
 	}
+	// A retired recipe leaves the manifest first, so every later step (prune
+	// plan, materialization, brief) sees it as gone instead of failing on it.
+	if err := dropRetiredRecipes(tomlPath, r.stdout); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+		return 1
+	}
 	// Plan all prunes before project writes, including bundled refresh of the lock.
 	enabled, hooks, commands, inputErr := loadPruneInputs(root, r.home)
 	var applyRecipePrune func(io.Writer) error

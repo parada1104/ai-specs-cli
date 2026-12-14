@@ -392,7 +392,8 @@ func TestDifferentialAgainstPython(t *testing.T) {
 	if len(corpus) < 20 {
 		t.Fatalf("clean corpus unexpectedly small: %d", len(corpus))
 	}
-	if len(corpus) != len(golden.Clean) {
+	// A regeneration (updateGoldenEnv) is exactly how a changed corpus gets a new oracle.
+	if len(corpus) != len(golden.Clean) && os.Getenv(updateGoldenEnv) == "" {
 		t.Fatalf("tree holds %d clean recipes, frozen oracle %d; regenerate the bundle", len(corpus), len(golden.Clean))
 	}
 	for _, path := range corpus {

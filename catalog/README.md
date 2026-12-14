@@ -6,19 +6,8 @@ from `path` into `ai-specs/skills/<id>/` (gitignored by default).
 
 Upstream repo: `https://github.com/parada1104/ai-specs-cli.git`
 
-## context-precedence
-
-MVP order for conflicting context sources (docs, skills, memory, proposed output).
-
-```toml
-[[deps]]
-id = "context-precedence"
-source = "https://github.com/parada1104/ai-specs-cli.git"
-path = "catalog/skills/context-precedence"
-scope = ["root"]
-license = "MIT"
-auto_invoke = ["Resolving conflicts between documentation, skills, memory, and proposed context"]
-```
+`context-precedence` is not a catalog dependency: it ships as a core bundled skill with every
+project on `ai-specs sync`.
 
 ## testing-foundation
 
@@ -38,9 +27,9 @@ auto_invoke = ["Choosing default test commands before merge or PR"]
 
 ```toml
 [[deps]]
-id = "context-precedence"
+id = "testing-foundation"
 source = "https://github.com/parada1104/ai-specs-cli.git"
-path = "catalog/skills/context-precedence"
+path = "catalog/skills/testing-foundation"
 scope = ["root"]
 license = "MIT"
 ```

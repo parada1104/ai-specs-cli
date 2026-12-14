@@ -709,7 +709,7 @@ func TestTrelloPortSkillDocContentContract(t *testing.T) {
 		"New structured change or feature request", "missing a linked Trello card")
 	trelloPortContains(t, "SKILL.md", strings.ToLower(skill), "missing link", "availability failure", "do not claim")
 	trelloPortContains(t, "trello-workflow.md", trelloPortRecipeFile(t, "commands", "trello-workflow.md"), "## Tracker")
-	boot := trelloPortRead(t, "catalog", "recipes", "session-context", "skills", "session-bootstrap", "SKILL.md")
+	boot := trelloPortRead(t, "bundled-skills", "session-bootstrap", "SKILL.md")
 	trelloPortContains(t, "session-bootstrap", strings.ToLower(boot), "mandatory")
 	trelloPortContains(t, "session-bootstrap", boot, "## Tracker")
 	trelloPortLacks(t, "session-bootstrap", boot, "only if needed")

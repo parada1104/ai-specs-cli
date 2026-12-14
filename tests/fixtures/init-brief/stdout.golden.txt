@@ -8,12 +8,8 @@ ai-specs init
   ✓ ensure <TARGET>/ai-specs/skills/
   ✓ ensure <TARGET>/ai-specs/commands/
   ✓ wrote  ai-specs/ai-specs.toml
-  ▸ recipe session-context
-    ✓ bundled skill session-bootstrap
-    ✓ bundled skill context-precedence
-  ✓ wrote recipe MCP temp (0 server(s))
-RECIPE_MCP_TEMP:<BASE>/tmp/<MCP_TEMP>
-  ✓ wrote resolved-config (1 recipe(s))
+  (no [recipes.*] enabled — skipping)
+  ✓ wrote resolved-config (0 enabled recipe(s))
   ✓ render AGENTS.md (baseline brief)
   ✓ append .gitignore (agent block)
   ✓ wrote <TARGET>/ai-specs/.gitignore (0 dep(s))

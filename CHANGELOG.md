@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The `session-context` recipe is retired. Its skills are core bundled skills: `session-bootstrap` (bilingual bootstrap) and `context-precedence` (the single precedence order) reach every project on `ai-specs sync` without enabling a recipe. `ai-specs sync` drops a leftover `[recipes.session-context]` from the manifest with a notice, and `ai-specs init` no longer pre-enables it. The `catalog/skills/context-precedence` mirror is removed; use the core skill.
+
 ### Fixed
 - `trello-mcp-workflow` prose contradictions resolved: `init.md` proposes the MCP env block with the `$VAR` reference form that `ai-specs sync` renders per runtime (the Cursor-only header syntax is gone); `trello_set_active_board` is called only by the board guard, so bootstrap no longer repeats it; the hardcoded `In Review` list is replaced by the configured `review_list` (default `Review`); the Trello MCP server is pinned to `@delorenj/mcp-server-trello@1.8.1` instead of the floating `npx` package; every `worktree-gate` command in the recipe docs carries the `ai-specs` prefix, and the README closure example no longer runs the retired `archive-close` host checkpoint (closure is recorded by `ai-specs worktree-cleanup`).
 
