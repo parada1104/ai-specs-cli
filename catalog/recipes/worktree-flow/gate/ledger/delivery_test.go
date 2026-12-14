@@ -261,6 +261,7 @@ func TestDeliveryRecordInvalidatesMergedSHAWhenThePROrTipChanges(t *testing.T) {
 		{"new pr url", DeliveryUpdate{PRURL: "https://h/pr/2"}, ""},
 		{"new tip with its own merge", DeliveryUpdate{ApprovedHeadSHA: deliverySHA3, MergedSHA: deliverySHA3}, deliverySHA3},
 		{"same approved tip", DeliveryUpdate{ApprovedHeadSHA: deliverySHA}, deliverySHA2},
+		{"same approved tip in uppercase", DeliveryUpdate{ApprovedHeadSHA: strings.ToUpper(deliverySHA)}, deliverySHA2},
 		{"same pr url", DeliveryUpdate{PRURL: "https://h/pr/1"}, deliverySHA2},
 		{"other fields only", DeliveryUpdate{Provider: "gitlab", BaseBranch: "main"}, deliverySHA2},
 	} {
@@ -279,6 +280,26 @@ func TestDeliveryRecordInvalidatesMergedSHAWhenThePROrTipChanges(t *testing.T) {
 			}
 			if got.MergedSHA != tc.wantMerged || stored.MergedSHA != tc.wantMerged {
 				t.Fatalf("merged_sha stored=%q returned=%q, want %q", got.MergedSHA, stored.MergedSHA, tc.wantMerged)
+			}
+		})
+	}
+}
+
+// TestDeliveryRecordClearsAMergedSHAWrittenBeforeAnyTip pins L3: setting an approved tip
+// or a PR on a record that only held merged_sha is a change, so the merge is cleared.
+func TestDeliveryRecordClearsAMergedSHAWrittenBeforeAnyTip(t *testing.T) {
+	for name, update := range map[string]DeliveryUpdate{
+		"approved tip": {ApprovedHeadSHA: deliverySHA},
+		"pr url":       {PRURL: "https://h/pr/1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			loc := StoreAt(ledgerPath(t))
+			if _, err := RecordDelivery(loc, "feat/x", DeliveryUpdate{MergedSHA: deliverySHA2}, deliveryNow); err != nil {
+				t.Fatal(err)
+			}
+			got, err := RecordDelivery(loc, "feat/x", update, deliveryLater)
+			if err != nil || got.MergedSHA != "" {
+				t.Fatalf("record = (%+v, %v), want merged_sha cleared", got, err)
 			}
 		})
 	}
