@@ -29,6 +29,7 @@ func TestPassesWhenArchivedWithCanonicalDatedName(t *testing.T) {
 		proposal: true, spec: true, report: repoString(standardReport),
 		archiveName: "2026-08-16-" + slug,
 	})
+	certifyRoot(t, root)
 	result := CheckPremerge(root, slug, tierOpt("standard"))
 	if !result.OK {
 		t.Fatalf("result = %+v, want OK", result)

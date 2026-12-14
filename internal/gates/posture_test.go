@@ -7,11 +7,13 @@ package gates
 // diff, because the facts are what makes a rule applicable.
 
 import (
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/verifyreceipt"
 )
 
 // postureManifest is the manifest a fixture commits: odd mode, plus the extra
@@ -278,13 +280,14 @@ func TestR4FiresOnADeletedHighRiskPathWithoutAPlan(t *testing.T) {
 }
 
 func TestR4StaysSilentWhenTheChangeCarriesAPlan(t *testing.T) {
-	root := postureRepo(t, postureManifest("high_risk_paths = [\"internal/api/**\"]\n"),
+	root := postureRepo(t, postureManifest("high_risk_paths = [\"internal/api/**\"]\n"+postureTested),
 		map[string]string{"internal/api/http.go": "package api\n"})
 	gitRun(t, root, "rm", "-q", "internal/api/http.go")
 	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), posturePlan(""+
 		"- **S1: PASS** — `go test ./...`, exit 0\n"))
 	gitRun(t, root, "add", "-A")
 	gitRun(t, root, "commit", "-q", "-m", "remove the endpoint with its plan")
+	postureCertify(t, root)
 
 	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	if !facts.HasPlan {
@@ -315,45 +318,66 @@ func postureTwoSpecPlan(verify string) string {
 		"| T1 | S1, S2 | Do it | inline | pending |\n\n## Verification\n\n" + verify
 }
 
-// L5 item 4: R5 is the plan whose `S#` rows carry no evidence, graded by the same
-// verification grader the guardian reads.
-func TestR5FiresOnAPlanWhoseSpecsCarryNoVerification(t *testing.T) {
-	root := postureRepo(t, postureManifest(""), nil)
-	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), postureTwoSpecPlan(
-		"- **S1: PASS** — `go test ./...`, exit 0\n"))
+// gitRunOut runs one git command in root and returns its trimmed stdout.
+func gitRunOut(t *testing.T, root string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// postureCertify records a passing receipt for HEAD of a posture repository whose
+// manifest declares `true` as its test command.
+func postureCertify(t *testing.T, root string) {
+	t.Helper()
+	head := gitRunOut(t, root, "rev-parse", "HEAD")
+	if _, err := verifyreceipt.Write(root, head, []verifyreceipt.Receipt{
+		{Kind: "test", Scope: ".", Cmd: "true", ExitCode: 0, HeadSHA: head},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// postureTested is the posture manifest plus a declared test command, so R5 grades
+// the receipt rather than reporting that nothing is declared.
+const postureTested = "\n[project]\ntest_command = \"true\"\n"
+
+// L5 item 4 (ROB-10 C5): R5 is the plan whose `S#` requirements HEAD does not
+// certify. With no receipt it fires and names the command that records one.
+func TestR5FiresWhenHEADHasNoReceipt(t *testing.T) {
+	root := postureRepo(t, postureManifest(postureTested), nil)
+	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), postureTwoSpecPlan(""))
 	gitRun(t, root, "add", "-A")
-	gitRun(t, root, "commit", "-q", "-m", "plan: thing with a spec and no row for it")
+	gitRun(t, root, "commit", "-q", "-m", "plan: thing with two specs and no receipt")
 
 	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if merge.Specs != 2 {
 		t.Fatalf("merge facts = %+v, want the two declared S#", merge)
 	}
-	// S2 carries no row of its own, so the guardian's grader reports it and R5
-	// refuses instead of reading an empty section as evidence.
 	fired := postureRefutation(facts.MergeRefutations(merge, DefaultThresholds), "R5")
 	if fired == nil {
-		t.Fatalf("merge facts = %+v, want R5 on the unanswered plan", merge)
+		t.Fatalf("merge facts = %+v, want R5 without a receipt for HEAD", merge)
 	}
-	if !strings.Contains(fired.Message, "S2") {
-		t.Fatalf("R5 %q does not name the requirement", fired.Message)
-	}
-	if !strings.Contains(fired.Message, "N/A") || !strings.Contains(fired.Message, "## Verification") {
-		t.Fatalf("R5 %q does not name its exit", fired.Message)
+	if !strings.Contains(fired.Message, "HEAD is not certified by a verify receipt") ||
+		!strings.Contains(fired.Message, "ai-specs verify --root") {
+		t.Fatalf("R5 %q does not name the missing receipt and its fix", fired.Message)
 	}
 }
 
-func TestR5StaysSilentWhenTheRowsCarryCommands(t *testing.T) {
-	root := postureRepo(t, postureManifest(""), nil)
-	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), posturePlan(
-		"- **S1: PASS** — `go test ./...`, exit 0\n"))
+func TestR5StaysSilentWhenHEADIsCertified(t *testing.T) {
+	root := postureRepo(t, postureManifest(postureTested), nil)
+	writeFile(t, filepath.Join(root, "openspec", "changes", "thing", "tasks.md"), posturePlan(""))
 	gitRun(t, root, "add", "-A")
 	gitRun(t, root, "commit", "-q", "-m", "plan: thing")
+	postureCertify(t, root)
 
 	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "")
 	merge := MergeFactsFor(root, facts)
 	if len(merge.Verification) != 0 {
-		t.Fatalf("verification = %v, want no gap for a covered plan", merge.Verification)
+		t.Fatalf("verification = %v, want no gap for a certified HEAD", merge.Verification)
 	}
 	if refutations := facts.MergeRefutations(merge, DefaultThresholds); len(refutations) != 0 {
 		t.Fatalf("refutations = %v, want none", refutations)

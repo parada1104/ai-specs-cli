@@ -88,20 +88,6 @@ func TestGoldenPlanParsesFully(t *testing.T) {
 	if len(plan.Log) != 1 || plan.Log[0] != wantLog[0] {
 		t.Fatalf("log = %+v, want %+v", plan.Log, wantLog)
 	}
-
-	wantVerification := []PlanVerification{
-		{ID: "S1", Verdict: "PASS", Evidence: "`go test ./internal/gates/...`, exit 0, commit `aaaaaaa`, 2026-01-01"},
-		{ID: "S2", Verdict: "PASS", Evidence: "`go vet ./internal/gates/...`, exit 0, commit `aaaaaaa`, 2026-01-01"},
-		{ID: "S3", Verdict: "N/A", Evidence: "la redacción verbatim es prosa y el CLI no la puede juzgar"},
-	}
-	if len(plan.Verification) != len(wantVerification) {
-		t.Fatalf("verification = %+v, want %d rows", plan.Verification, len(wantVerification))
-	}
-	for index, want := range wantVerification {
-		if plan.Verification[index] != want {
-			t.Fatalf("verification %d = %+v, want %+v", index, plan.Verification[index], want)
-		}
-	}
 }
 
 func TestPlanAcceptsTaskAsTheThirdHeaderCell(t *testing.T) {
@@ -185,16 +171,6 @@ func TestDuplicatePlanSectionBlocks(t *testing.T) {
 	text := planFixture("", "", "") + "\n## Specs\n\n- **S2.** Repetida\n"
 	_, blockers := ParsePlan(text)
 	assertBlockers(t, blockers, "`## Specs` appears more than once")
-}
-
-func TestVerificationNARequiresAReason(t *testing.T) {
-	_, blockers := ParsePlan(planFixture("", "", "## Verification\n\n- **S1: N/A**\n"))
-	assertBlockers(t, blockers, "row S1 is N/A without a reason")
-
-	plan := planBlockers(t, planFixture("", "", "## Verification\n\n- **S1: N/A** — la prosa no se prueba\n"))
-	if len(plan.Verification) != 1 || plan.Verification[0].Evidence != "la prosa no se prueba" {
-		t.Fatalf("verification = %+v, want the N/A reason", plan.Verification)
-	}
 }
 
 func TestPlanLogRequiresL1(t *testing.T) {

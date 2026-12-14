@@ -22,6 +22,7 @@ Commands:
   migrate --to odd|sdd [--apply] [--json]  Migrate planning artifacts between OpenSpec and ODD (dry run by default)
   specs promote <slug> --root <planning-root>  Compose change delta specs into canonical specs
   gates premerge <slug> --root <planning-root>  Check the pre-merge archive/artifact gates
+  verify --root <repo-root> [--json]  Run the declared test commands and record the HEAD receipt the gates read
   gateway up [--root <dir>] [--yes]             Install and start the managed MetaMCP gateway
   credentials set|get|unset|list [NAME]  Global encrypted secrets (process env > ai-specs.env > credentials)
   changes archive [<change>] --root <planning-root>  Move a change folder into the dated archive

@@ -30,9 +30,9 @@ var pbfPortStoreEnum = []string{"openspec", "engram", "both"}
 var pbfPortFirstFiveRules = []string{
 	"Classify each substantial change from the artifacts it carries instead of from a declared or requested depth, in openspec mode only: no plan is `none`, a plan alone (a tasks-only change) is `light`, a plan plus a delta is `standard`, and a delta with no plan is allowed; nothing declares a depth, no tier has artifact minima, and `full` does not exist. In odd mode there is no tier: ODD owns the plan and the small/large judgment, and ai-specs grades only the spec artifacts (`odd/changes/<change>/specs`, `odd/specs`) and the objective refutations.",
 	"In openspec mode, direct implementation requests without a change folder need no plan when the change stays `none` or carries only a delta, and approval verbs never skip the plan a `light` or `standard` change needs; in odd mode no plan is required, parsed or graded by ai-specs.",
-	"In openspec mode, do not open a PR until the change's plan parses (`## Specs` and `## Tasks`, plus `## Log` with `L1` from `standard` up), until the delivery evidence the guardian grades — the plan and the delta — is contributed by the change's own diff, and until that evidence is committed; `proposal.md` and `design.md` are optional and honoured when present, and a `standard` change whose plan has no `## Verification` section is blocked until a dedicated `verify-report.md` exists. In odd mode, do not open a PR until the change's deltas are promoted and archived and the objective refutations pass; the plan's shape and verification belong to ODD.",
+	"In openspec mode, do not open a PR until the change's plan parses (`## Specs` and `## Tasks`, plus `## Log` with `L1` from `standard` up), until the delivery evidence the guardian grades — the plan and the delta — is contributed by the change's own diff, and until that evidence is committed; `proposal.md` and `design.md` are optional and honoured when present, and a `standard` change is blocked until a passing verify receipt for HEAD exists (`ai-specs verify --root <root>`). In odd mode, do not open a PR until the change's deltas are promoted and archived and the objective refutations pass; the plan's shape and verification belong to ODD.",
 	"After authorization, implement and validate in the change worktree when isolated worktrees are enabled.",
-	"In openspec mode, before merge on the review branch: run the evidence the plan's `## Verification` records as one row per declared `S#`, graded from `standard` up and advisory for `light` (a `standard` plan with no `## Verification` section still blocks asking for a dedicated `verify-report.md`, while `proposal.md` and `design.md` stay optional; ODD never needs `verify-report.md`), then promote canonical specs so every delta under specs/<domain>/spec.md is composed into openspec/specs/<domain>/spec.md (the promoter is the only writer and the guardian only validates), then pass the pre-archive guardian, then archive the change folder at openspec/changes/archive/YYYY-MM-DD-<slug>/ using a valid ISO calendar date, then run the pre-merge guardian again; an unpromoted or unresolved delta blocks a `standard` change, exact undated archive/<slug>/ is legacy fallback only, ambiguity and malformed or near-match candidates block, and archive is never deferred until after merge. In odd mode, archive before the pull request: `ai-specs changes finish --root .` promotes each delta into `odd/specs/`, verifies its parity while the delta still exists, archives the change folder at `odd/changes/archive/YYYY-MM-DD-<slug>/` and grades the branch, so the merge owes no later step and no rule reads the archive manifest.",
+	"In openspec mode, before merge on the review branch: run `ai-specs verify --root <root>` on the committed HEAD so its verify receipt exists, graded from `standard` up and advisory for `light` (`proposal.md` and `design.md` stay optional; ODD grades the receipt only when `[project].test_command` is declared), then promote canonical specs so every delta under specs/<domain>/spec.md is composed into openspec/specs/<domain>/spec.md (the promoter is the only writer and the guardian only validates), then pass the pre-archive guardian, then archive the change folder at openspec/changes/archive/YYYY-MM-DD-<slug>/ using a valid ISO calendar date, then run the pre-merge guardian again; an unpromoted or unresolved delta blocks a `standard` change, exact undated archive/<slug>/ is legacy fallback only, ambiguity and malformed or near-match candidates block, and archive is never deferred until after merge. In odd mode, archive before the pull request: `ai-specs changes finish --root .` promotes each delta into `odd/specs/`, verifies its parity while the delta still exists, archives the change folder at `odd/changes/archive/YYYY-MM-DD-<slug>/` and grades the branch, so the merge owes no later step and no rule reads the archive manifest.",
 }
 
 // ---- helpers ----
@@ -527,8 +527,8 @@ func TestPlanBuildFlowPortRecipeBriefRulesPreserveStoreAndAddPhaseGuidance(t *te
 func TestPlanBuildFlowPortSkillDocumentsMinimaExploreAndStagedVerifyModes(t *testing.T) {
 	pbfPortHas(t, strings.ToLower(pbfPortSkill(t)),
 		"proposal.md", "explore.md", "multi-approach", "unknown surface",
-		"advisory", "enforcement", "required", "verify-report.md",
-		"pre-archive", "ready_for_archive: true", "grandfather")
+		"advisory", "enforcement", "required", "verify receipt",
+		"pre-archive", "grandfather")
 }
 
 func TestPlanBuildFlowPortReadmeAndCatalogPinRecipe180(t *testing.T) {
@@ -718,12 +718,12 @@ func TestPlanBuildFlowPortPromotionOpenSpecArchiveAndTrackerClosureAreDistinguis
 func TestPlanBuildFlowPortVerificationEvidenceSourceSelectionContractIsDocumented(t *testing.T) {
 	readme := pbfPortNorm(pbfPortReadme(t))
 	skill := pbfPortNorm(pbfPortSkill(t))
-	pbfPortHas(t, readme, "The legacy `verify-report.md` is only read when the plan has no `## Verification` section, and in openspec mode a standard change without that section is blocked until a dedicated `verify-report.md` exists.")
+	pbfPortHas(t, pbfPortNorm(readme), "The gate passes only when that receipt exists for HEAD, every command exits `0`, and the declared commands are the ones the receipt records.")
 	pbfPortHas(t, skill,
-		"The evidence artifact is the plan's `## Verification` section",
-		"The report is read only when the plan has no `## Verification` section at all",
-		"a present but unparseable section is a blocker, never a fallback",
-		"A `standard` change whose plan has no `## Verification` section additionally needs a dedicated `verify-report.md`")
+		"The evidence of a `standard` change is the **verify receipt** of its committed HEAD",
+		"`verify-report.md` is no longer read",
+		"`ai-specs verify` refuses, writing nothing",
+		"a `standard` change additionally needs a passing verify receipt for HEAD")
 	pbfPortLacks(t, readme, "Success Criteria", "Success-criteria mapping")
 }
 
@@ -778,7 +778,7 @@ func TestPlanBuildFlowPortSkillDerivesTheTierFromTheArtifacts(t *testing.T) {
 		"odd's task size",
 		"no line count forces a split",
 		"the plan grammar (`## specs`, `## tasks`)",
-		"one `## verification` row per `s#`",
+		"a passing verify receipt for head",
 		"promotion parity")
 	pbfPortLacks(t, text, "change depth classifier", "classify change depth", "signal depth")
 }
