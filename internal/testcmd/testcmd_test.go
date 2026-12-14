@@ -66,10 +66,10 @@ func TestResolveNothingDeclared(t *testing.T) {
 
 func TestResolveErrors(t *testing.T) {
 	cases := map[string]string{
-		"[project]\ntest_command = 3\n":                                          "[project].test_command must be a string or an array of strings",
-		"[project]\ntest_command = \"  \"\n":                                     "[project].test_command must not be empty",
-		"[project]\ntest_command = [\"ok\", 1]\n":                                "[project].test_command must be a string or an array of strings",
-		"[project]\ntest_commands = \"x\"\n":                                     "[project].test_commands must be a table",
+		"[project]\ntest_command = 3\n":                                               "[project].test_command must be a string or an array of strings",
+		"[project]\ntest_command = \"  \"\n":                                          "[project].test_command must not be empty",
+		"[project]\ntest_command = [\"ok\", 1]\n":                                     "[project].test_command must be a string or an array of strings",
+		"[project]\ntest_commands = \"x\"\n":                                          "[project].test_commands must be a table",
 		"[project]\nsubrepos = [\"web\"]\n[project.test_commands]\n\"api\" = \"x\"\n": "[project].test_commands.api is not a declared subrepo",
 	}
 	for src, want := range cases {

@@ -283,6 +283,17 @@ func (r *runner) run(opts options) int {
 		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", oldID, config.VCSRecipeID, provider)
 	}
 
+	// C2: [recipes.tdd-flow.config].test_command moves to [project].test_command;
+	// a conflicting project value refuses before anything reads the manifest.
+	if action, err := config.MigrateTDDFlowTestCommand(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate [recipes.tdd-flow.config].test_command: %v\n", err)
+		return 1
+	} else if action == "migrated" {
+		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.tdd-flow.config].test_command to [project].test_command")
+	} else if action == "dropped" {
+		fmt.Fprintln(r.stdout, "  ✓ dropped [recipes.tdd-flow.config].test_command (equal to [project].test_command)")
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "ai-specs sync")
 	fmt.Fprintf(r.stdout, "  root:    %s\n", root)
