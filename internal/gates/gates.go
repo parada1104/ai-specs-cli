@@ -117,13 +117,16 @@ func checkPlan(folder, location, tier string) []string {
 }
 
 // inspectFolder runs the whole gate over one change folder.
-func inspectFolder(folder string, tier *string, location, repoRoot string) Result {
+func inspectFolder(folder string, tier *string, location, repoRoot string, receipt bool) Result {
 	var blockers []string
 	resolved := resolveTier(folder, tier, location, &blockers)
 	blockers = append(blockers, checkPlan(folder, location, resolved)...)
 	blockers = append(blockers, checkTaskCommits(folder, repoRoot, location)...)
-	blockers = append(blockers, checkVerifyEvidence(folder, resolved)...)
-	blockers = append(blockers, checkVerificationCommands(repoRoot, filepath.Join(folder, "tasks.md"), resolved)...)
+	// standard changes are graded by the verify receipt of HEAD (ROB-10 C5), which
+	// binds a committed HEAD, so only the callers that run after the commit ask for it.
+	if receipt && resolved == TierStandard {
+		blockers = append(blockers, verifyReceiptBlockers(repoRoot)...)
+	}
 	blockers = append(blockers, promotionBlockers(repoRoot, folder, location)...)
 	return Result{OK: len(blockers) == 0, Blockers: blockers, Tier: resolved, ArchivePath: folder}
 }
@@ -144,7 +147,7 @@ func CheckPrearchive(repoRoot, slug string, tier *string,
 		}
 	}
 	refutations, notes := Refutations(repoRoot, planbuild.ModeOpenspec, slug, baseOption(base))
-	result := inspectFolder(active, tier, "changes/"+slug, repoRoot)
+	result := inspectFolder(active, tier, "changes/"+slug, repoRoot, true)
 	result.Blockers = append(result.Blockers, refutations...)
 	result.Notes = notes
 	result.OK = len(result.Blockers) == 0
@@ -160,6 +163,19 @@ func CheckPremerge(repoRoot, slug string, tier *string,
 	// Variadic so the call sites that predate --base keep compiling; omitting it
 	// falls back to the resolved base ref, never to "no refutations".
 	base ...*string) Result {
+	return CheckPremergeWith(repoRoot, slug, tier, baseOption(base), PremergeOptions{})
+}
+
+// PremergeOptions are the in-process knobs of the openspec premerge check. They are
+// never a CLI flag.
+type PremergeOptions struct {
+	// SkipVerifyReceipt leaves the verify receipt ungraded. `changes finish` grades
+	// the branch before its archive commit, when no receipt can yet bind HEAD.
+	SkipVerifyReceipt bool
+}
+
+// CheckPremergeWith is CheckPremerge with explicit options.
+func CheckPremergeWith(repoRoot, slug string, tier *string, base *string, opts PremergeOptions) Result {
 	slug = planbuild.NormalizeChange(slug)
 	changes := filepath.Join(repoRoot, "openspec", "changes")
 	active := filepath.Join(changes, slug)
@@ -171,7 +187,7 @@ func CheckPremerge(repoRoot, slug string, tier *string,
 				"run archive-tail on the review branch before merge", slug))
 	}
 	archive, present, archiveBlockers := resolveArchive(filepath.Join(changes, "archive"), slug, "openspec")
-	refutations, notes := Refutations(repoRoot, planbuild.ModeOpenspec, slug, baseOption(base))
+	refutations, notes := Refutations(repoRoot, planbuild.ModeOpenspec, slug, base)
 	// S16: no folder and no archive entry at all is the valid `none` declaration.
 	// A symlinked entry is still an entry, so the resolver keeps naming it. The
 	// declared depth still has to cohere with the derivation, or an explicit
@@ -189,7 +205,7 @@ func CheckPremerge(repoRoot, slug string, tier *string,
 
 	// Every archive is graded the same way: the folder name never decides which
 	// rules apply, so an undated archive cannot bypass the plan grammar.
-	result := inspectFolder(archive, tier, "archive/"+filepath.Base(archive), repoRoot)
+	result := inspectFolder(archive, tier, "archive/"+filepath.Base(archive), repoRoot, !opts.SkipVerifyReceipt)
 	result.Blockers = append(blockers, result.Blockers...)
 	result.Blockers = append(result.Blockers, refutations...)
 	result.OK = len(result.Blockers) == 0
@@ -223,6 +239,12 @@ func CheckPremergeOdd(repoRoot, change string,
 	// Variadic so the call sites that predate --base keep compiling; omitting it
 	// falls back to the resolved base ref, never to "no refutations".
 	base ...*string) Result {
+	return CheckPremergeOddWith(repoRoot, change, baseOption(base), PremergeOptions{})
+}
+
+// CheckPremergeOddWith is CheckPremergeOdd with explicit options. The verify receipt
+// is graded only when the manifest declares a test command (ROB-10 S8).
+func CheckPremergeOddWith(repoRoot, change string, base *string, opts PremergeOptions) Result {
 	change = planbuild.NormalizeChange(change)
 	if change == "" {
 		return Result{Blockers: []string{"ODD mode is active but the current branch cannot be " +
@@ -251,7 +273,10 @@ func CheckPremergeOdd(repoRoot, change string,
 	if archive != "" {
 		blockers = append(blockers, oddParityBlockers(repoRoot, changesBase, archive)...)
 	}
-	refutations, notes := Refutations(repoRoot, planbuild.ModeOdd, change, baseOption(base))
+	if !opts.SkipVerifyReceipt && oddDeclaresTests(repoRoot) {
+		blockers = append(blockers, verifyReceiptBlockers(repoRoot)...)
+	}
+	refutations, notes := Refutations(repoRoot, planbuild.ModeOdd, change, base)
 	blockers = append(blockers, refutations...)
 	return Result{OK: len(blockers) == 0, Blockers: blockers, Notes: notes, ArchivePath: archive}
 }

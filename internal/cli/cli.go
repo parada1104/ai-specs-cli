@@ -65,6 +65,7 @@ const (
 	routeChangesTracker                     // native: `changes tracker`, the recorded tracker answer (change-ledger-v2 T9)
 	routeGates                              // native: the `gates` family remainder — usage/help/unknown (GO-20 U2e U-B)
 	routeGatesPremerge                      // native: `gates premerge`, port of lib/_internal/premerge_guardian.py (GO-20 U2e U-B)
+	routeVerify                             // native: `verify`, runs the declared test commands and records the HEAD receipt (ROB-10 T3)
 	routeGateway                            // native: the `gateway` family — guided MetaMCP install (metamcp-guided-install T3)
 	routeCredentials                        // native: the `credentials` family — global encrypted secret store (ROB-3)
 	routeTracker                            // native: the `tracker` family remainder — usage/help/unknown (GO-20 U2e U-C)
@@ -135,6 +136,7 @@ var native = map[string]route{
 	"tracker-card-gate": {kind: routeTrackerCardGate},
 	"plan-build-gate":   {kind: routePlanBuildGate},
 	"worktree-cleanup":  {kind: routeWorktreeCleanup},
+	"verify":            {kind: routeVerify},
 }
 
 // Route resolves the dispatcher decision for args. Bare invocation (no args)
@@ -497,6 +499,9 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeGatesPremerge:
 		// args[0]=gates, args[1]=premerge: the verb's own grammar sees args[2:].
 		return runGatesPremerge(args[2:], stdout, stderr)
+	case routeVerify:
+		// args[0]=verify: the verb's own grammar sees args[1:].
+		return runVerify(args[1:], stdout, stderr)
 	case routeTracker:
 		// args[0]=tracker: the family remainder sees the subcommand slot.
 		return runTrackerDispatch(args[1:], stdout, stderr)

@@ -10,8 +10,8 @@
     "bitbucket-pr-flow"
    ],
    "rc": 2,
-   "stderr": "usage: ai-specs recipe configure [-h] [--inspect] [--set ASSIGNMENTS]\n                                 [--dry-run] [--sync] [--ignore-cli-version]\n                                 [--json]\n                                 recipe_id [path]\nai-specs recipe configure: error: one of --inspect or --set is required\n",
    "stdout": "",
+   "stderr": "usage: ai-specs recipe configure [-h] [--inspect] [--set ASSIGNMENTS]\n                                 [--dry-run] [--sync] [--ignore-cli-version]\n                                 [--json]\n                                 recipe_id [path]\nai-specs recipe configure: error: one of --inspect or --set is required\n",
    "tree": [
     [
      "ai-specs",
@@ -54,8 +54,8 @@
     "tdd-flow"
    ],
    "rc": 0,
+   "stdout": "  ✓ removed 1 section(s) for recipe 'tdd-flow' from <TEMP>/ai-specs/ai-specs.toml\n",
    "stderr": "",
-   "stdout": "  \u2713 removed 1 section(s) for recipe 'tdd-flow' from <TEMP>/ai-specs/ai-specs.toml\n",
    "tree": [
     [
      "ai-specs",
@@ -97,8 +97,8 @@
     "list"
    ],
    "rc": 0,
+   "stdout": "[installed   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[installed   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[installed   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tdd-flow                  2.0.0     TDD Flow\n[installed   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[installed   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[installed   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "stderr": "",
-   "stdout": "[installed   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[installed   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[installed   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tdd-flow                  1.0.0     TDD Flow\n[installed   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[installed   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[installed   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "tree": [
     [
      "ai-specs",

@@ -36,10 +36,10 @@
    "sha256": "38bf1df1f41a159da38e708a9e461b43caca19ad3883d3a61ec8681b63d3d048"
   },
   "AGENTS.md": {
-   "sha256": "daf779ac45a938ef94ccb4eca0dc863ec582c9ba98c05b54ac3862d40eb797ae"
+   "sha256": "e587f1c6f7443af274dfc7089a79e6f35b9c832fe7fc5413d6af31cf918a335c"
   },
   "CLAUDE.md": {
-   "sha256": "daf779ac45a938ef94ccb4eca0dc863ec582c9ba98c05b54ac3862d40eb797ae"
+   "sha256": "e587f1c6f7443af274dfc7089a79e6f35b9c832fe7fc5413d6af31cf918a335c"
   },
   "README.md": {
    "sha256": "faa5b4816800b8cbe1595e5533fe36c53f396c0c26a3a876dd3e4085232348a1"
@@ -48,7 +48,7 @@
    "sha256": "59135009ac755279493bce7d51122c132630323056511e290f51dc104540ec87"
   },
   "ai-specs/.ai-specs.lock": {
-   "sha256": "da6435844cba33fd3914cd27ecf7aa7faff8f6739ae1f86b7da980da0c696055"
+   "sha256": "24788076b1f3925f4a5d4bbafd872370c0af27b9b81e3bb0e2e86a2a44aa3734"
   },
   "ai-specs/.gitignore": {
    "sha256": "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"

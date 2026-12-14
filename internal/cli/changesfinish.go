@@ -205,7 +205,8 @@ func runChangesFinish(args []string, stdout, stderr io.Writer) int {
 func finishGrade(root, change string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "changes finish: promoting, verifying and archiving are done for %s; "+
 		"the branch is ready for its pull request\n", change)
-	code := runGatesPremerge([]string{"--change", change, "--root", root}, stdout, stderr)
+	code := runGatesPremergeOpts([]string{"--change", change, "--root", root}, stdout, stderr,
+		gates.PremergeOptions{SkipVerifyReceipt: true})
 	if code == 0 {
 		fmt.Fprintf(stdout, "changes finish: nothing left to do at merge time — open the pull request\n")
 	}

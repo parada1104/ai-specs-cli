@@ -47,7 +47,7 @@ Section 4.1):
 |---|---|---|
 | **none** | no plan, no delta, no change folder — a small change | nothing: the diff is only refuted by R-a and R-b (Section 7.4) |
 | **light** | a plan alone, or a delta alone | the plan grammar (`## Specs`, `## Tasks`), every `Commit` cell an ancestor of `HEAD`, and promotion of the delta when the change carries one |
-| **standard** | a plan and a delta | the plan grammar, `## Log` with `L1`, one `## Verification` row per `S#`, a command that resolves, promotion parity, and every `Commit` cell an ancestor of `HEAD` |
+| **standard** | a plan and a delta | the plan grammar, `## Log` with `L1`, a passing verify receipt for HEAD (`ai-specs verify`), promotion parity, and every `Commit` cell an ancestor of `HEAD` |
 
 A delta with no plan stays light: a delta never forces a plan. Whether a change
 needs a plan at all is ODD's Task Size, not an estimate — the outcome is
@@ -176,7 +176,7 @@ Applies only when the repository resolves to `odd` mode: `[recipes.plan-build-fl
 - The one protected odd path is the canonical spec tree `odd/specs/`, because promotion is its only writer. A hand write there is refused unless the branch pairs a change that carries a delta under `odd/changes/<change>/specs/`, active or already archived; the refusal names the missing delta and `ai-specs specs promote`. Every other write under `odd/`, and every write under `openspec/changes/`, is allowed.
 - Write a delta at `odd/changes/<change>/specs/<domain>/spec.md` only when the change adds, modifies or removes an observable product rule, or corrects a documented rule to match verified behavior. Label a documentation correction as such, never as a behavior change. A behavior-preserving change carries no delta and no change folder.
 - Reuse ODD verification as the evidence, then promote with `ai-specs specs promote <slug> --root <root>` before the guardian and merge (Section 7). In `odd` mode it composes `odd/changes/<slug>/specs/<domain>/spec.md` into `odd/specs/<domain>/spec.md`.
-- In companion mode the OpenSpec plan shape, the `## Verification` rows and the tier are not graded at all: ODD owns the plan's shape and the evidence. The delta is the only artifact the guardian reads. Sections 4.2, 6 and 7 apply in `odd` only where they talk about that delta.
+- In companion mode the OpenSpec plan shape, the tier is not graded at all, and the verify receipt only when `[project].test_command` is declared: ODD owns the plan's shape and the evidence. The delta is the only artifact the guardian reads. Sections 4.2, 6 and 7 apply in `odd` only where they talk about that delta.
 - The pre-merge guardian reads the branch pairing and grades only what the change's folder and delta say: no active `odd/changes/<change>/` may remain when the change carries one, the dated archive must hold the change, and every delta must be promoted into `odd/specs/`. It never reads the plan: ODD owns that document's shape and its evidence. A change with no folder and no archive passes with `premerge-guardian: OK` (`OK (change <change>)` when a name was supplied) unless the diff refutes it (Section 7.4); odd derives and prints no tier, and `--tier` is refused there.
 - Archive before the pull request, in one step: `ai-specs changes finish --root .` promotes the deltas, verifies their parity while the delta still exists, archives the change and grades the branch, so whoever merges owes nothing later. `ai-specs changes archive` (the move alone) remains for the mechanical case: it moves only `odd/changes/<change>/` to `odd/changes/archive/YYYY-MM-DD-<change>/`; the plan stays at `odd/tasks/<change>.md` because it belongs to the feature, not to the change. The verb also accepts a change with no folder: it creates the dated folder holding an `archived.md` marker naming the change and the date, and leaves the plan where it is. Without a folder, nothing requires that archive.
 
@@ -184,13 +184,12 @@ Applies only when the repository resolves to `odd` mode: `[recipes.plan-build-fl
 
 The plan of a change is one file, `openspec/changes/<slug>/tasks.md`, and the CLI
 parses it. Its sections, in this order, are `## Specs`, `## Tasks`, `## Design`
-(optional), `## Verification`, and `## Log` last; `## Verification` and
-`## Log` are graded from standard up. `S#` quotes the human request
+(optional), and `## Log` last; `## Log` is graded from standard up. A `## Verification`
+section is ignored: its rows record nothing the gate reads. `S#` quotes the human request
 verbatim — it never restates `proposal.md` — and every `## Tasks` row links the
 `S#` it implements. `proposal.md` and `design.md` may still be written, but the
-plan is what the CLI reads. `verify-report.md` is only the fallback evidence file:
-a `standard` plan with no `## Verification` section blocks until one exists (never
-needed in `odd` mode). Any other section is prose the CLI ignores.
+plan is what the CLI reads. `verify-report.md` is no longer read: a `standard` change is certified by its verify
+receipt for HEAD (never needed in `odd` mode). Any other section is prose the CLI ignores.
 
 ```text
 # <change>                            (2-3 header lines: what, delta, card)
@@ -200,8 +199,6 @@ needed in `odd` mode). Any other section is prose the CLI ignores.
 | ID | Spec | Tarea | Ruta | Commit |
 | T1 | S1, S2 | <what is done + its tests> | worker | pending |
 ## Design                              (optional, only if a decision needs explaining)
-## Verification                        (standard: one row per S#)
-- **S1: PASS** — `<command>`, exit 0, commit `<sha>`, `<date>`
 ## Log
 - **L1** — <the human's original request, verbatim>
 ```
@@ -234,7 +231,7 @@ never proves readiness.
 Readiness is always proven by file-backed artifacts in the canonical
 change-folder tree, and the readiness artifact is the plan: `tasks.md` with its
 `## Specs` and `## Tasks` sections (Section 4.2), plus, from standard up, its
-`## Log` and one `## Verification` row per `S#`. There are no per-tier file
+`## Log` and a passing verify receipt for HEAD. There are no per-tier file
 minima beyond that. `proposal.md` alone is never the readiness marker. The resolved store (`openspec|engram|both`) is never
 consulted for readiness and never alters any artifact gate, PR/archive gate,
 staged verify gate, or pre-merge guardian decision. Engram MAY mirror artifacts
@@ -278,8 +275,8 @@ Do **not** run `gh pr create`, `glab mr create`, or equivalent until:
    `odd/changes/<change>/`.
 2. The plan and, when the change carries one, its delta are present and
    **committed**. `proposal.md` and `design.md` are accepted and honoured when
-   present; they are not required. `verify-report.md` is required only for a
-   `standard` change whose plan has no `## Verification` section (openspec mode).
+   present; they are not required. a `standard` change additionally needs a passing verify receipt for HEAD
+   (openspec mode).
 3. Implementation and verification for that slug are complete (or the user
    explicitly accepts opening a draft-only PR for review of planning).
 
@@ -312,56 +309,22 @@ grades a folder outside the change tree. A change with no folder and no
 archive owes no archive and passes unless its diff is refuted (in `openspec` it
 derives `none`; `odd` derives no tier).
 
-The evidence artifact is the plan's `## Verification` section (Section 4.2): one
-row per `S#` declared under `## Specs`, in the same file.
+The evidence of a `standard` change is the **verify receipt** of its committed HEAD.
+Run `ai-specs verify --root <root>` on the commit: it runs every declared test command
+(`[project].test_command`, and the subrepo `[project.test_commands]`) with `sh -c` in its
+scope directory and records each exit code as `<git-common-dir>/ai-specs/verify/<head_sha>.json`.
+The pre-archive gate and the pre-merge guardian pass only when that receipt exists for HEAD,
+every command exits `0`, and the declared commands are the ones the receipt records. The
+blocker names the fix: `run \`ai-specs verify --root <root>\``.
 
-```markdown
-## Verification
-- **S1: PASS** — `go test ./internal/gates/...`, exit 0, commit `604a441`, 2026-08-07
-- **S2: N/A** — the CLI cannot judge this requirement, and the reason is why
-```
+`ai-specs verify` refuses, writing nothing, when no test command is declared, the
+declaration is invalid, there is no git HEAD, or tracked changes are uncommitted. The
+`## Verification` rows and `verify-report.md` are not graded. See `docs/verify-receipt.md`
+for the store, the shape and the migration.
 
-Standard requires one row — `PASS`, `FAIL` or `N/A` — for every declared `S#`;
-`N/A` must carry its reason. Every `PASS` row must also record exactly one
-command in backticks, with no prose before it and no bare second backticked
-value beside it, because a verdict without a command records no run: a row like
-`- **S1: PASS** — nothing executed` blocks with
-`verification for S1 must name the command it ran in backticks: record "- **S1: PASS** — `go test ./...`"`.
-A row that records `exit 1`, `exit 2` or `failed` blocks as a failing run, and
-two rows for the same `S#` block naming the id. An `N/A` row is exempt from the
-command requirement because its reason replaces the run. Any `FAIL` blocks.
-`ready_for_archive` is not part of the plan artifact: coverage replaces it there.
-
-`verify-report.md` remains the **legacy evidence artifact** and, in `openspec`
-mode, is **required** for a `standard` change whose plan has no `## Verification`
-section (the guardian blocks with `standard verify evidence requires dedicated
-verify-report.md`); `odd` mode never needs it. It is graded exactly as before: a dedicated report whose canonical block is
-
-```markdown
-## Verify evidence
-- Verdict: PASS
-- Command: `./tests/validate.sh`
-- Exit: 0
-- Date: 2026-08-07
-- Commit: 604a441
-- ready_for_archive: true
-
-## Success-criteria mapping
-- Criterion 1: PASS — concise evidence for the first criterion
-- Criterion 2: PASS — concise evidence for the second criterion
-```
-
-On that legacy source, Standard requires the dedicated report with a non-failing
-verdict, command, exit `0`, date, and 7–40 character commit SHA. The report is
-read only when the plan has no `## Verification` section at all; a present but
-unparseable section is a blocker, never a fallback. `S1` and
-`Criterion 1` are interchangeable labels, so an old mapping row keeps satisfying
-a plan requirement. Light may warn when evidence is absent but MUST NOT block
-solely for it.
-
-Enforce the evidence gate twice: before archive-tail and again in the guardian
-before merge. There is no bypass flag. Labels may use `Status`/`Overall`,
-`Exit code`/`Exit status`, and `SHA`/`Revision` synonyms.
+`light` may warn when the receipt is absent but MUST NOT block for it. `odd` mode grades the
+receipt only when `[project].test_command` is declared; without a declaration the odd behavior
+is unchanged. There is no bypass flag.
 Verification enforcement is advisory for Light and blocking for Standard at
 both stages.
 
@@ -447,17 +410,9 @@ agents may still read `context`, `rules.*` and `ai_specs_guidance`; the `trackin
 block is read by the Tracker domain (`internal/doctor`, the ledger witness) and
 must be kept intact.
 
-One rule survives, over this change's own `## Verification` rows and graded from
-Standard up: every command a row records must resolve here — a relative or
-absolute path must exist on disk, a bare word must be on `PATH`. The blocker
-names the plan that records the command:
-
-```text
-openspec/changes/archive/<slug>/tasks.md: verification for S1 names command "./nope.sh" which does not exist: record the real command
-```
-
-A change with no rows, or with no command in any row, is exempt: that is the
-Light ceremony reduction, not a loophole.
+The gate reads one piece of evidence: the verify receipt of the committed HEAD (see
+`docs/verify-receipt.md`). A light change is advisory and needs no receipt, so it
+owes none.
 
 ### 7.4 Pre-merge merge guardian (hard stop)
 
@@ -499,10 +454,9 @@ Hard blockers (do **not** merge):
    standard change has no `## Log` with `L1`. There are no per-tier file minima
    beyond the plan's own grammar. `proposal.md` and
    `design.md` are accepted and honoured when present, but they are not
-   required. A `standard` change whose plan has no `## Verification` section
-   additionally needs a dedicated `verify-report.md`.
-4. Standard verification is incomplete: a declared `S#` has no row in
-   `## Verification`, or a row is `FAIL`.
+   required. A `standard` change additionally needs a passing verify receipt for HEAD.
+4. Standard verification is incomplete: HEAD has no passing verify receipt
+   (`ai-specs verify --root <root>`).
 5. A Standard delta under `specs/<domain>/spec.md` is not promoted into
    `openspec/specs/<domain>/spec.md`, or cannot be composed (collision, missing
    `MODIFIED` target, unsupported `RENAMED`, destructive `REMOVED` without
@@ -603,7 +557,7 @@ reported as a note and never applied, so the scope never changes silently.
 the `checkpoint:` with its posture and every `blocked:` / `advice:` / `unknown:`
 line, exit `0`/`2`/`3`. Advise is the default, so R3 (the product diff over the
 size or module threshold), R4 (a deleted `high_risk_paths` path) and R5 (a plan
-whose `S#` rows carry no `## Verification` evidence) never change the exit; a
+whose `S#` requirements HEAD does not certify with a verify receipt) never change the exit; a
 project declares `require = ["merge"]` and/or `risk_thresholds = { lines = 1000,
 modules = 5 }` in `[recipes.plan-build-flow.config]` to require them and to
 override the CLI defaults. Both keys are written by hand like `product_exclude`,

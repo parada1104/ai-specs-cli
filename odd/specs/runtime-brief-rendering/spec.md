@@ -54,9 +54,9 @@ renderer MUST read `bindings`, `recipes` and `enabled` from it and emit: the pro
 bound `worktree-isolation` recipe's `integration_branch`, else `worktree-flow`'s, else
 `vcs-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
 is enabled), the vault scope (the bound `canonical-store` recipe's `vault_scope`), the
-tracker board id (the bound `tracker` recipe's `board_id`), the test command (the bound
-`test-runner` recipe's `test_command`, else `tdd-flow`'s), the VCS provider bullet, and the
-configured MCP servers.
+tracker board id (the bound `tracker` recipe's `board_id`), the VCS provider bullet, and the
+configured MCP servers. The test commands are not read from `--resolved-config`; they render
+from `[project]` (see the Useful Commands requirement and `project-test-command`).
 
 #### Scenario: board_id needle present
 
@@ -71,11 +71,13 @@ configured MCP servers.
 - WHEN the brief renderer renders the manifest
 - THEN the output MUST contain the string `development`
 
-#### Scenario: test_command needle present
+#### Scenario: test command not taken from the resolved config
 
 - GIVEN the resolved config has `recipes.tdd-flow.test_command = "./tests/run.sh"`
+- AND `ai-specs.toml` declares `[project].test_command = "./custom.sh"`
 - WHEN the brief renderer renders the manifest
-- THEN the output MUST contain `./tests/run.sh`
+- THEN the output MUST contain `./custom.sh`
+- AND the output MUST NOT contain `./tests/run.sh`
 
 #### Scenario: vault_scope needle present
 
@@ -785,6 +787,27 @@ cache, not the committed project surface.
 - **WHEN** the brief renderer emits `## Useful Commands`
 - **THEN** the harness literacy bullet mentions the three harness skill ids
 - **AND** it does NOT say the skills live under `ai-specs/skills/`
+
+### Requirement: Useful Commands render the declared test commands
+
+The `## Useful Commands` section MUST render the commands returned by `testcmd.Resolve` over the
+manifest's `[project]` table, in declared order. A root command keeps the labels `- Full validation:`
+(when it contains `validate.sh`) or `- Focused tests:`. A subrepo command MUST be labelled with its
+scope as `- Tests (<subrepo>): \`<cmd>\``. An invalid declaration MUST render no command line and MUST
+NOT fail the render. The rendered brief MUST NOT contain a literal `{config.test_command}` placeholder.
+
+#### Scenario: root and subrepo commands
+
+- GIVEN `[project]` declares `test_command = "./tests/validate.sh"`, `subrepos = ["web"]` and `[project.test_commands] "web" = "npm test"`
+- WHEN the brief renderer renders the manifest
+- THEN the output MUST contain `- Full validation: \`./tests/validate.sh\`` and `- Tests (web): \`npm test\``
+
+#### Scenario: invalid declaration
+
+- GIVEN `[project.test_commands]` declares a key that is not in `[project].subrepos`
+- WHEN the brief renderer renders the manifest
+- THEN the `## Useful Commands` heading MUST still be emitted
+- AND no test command line MUST be rendered
 
 ### Requirement: Default template pre-enables no recipe
 

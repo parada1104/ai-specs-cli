@@ -14,11 +14,6 @@ sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
 kind = "recipe-command"
 
-[managed.".claude/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
 [managed.".claude/commands/trello-workflow.md"]
 sha256 = "449b6209be0dcccc015f2bbde3b538d0b350cdbc4b9ac46e741d7bccfc7732d5"
 recipe = "trello-mcp-workflow"
@@ -37,11 +32,6 @@ kind = "recipe-command"
 [managed.".cursor/commands/pr-create.md"]
 sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
-kind = "recipe-command"
-
-[managed.".cursor/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
 kind = "recipe-command"
 
 [managed.".cursor/commands/trello-workflow.md"]
@@ -71,11 +61,6 @@ sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
 kind = "recipe-command"
 
-[managed.".omp/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
 [managed.".omp/commands/trello-workflow.md"]
 sha256 = "449b6209be0dcccc015f2bbde3b538d0b350cdbc4b9ac46e741d7bccfc7732d5"
 recipe = "trello-mcp-workflow"
@@ -96,11 +81,6 @@ sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
 kind = "recipe-command"
 
-[managed.".opencode/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
 [managed.".opencode/commands/trello-workflow.md"]
 sha256 = "449b6209be0dcccc015f2bbde3b538d0b350cdbc4b9ac46e741d7bccfc7732d5"
 recipe = "trello-mcp-workflow"
@@ -117,7 +97,7 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed."AGENTS.md"]
-sha256 = "226c95dbfe0f341ed2aca0fc9c0192effa359dacccee8ff0a52d2a36d122e854"
+sha256 = "77fd93fdaf64aae2b69c38f0ac911fd0dce4b43d5cd21db84c6ca803e8cb9d49"
 kind = "runtime-brief"
 policy = "never-force"
 

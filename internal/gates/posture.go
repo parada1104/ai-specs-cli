@@ -182,7 +182,8 @@ type MergeFacts struct {
 	SizeKnown  bool
 	Unmeasured []string
 	// Specs is how many `S#` requirements the change's plan declares, and
-	// Verification is the guardian's own verdict on its `## Verification` rows.
+	// Verification is the verify receipt's verdict for HEAD (ROB-10 C5): the
+	// blockers that keep the declared requirements from being certified.
 	Specs        int
 	Verification []string
 	// Removed names the deleted diff paths that match a declared high-risk pattern.
@@ -229,7 +230,9 @@ func MergeFactsFor(root string, facts WriteFacts) MergeFacts {
 		planPath := planbuild.TasksPath(root, facts.Mode, facts.Change)
 		plan, _ := ParsePlan(readText(planPath))
 		merge.Specs = len(plan.Specs)
-		merge.Verification = checkPlanVerification(planPath)
+		if merge.Specs > 0 {
+			merge.Verification = verifyReceiptBlockers(root)
+		}
 	}
 	return merge
 }
@@ -313,15 +316,14 @@ func (f WriteFacts) removedContractRefutation(merge MergeFacts) []Refutation {
 }
 
 // verificationRefutation is R5: a plan that declares `S#` requirements and whose
-// `## Verification` rows do not grade them.
+// HEAD carries no passing verify receipt.
 func (f WriteFacts) verificationRefutation(merge MergeFacts) []Refutation {
 	if !f.HasPlan || merge.Specs == 0 || len(merge.Verification) == 0 {
 		return nil
 	}
 	return []Refutation{{Rule: "R5", Message: fmt.Sprintf(
-		"the plan `%s` declares %d `S#` requirement(s) and its `## Verification` does not grade them: "+
-			"%s. Add one `## Verification` row per `S#` with the command it ran "+
-			"(\"- **S1: PASS** — `go test ./...`, exit 0\"), or `N/A` with its reason.",
+		"the plan `%s` declares %d `S#` requirement(s) and HEAD is not certified by a verify receipt: "+
+			"%s.",
 		f.PlanPath, merge.Specs, firstFew(merge.Verification, 3))}}
 }
 
