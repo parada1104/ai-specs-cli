@@ -275,20 +275,16 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	}
 	email, password := opts.Email, opts.Password
 	if email == "" {
-		email = sync.GatewayEnvValue(root, info.EmailEnv)
-	}
-	if password == "" {
-		password = sync.GatewayEnvValue(root, info.PasswordEnv)
-	}
-	if email == "" {
 		email = defaultAdmin
 	}
 	if password == "" {
 		password = generateSecret()
 	}
 	// Stored before the bootstrap: a failed first boot then retries with the same
-	// administrator values instead of losing the password it was created with.
-	stored, credDir, err := storeAdminCredentials(root, info, email, password)
+	// administrator values instead of losing the password it was created with. The
+	// bootstrap signs in with the effective values: what already resolves, or the
+	// winner a concurrent first boot stored first.
+	email, password, stored, credDir, err := storeAdminCredentials(root, info, email, password)
 	result.StoredCredentials, result.CredentialsDir = stored, credDir
 	if err != nil {
 		return result, err
@@ -321,26 +317,37 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	return result, nil
 }
 
-// storeAdminCredentials keeps the administrator values the bootstrap uses in the
-// global credentials store, for each name that nothing resolves yet. A name that
-// already resolves (process env, ai-specs.env or the store) is neither overwritten
-// nor copied, so the store only ever gains values (S2/S4).
-func storeAdminCredentials(root string, info Info, email, password string) ([]string, string, error) {
+// storeAdminCredentials settles the administrator values the bootstrap uses. A
+// name that already resolves (process env, ai-specs.env or the store) keeps that
+// value: it is neither overwritten nor copied, and the bootstrap signs in with it.
+// A name that nothing resolves is stored with SetIfMissing, so concurrent first
+// boots keep one winner and each boot uses the effective value (S2/S4).
+func storeAdminCredentials(root string, info Info, email, password string) (string, string, []string, string, error) {
 	dir := credentials.DefaultDir()
 	var stored []string
-	for _, item := range []struct{ name, value string }{{info.EmailEnv, email}, {info.PasswordEnv, password}} {
-		if item.name == "" || sync.GatewayEnvValue(root, item.name) != "" {
+	names := []string{info.EmailEnv, info.PasswordEnv}
+	values := []string{email, password}
+	for i, name := range names {
+		if name == "" {
+			continue
+		}
+		if resolved := sync.GatewayEnvValue(root, name); resolved != "" {
+			values[i] = resolved
 			continue
 		}
 		if dir == "" {
-			return stored, dir, fmt.Errorf("mcp-gateway: no home directory for the ai-specs credentials store (set AI_SPECS_HOME)")
+			return "", "", stored, dir, fmt.Errorf("mcp-gateway: no home directory for the ai-specs credentials store (set AI_SPECS_HOME)")
 		}
-		if err := (credentials.Store{Dir: dir}).Set(item.name, item.value); err != nil {
-			return stored, dir, fmt.Errorf("mcp-gateway: storing %s: %w", item.name, err)
+		effective, created, err := (credentials.Store{Dir: dir}).SetIfMissing(name, values[i])
+		if err != nil {
+			return "", "", stored, dir, fmt.Errorf("mcp-gateway: storing %s: %w", name, err)
 		}
-		stored = append(stored, item.name)
+		values[i] = effective
+		if created {
+			stored = append(stored, name)
+		}
 	}
-	return stored, dir, nil
+	return values[0], values[1], stored, dir, nil
 }
 
 // effectiveImage is the image the compose runs: the configured one verbatim

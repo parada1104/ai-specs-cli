@@ -26,10 +26,11 @@ import (
 )
 
 const (
-	keyFile   = "key"
-	storeFile = "store.enc"
-	lockFile  = ".credentials.lock"
-	keySize   = 32
+	keyFile     = "key"
+	storeFile   = "store.enc"
+	lockFile    = ".credentials.lock"
+	keySize     = 32
+	keyAttempts = 4 // bound on key publish retries when another writer keeps winning
 )
 
 // Seams for tests: linkFile publishes the key exclusively; writeKeyData fills
@@ -66,8 +67,9 @@ func DefaultDir() string {
 	return filepath.Join(userHome, ".ai-specs", "credentials")
 }
 
-// Lookup returns the trimmed value of name from the default store, or "" when
-// the store is absent, unreadable or lacks the name. It never writes.
+// Lookup returns the value of name from the default store, or "" when the store
+// is absent, unreadable or lacks the name, or the value is blank. The value is
+// returned intact: significant spaces in a secret are part of it. It never writes.
 func Lookup(name string) string {
 	dir := DefaultDir()
 	if dir == "" || name == "" {
@@ -77,7 +79,10 @@ func Lookup(name string) string {
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(values[name])
+	if strings.TrimSpace(values[name]) == "" {
+		return ""
+	}
+	return values[name]
 }
 
 // Store is one credentials directory.
@@ -93,8 +98,21 @@ type Status struct {
 	Err        error
 }
 
+// checkDir refuses an empty store directory before any disk access: a bare
+// relative path would otherwise read or write store.enc and key in the working
+// directory.
+func (s Store) checkDir() error {
+	if strings.TrimSpace(s.Dir) == "" {
+		return errors.New("credentials: no store directory (set AI_SPECS_HOME or HOME); refusing to use the working directory")
+	}
+	return nil
+}
+
 // Values decrypts the store. A missing store reads as empty and creates nothing.
 func (s Store) Values() (map[string]string, error) {
+	if err := s.checkDir(); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(filepath.Join(s.Dir, storeFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]string{}, nil
@@ -112,6 +130,9 @@ func (s Store) Values() (map[string]string, error) {
 // Set stores name=value. It refuses invalid names, empty values, and a store
 // it cannot decrypt (it never mints a new key over existing data).
 func (s Store) Set(name, value string) error {
+	if err := s.checkDir(); err != nil {
+		return err
+	}
 	if !ValidName(name) {
 		return fmt.Errorf("credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)", name)
 	}
@@ -131,8 +152,44 @@ func (s Store) Set(name, value string) error {
 	return s.save(values)
 }
 
+// SetIfMissing stores name=value only when name has no value yet. It returns the
+// effective value (the existing winner when name was already set) and whether this
+// call created it. The read and the write happen under one store lock, so
+// concurrent first callers agree on a single value.
+func (s Store) SetIfMissing(name, value string) (effective string, created bool, err error) {
+	if err := s.checkDir(); err != nil {
+		return "", false, err
+	}
+	if !ValidName(name) {
+		return "", false, fmt.Errorf("credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)", name)
+	}
+	if strings.TrimSpace(value) == "" {
+		return "", false, fmt.Errorf("credentials: empty value for %s (use unset to remove it)", name)
+	}
+	unlock, err := acquireLock(s.Dir)
+	if err != nil {
+		return "", false, err
+	}
+	defer unlock()
+	values, err := s.Values()
+	if err != nil {
+		return "", false, err
+	}
+	if existing, ok := values[name]; ok {
+		return existing, false, nil
+	}
+	values[name] = value
+	if err := s.save(values); err != nil {
+		return "", false, err
+	}
+	return value, true, nil
+}
+
 // Unset removes name and reports whether it was present.
 func (s Store) Unset(name string) (bool, error) {
+	if err := s.checkDir(); err != nil {
+		return false, err
+	}
 	if !ValidName(name) {
 		return false, fmt.Errorf("credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)", name)
 	}
@@ -161,6 +218,10 @@ func (s Store) Unset(name string) (bool, error) {
 // Status inspects the store without writing.
 func (s Store) Status() Status {
 	st := Status{Dir: s.Dir}
+	if err := s.checkDir(); err != nil {
+		st.Err = err
+		return st
+	}
 	if _, err := os.Stat(filepath.Join(s.Dir, storeFile)); err == nil {
 		st.Exists = true
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -211,24 +272,48 @@ func (s Store) save(values map[string]string) error {
 	return writeAtomic(filepath.Join(s.Dir, storeFile), sealed)
 }
 
+// ensureKey returns the store key, publishing a new one when none exists. The
+// publish retries are bounded: a writer that keeps losing gives up with an error.
 func (s Store) ensureKey() ([]byte, error) {
+	for attempt := 0; attempt < keyAttempts; attempt++ {
+		key, retry, err := s.tryKey()
+		if err != nil {
+			return nil, err
+		}
+		if !retry {
+			return key, nil
+		}
+	}
+	return nil, fmt.Errorf("credentials: could not publish a key in %s after %d attempts", s.Dir, keyAttempts)
+}
+
+// tryKey is one attempt of ensureKey. retry reports that another writer published
+// the key first, so the caller reads it again.
+func (s Store) tryKey() (key []byte, retry bool, err error) {
 	path := filepath.Join(s.Dir, keyFile)
-	key, err := os.ReadFile(path)
+	key, err = os.ReadFile(path)
 	if err == nil {
 		if len(key) != keySize {
-			return nil, fmt.Errorf("credentials: %s is not a %d-byte key", path, keySize)
+			return nil, false, fmt.Errorf("credentials: %s is not a %d-byte key", path, keySize)
 		}
-		return key, nil
+		return key, false, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		return nil, false, err
+	}
+	// An entry that exists but cannot be read (a dangling symlink) is refused, not
+	// replaced or removed: publishing over it would fail on every retry.
+	if _, err := os.Lstat(path); err == nil {
+		return nil, false, fmt.Errorf("credentials: %s exists but cannot be read (dangling symlink?); refusing to replace it", path)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, false, err
 	}
 	if _, err := os.Stat(filepath.Join(s.Dir, storeFile)); err == nil {
-		return nil, fmt.Errorf("credentials: %s is missing but the store exists; refusing to replace the key", path)
+		return nil, false, fmt.Errorf("credentials: %s is missing but the store exists; refusing to replace the key", path)
 	}
 	key = make([]byte, keySize)
 	if _, err := rand.Read(key); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// Publish the key exclusively: a concurrent first writer that loses the race
 	// adopts the winner's key instead of sealing the store with its own. A
@@ -239,12 +324,12 @@ func (s Store) ensureKey() ([]byte, error) {
 		err = createExclusive(path, key)
 	}
 	if errors.Is(err, fs.ErrExist) {
-		return s.ensureKey()
+		return nil, true, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return key, nil
+	return key, false, nil
 }
 
 // createExclusive creates path with O_EXCL (0600) and removes it again when the

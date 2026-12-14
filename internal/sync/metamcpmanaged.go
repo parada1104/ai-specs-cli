@@ -563,10 +563,12 @@ func gatewayEnvValue(root, name string) string {
 	if name == "" {
 		return ""
 	}
-	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+	// Blank is detected by trimming; the value itself is returned intact, since
+	// significant spaces in a secret are part of it.
+	if value := os.Getenv(name); strings.TrimSpace(value) != "" {
 		return value
 	}
-	if value := strings.TrimSpace(LoadHarnessEnv(root)[name]); value != "" {
+	if value := LoadHarnessEnv(root)[name]; strings.TrimSpace(value) != "" {
 		return value
 	}
 	return credentials.Lookup(name)

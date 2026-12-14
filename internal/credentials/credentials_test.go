@@ -4,16 +4,20 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
 
 func TestSetGetUnsetRoundTrip(t *testing.T) {
+	secret := "test-placeholder-never-printed-" + t.Name()
 	s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
-	if err := s.Set("METAMCP_ADMIN_PASSWORD", "s3cret-value"); err != nil {
+	if err := s.Set("METAMCP_ADMIN_PASSWORD", secret); err != nil {
 		t.Fatalf("set: %v", err)
 	}
 	if err := s.Set("OTHER", "x"); err != nil {
@@ -23,7 +27,7 @@ func TestSetGetUnsetRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if values["METAMCP_ADMIN_PASSWORD"] != "s3cret-value" || values["OTHER"] != "x" || len(values) != 2 {
+	if values["METAMCP_ADMIN_PASSWORD"] != secret || values["OTHER"] != "x" || len(values) != 2 {
 		t.Fatalf("values = %v", values)
 	}
 	removed, err := s.Unset("OTHER")
@@ -169,8 +173,8 @@ func TestDefaultDirAndLookup(t *testing.T) {
 	if err := (Store{Dir: DefaultDir()}).Set("FOUND", "  value  "); err != nil {
 		t.Fatal(err)
 	}
-	if got := Lookup("FOUND"); got != "value" {
-		t.Fatalf("Lookup = %q, want trimmed value", got)
+	if got := Lookup("FOUND"); got != "  value  " {
+		t.Fatalf("Lookup = %q, want the value intact (only blank is detected)", got)
 	}
 
 	t.Setenv("AI_SPECS_HOME", "")
@@ -406,5 +410,206 @@ func assertNoTemp(t *testing.T, dir string) {
 	matches, _ := filepath.Glob(filepath.Join(dir, ".tmp-*"))
 	if len(matches) != 0 {
 		t.Fatalf("temp files left behind: %v", matches)
+	}
+}
+
+// chdirForTest moves the working directory for one test; it is registered after
+// t.TempDir, so it is restored before that directory is removed.
+func chdirForTest(t *testing.T, dir string) {
+	t.Helper()
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+}
+
+// dirContents maps each file in dir to its bytes, to prove nothing changed.
+func dirContents(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			out[entry.Name()] = "<dir>"
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[entry.Name()] = string(raw)
+	}
+	return out
+}
+
+// Item 2: SetIfMissing stores a missing name, keeps an existing one and returns
+// the effective value either way; invalid input is refused.
+func TestSetIfMissingKeepsTheFirstValue(t *testing.T) {
+	s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+	eff, created, err := s.SetIfMissing("PW", "first")
+	if err != nil || !created || eff != "first" {
+		t.Fatalf("first SetIfMissing = %q, %v, %v; want first, true, nil", eff, created, err)
+	}
+	eff, created, err = s.SetIfMissing("PW", "second")
+	if err != nil || created || eff != "first" {
+		t.Fatalf("second SetIfMissing = %q, %v, %v; want the winner first, false, nil", eff, created, err)
+	}
+	if values, _ := s.Values(); values["PW"] != "first" {
+		t.Fatalf("stored value = %q, want the first value kept", values["PW"])
+	}
+	if _, _, err := s.SetIfMissing("1BAD", "v"); err == nil {
+		t.Error("SetIfMissing accepted an invalid name")
+	}
+	if _, _, err := s.SetIfMissing("BLANK", "  "); err == nil {
+		t.Error("SetIfMissing accepted a blank value")
+	}
+}
+
+// Item 2: concurrent first callers agree on one winner; exactly one creates it.
+func TestSetIfMissingConcurrentCallersAgree(t *testing.T) {
+	for round := 0; round < 10; round++ {
+		s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+		const callers = 8
+		effective := make([]string, callers)
+		created := make([]bool, callers)
+		errs := make([]error, callers)
+		var wg sync.WaitGroup
+		for i := 0; i < callers; i++ {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				effective[i], created[i], errs[i] = s.SetIfMissing("PW", fmt.Sprintf("candidate-%d", i))
+			}(i)
+		}
+		wg.Wait()
+		creates := 0
+		for i := 0; i < callers; i++ {
+			if errs[i] != nil {
+				t.Fatalf("round %d: caller %d: %v", round, i, errs[i])
+			}
+			if created[i] {
+				creates++
+			}
+			if effective[i] != effective[0] {
+				t.Fatalf("round %d: callers disagree: %q vs %q", round, effective[i], effective[0])
+			}
+		}
+		if creates != 1 {
+			t.Fatalf("round %d: %d callers created the value, want exactly 1", round, creates)
+		}
+		if values, _ := s.Values(); values["PW"] != effective[0] {
+			t.Fatalf("round %d: stored %q, effective %q", round, values["PW"], effective[0])
+		}
+	}
+}
+
+// Item 3: a key entry that exists but cannot be read (a dangling symlink) is
+// refused with an explicit error; the symlink keeps its target and is not removed.
+func TestDanglingKeySymlinkIsRefusedAndUntouched(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "credentials")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "absent-key")
+	link := filepath.Join(dir, keyFile)
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	err := (Store{Dir: dir}).Set("A", "1")
+	if err == nil || !strings.Contains(err.Error(), link) {
+		t.Fatalf("Set over a dangling key symlink = %v, want an error naming %s", err, link)
+	}
+	if got, err := os.Readlink(link); err != nil || got != target {
+		t.Fatalf("symlink target = %q, %v; want %q untouched", got, err, target)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, storeFile)); !os.IsNotExist(err) {
+		t.Fatal("store written without a key")
+	}
+	assertNoTemp(t, dir)
+}
+
+// Item 3: key publication retries are bounded. A link that keeps reporting
+// fs.ErrExist ends in an error after four attempts, never unbounded recursion.
+func TestEnsureKeyRetriesAreBounded(t *testing.T) {
+	calls := 0
+	oldLink := linkFile
+	linkFile = func(string, string) error {
+		calls++
+		return &os.LinkError{Op: "link", Err: fs.ErrExist}
+	}
+	t.Cleanup(func() { linkFile = oldLink })
+	s := Store{Dir: filepath.Join(t.TempDir(), "credentials")}
+	if err := s.Set("A", "1"); err == nil {
+		t.Fatal("Set succeeded although every key publish lost the race")
+	}
+	if calls != 4 {
+		t.Fatalf("key publish attempts = %d, want 4", calls)
+	}
+	assertNoTemp(t, s.Dir)
+}
+
+// Item 4: without a home directory the store refuses every operation before any
+// disk access, so a store.enc and key in the working directory are neither read
+// nor changed.
+func TestBlankDirRefusedBeforeAnyDiskAccess(t *testing.T) {
+	cwd := t.TempDir()
+	chdirForTest(t, cwd)
+	if err := (Store{Dir: cwd}).Set("FOUND", "cwd-value"); err != nil {
+		t.Fatal(err)
+	}
+	before := dirContents(t, cwd)
+	for _, blank := range []string{"", "   "} {
+		s := Store{Dir: blank}
+		if values, err := s.Values(); err == nil {
+			t.Errorf("Values(%q) = %v, want a refusal", blank, values)
+		}
+		if err := s.Set("NEW", "v"); err == nil {
+			t.Errorf("Set(%q) succeeded without a store directory", blank)
+		}
+		if _, _, err := s.SetIfMissing("NEW", "v"); err == nil {
+			t.Errorf("SetIfMissing(%q) succeeded without a store directory", blank)
+		}
+		if removed, err := s.Unset("FOUND"); err == nil || removed {
+			t.Errorf("Unset(%q) = %v, %v; want a refusal", blank, removed, err)
+		}
+		if st := s.Status(); st.Err == nil || st.Count != 0 || st.Exists {
+			t.Errorf("Status(%q) = %+v, want an error and no store", blank, st)
+		}
+	}
+	if after := dirContents(t, cwd); !reflect.DeepEqual(before, after) {
+		t.Fatalf("working directory changed: before %v after %v", before, after)
+	}
+}
+
+// Item 4: with no home directory, Lookup returns "" without reading the working
+// directory, for a set name and for an empty name.
+func TestLookupWithoutHomeReadsNothing(t *testing.T) {
+	cwd := t.TempDir()
+	chdirForTest(t, cwd)
+	if err := (Store{Dir: cwd}).Set("FOUND", "cwd-value"); err != nil {
+		t.Fatal(err)
+	}
+	before := dirContents(t, cwd)
+	t.Setenv("AI_SPECS_HOME", "")
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	if dir := DefaultDir(); dir != "" {
+		t.Fatalf("DefaultDir = %q, want none", dir)
+	}
+	if got := Lookup("FOUND"); got != "" {
+		t.Fatalf("Lookup read the working directory: %q", got)
+	}
+	if got := Lookup(""); got != "" {
+		t.Fatalf("Lookup(\"\") = %q, want empty", got)
+	}
+	if after := dirContents(t, cwd); !reflect.DeepEqual(before, after) {
+		t.Fatal("working directory changed")
 	}
 }

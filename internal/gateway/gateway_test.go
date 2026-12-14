@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	gosync "sync"
 	"testing"
 
 	"ai-specs.dev/ai-specs/internal/credentials"
@@ -26,24 +27,50 @@ import (
 // fakeGateway is the slice of MetaMCP the bootstrap talks to.
 type fakeGateway struct {
 	srv       *httptest.Server
+	mu        gosync.Mutex // requests run concurrently when several boots share the fake
 	signIns   int
 	signUps   int
+	logins    []adminLogin
 	keys      []string
 	keysMade  []string
 	rejectNew bool
+}
+
+// adminLogin is one administrator sign-in or sign-up the fake received.
+type adminLogin struct{ email, password string }
+
+// recordLogin keeps the credentials a request signed in or up with.
+func (f *fakeGateway) recordLogin(r *http.Request) {
+	var body struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	f.logins = append(f.logins, adminLogin{email: body.Email, password: body.Password})
+}
+
+// loginsSeen returns every administrator sign-in and sign-up, in arrival order.
+func (f *fakeGateway) loginsSeen() []adminLogin {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]adminLogin(nil), f.logins...)
 }
 
 func newFakeGateway(t *testing.T) *fakeGateway {
 	t.Helper()
 	f := &fakeGateway{}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
 		switch r.URL.Path {
 		case "/api/auth/sign-in/email":
 			f.signIns++
+			f.recordLogin(r)
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: "ok", Path: "/"})
 			_, _ = w.Write([]byte(`{"user":{"email":"admin@ai-specs.local"}}`))
 		case "/api/auth/sign-up/email":
 			f.signUps++
+			f.recordLogin(r)
 			if f.rejectNew {
 				http.Error(w, `{"message":"disabled"}`, http.StatusForbidden)
 				return
@@ -75,6 +102,37 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 	}))
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+// Item 5 end to end: a password with significant spaces, stored in ai-specs
+// credentials, reaches the administrator sign-in unchanged.
+func TestGatewayUpSignsInWithStoredSpacedPasswordIntact(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	store := isolatedCredentials(t)
+	t.Setenv("METAMCP_ADMIN_EMAIL", "")
+	t.Setenv("METAMCP_ADMIN_PASSWORD", "")
+	const password = "  test-placeholder-spaced-value  "
+	if err := store.Set("METAMCP_ADMIN_EMAIL", "admin@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set("METAMCP_ADMIN_PASSWORD", password); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
+		Home: t.TempDir(), Runner: noopRunner,
+	}); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	logins := fake.loginsSeen()
+	if len(logins) == 0 {
+		t.Fatal("the bootstrap never signed in")
+	}
+	for _, login := range logins {
+		if login.email != "admin@example.test" || login.password != password {
+			t.Fatal("the bootstrap altered the stored administrator values")
+		}
+	}
 }
 
 // managedProject writes a project that enables managed mode against url.
@@ -237,7 +295,7 @@ func TestGatewayUpWritesOnlyTheAPIKeyToEnv(t *testing.T) {
 	store := isolatedCredentials(t)
 	var out bytes.Buffer
 	result, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
-		Home: t.TempDir(), Out: &out, Email: "admin@example.test", Password: "s3cret", Runner: noopRunner,
+		Home: t.TempDir(), Out: &out, Email: "admin@example.test", Password: "test-placeholder-admin-value", Runner: noopRunner,
 	})
 	if err != nil {
 		t.Fatalf("Up: %v", err)
@@ -252,10 +310,10 @@ func TestGatewayUpWritesOnlyTheAPIKeyToEnv(t *testing.T) {
 		}
 	}
 	values := storedValues(t, store)
-	if values["METAMCP_ADMIN_EMAIL"] != "admin@example.test" || values["METAMCP_ADMIN_PASSWORD"] != "s3cret" {
+	if values["METAMCP_ADMIN_EMAIL"] != "admin@example.test" || values["METAMCP_ADMIN_PASSWORD"] != "test-placeholder-admin-value" {
 		t.Fatalf("credentials store = %v, want the administrator email and password", values)
 	}
-	for _, secret := range []string{"s3cret", "sk_mt_fresh"} {
+	for _, secret := range []string{"test-placeholder-admin-value", "sk_mt_fresh"} {
 		if strings.Contains(out.String(), secret) {
 			t.Fatalf("output leaked %q: %s", secret, out.String())
 		}
@@ -304,7 +362,7 @@ func TestGatewayUpNeverOverwritesAStoredAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
-		Home: t.TempDir(), Email: "admin@example.test", Password: "s3cret", Runner: noopRunner,
+		Home: t.TempDir(), Email: "admin@example.test", Password: "test-placeholder-admin-value", Runner: noopRunner,
 	}); err != nil {
 		t.Fatalf("Up: %v", err)
 	}
@@ -312,7 +370,7 @@ func TestGatewayUpNeverOverwritesAStoredAdmin(t *testing.T) {
 	if values["METAMCP_ADMIN_EMAIL"] != "kept@example.test" {
 		t.Fatalf("stored email overwritten: %v", values)
 	}
-	if values["METAMCP_ADMIN_PASSWORD"] != "s3cret" {
+	if values["METAMCP_ADMIN_PASSWORD"] != "test-placeholder-admin-value" {
 		t.Fatalf("unresolved password not stored: %v", values)
 	}
 }

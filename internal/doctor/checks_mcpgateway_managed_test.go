@@ -55,7 +55,7 @@ func managedManifestFor(url string) string {
 }
 
 func TestGatewayManagedDoctor(t *testing.T) {
-	creds := "METAMCP_ADMIN_EMAIL=admin@example.test\nMETAMCP_ADMIN_PASSWORD=s3cret\n"
+	creds := "METAMCP_ADMIN_EMAIL=admin@example.test\nMETAMCP_ADMIN_PASSWORD=test-placeholder-managed-doctor\n"
 	cases := []struct {
 		name     string
 		manifest string
@@ -144,7 +144,7 @@ func TestGatewayManagedDoctorAdminFromGlobalStoreOnly(t *testing.T) {
 	if err := store.Set("METAMCP_ADMIN_EMAIL", "admin@example.test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Set("METAMCP_ADMIN_PASSWORD", "s3cret"); err != nil {
+	if err := store.Set("METAMCP_ADMIN_PASSWORD", "test-placeholder-managed-doctor"); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"METAMCP_ADMIN_EMAIL", "METAMCP_ADMIN_PASSWORD"} {

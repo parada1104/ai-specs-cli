@@ -14,7 +14,7 @@ import (
 
 const (
 	testEmailSecret    = "admin-secret-email@example.test"
-	testPasswordSecret = "pw-never-shown-9f2c"
+	testPasswordSecret = "test-placeholder-never-printed-doctor"
 )
 
 // credHome points AI_SPECS_HOME at a fresh directory and returns the store dir.
