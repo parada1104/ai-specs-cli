@@ -313,12 +313,6 @@ func (r *runner) run(opts options) int {
 			return 1
 		}
 	}
-	// A retired recipe leaves the manifest first, so every later step (prune
-	// plan, materialization, brief) sees it as gone instead of failing on it.
-	if err := dropRetiredRecipes(tomlPath, r.stdout); err != nil {
-		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
-		return 1
-	}
 	// Plan all prunes before project writes, including bundled refresh of the lock.
 	enabled, hooks, commands, inputErr := loadPruneInputs(root, r.home)
 	var applyRecipePrune func(io.Writer) error
@@ -359,6 +353,11 @@ func (r *runner) run(opts options) int {
 			}
 		}
 	}
+
+	// The prune plan already skipped retired recipes; their stale manifest
+	// segments leave only now, after the preflight passed, so a refusal above
+	// writes nothing.
+	dropRetiredRecipes(tomlPath, r.stdout, r.stderr)
 
 	rootTemplate := filepath.Join(r.home, "templates", "gitignore-root.tmpl")
 	if rc := r.runStep("ai-specs/.gitignore", func(out, errW io.Writer) int {
