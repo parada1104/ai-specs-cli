@@ -12,6 +12,26 @@ without a recipe.
 `[recipes.session-context]` loses that segment on its next `ai-specs sync` (S4), which prints the
 retirement notice.
 
+## ADDED Requirements
+
+### Requirement: Default template pre-enables no recipe
+
+The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST NOT enable any recipe by
+default. The core bundled skills reach a fresh project on `ai-specs sync` without one.
+
+#### Scenario: Fresh template has no recipes table
+
+- GIVEN a freshly written `ai-specs.toml` produced from the default template
+- WHEN it is parsed
+- THEN it MUST NOT contain a `[recipes]` table or any `[recipes.<id>]` entry
+
+#### Scenario: Template default does not include project-specific values
+
+- GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
+- WHEN recipe materialization resolves the config
+- THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
+  or any other project-specific token beyond `PROJECT_NAME`
+
 ## MODIFIED Requirements
 
 ### Requirement: init renders a non-empty AGENTS.md immediately
