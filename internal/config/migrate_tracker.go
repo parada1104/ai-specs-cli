@@ -43,8 +43,9 @@ var ErrOverridesBothExist = errors.New("overrides already exist under the new re
 // The lock's [managed."<old overrides path>/..."] records are re-keyed under the new
 // path with recipe = newID and their sha256, source, kind and policy kept, so the
 // moved templates keep their ownership. The lock is read before the rename (an
-// unreadable lock refuses the move) and written only after it. A failed lock write
-// returns moved = true with the error: the files are already safe.
+// unreadable lock refuses the move) and written only after it. If the lock write
+// fails, the rename (and a newly created newID recipe dir) is rolled back so the
+// overrides tree and lock remain consistent, returning moved = false with the error.
 func MigrateRetiredRecipeOverrides(root, oldID, newID string) (bool, error) {
 	oldRecipe := filepath.Join(root, "ai-specs", "recipes", oldID)
 	newRecipe := filepath.Join(root, "ai-specs", "recipes", newID)
@@ -81,17 +82,28 @@ func MigrateRetiredRecipeOverrides(root, oldID, newID string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("cannot read %s: %w; nothing was moved", lockPath, err)
 	}
+	_, newRecipeErr := os.Lstat(newRecipe)
+	createdNewRecipe := errors.Is(newRecipeErr, fs.ErrNotExist)
 	if err := os.MkdirAll(newRecipe, 0o755); err != nil {
 		return false, err
 	}
 	if err := os.Rename(oldDir, newDir); err != nil {
+		if createdNewRecipe {
+			_ = os.Remove(newRecipe)
+		}
 		return false, err
 	}
 	if !rekeyOverrideRecords(lk, oldID, newID) {
 		return true, nil
 	}
 	if err := lock.WriteLock(lockPath, lk); err != nil {
-		return true, fmt.Errorf("moved the overrides but cannot update %s: %w; the moved templates have no ownership record until the lock is fixed", lockPath, err)
+		if rbErr := os.Rename(newDir, oldDir); rbErr != nil {
+			return true, fmt.Errorf("moved the overrides but cannot update %s: %w (and rollback failed: %v); the moved templates have no ownership record until the lock is fixed", lockPath, err, rbErr)
+		}
+		if createdNewRecipe {
+			_ = os.Remove(newRecipe)
+		}
+		return false, fmt.Errorf("cannot update %s: %w; overrides move was rolled back", lockPath, err)
 	}
 	return true, nil
 }

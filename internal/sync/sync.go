@@ -274,31 +274,28 @@ func (r *runner) run(opts options) int {
 		return 1
 	}
 
-	// S6: a retired VCS recipe section is rewritten to [recipes.vcs-flow] before
-	// any step reads the manifest; a refusal leaves the manifest untouched.
-	if oldID, provider, err := config.MigrateVCSRecipe(tomlPath); err != nil {
+	// S6 & ROB-14 C3: retired VCS and tracker recipe sections are planned together
+	// in memory before ai-specs.toml is written; if either refuses, the manifest
+	// stays byte-for-byte intact. The overrides tree moves on every sync, not
+	// only the one that rewrote the manifest, so a moved-but-unrewritten project
+	// still converges.
+	vcsMig, trkMig, err := config.MigrateVCSAndTrackerRecipes(tomlPath)
+	if err != nil {
 		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
 		return 1
-	} else if oldID != "" {
-		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", oldID, config.VCSRecipeID, provider)
 	}
-
-	// ROB-14 C3: a retired [recipes.trello-mcp-workflow] section is rewritten to
-	// [recipes.tracker-flow] with provider = "trello"; a refusal leaves the manifest
-	// untouched. The overrides tree moves on every sync, not only the one that
-	// rewrote the manifest, so a moved-but-unrewritten project still converges.
-	if oldID, provider, err := config.MigrateTrackerRecipe(tomlPath); err != nil {
-		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
-		return 1
-	} else if oldID != "" {
-		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", oldID, config.TrackerRecipeID, provider)
+	if vcsMig.OldID != "" {
+		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", vcsMig.OldID, config.VCSRecipeID, vcsMig.Provider)
+	}
+	if trkMig.OldID != "" {
+		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", trkMig.OldID, config.TrackerRecipeID, trkMig.Provider)
 	}
 	moved, err := config.MigrateRetiredRecipeOverrides(root, "trello-mcp-workflow", config.TrackerRecipeID)
 	switch {
 	case errors.Is(err, config.ErrOverridesBothExist):
 		fmt.Fprintf(r.stderr, "  ! kept ai-specs/recipes/trello-mcp-workflow/overrides: ai-specs/recipes/%s/overrides already exists; merge them by hand\n", config.TrackerRecipeID)
 	case moved:
-		// A lock write failure after the rename still reports the move, then fails the sync.
+		// A lock write failure whose rollback also failed still reports the move, then fails the sync.
 		fmt.Fprintf(r.stdout, "  ✓ moved ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/%s/overrides\n", config.TrackerRecipeID)
 		if err != nil {
 			fmt.Fprintf(r.stderr, "ERROR: %v\n", err)

@@ -332,10 +332,12 @@ func TestMigrateRetiredRecipeOverridesRekeysTheLockRecords(t *testing.T) {
 	}
 }
 
-// TestMigrateRetiredRecipeOverridesReportsALockWriteFailureAfterMoving: the rename
-// happens first, so a failed lock write leaves the moved files in place, reports the
-// error with moved = true, and leaves the lock bytes unchanged.
-func TestMigrateRetiredRecipeOverridesReportsALockWriteFailureAfterMoving(t *testing.T) {
+// TestMigrateRetiredRecipeOverridesRollsBackOnLockWriteFailureAndRecovers: if the
+// lock write fails after renaming, the rename (and newly created recipe dir) is
+// rolled back and moved = false is returned; a subsequent call once the lock is
+// writable again moves the tree and re-keys the lock with path, hash, and policy
+// preserved.
+func TestMigrateRetiredRecipeOverridesRollsBackOnLockWriteFailureAndRecovers(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
@@ -352,14 +354,46 @@ func TestMigrateRetiredRecipeOverridesReportsALockWriteFailureAfterMoving(t *tes
 	t.Cleanup(func() { _ = os.Chmod(ai, 0o755) })
 
 	moved, err := MigrateRetiredRecipeOverrides(root, "trello-mcp-workflow", "tracker-flow")
-	if !moved || err == nil {
-		t.Fatalf("MigrateRetiredRecipeOverrides = (%v, %v), want (true, a lock write error)", moved, err)
+	if moved || err == nil {
+		t.Fatalf("MigrateRetiredRecipeOverrides = (%v, %v), want (false, a lock write error)", moved, err)
 	}
-	if got, rerr := os.ReadFile(filepath.Join(root, "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md")); rerr != nil || string(got) != body {
-		t.Fatalf("moved template = %q, %v; want %q", got, rerr, body)
+	if got, rerr := os.ReadFile(filepath.Join(root, "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-bug.md")); rerr != nil || string(got) != body {
+		t.Fatalf("old template after rollback = %q, %v; want %q", got, rerr, body)
+	}
+	if _, lerr := os.Lstat(filepath.Join(root, "ai-specs/recipes/tracker-flow")); !os.IsNotExist(lerr) {
+		t.Fatalf("new recipe dir should be cleaned up on rollback (err=%v)", lerr)
 	}
 	if data, _ := os.ReadFile(trkLockPath(root)); string(data) != trkLockText {
 		t.Fatalf("lock changed after a failed write:\n%s", data)
+	}
+
+	if err := os.Chmod(ai, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	moved, err = MigrateRetiredRecipeOverrides(root, "trello-mcp-workflow", "tracker-flow")
+	if !moved || err != nil {
+		t.Fatalf("retry MigrateRetiredRecipeOverrides = (%v, %v), want (true, nil)", moved, err)
+	}
+	if got, rerr := os.ReadFile(filepath.Join(root, "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md")); rerr != nil || string(got) != body {
+		t.Fatalf("moved template after retry = %q, %v; want %q", got, rerr, body)
+	}
+	lk, err := lock.LoadLock(trkLockPath(root))
+	if err != nil {
+		t.Fatalf("LoadLock after retry: %v", err)
+	}
+	for key, want := range map[string]map[string]string{
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md":     {"sha256": "aaaa", "policy": "auto", "recipe": "tracker-flow"},
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md": {"sha256": "bbbb", "policy": "confirm", "recipe": "tracker-flow"},
+	} {
+		got, ok := lk.Managed[key]
+		if !ok {
+			t.Fatalf("lock lacks %q after retry: %v", key, lk.Managed)
+		}
+		for field, wv := range want {
+			if got[field] != wv {
+				t.Errorf("%s.%s = %v, want %v", key, field, got[field], wv)
+			}
+		}
 	}
 }
 
