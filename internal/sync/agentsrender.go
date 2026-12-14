@@ -135,6 +135,12 @@ func collectRecipeBriefFragments(resolved map[string]any, section string, recipe
 				cfgNS["config."+k] = v
 			}
 		}
+		if rid == playwrightRecipeID {
+			if playwrightBriefSuppressed(section, cfgNS, resolved) {
+				continue
+			}
+			playwrightBriefNamespace(cfgNS)
+		}
 		for _, fragVal := range listValue(mapValue(rcfg, "brief_fragments"), section) {
 			fm, ok := fragVal.(map[string]any)
 			if !ok {

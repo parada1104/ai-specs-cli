@@ -46,8 +46,15 @@ npx playwright codegen <url>
 npx playwright show-report
 ```
 
-If `playwright_config` is set, pass it through (`--config <path>`) when the
-configured command does not already include it.
+If `playwright_config` is set, pass it through as `--config <path>` when the
+configured command does not already include `--config`:
+
+- `npx playwright test` → `npx playwright test --config <path>`
+- `npm run e2e` → `npm run e2e -- --config <path>` (insert `--` before
+  `--config`: npm forwards arguments only after `--`)
+- `npm run e2e -- --grep @smoke` → `npm run e2e -- --grep @smoke --config <path>`
+
+AGENTS.md shows the same effective commands.
 
 ## Pitfalls
 

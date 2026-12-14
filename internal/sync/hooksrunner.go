@@ -73,6 +73,8 @@ func RunRecipeHooks(req HooksRequest, stdout, stderr io.Writer) error {
 			if err := hooksBootstrapBoard(recipe, req.MergedConfig, req.ProjectRoot, req.CLIHome); err != nil {
 				return err
 			}
+		case "check-playwright-env":
+			runPlaywrightEnvCheck(recipe.Name, req.ProjectRoot, req.MergedConfig, stderr)
 		case "link-trello-card", "sync-card-state", "comment-verification":
 			fmt.Fprintf(stdout, "  \u2139 recipe '%s': hook '%s' deferred to agent runtime\n", recipe.Name, hook.Action)
 		default:
