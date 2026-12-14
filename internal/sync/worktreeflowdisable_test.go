@@ -7,13 +7,22 @@ package sync
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"ai-specs.dev/ai-specs/internal/lock"
 	"ai-specs.dev/ai-specs/internal/projectcache"
 )
+
+// fileImage is one file's bytes and permission bits, the state a failed run must restore.
+type fileImage struct {
+	body string
+	mode os.FileMode
+}
 
 // worktreeFlowOff switches worktree-flow off in the manifest; the rest of the
 // project stays as it was synced.
@@ -216,6 +225,203 @@ func TestDisablingWorktreeFlowLeavesTrackerHintWithoutWorktreeTable(t *testing.T
 	if claude := readFileString(t, filepath.Join(project, ".claude", "settings.json")); strings.Contains(claude, "worktree-gate") || !strings.Contains(claude, "tracker-card-gate") {
 		t.Fatalf("claude wiring after disabling worktree-flow must keep only the tracker gate:\n%s", claude)
 	}
+}
+
+// readFileImages records the bytes and mode of every path, as the run leaves them before it fails.
+func readFileImages(t *testing.T, paths ...string) map[string]fileImage {
+	t.Helper()
+	images := map[string]fileImage{}
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			t.Fatalf("%s must be a regular file before the failing run: %v", path, err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		images[path] = fileImage{body: string(data), mode: info.Mode().Perm()}
+	}
+	return images
+}
+
+// assertFileImages fails unless every path still holds exactly the recorded bytes and mode.
+func assertFileImages(t *testing.T, want map[string]fileImage) {
+	t.Helper()
+	for path, w := range want {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			t.Fatalf("%s must survive the failed run: %v", path, err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := fileImage{body: string(data), mode: info.Mode().Perm()}
+		if got != w {
+			t.Fatalf("%s changed by the failed run:\nwant %q (mode %v)\ngot  %q (mode %v)", path, w.body, w.mode, got.body, got.mode)
+		}
+	}
+}
+
+// S9: a symlinked snapshot that RemoveRuntimeSnapshot refuses fails the disabling
+// run before any hook, the lock or the snapshot is touched.
+func TestDisablingWorktreeFlowRollsBackOnSymlinkedSnapshot(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spineProject(t, cliServedManifest)
+	requireSyncOK(t, home, project)
+
+	snapshot := projectcache.RuntimeSnapshotPath(project, home)
+	body, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := snapshot + ".copy"
+	spineWrite(t, copied, string(body), 0o644)
+	if err := os.Remove(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(copied, snapshot); err != nil {
+		t.Fatal(err)
+	}
+
+	lockPath := filepath.Join(project, "ai-specs", ".ai-specs.lock")
+	wantHooks := readFileImages(t, hookPaths(project)...)
+	wantLock := lockLateMarks(t, lockPath)
+	spineWrite(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), worktreeFlowOff(cliServedManifest), 0o644)
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc == 0 {
+		t.Fatalf("sync must refuse a symlinked snapshot\n%s\n%s", stdout, stderr)
+	}
+	if !strings.Contains(stderr, "cannot remove the runtime snapshot") {
+		t.Fatalf("the refusal must come from the snapshot removal:\n%s", stderr)
+	}
+	assertFileImages(t, wantHooks)
+	assertLockLateMarks(t, lockPath, wantLock)
+	if target, err := os.Readlink(snapshot); err != nil || target != copied {
+		t.Fatalf("symlinked snapshot must stay intact: target=%q err=%v", target, err)
+	}
+}
+
+// S9: a snapshot the run cannot remove after the hooks were already retired puts
+// every hook, the lock and the snapshot back byte for byte.
+func TestDisablingWorktreeFlowRollsBackOnLateSnapshotRemovalFailure(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spineProject(t, cliServedManifest)
+	requireSyncOK(t, home, project)
+
+	snapshot := projectcache.RuntimeSnapshotPath(project, home)
+	lockPath := filepath.Join(project, "ai-specs", ".ai-specs.lock")
+	wantHooks := readFileImages(t, hookPaths(project)...)
+	wantSnapshot := readFileImages(t, snapshot)
+	wantLock := lockLateMarks(t, lockPath)
+	spineWrite(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), worktreeFlowOff(cliServedManifest), 0o644)
+	lockAgainstRemoval(t, snapshot)
+
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc == 0 {
+		t.Fatalf("sync must fail when the snapshot cannot be removed\n%s\n%s", stdout, stderr)
+	}
+	if !strings.Contains(stderr, "cannot remove the runtime snapshot") {
+		t.Fatalf("the failure must come from the late snapshot removal:\n%s", stderr)
+	}
+	assertFileImages(t, wantHooks)
+	assertFileImages(t, wantSnapshot)
+	assertLockLateMarks(t, lockPath, wantLock)
+}
+
+// S9: with a tracker still enabled, a hook that cannot be removed fails the run
+// after the lock stamp and the snapshot replacement; both go back to their prior bytes.
+func TestDisablingWorktreeFlowRollsBackOnTrackerHookRemovalFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	home, _ := spineEnv(t)
+	project := spineProject(t, trelloAndWorktreeManifest)
+	requireSyncOK(t, home, project)
+
+	snapshot := projectcache.RuntimeSnapshotPath(project, home)
+	lockPath := filepath.Join(project, "ai-specs", ".ai-specs.lock")
+	wantHooks := readFileImages(t, hookPaths(project)...)
+	wantSnapshot := readFileImages(t, snapshot)
+	wantLock := lockLateMarks(t, lockPath)
+	if !strings.Contains(wantSnapshot[snapshot].body, "[worktree_gate]") {
+		t.Fatalf("enabled sync must write the worktree policy:\n%s", wantSnapshot[snapshot].body)
+	}
+	spineWrite(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), worktreeFlowOff(trelloAndWorktreeManifest), 0o644)
+	hooksDir := filepath.Join(project, ".git", "hooks")
+	if err := os.Chmod(hooksDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(hooksDir, 0o755) })
+	// The lock stamp has one-second resolution: wait so a rewritten stamp is visible.
+	time.Sleep(1100 * time.Millisecond)
+
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc == 0 {
+		t.Fatalf("sync must fail when a hook cannot be removed\n%s\n%s", stdout, stderr)
+	}
+	if !strings.Contains(stderr, "cannot retire worktree-flow git hooks") {
+		t.Fatalf("the failure must come from the hook retirement:\n%s", stderr)
+	}
+	assertFileImages(t, wantSnapshot)
+	assertFileImages(t, wantHooks)
+	assertLockLateMarks(t, lockPath, wantLock)
+}
+
+// lockLateMarks returns the lock parts the late segment changes: the [meta] stamp
+// and whether the pre-push record is still present. The earlier prune also rewrites
+// the lock, so its exact bytes are not a baseline visible from outside.
+func lockLateMarks(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "synced_at = ") {
+			stamp = line
+		}
+	}
+	if stamp == "" {
+		t.Fatalf("%s has no [meta] stamp", path)
+	}
+	if strings.Contains(string(data), `[managed.".git/hooks/pre-push"]`) {
+		return stamp + "|pre-push"
+	}
+	return stamp + "|no-pre-push"
+}
+
+// assertLockLateMarks fails unless the lock's late-segment parts match the recorded ones.
+func assertLockLateMarks(t *testing.T, path, want string) {
+	t.Helper()
+	if got := lockLateMarks(t, path); got != want {
+		t.Fatalf("lock changed by the failed run:\nwant %s\ngot  %s", want, got)
+	}
+}
+
+// lockAgainstRemoval makes the filesystem refuse the removal of one file while its
+// directory stays writable for the earlier steps. Only darwin has a user-settable
+// immutable flag; elsewhere no such injection exists without root.
+func lockAgainstRemoval(t *testing.T, path string) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("needs a user-settable immutable flag (chflags uchg)")
+	}
+	if out, err := exec.Command("chflags", "uchg", path).CombinedOutput(); err != nil {
+		t.Fatalf("chflags uchg %s: %v\n%s", path, err, out)
+	}
+	t.Cleanup(func() { exec.Command("chflags", "nouchg", path).Run() })
+}
+
+// hookPaths lists the worktree-flow git hooks of a project.
+func hookPaths(project string) []string {
+	paths := make([]string, 0, len(worktreeFlowGitHooks))
+	for _, rel := range worktreeFlowGitHooks {
+		paths = append(paths, filepath.Join(project, filepath.FromSlash(rel)))
+	}
+	return paths
 }
 
 // S4: a project that never enabled worktree-flow gets no snapshot, no hook and

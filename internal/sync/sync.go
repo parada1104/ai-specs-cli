@@ -542,30 +542,49 @@ func (r *runner) run(opts options) int {
 
 	// The lock's [meta] stamp, native since T4c (cli_version.py:206-223 used to
 	// run here). It prints nothing on success, exactly like the Python.
-	if err := cliversion.StampLockMetaNow(root, r.home); err != nil {
-		fmt.Fprintf(r.stderr, "ERROR: cannot stamp %s: %v\n", cliversion.LockMetaPath(root), err)
+	// S9: the steps below change the lock, the snapshot and the hooks. A refused
+	// snapshot removal is decided first, then every path they may touch is captured,
+	// so a failure at any later step restores the exact prior state.
+	retireHooks := !slices.Contains(materialized.EnabledRecipeIDs, worktreeFlowRecipeID)
+	if !pendingSnapshot.Found {
+		if err := projectcache.CheckRuntimeSnapshotRemovable(root, r.home); err != nil {
+			fmt.Fprintf(r.stderr, "ERROR: cannot remove the runtime snapshot: %v\n", err)
+			return 1
+		}
+	}
+	journal, err := captureLateJournal(root, r.home, cliversion.LockMetaPath(root), retireHooks)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot read the worktree-flow state: %v\n", err)
 		return 1
+	}
+	fail := func(line string, err error) int {
+		fmt.Fprintf(r.stderr, "ERROR: %s: %v\n", line, err)
+		if rerr := journal.restore(); rerr != nil {
+			fmt.Fprintf(r.stderr, "ERROR: cannot restore the worktree-flow state: %v\n", rerr)
+		}
+		return 1
+	}
+
+	if err := cliversion.StampLockMetaNow(root, r.home); err != nil {
+		return fail(fmt.Sprintf("cannot stamp %s", cliversion.LockMetaPath(root)), err)
 	}
 
 	if pendingSnapshot.Found && !publishedSnapshot {
 		if _, err := projectcache.WriteRuntimeSnapshot(root, r.home, pendingSnapshot.Snapshot); err != nil {
-			fmt.Fprintf(r.stderr, "ERROR: cannot write the runtime snapshot: %v\n", err)
-			return 1
+			return fail("cannot write the runtime snapshot", err)
 		}
 	}
 
 	// S4: a disabled worktree-flow leaves no git hook or snapshot behind. This
 	// runs only once the whole run succeeded, so a failed run keeps the gate armed.
-	if !slices.Contains(materialized.EnabledRecipeIDs, worktreeFlowRecipeID) {
+	if retireHooks {
 		if err := retireWorktreeFlowGitHooks(root, r.stdout); err != nil {
-			fmt.Fprintf(r.stderr, "ERROR: cannot retire worktree-flow git hooks: %v\n", err)
-			return 1
+			return fail("cannot retire worktree-flow git hooks", err)
 		}
 	}
 	if !pendingSnapshot.Found {
 		if err := projectcache.RemoveRuntimeSnapshot(root, r.home); err != nil {
-			fmt.Fprintf(r.stderr, "ERROR: cannot remove the runtime snapshot: %v\n", err)
-			return 1
+			return fail("cannot remove the runtime snapshot", err)
 		}
 	}
 

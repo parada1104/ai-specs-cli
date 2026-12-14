@@ -125,14 +125,20 @@ func (snap RuntimeSnapshot) hasWorktreePolicy() bool {
 		snap.Protected != "" || snap.WorktreesDir != "" || snap.IntegrationBranch != ""
 }
 
+// CheckRuntimeSnapshotRemovable reports the refusal RemoveRuntimeSnapshot makes,
+// without removing anything, so a caller can fail before it mutates other state.
+func CheckRuntimeSnapshotRemovable(projectRoot, cliHome string) error {
+	return ContainWrite(AISpecsHome(cliHome), RuntimeSnapshotPath(projectRoot, cliHome), true, true, false)
+}
+
 // RemoveRuntimeSnapshot deletes the snapshot once no recipe contributes to it
 // (ROB-5 S4). A missing snapshot is a no-op. A symlinked one is refused, so the
 // removal never reaches outside the CLI home.
 func RemoveRuntimeSnapshot(projectRoot, cliHome string) error {
-	path := RuntimeSnapshotPath(projectRoot, cliHome)
-	if err := ContainWrite(AISpecsHome(cliHome), path, true, true, false); err != nil {
+	if err := CheckRuntimeSnapshotRemovable(projectRoot, cliHome); err != nil {
 		return err
 	}
+	path := RuntimeSnapshotPath(projectRoot, cliHome)
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}

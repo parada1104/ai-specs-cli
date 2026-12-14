@@ -31,6 +31,7 @@ import (
 	"syscall"
 
 	"ai-specs.dev/ai-specs/internal/lock"
+	"ai-specs.dev/ai-specs/internal/projectcache"
 	shared "ai-specs.dev/worktree-gate/shared"
 )
 
@@ -310,4 +311,121 @@ func removeOwnedPrePush(projectRoot string, out io.Writer) error {
 	delete(lk.Managed, worktreePrePushTarget)
 	fmt.Fprintf(out, "  ✓ removed %s (worktree-flow is disabled)\n", worktreePrePushTarget)
 	return lock.WriteLock(lockPath, lk)
+}
+
+// priorFile is one path as it was before the run changed it: absent, or a regular
+// file's bytes and mode. A path that is not a regular file is never recorded, so
+// restore never touches it.
+type priorFile struct {
+	path    string
+	present bool
+	data    []byte
+	mode    fs.FileMode
+}
+
+// capturePriorFile records one path; ok is false when it is not a regular file.
+func capturePriorFile(path string) (priorFile, bool, error) {
+	info, err := os.Lstat(path)
+	if isAbsent(err) {
+		return priorFile{path: path}, true, nil
+	}
+	if err != nil {
+		return priorFile{}, false, err
+	}
+	if !info.Mode().IsRegular() {
+		return priorFile{}, false, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return priorFile{}, false, err
+	}
+	return priorFile{path: path, present: true, data: data, mode: info.Mode().Perm()}, true, nil
+}
+
+// worktreeHookPrior records one worktree-flow hook at its git-resolved path.
+func worktreeHookPrior(projectRoot, target string) (priorFile, bool, error) {
+	dest, present, err := existingWorktreeHook(projectRoot, target)
+	if err != nil {
+		return priorFile{}, false, err
+	}
+	if !present {
+		dest, _ = shared.ResolveTemplateDest(projectRoot, target)
+	}
+	return capturePriorFile(dest)
+}
+
+// lateJournal holds the prior state of every path the late worktree-flow steps may change.
+type lateJournal []priorFile
+
+// captureLateJournal records the lock, the snapshot and, when hooks are retired, the
+// worktree-flow hooks, so a failed late step can put them all back.
+func captureLateJournal(projectRoot, cliHome, lockPath string, hooks bool) (lateJournal, error) {
+	var journal lateJournal
+	record := func(f priorFile, ok bool, err error) error {
+		if err != nil {
+			return err
+		}
+		if ok {
+			journal = append(journal, f)
+		}
+		return nil
+	}
+	if hooks {
+		for _, target := range []string{worktreePostMergeTarget, worktreePostCheckoutTarget, worktreePrePushTarget} {
+			if err := record(worktreeHookPrior(projectRoot, target)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, path := range []string{lockPath, projectcache.RuntimeSnapshotPath(projectRoot, cliHome)} {
+		if err := record(capturePriorFile(path)); err != nil {
+			return nil, err
+		}
+	}
+	return journal, nil
+}
+
+// restore puts every captured path back. It keeps going after a failure and joins the
+// errors, so one stuck path never hides the others.
+func (journal lateJournal) restore() error {
+	var errs []error
+	for _, f := range journal {
+		if err := f.restore(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// restore rewrites one path to its prior bytes and mode. A path that already matches
+// is left alone, so a file the run never changed is not rewritten.
+func (f priorFile) restore() error {
+	info, err := os.Lstat(f.path)
+	gone := isAbsent(err)
+	if err != nil && !gone {
+		return err
+	}
+	if !gone && !info.Mode().IsRegular() {
+		return fmt.Errorf("refuse to restore %s: it is no longer a regular file", f.path)
+	}
+	if !f.present {
+		if gone {
+			return nil
+		}
+		return os.Remove(f.path)
+	}
+	if !gone && info.Mode().Perm() == f.mode {
+		if cur, err := os.ReadFile(f.path); err == nil && bytes.Equal(cur, f.data) {
+			return nil
+		}
+	}
+	if err := os.WriteFile(f.path, f.data, f.mode); err != nil {
+		return err
+	}
+	return os.Chmod(f.path, f.mode)
+}
+
+// isAbsent reports a path that does not exist, including a parent that is not a directory.
+func isAbsent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
