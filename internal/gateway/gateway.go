@@ -7,7 +7,8 @@ package gateway
 // bootstrap is not reliable.
 //
 // The package never prints or returns a secret except as the value it writes into
-// ai-specs.env.
+// ai-specs.env or the global credentials store (the administrator values only;
+// the endpoint API key goes to ai-specs.env alone).
 
 import (
 	"context"
@@ -24,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"ai-specs.dev/ai-specs/internal/credentials"
 	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/upgrade"
@@ -70,6 +72,10 @@ type Result struct {
 	CreatedAPIKey bool
 	EnvPath       string
 	EnvWrote      bool
+	// StoredCredentials names the administrator variables this run stored in the
+	// global credentials store (names only); CredentialsDir is that store.
+	StoredCredentials []string
+	CredentialsDir    string
 }
 
 // Options carries the seams: the runner executes docker, the clock and timeout
@@ -191,7 +197,8 @@ func appURLSuffix(port string) string {
 
 // Up brings a local gateway to a working state: it installs and starts it when
 // nothing answers, creates the administrator and the endpoint key on a first
-// boot, and writes the variable values the recipe reads into ai-specs.env.
+// boot, stores the administrator values in the global credentials store, and
+// writes only the endpoint API key into ai-specs.env.
 func Up(ctx context.Context, root string, info Info, opts Options) (Result, error) {
 	if !info.Active {
 		return Result{}, fmt.Errorf(
@@ -268,16 +275,19 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	}
 	email, password := opts.Email, opts.Password
 	if email == "" {
-		email = sync.GatewayEnvValue(root, info.EmailEnv)
-	}
-	if password == "" {
-		password = sync.GatewayEnvValue(root, info.PasswordEnv)
-	}
-	if email == "" {
 		email = defaultAdmin
 	}
 	if password == "" {
 		password = generateSecret()
+	}
+	// Stored before the bootstrap: a failed first boot then retries with the same
+	// administrator values instead of losing the password it was created with. The
+	// bootstrap signs in with the effective values: what already resolves, or the
+	// winner a concurrent first boot stored first.
+	email, password, stored, credDir, err := storeAdminCredentials(root, info, email, password)
+	result.StoredCredentials, result.CredentialsDir = stored, credDir
+	if err != nil {
+		return result, err
 	}
 	keyName := opts.KeyName
 	if keyName == "" {
@@ -291,20 +301,53 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	result.CreatedAPIKey = bootstrap.CreatedKey
 	result.EndpointURL = endpointURL(info)
 
-	values := map[string]string{info.EmailEnv: email, info.PasswordEnv: password}
+	apiKeyEnv := map[string]string{} // only the endpoint API key; admin values live in ai-specs credentials
 	if info.AuthEnv == "" {
 		if opts.Out != nil {
 			fmt.Fprintf(opts.Out, "  ! the recipe declares no auth_env: the endpoint API key was created as %q but not written anywhere; declare auth_env to store its value\n", keyName)
 		}
 	} else {
-		values[info.AuthEnv] = bootstrap.APIKey
+		apiKeyEnv[info.AuthEnv] = bootstrap.APIKey
 	}
-	path, wrote, err := sync.MergeHarnessEnvMissing(root, values)
+	path, wrote, err := sync.MergeHarnessEnvMissing(root, apiKeyEnv)
 	if err != nil {
 		return result, err
 	}
 	result.EnvPath, result.EnvWrote = path, wrote
 	return result, nil
+}
+
+// storeAdminCredentials settles the administrator values the bootstrap uses. A
+// name that already resolves (process env, ai-specs.env or the store) keeps that
+// value: it is neither overwritten nor copied, and the bootstrap signs in with it.
+// A name that nothing resolves is stored with SetIfMissing, so concurrent first
+// boots keep one winner and each boot uses the effective value (S2/S4).
+func storeAdminCredentials(root string, info Info, email, password string) (string, string, []string, string, error) {
+	dir := credentials.DefaultDir()
+	var stored []string
+	names := []string{info.EmailEnv, info.PasswordEnv}
+	values := []string{email, password}
+	for i, name := range names {
+		if name == "" {
+			continue
+		}
+		if resolved := sync.GatewayEnvValue(root, name); resolved != "" {
+			values[i] = resolved
+			continue
+		}
+		if dir == "" {
+			return "", "", stored, dir, fmt.Errorf("mcp-gateway: no home directory for the ai-specs credentials store (set AI_SPECS_HOME)")
+		}
+		effective, created, err := (credentials.Store{Dir: dir}).SetIfMissing(name, values[i])
+		if err != nil {
+			return "", "", stored, dir, fmt.Errorf("mcp-gateway: storing %s: %w", name, err)
+		}
+		values[i] = effective
+		if created {
+			stored = append(stored, name)
+		}
+	}
+	return values[0], values[1], stored, dir, nil
 }
 
 // effectiveImage is the image the compose runs: the configured one verbatim

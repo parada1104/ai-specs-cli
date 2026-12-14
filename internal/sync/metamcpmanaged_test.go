@@ -252,11 +252,13 @@ func TestGatewayManagedPreservesForeignNamespaceMembers(t *testing.T) {
 	}
 }
 
-// S4: whole-value ${VAR} references resolve to values (ai-specs.env first,
-// then the process); an unresolved one stays literal with one warning.
+// S4: whole-value ${VAR} references resolve to values (process env, then
+// ai-specs.env, then the global credentials store); an unresolved one stays
+// literal with one warning.
 func TestGatewayManagedResolvesEnvValues(t *testing.T) {
 	fake := newFakeMetaMCP(t)
 	managedEnv(t)
+	t.Setenv("FS_TOKEN", "") // blank in the process: ai-specs.env supplies it
 	t.Setenv("PROC_ONLY", "from-process")
 	t.Setenv("MISSING_VAR", "")
 	mcp := `
@@ -463,8 +465,9 @@ func TestGatewayManagedActive(t *testing.T) {
 func TestGatewayManagedInterpolatesHTTPURLAndHeaders(t *testing.T) {
 	fake := newFakeMetaMCP(t)
 	managedEnv(t)
-	t.Setenv("OPENPROJECT_BASE_URL", "https://proc.example.com")
-	t.Setenv("OPENPROJECT_API_TOKEN", "proc-secret-token")
+	// Blank process values fall through to ai-specs.env (process env > ai-specs.env > credentials).
+	t.Setenv("OPENPROJECT_BASE_URL", "")
+	t.Setenv("OPENPROJECT_API_TOKEN", "")
 	t.Setenv("BARE_HOST", "https://bare.example.com")
 	t.Setenv("WHOLE_HDR", "whole-secret-value")
 	t.Setenv("MISSING_HTTP_VAR", "")

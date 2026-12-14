@@ -116,6 +116,14 @@ func TestGatewayRecipeConfigShape(t *testing.T) {
 	if fields["auth_env"].Validation == nil || !strings.Contains(fields["auth_env"].HelpText, "ai-specs.env") {
 		t.Fatalf("auth_env must validate a name and point at ai-specs.env: %+v", fields["auth_env"])
 	}
+	// S4: the administrator values live in the global credentials store; an
+	// ai-specs.env or process value of the same name overrides it.
+	for _, name := range []string{"admin_email_env", "admin_password_env"} {
+		help := fields[name].HelpText
+		if !strings.Contains(help, "ai-specs credentials") || strings.Contains(help, "lives in ai-specs.env") {
+			t.Fatalf("%s help must point at the global credentials store: %q", name, help)
+		}
+	}
 	rt := fields["runtime"]
 	if rt == nil || rt.Required || rt.Default != nil || len(rt.Enum) != 0 || rt.Validation == nil {
 		t.Fatalf("runtime field = %+v, want optional string with no default/enum and validation regex so wizard does not clash with endpoint mode", rt)

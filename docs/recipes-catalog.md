@@ -219,8 +219,8 @@ generated files.
 | `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
 | `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
 | `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
-| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email |
-| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password |
+| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email (the value lives in the global `ai-specs credentials` store) |
+| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password (the value lives in the global `ai-specs credentials` store) |
 
 - **Providers:**
 
@@ -302,7 +302,7 @@ connection:
 
 Administration needs a real MetaMCP session: the CLI signs in with the email and
 password whose **variable names** the recipe declares (`admin_email_env`,
-`admin_password_env`), and the values live in `ai-specs.env`. An `sk_mt_...` API
+`admin_password_env`), and the values live in the global `ai-specs credentials` store (`ai-specs credentials set <NAME>`). A process or `ai-specs.env` value of the same name overrides it; projects whose secrets come from CI/CD environment variables are not migrated. An `sk_mt_...` API
 key authenticates MCP endpoints, not the management API. The endpoint API key is
 created in the MetaMCP UI and its value goes into the variable named by
 `auth_env`.
@@ -315,7 +315,8 @@ ai-specs gateway up --recreate --yes  # regenerate the compose and restart a liv
 `gateway up` installs and starts a CLI-managed MetaMCP when the configured local
 URL answers nothing (own compose file under `<AI_SPECS_HOME>/metamcp/`, pinned
 image, generated credentials), creates the administrator and the endpoint API key
-through the API, writes the values into `ai-specs.env` without overwriting what is
+through the API, stores the administrator values in the global `ai-specs credentials`
+store and writes only the endpoint API key into `ai-specs.env`, without overwriting what is
 already set, and offers the first sync. A gateway that already answers is left
 alone, unless `--recreate` is given: it re-runs every validation first (a refusal
 leaves the compose untouched and runs no docker), then regenerates the compose and

@@ -10,6 +10,7 @@ package sync
 // modifies it, and namespaces.update always carries the foreign members back.
 
 import (
+	"ai-specs.dev/ai-specs/internal/credentials"
 	"fmt"
 	"io"
 	"net/http"
@@ -116,7 +117,7 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	email, password := gatewayEnvValue(root, emailEnv), gatewayEnvValue(root, passwordEnv)
 	if email == "" || password == "" {
 		return true, fmt.Errorf(
-			"mcp-gateway: managed mode needs %s and %s in ai-specs.env (or the process environment)",
+			"mcp-gateway: managed mode needs %s and %s (set them with `ai-specs credentials set <NAME>`, in ai-specs.env, or in the process environment)",
 			emailEnv, passwordEnv)
 	}
 
@@ -405,7 +406,7 @@ func gatewayInterpolateURL(value, label, root string, stderr io.Writer, warned m
 		} else {
 			if !warned[varName] {
 				warned[varName] = true
-				warnf(stderr, "mcp-gateway: %s references %s, which is neither in ai-specs.env nor in the environment; the gateway keeps the literal placeholder", label, varName)
+				warnf(stderr, "mcp-gateway: %s references %s, which is neither in the environment, ai-specs.env nor ai-specs credentials; the gateway keeps the literal placeholder", label, varName)
 			}
 			b.WriteString(value[start:end])
 		}
@@ -416,7 +417,7 @@ func gatewayInterpolateURL(value, label, root string, stderr io.Writer, warned m
 }
 
 // gatewayInterpolateString expands whole-value and embedded ${VAR}/$VAR
-// references from ai-specs.env first and the process environment second.
+// references through gatewayEnvValue (process env > ai-specs.env > credentials).
 // Missing variables keep their literal placeholder and warn once without
 // logging any secret values.
 func gatewayInterpolateString(value, label, root string, stderr io.Writer, warned map[string]bool, secrets *[]string) string {
@@ -434,7 +435,7 @@ func gatewayInterpolateString(value, label, root string, stderr io.Writer, warne
 		}
 		if !warned[varName] {
 			warned[varName] = true
-			warnf(stderr, "mcp-gateway: %s references %s, which is neither in ai-specs.env nor in the environment; the gateway keeps the literal placeholder", label, varName)
+			warnf(stderr, "mcp-gateway: %s references %s, which is neither in the environment, ai-specs.env nor ai-specs credentials; the gateway keeps the literal placeholder", label, varName)
 		}
 		return match
 	})
@@ -495,7 +496,7 @@ func gatewayResolvedEnv(raw, optionalRaw any, root string, stderr io.Writer, war
 		out[key] = value
 		if !warned[varEnv] {
 			warned[varEnv] = true
-			warnf(stderr, "mcp-gateway: env %s references %s, which is neither in ai-specs.env nor in the environment; the gateway keeps the literal placeholder", key, varEnv)
+			warnf(stderr, "mcp-gateway: env %s references %s, which is neither in the environment, ai-specs.env nor ai-specs credentials; the gateway keeps the literal placeholder", key, varEnv)
 		}
 	}
 	return out
@@ -555,16 +556,22 @@ func gatewayProjectSlug(manifest *toml.Table) string {
 	return slug
 }
 
-// gatewayEnvValue reads a variable from ai-specs.env first and the process
-// environment second.
+// gatewayEnvValue resolves a variable with the strict precedence process
+// environment > the project's ai-specs.env > the global credentials store
+// (`ai-specs credentials`). A blank value at one level does not shadow the next.
 func gatewayEnvValue(root, name string) string {
 	if name == "" {
 		return ""
 	}
-	if value := strings.TrimSpace(LoadHarnessEnv(root)[name]); value != "" {
+	// Blank is detected by trimming; the value itself is returned intact, since
+	// significant spaces in a secret are part of it.
+	if value := os.Getenv(name); strings.TrimSpace(value) != "" {
 		return value
 	}
-	return strings.TrimSpace(os.Getenv(name))
+	if value := LoadHarnessEnv(root)[name]; strings.TrimSpace(value) != "" {
+		return value
+	}
+	return credentials.Lookup(name)
 }
 
 func gatewayConfigStringOr(cfg *toml.Table, key, fallback string) string {
@@ -716,8 +723,8 @@ func GatewayManagedConfigFor(root string) GatewayManagedConfig {
 	}
 }
 
-// GatewayEnvValue reads one variable from ai-specs.env first and the process
-// environment second.
+// GatewayEnvValue resolves one variable: process environment, then
+// ai-specs.env, then the global credentials store.
 func GatewayEnvValue(root, name string) string { return gatewayEnvValue(root, name) }
 
 // GatewayReachable reports whether the gateway answers at all, without needing a

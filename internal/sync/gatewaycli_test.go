@@ -99,14 +99,14 @@ func TestGatewayProjectMountsRecipeProvidedVaultServer(t *testing.T) {
 		assertMounts(t, root, home, vault, artifact)
 	})
 
-	t.Run("ai-specs.env wins over process env", func(t *testing.T) {
+	t.Run("process env wins over ai-specs.env", func(t *testing.T) {
 		home := rtHome(t)
 		artifact := gwcliCatalogHome(t, home)
 		vault := t.TempDir()
-		t.Setenv("CANONICAL_VAULT_PATH", filepath.Join(t.TempDir(), "from-process-env"))
+		t.Setenv("CANONICAL_VAULT_PATH", vault)
 		root := t.TempDir()
 		gwcliWriteProject(t, root, manifest)
-		if err := os.WriteFile(filepath.Join(root, "ai-specs.env"), []byte("CANONICAL_VAULT_PATH="+vault+"\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "ai-specs.env"), []byte("CANONICAL_VAULT_PATH="+filepath.Join(t.TempDir(), "from-env-file")+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		assertMounts(t, root, home, vault, artifact)

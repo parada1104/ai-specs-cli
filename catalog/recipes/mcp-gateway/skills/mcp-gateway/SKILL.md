@@ -35,6 +35,10 @@ by default.
 - Composio: consumer key `ck_...` from Dashboard → For You → AI Clients.
   Endpoint `https://connect.composio.dev/mcp`, header `x-consumer-api-key`.
   Browser OAuth is also possible.
+- MetaMCP administrator (managed mode): the values of `admin_email_env` /
+  `admin_password_env` live in the global `ai-specs credentials` store
+  (`ai-specs credentials set <NAME>`). Precedence: process env > `ai-specs.env` >
+  credentials. Projects whose secrets come from CI/CD env vars are not migrated.
 
 ## Troubleshooting
 
@@ -102,8 +106,9 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   namespace **by hand, once**. Reconciliation owns only `<project>-<name>`
   servers: it never creates, modifies or deletes any other member, and a foreign
   member survives every re-sync and every project-server deletion.
-- The management API needs a session, not an API key: set the variables named by
-  `admin_email_env` / `admin_password_env` in `ai-specs.env`. An `sk_mt_...` key
+- The management API needs a session, not an API key: store the values named by
+  `admin_email_env` / `admin_password_env` with `ai-specs credentials set <NAME>`
+  (a process or `ai-specs.env` value of the same name overrides them). An `sk_mt_...` key
   is only good for MCP endpoints.
 - Troubleshooting: `ai-specs doctor` reports an unreachable gateway, missing
   administrator credentials or a missing project endpoint. There is no reverse
@@ -113,8 +118,9 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
 
 - `ai-specs gateway up` is the one command: it installs and starts a local MetaMCP
   when nothing answers (pinned image, CLI-managed compose), creates the
-  administrator and the endpoint API key, writes the values into `ai-specs.env`
-  and offers the first sync. `--yes` for unattended, `--no-sync` to stop after the
+  administrator and the endpoint API key, stores the administrator values in the
+  global credentials store, writes the endpoint API key into `ai-specs.env`, and
+  offers the first sync. `--yes` for unattended, `--no-sync` to stop after the
   install, `--root <dir>` for another project. A configured URL without a port
   publishes the scheme's default port (`http` 80, `https` 443) and
   `APP_URL`/`NEXT_PUBLIC_APP_URL` omit port 80 (`http://localhost`); an explicit
@@ -132,6 +138,6 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   nothing, and `container` installs a missing verified linux artifact for host
   managed binaries (e.g. `jinna`) and mounts it read-only over the host path in
   the compose (`platform: linux/<arch>`), so regenerating the compose keeps it.
-- The values it writes are the recipe's variable names (`admin_email_env`,
-  `admin_password_env`, `auth_env`). It fills only what is missing, so an operator
-  value always wins.
+- It writes the administrator values only to the credentials store and the endpoint
+  API key only to `ai-specs.env`, under the recipe's variable names (`auth_env` for
+  the key). It fills only what is missing, so an operator value always wins.

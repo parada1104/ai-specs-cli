@@ -34,8 +34,9 @@ When nothing answers at the configured local URL, install and start a CLI-manage
 MetaMCP (the pinned image, or [recipes.mcp-gateway.config] image when set, which is
 used when present locally and pulled otherwise; its own compose file under
 <AI_SPECS_HOME>/metamcp/), create
-the administrator and the endpoint API key, and write the values the recipe reads
-into ai-specs.env. A gateway that already answers is left untouched, unless
+the administrator and the endpoint API key. The administrator email and password go
+to the global ai-specs credentials store (names only are reported), and the endpoint
+API key goes to ai-specs.env. A gateway that already answers is left untouched, unless
 --recreate is given: then every validation runs again (refusing without writing
 the compose on any failure) and the compose is regenerated and restarted with
 docker compose up -d -- the named pgdata volume and the persisted compose
@@ -187,6 +188,14 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 		fmt.Fprintln(stderr, "ERROR: "+err.Error())
 		return 1
 	}
+	printGatewayUpResult(stdout, info, result)
+
+	return offerFirstSync(root, home, assumeYes, noSync, terminal, stdin, stdout, stderr)
+}
+
+// printGatewayUpResult reports what a guided run did. It names variables and
+// paths only, never a value.
+func printGatewayUpResult(stdout io.Writer, info gateway.Info, result gateway.Result) {
 	if result.Recreated {
 		fmt.Fprintf(stdout, "gateway: recreated and started (%s)\n", result.ComposePath)
 	} else if result.Installed {
@@ -195,14 +204,18 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 	if result.Bootstrapped {
 		fmt.Fprintln(stdout, "gateway: administrator session ready")
 	}
-	if result.EnvWrote {
-		fmt.Fprintf(stdout, "gateway: wrote the gateway variables to %s\n", result.EnvPath)
-	} else {
-		fmt.Fprintf(stdout, "gateway: the gateway variables are already set in %s (kept)\n", result.EnvPath)
+	if len(result.StoredCredentials) > 0 {
+		fmt.Fprintf(stdout, "gateway: stored %s in ai-specs credentials (%s)\n",
+			strings.Join(result.StoredCredentials, ", "), result.CredentialsDir)
+	}
+	if info.AuthEnv != "" && result.EnvPath != "" {
+		if result.EnvWrote {
+			fmt.Fprintf(stdout, "gateway: wrote the endpoint API key (%s) to %s\n", info.AuthEnv, result.EnvPath)
+		} else {
+			fmt.Fprintf(stdout, "gateway: the endpoint API key is already set in %s (kept)\n", result.EnvPath)
+		}
 	}
 	fmt.Fprintf(stdout, "gateway: endpoint %s\n", result.EndpointURL)
-
-	return offerFirstSync(root, home, assumeYes, noSync, terminal, stdin, stdout, stderr)
 }
 
 // offerFirstSync closes the guided flow: it runs the sync when the operator says

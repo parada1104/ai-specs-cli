@@ -574,6 +574,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 			}
 		}
 		if recipeID == "mcp-gateway" {
+			// The administrator values are asked before the gateway is brought up,
+			// so the first boot can use them (rob-3 S4).
+			runGatewayAdminStep(target, stdin, stdout, ttyNow)
 			// Same verb the doctor names: one implementation, offered once the
 			// recipe is configured (metamcp-guided-install S6).
 			offerGatewayUp(target, home, stdin, stdout, stderr)
@@ -593,6 +596,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		if hasMcpEnv {
 			fmt.Fprintln(stdout, "  - Configure MCP environment variables: ai-specs configure-recipes")
 		}
+	}
+	if recipeID == "mcp-gateway" {
+		runGatewayAdminStep(target, stdin, stdout, false)
 	}
 	return 0
 }
@@ -3070,6 +3076,9 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		} else if refusal != "" {
 			fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %s\n", refusal)
 			return 1
+		}
+		if rid == "mcp-gateway" {
+			runGatewayAdminStep(root, stdin, stdout, ttyNow)
 		}
 	}
 
