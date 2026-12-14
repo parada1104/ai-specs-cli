@@ -71,8 +71,12 @@ func collectGatewayAdmin(root string, ask gatewayAdminAsker, store credentials.S
 		} else {
 			answer, ok = ask.Text(field.name, field.label)
 		}
-		value := strings.TrimSpace(answer)
-		if !ok || value == "" {
+		// Only the email is trimmed; a secret keeps its spaces, which are part of it.
+		value := answer
+		if !field.secret {
+			value = strings.TrimSpace(answer)
+		}
+		if !ok || strings.TrimSpace(answer) == "" {
 			continue
 		}
 		if store.Dir == "" {

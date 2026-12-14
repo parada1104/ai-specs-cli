@@ -24,6 +24,8 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
 | T4 | S4 | mcp-gateway: prompt admin email/password at recipe add, store in credentials; `gateway up` writes only the API key to ai-specs.env; docs | worker | 38c33093 |
 | T5 | S1-S5 | Isolated E2E QA in `mktemp -d`, `./tests/validate.sh`, `ai-specs gates premerge`, assess/review/verify | inline | 4b46b1c3 |
 | T6 | S1 | Cody follow-up: serialize `Set`/`Unset` (flock + in-process mutex), close R4-001 with an O_EXCL fallback | inline | "fix(credentials): serialize store writes…" |
+| T7 | S1, S2, S4 | R2 store/gateway/sync: `SetIfMissing` + converging `gateway up` bootstrap (2), bounded `ensureKey` + dangling-symlink error (3), empty `Dir` refused before disk access (4, store side), no trimming of secret values in `Lookup`/`gatewayEnvValue` (5), GitGuardian-safe fixtures in credentials/doctor tests (6) | worker | c879e2ba |
+| T8 | S1, S4 | R2 CLI: hidden input decided by stdin TTY only, fail closed when hiding fails (1), `ai-specs credentials` refuses an empty `DefaultDir()` (4, CLI side), keep secret spaces in `collectGatewayAdmin` (5), GitGuardian-safe fixture in `gateway_credentials_test.go` (6) | worker | "fix(cli): decide hidden input from stdin…" |
 
 ## Log
 
@@ -88,3 +90,21 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
   `bin/SHA256SUMS` matches a fresh go1.24.13 build. Pre-existing advisory (baseline `84667454` too): a dangling
   symlink at `<dir>/key` makes `ensureKey` recurse until stack overflow — later work (bound the retry). Push/PR/merge
   still wait for Robert's explicit authorization.
+- **L13.** Round 2 request (`/Users/robert/proyectos/nnodes/ai-specs-cli/.git/encargos/rob-3-r2.md`, PR #790): Robert
+  approved fixing Checo R1/3's five confirmed findings and sanitizing four test fixtures GitGuardian flagged as
+  `Generic Password`, with strict TDD: "1. [Alta] Eco de secreto con `stdout` redirigido", "2. [Alta] Carrera de
+  bootstrap en `gateway up`", "3. [Media] Recursión sin límite ante symlink colgante en `<dir>/key`",
+  "4. [Media] `DefaultDir()` vacío lee/escribe `store.enc`/`key` en `cwd`", "5. [Media] Preservar espacios
+  significativos en secretos", "6. [Saneamiento GitGuardian] Fixtures sintéticos de test en repo público". Local
+  commits only — "No hacer `git push`" (Cody reviews, verifies with a PTY and pushes as `parada1104`). The request
+  file is the verbatim spec for T7/T8.
+- **L14.** R2 evidence. T7 `c879e2ba` (RED: concurrent boots stored 2 winners; dangling-symlink/bounded-retry tests hung
+  in `ensureKey` recursion; `Values("")` read the cwd store; `GatewayEnvValue` trimmed `" proc pass "`). T8 (RED: PTY
+  test saw the typed value echoed with stdout redirected; a failing hidden terminal returned rc 0; blank home gave
+  `mkdir : no such file or directory`; `collectGatewayAdmin` stored 71 of 75 bytes). Parent: remaining `s3cret` in
+  `internal/gateway/gateway_test.go` replaced with a synthetic fixture; `Up` now signs in with the resolved/stored
+  admin values (S2) rather than unused `Options` overrides. Checks: `go test -race -count=1` on credentials, cli,
+  doctor, gateway, sync OK; `./tests/validate.sh` 3/3; `go.mod`/`go.sum` unchanged; `GOOS=linux go vet ./internal/cli/`
+  OK (PTY test run on darwin only); isolated E2E: blank `AI_SPECS_HOME`+`HOME` → rc 1 on every subcommand with cwd
+  `store.enc`/`key` byte-identical; dangling `key` symlink → rc 1, untouched; spaced value kept by set/get.
+  `bin/SHA256SUMS` regenerated (go1.24.13) in the T8 commit.

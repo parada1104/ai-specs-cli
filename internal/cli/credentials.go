@@ -3,9 +3,11 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/credentials"
+	"ai-specs.dev/ai-specs/internal/tty"
 	"ai-specs.dev/ai-specs/internal/tui"
 )
 
@@ -32,7 +34,20 @@ func runCredentialsDispatch(args []string, stdin io.Reader, stdout, stderr io.Wr
 	if len(args) > 0 {
 		subcmd = args[0]
 	}
+	switch subcmd {
+	case "--help", "-h", "help":
+		fmt.Fprint(stdout, credentialsUsage)
+		return 0
+	case "":
+		fmt.Fprint(stderr, credentialsUsage)
+		return 2
+	}
 	store := credentials.Store{Dir: credentials.DefaultDir()}
+	if store.Dir == "" {
+		// Without a home the store would resolve to the working directory.
+		fmt.Fprintln(stderr, "ai-specs credentials: no home directory for the store (set AI_SPECS_HOME or HOME)")
+		return 1
+	}
 	switch subcmd {
 	case "set":
 		if len(args) != 2 {
@@ -89,12 +104,6 @@ func runCredentialsDispatch(args []string, stdin io.Reader, stdout, stderr io.Wr
 			fmt.Fprintln(stdout, name)
 		}
 		return 0
-	case "--help", "-h", "help":
-		fmt.Fprint(stdout, credentialsUsage)
-		return 0
-	case "":
-		fmt.Fprint(stderr, credentialsUsage)
-		return 2
 	default:
 		fmt.Fprintf(stderr, "ai-specs credentials: unknown subcommand '%s'\n", subcmd)
 		return 2
@@ -106,7 +115,11 @@ func runCredentialsSet(store credentials.Store, name string, stdin io.Reader, st
 		fmt.Fprintf(stderr, "ai-specs credentials: invalid name %q (want [A-Za-z_][A-Za-z0-9_]*)\n", name)
 		return 2
 	}
-	value, ok := readSecret(stdin, stderr, name)
+	value, ok, err := readSecret(stdin, stderr, name)
+	if err != nil {
+		fmt.Fprintf(stderr, "ai-specs credentials: %v (nothing stored)\n", err)
+		return 1
+	}
 	if !ok {
 		fmt.Fprintln(stderr, "ai-specs credentials: cancelled (nothing stored)")
 		return 1
@@ -123,17 +136,24 @@ func runCredentialsSet(store credentials.Store, name string, stdin io.Reader, st
 	return 0
 }
 
-// readSecret asks with a masked prompt on a terminal, and otherwise reads stdin
-// up to EOF, dropping one trailing newline so `echo value |` works.
-func readSecret(stdin io.Reader, prompts io.Writer, name string) (string, bool) {
-	if terminal := openGatewayTerminal(stdin); terminal != nil {
+// readSecret asks with a masked prompt when stdin itself is a terminal, and otherwise
+// reads stdin up to EOF, dropping one trailing newline so `echo value |` works. The
+// decision is stdin alone. A terminal that cannot be hidden fails closed: nothing is
+// read or stored, so the value is never typed with the echo on.
+func readSecret(stdin io.Reader, prompts io.Writer, name string) (string, bool, error) {
+	if tty.IsTerminal(stdin) {
+		terminal, err := newHiddenTerminal(stdin.(*os.File))
+		if err != nil {
+			return "", false, fmt.Errorf("cannot hide input on this terminal: %v", err)
+		}
 		defer terminal.Close()
-		return tui.Password(prompts, terminal, "value for "+name, "hidden input; stored encrypted")
+		value, ok := tui.Password(prompts, terminal, "value for "+name, "hidden input; stored encrypted")
+		return value, ok, nil
 	}
 	raw, err := io.ReadAll(stdin)
 	if err != nil {
-		return "", false
+		return "", false, nil
 	}
 	value := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
-	return value, true
+	return value, true, nil
 }

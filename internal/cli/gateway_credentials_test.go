@@ -46,7 +46,7 @@ func isolatedAdminCredentials(t *testing.T) credentials.Store {
 func TestCollectGatewayAdminSkipsEndpointMode(t *testing.T) {
 	store := isolatedAdminCredentials(t)
 	root := gatewayManifestProject(t, "mode = 'endpoint'\nprovider = 'executor'\n")
-	ask := &fakeAdminAsker{email: "admin@example.test", password: "s3cret"}
+	ask := &fakeAdminAsker{email: "admin@example.test", password: "test-placeholder-never-printed-" + t.Name()}
 	var out bytes.Buffer
 	names, err := collectGatewayAdmin(root, ask, store, &out)
 	if err != nil || len(names) != 0 || len(ask.asked) != 0 || out.Len() != 0 {
@@ -59,7 +59,8 @@ func TestCollectGatewayAdminPromptsOnlyUnresolvedNames(t *testing.T) {
 	store := isolatedAdminCredentials(t)
 	t.Setenv("METAMCP_ADMIN_EMAIL", "from-process@example.test")
 	root := gatewayManifestProject(t, managedGatewayConfig)
-	ask := &fakeAdminAsker{password: "s3cret"}
+	password := "test-placeholder-never-printed-" + t.Name()
+	ask := &fakeAdminAsker{password: password}
 	names, err := collectGatewayAdmin(root, ask, store, &bytes.Buffer{})
 	if err != nil {
 		t.Fatalf("collect: %v", err)
@@ -71,7 +72,7 @@ func TestCollectGatewayAdminPromptsOnlyUnresolvedNames(t *testing.T) {
 		t.Fatalf("stored = %v, want only METAMCP_ADMIN_PASSWORD", names)
 	}
 	values, _ := store.Values()
-	if _, copied := values["METAMCP_ADMIN_EMAIL"]; copied || values["METAMCP_ADMIN_PASSWORD"] != "s3cret" {
+	if _, copied := values["METAMCP_ADMIN_EMAIL"]; copied || values["METAMCP_ADMIN_PASSWORD"] != password {
 		t.Fatalf("store = %v, want the password only", values)
 	}
 }
@@ -80,7 +81,8 @@ func TestCollectGatewayAdminPromptsOnlyUnresolvedNames(t *testing.T) {
 func TestCollectGatewayAdminStoresAnswersWithoutEchoing(t *testing.T) {
 	store := isolatedAdminCredentials(t)
 	root := gatewayManifestProject(t, managedGatewayConfig)
-	ask := &fakeAdminAsker{email: "admin@example.test", password: "s3cret-value"}
+	password := "test-placeholder-never-printed-" + t.Name()
+	ask := &fakeAdminAsker{email: "admin@example.test", password: password}
 	var out bytes.Buffer
 	names, err := collectGatewayAdmin(root, ask, store, &out)
 	if err != nil {
@@ -90,10 +92,10 @@ func TestCollectGatewayAdminStoresAnswersWithoutEchoing(t *testing.T) {
 		t.Fatalf("stored = %v", names)
 	}
 	values, _ := store.Values()
-	if values["METAMCP_ADMIN_EMAIL"] != "admin@example.test" || values["METAMCP_ADMIN_PASSWORD"] != "s3cret-value" {
+	if values["METAMCP_ADMIN_EMAIL"] != "admin@example.test" || values["METAMCP_ADMIN_PASSWORD"] != password {
 		t.Fatalf("store = %v, want both answers", values)
 	}
-	for _, secret := range []string{"admin@example.test", "s3cret-value"} {
+	for _, secret := range []string{"admin@example.test", password} {
 		if strings.Contains(out.String(), secret) {
 			t.Fatalf("output echoed %q: %s", secret, out.String())
 		}
@@ -168,5 +170,25 @@ func TestGatewayUpKeptAPIKeyLine(t *testing.T) {
 	}
 	if strings.Contains(got, "stored") {
 		t.Fatalf("output = %q, want no store line without stored names", got)
+	}
+}
+
+// Item 5 (ROB-3 R2): only blank detection trims a secret. A password's leading and
+// trailing spaces are part of the value, so it is stored intact and never echoed.
+func TestCollectGatewayAdminKeepsSecretSpaces(t *testing.T) {
+	store := isolatedAdminCredentials(t)
+	root := gatewayManifestProject(t, managedGatewayConfig)
+	password := "  test-placeholder-never-printed-" + t.Name() + "  "
+	ask := &fakeAdminAsker{email: "admin@example.test", password: password}
+	var out bytes.Buffer
+	if _, err := collectGatewayAdmin(root, ask, store, &out); err != nil {
+		t.Fatalf("collect: %v", err)
+	}
+	values, _ := store.Values()
+	if values["METAMCP_ADMIN_PASSWORD"] != password {
+		t.Fatalf("stored %d bytes, want the %d-byte answer intact", len(values["METAMCP_ADMIN_PASSWORD"]), len(password))
+	}
+	if strings.Contains(out.String(), strings.TrimSpace(password)) {
+		t.Fatal("output echoed the password")
 	}
 }
