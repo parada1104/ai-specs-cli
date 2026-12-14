@@ -178,7 +178,7 @@ text = "Project tracking via the configured Trello board."
 [[provides.mcp]]
 id = "trello"
 command = "npx"
-args = ["-y", "@delorenj/mcp-server-trello"]
+args = ["-y", "@delorenj/mcp-server-trello@1.8.1"]
 env = { TRELLO_API_KEY = "$TRELLO_API_KEY", TRELLO_TOKEN = "$TRELLO_TOKEN" }
 timeout = 30000
 

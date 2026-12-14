@@ -30,7 +30,10 @@
 ## MCP Discovery
 
 - Si `[mcp.trello]` no existe en `ai-specs.toml`, propón un bloque reviewable
-  (no escribir credenciales; usar `${env:TRELLO_API_KEY}` y `${env:TRELLO_TOKEN}`).
+  (no escribir credenciales). Referencia las variables con la forma `$VAR`, que
+  `ai-specs sync` renderiza para cada runtime:
+  `env = { TRELLO_API_KEY = "$TRELLO_API_KEY", TRELLO_TOKEN = "$TRELLO_TOKEN" }`.
+  No uses la sintaxis de headers exclusiva de Cursor: rompe mcprender y MetaMCP.
 - Si existe, no proponer cambios de credenciales.
 
 ## TOML Target

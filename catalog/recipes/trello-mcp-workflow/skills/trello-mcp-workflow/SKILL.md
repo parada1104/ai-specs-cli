@@ -63,9 +63,9 @@ If a step references one of these tools, the call MUST be skipped and a warning 
 
 | Tool | Restriction | Rationale |
 |---|---|---|
-| `trello_set_active_board` | **Restricted** — bootstrap only (guard + setup) | Required once per session; later calls bypass guard |
+| `trello_set_active_board` | **Restricted** — board guard only | Called only by the board guard, and only when the active board differs from `board_id`; a direct call bypasses the guard |
 
-`trello_set_active_board` MAY only be called during `trello-session-bootstrap`: inside the board guard precondition (guard step 3 — retry on mismatch) and during explicit session setup (bootstrap step 3). Any capability other than bootstrap that attempts this call MUST skip it and emit a warning.
+`trello_set_active_board` is owned by the board guard alone. The guard calls it only when the active board differs from the configured `board_id` (guard step 3, then re-check). No capability calls it directly, including `trello-session-bootstrap`; a capability that attempts a direct call MUST skip it and emit a warning.
 
 ### Board Guard
 
@@ -73,7 +73,7 @@ The board guard is a precondition check that verifies the Trello MCP server's ac
 
 1. Read `board_id` from `[recipes.trello-mcp-workflow.config]` in `ai-specs/ai-specs.toml`.
 2. Call `trello_get_active_board_info()`.
-3. If the returned board ID does not match the configured `board_id`, call `trello_set_active_board(board_id)` and retry the check.
+3. If the returned board ID does not match the configured `board_id`, call `trello_set_active_board(board_id)` and retry the check. If it already matches, never call it.
 4. If the mismatch persists after one retry, log a warning to `.recipe/trello-mcp-workflow/warnings.log` with timestamp and capability name, then skip Trello operations for this session.
 
 ### Card idBoard Validation
@@ -97,10 +97,10 @@ Session start when the bootstrap marker exists at `<AI_SPECS_HOME>/cache/project
 
 1. **Board guard**: Run the board guard precondition (see Board Isolation section above). If the guard fails and Trello operations are skipped, terminate bootstrap gracefully.
 2. Enforce forbidden-tools compliance: ensure `trello_get_my_cards` and `trello_list_boards` are never invoked. If a step references them, skip the call and emit a warning.
-3. Read `board_id` from `[recipes.trello-mcp-workflow.config]` in `ai-specs/ai-specs.toml` (or from the marker file context). Call `trello_set_active_board(board_id)` to set the board as active for subsequent operations.
+3. Read `board_id` from `[recipes.trello-mcp-workflow.config]` in `ai-specs/ai-specs.toml` (or from the marker file context). The board guard in step 1 already made it the active board; do not call `trello_set_active_board` here.
 4. Query the board using `trello_get_active_board_info()` or `trello_get_lists(boardId: <board_id>)` to retrieve structural context.
 5. Detect the active card:
-   - Fetch cards in **In Progress** and **In Review** lists using `trello_get_cards_by_list_id(listId: <id>, boardId: <board_id>)`.
+   - Fetch cards in the **`default_list`** (default `In Progress`) and **`review_list`** (default `Review`) lists using `trello_get_cards_by_list_id(listId: <id>, boardId: <board_id>)`.
    - Match on labels, keywords in card names, or change references found in card comments/descriptions.
    - If multiple candidates exist, prefer the card with the most recent activity.
 6. Present the recommended next task to the agent, including:
@@ -152,8 +152,8 @@ opens or binds** a ledger row. An item is opened, linked, closed, and exempted o
 by explicit writes, and grading never writes:
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start --write '{"kind":"open"}'
-worktree-gate --ledger --checkpoint apply-start \
+ai-specs worktree-gate --ledger --checkpoint apply-start --write '{"kind":"open"}'
+ai-specs worktree-gate --ledger --checkpoint apply-start \
   --write '{"kind":"link","item_id":"<24-hex>","url":"https://trello.com/c/...","native_type":"card","state":"in-progress"}'
 ```
 
@@ -167,7 +167,7 @@ in the same locked transaction, so the branch binding is seeded from that valid
 external tracker item with no `openspec/`/SDD/ODD artifact and no provider call:
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
   --project-root <root> \
   --write '{"kind":"bind","item_id":"<24-hex>","url":"https://trello.com/c/...","native_type":"card","state":"in-progress","provider":{"list":"<list name>"}}'
 ```
@@ -185,7 +185,7 @@ with the write above, or to record the human's explicit decline once. The declin
 every checkpoint. Record it explicitly — never inferred, never automatic:
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start --ledger-mode ask --project-root <root> \
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode ask --project-root <root> \
   --decide '{"checkpoint":"apply-start","kind":"opt-out","choice":"continue"}'
 ```
 
@@ -209,14 +209,14 @@ the human/agent records the exemption with an explicit write so every checkpoint
 honors it and it never registers as a conflict:
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start \
+ai-specs worktree-gate --ledger --checkpoint apply-start \
   --write '{"kind":"exempt","reason":"<one line>"}'
 ```
 
 The file itself is presentation/evidence only — no host auto-records it (R1); hosts
 treat it as blank `code` evidence and never create, modify, or delete the file.
 Removing the file does not revoke a recorded exemption — reopen evidence with
-`worktree-gate --ledger --checkpoint <name> --decide '{"kind":"adjudicate","choice":"<side>"}'`.
+`ai-specs worktree-gate --ledger --checkpoint <name> --decide '{"kind":"adjudicate","choice":"<side>"}'`.
 Hosts grade with `local` evidence only: the change-to-item link is the recorded
 ledger row, so the `code` and `git` sides stay unavailable and the `remote` side
 is unwired in this slice.
@@ -243,7 +243,7 @@ for `--checkpoint pre-merge`.
 moves `openspec/changes/<slug>/`, never reads an OpenSpec archive to infer or
 select closure, and never writes. The verb is acquisition only: it resolves the
 mode from the last sync snapshot, calls
-`worktree-gate --ledger --checkpoint pre-merge`, and reports the verdict. It is
+`ai-specs worktree-gate --ledger --checkpoint pre-merge`, and reports the verdict. It is
 advisory: `block` / `ask` / `needs-item` are reported on stderr and it exits
 `0`, so a Tracker checkpoint never blocks a merge, a close, or source work. No
 provider write, no network, no second grader.
@@ -291,7 +291,7 @@ remembered or inferred time. The payload is read under a fixed size budget
 (`--reconcile-event`). At a delivery, review, or merge lifecycle transition the
 agent/provider adapter reads the card through MCP, produces this closed observation
 payload, and calls
-`worktree-gate --ledger --reconcile <observation> --reconcile-event <event>`; the Go
+`ai-specs worktree-gate --ledger --reconcile <observation> --reconcile-event <event>`; the Go
 ledger compares and **only `agree` is provider-backed compliance**. The comparison
 keeps the Go ledger **provider-neutral**: it reads the neutral
 payload, performs **no provider write**, and touches no provider state — provider
@@ -305,7 +305,7 @@ per-project configuration; the project's `[config.reconcile]` block, when presen
 overrides it:
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start --project-root "$PWD" \
+ai-specs worktree-gate --ledger --checkpoint apply-start --project-root "$PWD" \
   --reconcile "$OBSERVATION" --reconcile-event delivery
 ```
 

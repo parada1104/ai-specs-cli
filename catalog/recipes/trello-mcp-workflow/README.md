@@ -212,7 +212,7 @@ seeds the branch binding from a valid external tracker item with no `openspec/` 
 any other repository) artifact and no provider/network call:
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start --ledger-mode warn \
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode warn \
   --project-root . \
   --write '{"kind":"bind","item_id":"<24-hex>","url":"https://trello.com/c/...","native_type":"card","state":"in-progress"}'
 ```
@@ -233,15 +233,15 @@ into the repository tree.
 The explicit verbs remain available when a caller wants to control each step:
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start --ledger-mode warn \
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode warn \
   --project-root . --write '{"kind":"open"}'
-worktree-gate --ledger --checkpoint apply-start --ledger-mode warn --project-root . \
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode warn --project-root . \
   --write '{"kind":"link","item_id":"<24-hex>","url":"https://trello.com/c/...","native_type":"card","state":"in-progress","provider":{"list":"In Progress"}}'
-worktree-gate --ledger --checkpoint archive-close --ledger-mode warn \
-  --project-root . --write '{"kind":"close"}'
-worktree-gate --ledger --checkpoint apply-start --ledger-mode warn \
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode warn \
   --project-root . --write '{"kind":"exempt","reason":"<first line of tracker.none>"}'
 ```
+
+Tracker item closure is not a hand-written write: `ai-specs worktree-cleanup` records it after the merge (or `ai-specs changes tracker --root <root> --close` once the branch tip is proven merged). The host never grades an archive-close checkpoint.
 
 `--write` and `--decide` are mutually exclusive. Success adds
 `"write":{"kind":…,"applied":…,"reason":…}` to the verdict; the idempotent no-ops
