@@ -32,7 +32,7 @@ The following tools have board isolation restrictions enforced at the skill leve
 |---|---|---|
 | `trello_get_my_cards` | **Forbidden** | Returns cards across all boards; leaks scope. |
 | `trello_list_boards` | **Forbidden** | Enumerates all accessible boards; leaks scope. |
-| `trello_set_active_board` | **Restricted** — bootstrap only | Required once per session; later calls bypass guard. |
+| `trello_set_active_board` | **Restricted** — board guard only | Called only by the board guard, and only when the active board differs from `board_id`; a direct call bypasses the guard. |
 
 See the Board Isolation section in `skills/trello-mcp-workflow/SKILL.md` for full details.
 
@@ -47,13 +47,13 @@ Every active change records its card as a ledger row: `ai-specs changes tracker 
 A Trello card is created or linked through MCP, but the ledger item is bound locally. After the provider card exists, run the exact `bind` write — one locked transaction that opens-if-absent and links, with `kind=bind`, the card's `item_id`, `url`, `native_type` (`card`), a provider-neutral `state`, and the opaque `provider` snapshot (the observed list):
 
 ```bash
-worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> --project-root <root> \
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> --project-root <root> \
   --write '{"kind":"bind","item_id":"<24-hex>","url":"https://trello.com/c/...","native_type":"card","state":"in-progress","provider":{"list":"<list name>"}}'
 ```
 
 A retried `bind` reports `unchanged` and a closed row is never reopened (D17). The write needs no `openspec/`/SDD/ODD artifact and makes no provider call; state lives in `<git-common-dir>/ai-specs/ledgers/tracker.json`.
 
-At a delivery, review, or merge lifecycle transition the agent/provider adapter reads the card through MCP (`trello_get_card`), produces the closed observation payload, and calls `worktree-gate --ledger --reconcile <observation> --reconcile-event <event>`. The closed payload has exactly `provider_id`, `scope`, `item_id`, `observed_at`, `event`, and `properties`. **Only `agree` is provider-backed compliance**; every other outcome is a pending decision. The Go ledger stays **provider-neutral** and performs **no provider write** — provider calls live only in the adapter.
+At a delivery, review, or merge lifecycle transition the agent/provider adapter reads the card through MCP (`trello_get_card`), produces the closed observation payload, and calls `ai-specs worktree-gate --ledger --reconcile <observation> --reconcile-event <event>`. The closed payload has exactly `provider_id`, `scope`, `item_id`, `observed_at`, `event`, and `properties`. **Only `agree` is provider-backed compliance**; every other outcome is a pending decision. The Go ledger stays **provider-neutral** and performs **no provider write** — provider calls live only in the adapter.
 
 **Ask path (`ledger_mode = ask`).** At cycle start the gate can return a `needs-item` verdict (decision `ask`). The agent's options are to **create or link** the provider card and then bind it locally with the write above, or to record the human's explicit decline once with `--decide ... --kind opt-out`. The decline is **lifecycle-scoped** and is **not repeated** at every checkpoint; it is never inferred and creates no item. The `ask` prompt is advisory: without a terminal the gate reports the pending `needs-item` state, records no opt-out, and proceeds without blocking.
 
@@ -80,7 +80,7 @@ The Tracker host is **advisory**: it reports a `block` / `ask` / `needs-item` ve
 | design | Design |
 | tasks | Ready |
 | apply | In Progress |
-| verify | In Review |
+| verify | `review_list` (default `Review`) |
 | archive | Done |
 
 ### Phase → Label

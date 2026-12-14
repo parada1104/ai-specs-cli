@@ -1300,7 +1300,7 @@
      "config": {
       "args": [
        "-y",
-       "@delorenj/mcp-server-trello"
+       "@delorenj/mcp-server-trello@1.8.1"
       ],
       "command": "npx",
       "env": {
