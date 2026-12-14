@@ -14,11 +14,6 @@ sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
 kind = "recipe-command"
 
-[managed.".claude/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
 [managed.".claude/commands/worktree-clean.md"]
 sha256 = "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
 recipe = "worktree-flow"
@@ -32,11 +27,6 @@ kind = "recipe-command"
 [managed.".cursor/commands/pr-create.md"]
 sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
-kind = "recipe-command"
-
-[managed.".cursor/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
 kind = "recipe-command"
 
 [managed.".cursor/commands/worktree-clean.md"]
@@ -61,11 +51,6 @@ sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
 kind = "recipe-command"
 
-[managed.".omp/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
 [managed.".omp/commands/worktree-clean.md"]
 sha256 = "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
 recipe = "worktree-flow"
@@ -79,11 +64,6 @@ kind = "recipe-command"
 [managed.".opencode/commands/pr-create.md"]
 sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
 recipe = "vcs-flow"
-kind = "recipe-command"
-
-[managed.".opencode/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
 kind = "recipe-command"
 
 [managed.".opencode/commands/worktree-clean.md"]

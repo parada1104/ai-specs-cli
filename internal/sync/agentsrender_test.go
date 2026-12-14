@@ -1177,14 +1177,15 @@ func TestCollectRecipeBriefFragmentsFirstWinsKeyAndExactText(t *testing.T) {
 }
 
 // TestRenderAgentsMarkdownResolvesStructuredFieldsThroughTheBinding pins the
-// four structured fields at the binding seam: test_command, integration_branch
-// and vault_scope come from the recipe the CAPABILITY is bound to, never from a
-// hard-coded recipe id. The retired Python suite reached this through the
+// structured fields at the binding seam: integration_branch and vault_scope come
+// from the recipe the CAPABILITY is bound to, never from a hard-coded recipe id.
+// test_command is no longer a recipe field (C1/C3): it renders from the manifest's
+// [project].test_command, and no bound or tdd-flow recipe value can reach the brief. The retired Python suite reached this through the
 // renderer's --resolved-config process boundary with a hand-crafted resolved
 // document (no CLI verb can produce a binding to a recipe outside the catalog);
 // the native rules are asserted on the renderer that owns them.
 func TestRenderAgentsMarkdownResolvesStructuredFieldsThroughTheBinding(t *testing.T) {
-	manifest, err := toml.Parse([]byte("[project]\nname = 'binding-substitution'\n\n[agents]\nenabled = ['claude']\n"))
+	manifest, err := toml.Parse([]byte("[project]\nname = 'binding-substitution'\ntest_command = './custom-tests.sh'\n\n[agents]\nenabled = ['claude']\n"))
 	if err != nil {
 		t.Fatalf("parse manifest: %v", err)
 	}

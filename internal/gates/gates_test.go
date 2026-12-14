@@ -8,6 +8,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/specs"
+	"ai-specs.dev/ai-specs/internal/verifyreceipt"
 )
 
 // tierOpt mirrors the CLI's optional --tier: nil means "infer from tasks.md".
@@ -154,6 +155,7 @@ func TestStandardMinimumPasses(t *testing.T) {
 	archiveWith(t, root, "ok-std", "Depth: standard\n", archiveOpts{
 		proposal: true, spec: true, report: repoString(standardReport),
 	})
+	certifyRoot(t, root)
 	result := CheckPremerge(root, "ok-std", tierOpt("standard"))
 	if !result.OK || len(result.Blockers) != 0 {
 		t.Fatalf("conforming archive = %+v, want OK with no blockers", result)
@@ -278,16 +280,20 @@ func TestUnknownTierBlocksAndKeepsTheDerivedTier(t *testing.T) {
 func TestPrearchiveChecksActiveFolderWithoutActiveBlocker(t *testing.T) {
 	root := newRepo(t)
 	slug := "active-prearchive"
-	folder := activeWith(t, root, slug, "Depth: standard\n", archiveOpts{proposal: true, spec: true})
+	activeWith(t, root, slug, "Depth: standard\n", archiveOpts{proposal: true, spec: true})
+	head := certifyRoot(t, root)
+	if err := os.Remove(verifyreceipt.Path(root, head)); err != nil {
+		t.Fatal(err)
+	}
 
 	blocked := CheckPrearchive(root, slug, tierOpt("standard"))
 	if blocked.OK {
-		t.Fatal("standard pre-archive without verify-report.md must block")
+		t.Fatal("standard pre-archive without a receipt for HEAD must block")
 	}
-	assertBlockerContains(t, blocked, "verify-report.md")
-	assertBlockerLacks(t, blocked, "active")
+	assertBlockerContains(t, blocked, "missing receipt for "+head)
+	assertBlockerLacks(t, blocked, "active change folder")
 
-	writeFile(t, filepath.Join(folder, "verify-report.md"), standardReport)
+	certifyRoot(t, root)
 	if result := CheckPrearchive(root, slug, tierOpt("standard")); !result.OK {
 		t.Fatalf("conforming pre-archive = %+v, want OK", result)
 	}
@@ -316,6 +322,7 @@ func TestInspectFolderBlocksAFreeFormTasksFile(t *testing.T) {
 		archiveName: "2026-01-02-free-form",
 	})
 	writeFile(t, filepath.Join(folder, "tasks.md"), "Depth: standard\n- [x] una tarea suelta\n")
+	certifyRoot(t, root)
 	result := CheckPremerge(root, "free-form", tierOpt("standard"))
 	if result.OK {
 		t.Fatal("a free-form tasks.md must block for every tier")
@@ -357,6 +364,7 @@ func TestUndatedArchiveWithAConformingPlanPasses(t *testing.T) {
 	archiveWith(t, root, "undated-conforming", "Depth: standard\n\n"+planFixtureBody, archiveOpts{
 		spec: true, report: repoString(standardReport),
 	})
+	certifyRoot(t, root)
 	if result := CheckPremerge(root, "undated-conforming", tierOpt("standard")); !result.OK {
 		t.Fatalf("undated conforming archive = %+v, want OK", result)
 	}
@@ -387,6 +395,7 @@ func TestStandardMinimumNeedsThePlanAndOneDelta(t *testing.T) {
 	root := newRepo(t)
 	archiveWith(t, root, "std-plan-delta", "Depth: standard\n\n"+verificationPlan(1,
 		"- **S1: PASS** — `go test ./internal/gates/`, exit 0\n"), archiveOpts{spec: true})
+	certifyRoot(t, root)
 
 	result := CheckPremerge(root, "std-plan-delta", tierOpt(TierStandard))
 	if !result.OK {

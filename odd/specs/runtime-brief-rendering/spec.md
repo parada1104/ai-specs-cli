@@ -54,9 +54,9 @@ renderer MUST read `bindings`, `recipes` and `enabled` from it and emit: the pro
 bound `worktree-isolation` recipe's `integration_branch`, else `worktree-flow`'s, else
 `vcs-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
 is enabled), the vault scope (the bound `canonical-store` recipe's `vault_scope`), the
-tracker identifier of the bound `tracker` recipe (its `board_id` for provider `trello`, its `team_key` for provider `linear`; none for `jinna`), the test command (the bound
-`test-runner` recipe's `test_command`, else `tdd-flow`'s), the VCS provider bullet, and the
-configured MCP servers.
+tracker identifier of the bound `tracker` recipe (its `board_id` for provider `trello`, its `team_key` for provider `linear`; none for `jinna`), the VCS provider bullet, and the
+configured MCP servers. The test commands are not read from `--resolved-config`; they render
+from `[project]` (see the Useful Commands requirement and `project-test-command`).
 
 #### Scenario: board_id needle present
 
@@ -71,11 +71,13 @@ configured MCP servers.
 - WHEN the brief renderer renders the manifest
 - THEN the output MUST contain the string `development`
 
-#### Scenario: test_command needle present
+#### Scenario: test command not taken from the resolved config
 
 - GIVEN the resolved config has `recipes.tdd-flow.test_command = "./tests/run.sh"`
+- AND `ai-specs.toml` declares `[project].test_command = "./custom.sh"`
 - WHEN the brief renderer renders the manifest
-- THEN the output MUST contain `./tests/run.sh`
+- THEN the output MUST contain `./custom.sh`
+- AND the output MUST NOT contain `./tests/run.sh`
 
 #### Scenario: vault_scope needle present
 
@@ -786,6 +788,27 @@ cache, not the committed project surface.
 - **THEN** the harness literacy bullet mentions the three harness skill ids
 - **AND** it does NOT say the skills live under `ai-specs/skills/`
 
+### Requirement: Useful Commands render the declared test commands
+
+The `## Useful Commands` section MUST render the commands returned by `testcmd.Resolve` over the
+manifest's `[project]` table, in declared order. A root command keeps the labels `- Full validation:`
+(when it contains `validate.sh`) or `- Focused tests:`. A subrepo command MUST be labelled with its
+scope as `- Tests (<subrepo>): \`<cmd>\``. An invalid declaration MUST render no command line and MUST
+NOT fail the render. The rendered brief MUST NOT contain a literal `{config.test_command}` placeholder.
+
+#### Scenario: root and subrepo commands
+
+- GIVEN `[project]` declares `test_command = "./tests/validate.sh"`, `subrepos = ["web"]` and `[project.test_commands] "web" = "npm test"`
+- WHEN the brief renderer renders the manifest
+- THEN the output MUST contain `- Full validation: \`./tests/validate.sh\`` and `- Tests (web): \`npm test\``
+
+#### Scenario: invalid declaration
+
+- GIVEN `[project.test_commands]` declares a key that is not in `[project].subrepos`
+- WHEN the brief renderer renders the manifest
+- THEN the `## Useful Commands` heading MUST still be emitted
+- AND no test command line MUST be rendered
+
 ### Requirement: Default template pre-enables no recipe
 
 The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST NOT enable any recipe by
@@ -825,3 +848,51 @@ Traces S2: "Linear integrado como provider de `tracker-flow`."
 - THEN neither `## Trello Tracking` nor `## Linear Tracking` MUST appear
 
 Pinned: `TestSectionTrelloRendersTheBoundTrackerProvider` (`internal/sync/agentsrender_test.go`).
+
+### Requirement: Typed [brief] key contract
+The system SHALL define the manifest `[brief]` table as a closed contract of typed keys:
+`intro` (string), `purpose` (string), `render` (boolean), the list sections `runtime_flow`,
+`context_sources`, `conflict_policy`, `workflow_rules` and `useful_commands`, a
+`<section>_mode` key for each of those five list sections, and `mcp_descriptions` (table).
+The manifest MUST NOT support custom brief sections.
+
+#### Scenario: Every contract key is accepted silently
+- **GIVEN** a `[brief]` that uses only contract keys with their declared types
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** the brief step MUST print no `[brief]` key warning
+
+#### Scenario: The contract sections match the recipe-contributable sections
+- **GIVEN** the `[brief]` contract
+- **WHEN** its list and table sections are listed in order
+- **THEN** they MUST be `runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions`
+
+### Requirement: Unknown [brief] keys warn instead of being ignored in silence
+The system SHALL report every `[brief]` key outside the contract, and every list or table
+section declared with the wrong type, as one warning per key in document order. The warning
+MUST name the key and the valid keys or sections. The renderer MUST still ignore such keys and
+the warning MUST NOT change the exit code. A non-boolean `render` and an invalid `_mode` value
+keep their existing diagnostics and MUST NOT be repeated.
+
+#### Scenario: Unknown scalar key
+- **GIVEN** `[brief]` contains `language = "es"`
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** stderr MUST contain `  ! <manifest>: [brief].language: unknown key (ignored); valid keys: intro, purpose, render, runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions, <section>_mode`
+- **AND** the sync step MUST exit 0
+
+#### Scenario: Would-be custom section
+- **GIVEN** `[brief]` contains `workflow_rule = ["typo"]` or a `[brief.glossary]` sub-table
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** stderr MUST contain `[brief].<key>: custom brief sections are not supported (ignored); valid sections: runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions`
+- **AND** `AGENTS.md` MUST render the contract sections and omit the ignored key's lines
+
+#### Scenario: Mode for an unknown section
+- **GIVEN** `[brief]` contains `glossary_mode = "append"`
+- **WHEN** the brief keys are validated
+- **THEN** the diagnostic MUST be `[brief].glossary_mode: unknown key (ignored); valid keys: …`
+
+#### Scenario: Section declared with the wrong type
+- **GIVEN** `[brief]` contains `runtime_flow = "one line"`
+- **WHEN** the brief keys are validated
+- **THEN** the diagnostic MUST be `[brief].runtime_flow must be a list; got str (ignored)`
+- **AND** `mcp_descriptions = ["x"]` MUST yield `[brief].mcp_descriptions must be a table; got list (ignored)`
+- **AND** `intro = ["a"]` MUST yield `[brief].intro must be a string; got list`

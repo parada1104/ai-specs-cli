@@ -406,11 +406,13 @@ func TestFragModePortIdempotencyWithConfigSubstitution(t *testing.T) {
 
 func TestFragModePortMinimalBriefWithConfigKeySubstitution(t *testing.T) {
 	e := fragModePortNew(t)
-	e.seed("tdd-flow", fragModePortRecipe("tdd-flow", nil,
+	// tdd-flow no longer ships fragments (C3); the generic {config.KEY} substitution is
+	// pinned on a neutral recipe instead.
+	e.seed("run-flow", fragModePortRecipe("run-flow", nil,
 		fragModePortRules("Write failing tests first.", "Run the suite before committing."),
 		fragModePortSection{"useful_commands", []string{"Run tests: `{config.test_command}`"}}))
 	e.manifest("[project]\nname = 'test'\n\n[brief]\nintro = 'Test intro.'\npurpose = 'Test purpose.'\n\n" +
-		"[recipes.tdd-flow]\nenabled = true\n[recipes.tdd-flow.config]\ntest_command = './tests/run.sh'\n")
+		"[recipes.run-flow]\nenabled = true\n[recipes.run-flow.config]\ntest_command = './tests/run.sh'\n")
 	e.mustSync()
 	agents := e.agents()
 	fragModePortWantIn(t, agents, "./tests/run.sh", "Write failing tests first.",

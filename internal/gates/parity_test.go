@@ -102,6 +102,7 @@ func TestPrearchivePassesWhenTheDeltaIsPromoted(t *testing.T) {
 	root := parityRepo(t)
 	promote(t, root, "promoted", promotedDelta)
 	parityActive(t, root, "promoted", promotedDelta, "standard", repoString(standardReport))
+	certifyRoot(t, root)
 	if result := CheckPrearchive(root, "promoted", tierOpt("standard")); !result.OK {
 		t.Fatalf("promoted change = %+v, want OK", result)
 	}
@@ -123,6 +124,7 @@ func TestPremergePassesForAPromotedStandardChange(t *testing.T) {
 	root := parityRepo(t)
 	promote(t, root, "merged-promoted", promotedDelta)
 	parityArchive(t, root, "merged-promoted", promotedDelta, "standard", repoString(standardReport))
+	certifyRoot(t, root)
 	if result := CheckPremerge(root, "merged-promoted", tierOpt("standard")); !result.OK {
 		t.Fatalf("promoted archive = %+v, want OK", result)
 	}

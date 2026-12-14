@@ -8,8 +8,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow, worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -41,14 +41,6 @@
       "file",
       "0o644",
       "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".claude/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
      ]
     ],
     [
@@ -184,7 +176,7 @@
      [
       "file",
       "0o644",
-      "1fe0af3ce04c0070c2373337361f56e83fa34945694104986d12bd9e0d7d98f3"
+      "35830863932bb228e280343a309bf03725e83f1a53e7bd5e859a245e7b6bd4a0"
      ]
     ],
     [
@@ -216,7 +208,7 @@
      [
       "file",
       "0o600",
-      "28ba554ed84e50e58457b346f2775bc995defdcb5b3e15b27255e22b4ae1b674"
+      "55c115e747fd5f63256188edd0b2a8bbb3121cbb8f83e8cd4b463fb8cb907b9b"
      ]
     ],
     [
@@ -259,8 +251,8 @@
     "--all"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude pi\n  enabled:     claude pi\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -292,14 +284,6 @@
       "file",
       "0o644",
       "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".claude/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
      ]
     ],
     [
@@ -435,7 +419,7 @@
      [
       "file",
       "0o644",
-      "1fe0af3ce04c0070c2373337361f56e83fa34945694104986d12bd9e0d7d98f3"
+      "35830863932bb228e280343a309bf03725e83f1a53e7bd5e859a245e7b6bd4a0"
      ]
     ],
     [
@@ -467,7 +451,7 @@
      [
       "file",
       "0o600",
-      "28ba554ed84e50e58457b346f2775bc995defdcb5b3e15b27255e22b4ae1b674"
+      "55c115e747fd5f63256188edd0b2a8bbb3121cbb8f83e8cd4b463fb8cb907b9b"
      ]
     ],
     [
@@ -509,8 +493,8 @@
     "doctor"
    ],
    "rc": 1,
+   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/context-precedence present\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-migrate present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/session-bootstrap present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  4 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  ERROR  worktree-gate    ai-specs CLI is missing or not executable at <TEMP>/dist/ai-specs; the gate is failing open  (reinstall ai-specs via install.sh)\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 20 OK, 1 INFO, 1 WARN, 1 ERROR\n",
    "stderr": "",
-   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/context-precedence present\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-migrate present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/session-bootstrap present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  5 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  ERROR  worktree-gate    ai-specs CLI is missing or not executable at <TEMP>/dist/ai-specs; the gate is failing open  (reinstall ai-specs via install.sh)\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 20 OK, 1 INFO, 1 WARN, 1 ERROR\n",
    "tree": [
     [
      ".claude",
@@ -542,14 +526,6 @@
       "file",
       "0o644",
       "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".claude/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
      ]
     ],
     [
@@ -685,7 +661,7 @@
      [
       "file",
       "0o644",
-      "1fe0af3ce04c0070c2373337361f56e83fa34945694104986d12bd9e0d7d98f3"
+      "35830863932bb228e280343a309bf03725e83f1a53e7bd5e859a245e7b6bd4a0"
      ]
     ],
     [
@@ -717,7 +693,7 @@
      [
       "file",
       "0o600",
-      "28ba554ed84e50e58457b346f2775bc995defdcb5b3e15b27255e22b4ae1b674"
+      "55c115e747fd5f63256188edd0b2a8bbb3121cbb8f83e8cd4b463fb8cb907b9b"
      ]
     ],
     [

@@ -1,36 +1,14 @@
 [recipe]
 id = "tdd-flow"
 name = "TDD Flow"
-description = "Red-green-refactor discipline with a configurable test command"
-version = "1.0.0"
+description = "Optional light red-green guidance; the test command lives in [project].test_command"
+version = "2.0.0"
 author = "ai-specs"
 license = "MIT"
 tags = ["quality"]
 
-[[capabilities]]
-id = "test-runner"
-
-[[hooks]]
-event = "on-sync"
-action = "validate-config"
-
-[config.test_command]
-required = false
-type = "string"
-help_text = "Shell command that runs the project's test suite (e.g. ./tests/validate.sh or npm test). Used by tdd-flow RED/GREEN cycles."
-
 [provides]
 skills = [{ id = "tdd-flow", source = "bundled" }]
-commands = [{ id = "tdd", path = "commands/tdd.md" }]
-
-[provides.brief]
-workflow_rules = [
-    "Follow red-green-refactor discipline: write a failing test first, then implement, then clean up.",
-    "Run the full test suite before committing; do not leave the suite in a failing state.",
-]
-useful_commands = [
-    "Run tests: `{config.test_command}`",
-]
 
 [[provides.docs]]
 source = "README.md"

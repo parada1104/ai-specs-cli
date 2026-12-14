@@ -8,7 +8,7 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "  ! keeping local/customized ai-specs/commands/tdd.md (differs from recipe-managed cache/source and legacy provenance; resolve manually)\n  ! command 'tdd' present in cache and ai-specs/commands/; local hand-authored wins\n  ! cursor: no pre-file-write hook exists; skipping hook 'worktree-flow:worktree-gate' (matcher 'Edit|Write|MultiEdit|NotebookEdit') for cursor\n",
+   "stderr": "  ! cursor: no pre-file-write hook exists; skipping hook 'worktree-flow:worktree-gate' (matcher 'Edit|Write|MultiEdit|NotebookEdit') for cursor\n",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → worktree-flow, tdd-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing cursor\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing opencode\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
    "tree": [
     [
@@ -488,7 +488,7 @@
      [
       "file",
       "0o644",
-      "170641a63b8c7453d1fa2eab05518ca379c19755810ed9f14f80ae311261c193"
+      "4709fd5984bffc85692eaa94da60b6cb7fdba3813d0775d67a8b5eee49cd0032"
      ]
     ],
     [
@@ -520,7 +520,7 @@
      [
       "file",
       "0o600",
-      "bf9649ccec9165aa0736c436d3515972dfcd0697749008323be96d9159c9b68b"
+      "d9c826ad4d750975b6bda6d2b702aa89b9e254bc029092a2941322a832df8bf2"
      ]
     ],
     [
@@ -579,7 +579,7 @@
     "--all"
    ],
    "rc": 0,
-   "stderr": "  ! command 'tdd' present in cache and ai-specs/commands/; local hand-authored wins\n",
+   "stderr": "",
    "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude cursor opencode pi omp\n  enabled:     claude cursor opencode pi omp\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing cursor\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing opencode\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
    "tree": [
     [
@@ -1059,7 +1059,7 @@
      [
       "file",
       "0o644",
-      "170641a63b8c7453d1fa2eab05518ca379c19755810ed9f14f80ae311261c193"
+      "4709fd5984bffc85692eaa94da60b6cb7fdba3813d0775d67a8b5eee49cd0032"
      ]
     ],
     [
@@ -1091,7 +1091,7 @@
      [
       "file",
       "0o600",
-      "bf9649ccec9165aa0736c436d3515972dfcd0697749008323be96d9159c9b68b"
+      "d9c826ad4d750975b6bda6d2b702aa89b9e254bc029092a2941322a832df8bf2"
      ]
     ],
     [

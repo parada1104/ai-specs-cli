@@ -306,6 +306,17 @@ func (r *runner) run(opts options) int {
 		return 1
 	}
 
+	// C2: [recipes.tdd-flow.config].test_command moves to [project].test_command;
+	// a conflicting project value refuses before anything reads the manifest.
+	if action, err := config.MigrateTDDFlowTestCommand(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate [recipes.tdd-flow.config].test_command: %v\n", err)
+		return 1
+	} else if action == "migrated" {
+		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.tdd-flow.config].test_command to [project].test_command")
+	} else if action == "dropped" {
+		fmt.Fprintln(r.stdout, "  ✓ dropped [recipes.tdd-flow.config].test_command (equal to [project].test_command)")
+	}
+
 	// ROB-8 L3a: a retired [recipes.playwright-mcp] section becomes
 	// [recipes.playwright-ui-flow] with mcp = true, or is removed when ui-flow already
 	// exists and the old section was disabled; a refusal leaves the manifest untouched.

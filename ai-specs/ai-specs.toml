@@ -7,6 +7,7 @@
 [project]
 name = "ai-specs-cli"
 subrepos = []
+test_command = "./tests/validate.sh"
 
 [agents]
 # Supported agents: claude, cursor, opencode, codex, copilot, gemini, pi, omp
@@ -54,8 +55,6 @@ auto_switch_account = true
 
 [recipes.tdd-flow]
 enabled = true
-[recipes.tdd-flow.config]
-test_command = "./tests/validate.sh"
 
 [recipes.tracker-flow]
 enabled = true

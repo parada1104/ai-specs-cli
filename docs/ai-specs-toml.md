@@ -43,6 +43,8 @@ Conservative compatibility rules in V1:
 | `[project]` | `subrepos` | optional, default `[]`, validated as root-relative target paths |
 | `[project]` | `repo_topology` | optional, default `auto`; `auto` / `standalone` / `monorepo-apps` / `monorepo-submodules` |
 | `[project]` | `artifact_scope` | optional, default `"root"`; `root` / `subrepo`; an unknown value resolves to `root` and is reported by `doctor` |
+| `[project]` | `test_command` | optional; a string or an array of non-empty strings, run at the repository root |
+| `[project.test_commands]` | `<subrepo>` | optional; one string or array per key; each key must be listed in `[project].subrepos` |
 | `[agents]` | `enabled` | optional, default `[]` |
 | `[[deps]]` | `id`, `source` | only required minimum fields |
 | `[[deps]]` | `path`, `scope`, `auto_invoke`, `license`, `vendor_attribution`, `version` | optional passthrough fields consumed by vendoring/rendering |
@@ -88,6 +90,26 @@ subrepos = ["packages/app", "packages/docs"]
 repo_topology = "auto"   # auto | standalone | monorepo-apps | monorepo-submodules
 artifact_scope = "root"  # root | subrepo
 ```
+
+`test_command` declares how the project runs its tests. It is a string, or an array
+of non-empty strings for a polyglot root (the commands run in order). A monorepo
+adds one command per declared subrepo under `[project.test_commands]`:
+
+```toml
+[project]
+subrepos = ["web", "api"]
+test_command = "./tests/validate.sh"   # or ["go test ./...", "npm test"]
+
+[project.test_commands]
+"web" = "npm test"
+"api" = ["go test ./...", "golangci-lint run"]
+```
+
+`ai-specs sync` renders these into the runtime brief's Useful Commands section,
+labelled with their scope (`- Tests (web): ...`). An empty value, a wrong type or
+a subrepo key that is not in `subrepos` is an invalid declaration and renders no
+command line. `ai-specs sync` also migrates the retired
+`[recipes.tdd-flow.config].test_command` into `test_command` here.
 
 `repo_topology` is CLI-owned: planning, materialization/stamping, brief
 rendering, `doctor`, `status`, recipe-configure grounding, and the init TUI all
@@ -377,6 +399,43 @@ workflow_rules = [
 Replace mode for one section does not affect other sections — each section's mode
 is independent. Any `_mode` value other than `"append"` or `"replace"` is a
 validation error at render time.
+
+#### Key contract and unknown keys
+
+`[brief]` is a closed, typed contract. These are the only keys the brief reads:
+
+| Key | Type | Notes |
+|-----|------|-------|
+| `intro` | string | Project-only blockquote at the top of the brief. |
+| `purpose` | string | Project-only; shown in `## Project`. |
+| `render` | boolean | `false` opts out of the managed `AGENTS.md` (see below). |
+| `runtime_flow` | list | Contributable section. |
+| `context_sources` | list | Contributable section. |
+| `conflict_policy` | list | Contributable section. |
+| `workflow_rules` | list | Contributable section. |
+| `useful_commands` | list | Contributable section. |
+| `<section>_mode` | `"append"` \| `"replace"` | Only for the five list sections above. |
+| `mcp_descriptions` | table of strings | See [`[brief.mcp_descriptions]`](#briefmcp_descriptions). |
+
+Custom sections are not supported: the brief's section set is fixed. Anything
+outside the contract is still ignored by the renderer, but it is no longer ignored
+in silence. `ai-specs sync` prints one warning per key on stderr and
+`ai-specs doctor` reports one `WARN brief-keys` line per key; neither changes the
+exit code, so an existing project keeps syncing while it migrates:
+
+| Manifest | Diagnostic |
+|----------|------------|
+| `language = "es"` | `[brief].language: unknown key (ignored); valid keys: intro, purpose, render, runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions, <section>_mode` |
+| `glossary_mode = "append"` | `[brief].glossary_mode: unknown key (ignored); valid keys: …` |
+| `workflow_rule = ["…"]` or `[brief.glossary]` | `[brief].workflow_rule: custom brief sections are not supported (ignored); valid sections: runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions` |
+| `runtime_flow = "one line"` | `[brief].runtime_flow must be a list; got str (ignored)` |
+| `mcp_descriptions = ["…"]` | `[brief].mcp_descriptions must be a table; got list (ignored)` |
+| `intro = ["…"]` | `[brief].intro must be a string; got list` |
+
+To migrate, rename a misspelled key to its contract name, move a would-be custom
+section's lines into the closest contract section (usually `workflow_rules`), or
+delete the key. A non-boolean `render` and an invalid `_mode` value keep their own
+diagnostics described in this section.
 
 ### `[brief.mcp_descriptions]`
 
