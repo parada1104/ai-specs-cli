@@ -451,19 +451,51 @@ func submodulePaths(worktree string) ([]string, error) {
 	if _, err := os.Stat(filepath.Join(worktree, ".gitmodules")); os.IsNotExist(err) {
 		return nil, nil
 	}
-	out, err := newGitCommand(worktree, "submodule", "status", "--recursive").Output()
+	var paths []string
+	var walk func(repo string) error
+	walk = func(repo string) error {
+		rels, err := initializedGitlinks(repo)
+		if err != nil {
+			return err
+		}
+		for _, rel := range rels {
+			sub := filepath.Join(repo, rel)
+			paths = append(paths, sub)
+			if err := walk(sub); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := walk(worktree); err != nil {
+		return nil, err
+	}
+	return paths, nil
+}
+
+// initializedGitlinks lists, relative to repo, the submodules its index registers
+// whose checkout exists. The listing is NUL-delimited so a path with spaces stays
+// whole; an uninitialized submodule has no checkout to lose and is skipped.
+func initializedGitlinks(repo string) ([]string, error) {
+	out, err := newGitCommand(repo, "ls-files", "-z", "--stage").Output()
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
-	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
-		// "-" marks an uninitialized submodule, which has no checkout to lose.
-		if line == "" || line[0] == '-' {
+	for _, entry := range bytes.Split(out, []byte{0}) {
+		meta, path, ok := bytes.Cut(entry, []byte{'\t'})
+		// A conflicted gitlink has one entry per stage; the index is sorted, so
+		// repeats are adjacent.
+		if !ok || !bytes.HasPrefix(meta, []byte("160000 ")) || (len(paths) > 0 && paths[len(paths)-1] == string(path)) {
 			continue
 		}
-		if fields := strings.Fields(line[1:]); len(fields) >= 2 {
-			paths = append(paths, filepath.Join(worktree, fields[1]))
+		if _, err := os.Lstat(filepath.Join(repo, string(path), ".git")); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
 		}
+		paths = append(paths, string(path))
 	}
 	return paths, nil
 }
@@ -937,21 +969,12 @@ func syncBaseCleanup(repoRoot string, submodulePass bool, cfg cleanupConfig, out
 // name=web at path=apps/web), while the gate's ownership proof correctly uses a
 // different `.git/modules/<registration>` invariant.
 func cleanupModulePaths(superRoot string, scopes []string) ([]string, error) {
-	out, err := newGitCommand(superRoot, "submodule", "status").Output()
+	rels, err := initializedGitlinks(superRoot)
 	if err != nil {
 		return nil, fmt.Errorf("worktree-cleanup: submodule listing failed for %s: %w", superRoot, err)
 	}
-	raw := strings.TrimRight(string(out), "\n")
 	var paths []string
-	for _, line := range strings.Split(raw, "\n") {
-		if line == "" || line[0] == '-' {
-			continue
-		}
-		fields := strings.Fields(line[1:])
-		if len(fields) < 2 {
-			continue
-		}
-		rel := fields[1]
+	for _, rel := range rels {
 		module := RealPath(filepath.Join(superRoot, rel))
 		if len(scopes) > 0 && !containsString(scopes, rel) && !containsString(scopes, module) {
 			continue

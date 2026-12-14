@@ -391,3 +391,84 @@ func TestForcedRemovalSeesUntrackedFilesWhenStatusHidesThem(t *testing.T) {
 		t.Fatalf("late work was lost: %q %v", data, readErr)
 	}
 }
+
+// TestCleanupChecksSubmodulePathsWithSpaces pins R1 P1-2 (S7): splitting
+// `git submodule status` on whitespace turned `apps/core api` into `apps/core`,
+// checking that module twice and never the second one. A stash only in
+// `apps/core api` must keep the candidate.
+func TestCleanupChecksSubmodulePathsWithSpaces(t *testing.T) {
+	root := makeCleanupRepo(t)
+	addCleanupSubmodule(t, root, "core")
+	addCleanupSubmodule(t, root, "core api")
+	cleanupGitTest(t, root, "commit", "-qm", "add modules")
+	wt := mergedSubmoduleWorktree(t, root, "feat-sub")
+	spaced := filepath.Join(wt, "apps", "core api")
+	sha := cleanupGitTest(t, spaced, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "stash")
+	cleanupGitTest(t, spaced, "update-ref", "refs/stash", sha)
+
+	subs, err := submodulePaths(wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(wt, "apps", "core"), spaced}
+	if strings.Join(subs, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("submodulePaths = %q, want %q", subs, want)
+	}
+	modules, err := cleanupModulePaths(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantModules := []string{RealPath(filepath.Join(root, "apps", "core")), RealPath(filepath.Join(root, "apps", "core api"))}
+	if strings.Join(modules, "\n") != strings.Join(wantModules, "\n") {
+		t.Fatalf("cleanupModulePaths = %q, want %q", modules, wantModules)
+	}
+
+	failingGhOnPath(t)
+	var stdout, stderr bytes.Buffer
+	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "standalone", false, nil)
+	if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
+		t.Fatalf("cleanup exit=%d stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "skipped feat-sub (dirty)") {
+		t.Fatalf("stash in the spaced submodule was not preserved: %q", stdout.String())
+	}
+	assertCleanupPreserved(t, root, wt, "feat-sub")
+	if got := cleanupGitTest(t, spaced, "rev-parse", "refs/stash"); got != sha {
+		t.Fatalf("stash lost: %q", got)
+	}
+}
+
+// TestSubmodulePathsIncludesNestedModules keeps the NUL-delimited listing (S7)
+// recursive: a nested submodule, here with a space in its path, is checked too.
+func TestSubmodulePathsIncludesNestedModules(t *testing.T) {
+	src := t.TempDir()
+	cleanupGitTest(t, src, "init", "-q", "-b", "main")
+	cleanupGitTest(t, src, "commit", "-q", "--allow-empty", "-m", "init")
+	cleanupGitTest(t, src, "-c", "protocol.file.allow=always", "submodule", "add", "-q", makeRemoteModule(t), "deep mod")
+	cleanupGitTest(t, src, "commit", "-qm", "nest")
+	outer := t.TempDir() + "/outer.git"
+	cleanupGitTest(t, src, "clone", "--bare", "-q", src, outer)
+
+	root := makeCleanupRepo(t)
+	cleanupGitTest(t, root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "file://"+outer, "apps/outer")
+	cleanupGitTest(t, root, "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive", "-q")
+	cleanupGitTest(t, root, "commit", "-qm", "add outer")
+
+	subs, err := submodulePaths(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(root, "apps", "outer", "deep mod")
+	want := []string{filepath.Join(root, "apps", "outer"), nested}
+	if strings.Join(subs, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("submodulePaths = %q, want %q", subs, want)
+	}
+	if submodulesUnintegrated(subs) {
+		t.Fatal("clean nested submodules reported unintegrated")
+	}
+	sha := cleanupGitTest(t, nested, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "stash")
+	cleanupGitTest(t, nested, "update-ref", "refs/stash", sha)
+	if !submodulesUnintegrated(subs) {
+		t.Fatal("stash in the nested submodule was not seen")
+	}
+}
