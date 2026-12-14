@@ -31,17 +31,17 @@ inside a submodule discovers the central manifest), so no spec delta. Branch
 
 - T1 — Scope resolution recognizes a linked worktree of a submodule (inside or outside the
   superrepo) through the Git common dir `<super>/.git/modules/<name>`; unit tests with a real
-  submodule + linked worktrees. Specs: S1, S2. route: inline. commit: pending.
+  submodule + linked worktrees. Specs: S1, S2. route: inline. commit: 18d28127.
 - T2 — `changes status` sibling note does not list the session's own subrepo when the session
   runs in its linked worktree; `--root` relative paths resolve from superrepo and subrepo.
   Built-binary flow tests from superrepo and subrepo worktree. Specs: S1, S2. route: inline.
-  commit: pending.
+  commit: af7def91.
 - T3 — PTY test against the built binary: plan-build gate in a subrepo worktree resolves the
-  central `odd` mode. Specs: S2, S8. route: inline. commit: pending.
+  central `odd` mode. Specs: S2, S8. route: inline. commit: 9db485c7.
 - T4 — `trello-mcp-workflow` prose fixes (init.md env, Board Guard, Review list, npx pin,
-  `ai-specs worktree-gate`). Specs: S3-S7. route: inline. commit: pending.
+  `ai-specs worktree-gate`). Specs: S3-S7. route: worker (context backstop) + parent fixups. commit: 761c34f3.
 - T5 — Regenerate `bin/SHA256SUMS`, `verify-cli-sums.sh`, `./tests/validate.sh`, premerge
-  gate, CLI PTY run, evidence + Engram. Specs: S8. route: inline. commit: pending.
+  gate, CLI PTY run, evidence + Engram. Specs: S8. route: inline. commit: 048dabe5 (sums) + this evidence commit.
 
 ## Log
 
@@ -55,3 +55,22 @@ inside a submodule discovers the central manifest), so no spec delta. Branch
   submodule main checkout resolves correctly. Root cause: `planbuild.isSubrepoOf` /
   `centralManifestRoot` only match the main checkout path or `--show-superproject-working-tree`,
   which a linked worktree lacks.
+- L3 — T1/T2/T3 RED observed before each fix: unit `TestResolveScopeSubmoduleWorktree*`
+  failed on the inner worktree; flow sibling case named `apps/api` from its own worktree;
+  both PTY tests failed against the reverted base code (gate looked under
+  `openspec/changes/thing/specs/`). GREEN after the fixes.
+- L4 — T4 delegated (worker, partial): S3-S7 prose + `trello_prose_contract_test.go` (RED 5/6,
+  GREEN 6/6). Parent added the `internal/schema/testdata/schema_golden.json` pin line
+  (outside the worker surface), rewrote the `init.md` lines in Spanish to match the file, and
+  kept the recipe version (recent recipe.toml changes T9/T10/F2 did not bump it). Pin source:
+  `npm view @delorenj/mcp-server-trello version` = 1.8.1. Not fixed (out of scope):
+  SKILL.md `ledger_mode` default `warn` vs recipe.toml `ask`.
+- L5 — T5: `scripts/build-cli.sh` on go1.24.13, `verify-cli-sums.sh` ok (4 digests);
+  `ai-specs gates premerge --root . --base origin/development` → `premerge-guardian: OK`.
+  Real CLI PTY run (`python3 pty.fork` against `dist/ai-specs-darwin-arm64`, submodule +
+  linked worktree fixture): status from the superrepo with relative `--root` and from the
+  worktree both report `plan: delta only` (odd mode, no tier) and no `apps/api` sibling;
+  `plan-build-gate` passes a canonical write with the odd delta present and refuses it
+  (exit 2, R1 naming `odd/changes/foo/specs/`) without writing the file once the delta is gone.
+- L6 — `GOFLAGS=-timeout=30m ./tests/validate.sh` exit 0 on the tree at 048dabe5 plus this
+  document: `validate.sh: all 3 checks passed` (`run.sh: all 3 phases passed`).
