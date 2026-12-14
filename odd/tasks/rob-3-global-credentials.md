@@ -108,3 +108,9 @@ admin credentials moved out of `ai-specs.env`. Branch `feat/rob-3-global-credent
   OK (PTY test run on darwin only); isolated E2E: blank `AI_SPECS_HOME`+`HOME` → rc 1 on every subcommand with cwd
   `store.enc`/`key` byte-identical; dangling `key` symlink → rc 1, untouched; spaced value kept by set/get.
   `bin/SHA256SUMS` regenerated (go1.24.13) in the T8 commit.
+- **L15.** R2 review/verify: T8 commit `2e77811f`, `ai-specs gates premerge` OK. Assess (escalated item 2) → high,
+  reviewDue. Native review lineage `review-20e6d680e39da630` (risk, resilience, reliability) approved and acknowledged,
+  no findings. Independent verify: items 1-6 PASS, no blockers (real-PTY E2E with stdout redirected: zero echo; race
+  suite on the five packages OK; `-race -count=3` on new tests 18/18; `bin/SHA256SUMS` matches a fresh go1.24.13
+  build; `go.mod`/`go.sum` unchanged). Advisory accepted per request item 5: process-env values used in URL/header
+  interpolation are no longer trimmed (unquoted `ai-specs.env` values still are, by the dotenv parser). No push.
