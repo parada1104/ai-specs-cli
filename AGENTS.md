@@ -39,7 +39,7 @@ Never expose env-backed secrets from MCP config in generated docs or comments.
 
 ## Context Sources
 
-- Trello is the source of truth for work state and dependencies.
+- The tracker bound by `provider` is the source of truth for work state and dependencies.
 - Vault is the canonical note-taker for decisions, handoffs, and structured project context.
 - Specs and changes are tracked in the project's designated spec store (configurable per project).
 - Engram is the operational memory layer for session facts, patterns, and short-lived continuity.
@@ -48,8 +48,6 @@ Never expose env-backed secrets from MCP config in generated docs or comments.
 
 ## Conflict Policy
 
-- Current explicit human instruction controls the immediate scope unless it conflicts with safety, secrets, or a higher-authority project rule.
-- Tracker controls work state; vault controls canonical decisions and handoffs; repo docs and manifests control versioned project contracts. Agent plans are lowest authority until accepted and recorded.
 - Skills define reusable procedures. Engram provides searchable operational context, not final authority.
 - Proposed agent plans are lowest authority until accepted and recorded in Trello, Vault, docs, or code.
 
@@ -65,16 +63,15 @@ Never expose env-backed secrets from MCP config in generated docs or comments.
 - Do not push directly to `development`; always open a PR/MR from a feature branch.
 - After a merged PR/MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists.
 - After a merged PR/MR, sync `development` in the main worktree before further work: `git checkout development` then `git pull --ff-only`.
-- A session works on one explicit user request or tracker card; resolve focus from memory and tracker before starting.
 - Follow red-green-refactor discipline: write a failing test first, then implement, then clean up.
 - Run the full test suite before committing; do not leave the suite in a failing state.
-- Inspect the active Trello card before resuming work and keep card state in sync with actual progress.
-- Before apply/production work on a structured change, create or link a Trello card and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first.
-- On SDD phase transitions, move the card and update its phase label; post a progress comment at milestones.
-- The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim 'Trello unavailable' when the real gap is a missing recorded link. A missing card is an availability failure only when the MCP/network is genuinely down.
-- Only omit a card by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare.
+- Inspect the active tracker item before resuming work and keep item state in sync with actual progress.
+- Before apply/production work on a structured change, create or link a tracker item and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first.
+- On SDD phase transitions, move the tracker item and update its phase label; post a progress comment at milestones.
+- The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim the tracker is unavailable when the real gap is a missing recorded link. A missing item is an availability failure only when the MCP/network is genuinely down.
+- Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare.
 - Tracker lifecycle checkpoints are Plan Build-independent: grade them with the tracker gate verb `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge [slug]`; no openspec/ tree is required. Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge — no host grades an archive-close checkpoint.
-- Provider tracker recipes only map native state through `[config.reconcile]`; they never enable, configure, or implement the ledger, and they never grade items.
+- Provider tracker adapters only map native state; they never enable, configure, or implement the ledger, and they never grade items. Never copy or move boards, cards or issues between providers: a project's existing tracker stays where it is.
 - Classify each substantial change from the artifacts it carries instead of from a declared or requested depth, in openspec mode only: no plan is `none`, a plan alone (a tasks-only change) is `light`, a plan plus a delta is `standard`, and a delta with no plan is allowed; nothing declares a depth, no tier has artifact minima, and `full` does not exist. In odd mode there is no tier: ODD owns the plan and the small/large judgment, and ai-specs grades only the spec artifacts (`odd/changes/<change>/specs`, `odd/specs`) and the objective refutations.
 - In openspec mode, direct implementation requests without a change folder need no plan when the change stays `none` or carries only a delta, and approval verbs never skip the plan a `light` or `standard` change needs; in odd mode no plan is required, parsed or graded by ai-specs.
 - In openspec mode, do not open a PR until the change's plan parses (`## Specs` and `## Tasks`, plus `## Log` with `L1` from `standard` up), until the delivery evidence the guardian grades — the plan and the delta — is contributed by the change's own diff, and until that evidence is committed; `proposal.md` and `design.md` are optional and honoured when present, and a `standard` change whose plan has no `## Verification` section is blocked until a dedicated `verify-report.md` exists. In odd mode, do not open a PR until the change's deltas are promoted and archived and the objective refutations pass; the plan's shape and verification belong to ODD.

@@ -52,17 +52,15 @@ base_branch = "development"
 expected_owner = "parada1104"
 auto_switch_account = true
 
-[recipes.session-context]
-enabled = true
-
 [recipes.tdd-flow]
 enabled = true
 [recipes.tdd-flow.config]
 test_command = "./tests/validate.sh"
 
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = "trello"
 board_id = "69ec097f13e2d38ecd89a557"
 gate_mode = "warn"
 

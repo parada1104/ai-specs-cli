@@ -10,6 +10,6 @@
 
 ## Progress Tracking
 
-| Feature | Status | Card |
+| Feature | Status | Item |
 |---|---|---|
 | _Feature 1_ | backlog | _link_ |

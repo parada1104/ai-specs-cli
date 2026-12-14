@@ -16,9 +16,8 @@
 ## Acceptance Criteria
 
 - [ ] Decision recorded in the canonical decision store (e.g. Vault)
-- [ ] Affected cards/changes reference this decision
+- [ ] Affected items/changes reference this decision
 
 ## Notes
 
-- Board: `{{board_id}}`
-- Target list: {{default_list}}
+- Item state: set by the bound provider's adapter (see `tracker-flow` adapters)
