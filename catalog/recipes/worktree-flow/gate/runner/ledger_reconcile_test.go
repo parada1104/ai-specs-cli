@@ -122,11 +122,11 @@ func reconcileSidecarOf(t *testing.T, stdout string) map[string]any {
 // observation matches the bound identity, the recipe-declared scope and every
 // declared expectation, and the sidecar reports it without touching the store.
 func TestLedgerReconcileSkillObservationShapeIsCurrent(t *testing.T) {
-	// The skill is the producer contract: the observation payload keys it
-	// documents must be exactly the keys the gate accepts, so a skill edit
+	// The Trello adapter is the producer contract: the observation payload keys it
+	// documents must be exactly the keys the gate accepts, so an adapter edit
 	// and a gate change cannot drift apart silently.
-	skillPath := filepath.Join("..", "..", "..", "trello-mcp-workflow",
-		"skills", "trello-mcp-workflow", "SKILL.md")
+	skillPath := filepath.Join("..", "..", "..", "tracker-flow",
+		"skills", "tracker-flow", "adapters", "trello.md")
 	raw, err := os.ReadFile(skillPath)
 	if err != nil {
 		t.Fatalf("read skill contract: %v", err)

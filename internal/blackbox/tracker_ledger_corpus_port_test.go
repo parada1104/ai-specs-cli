@@ -751,8 +751,8 @@ func TestTrackerLedgerCorpusPortBridgeRowsFailOpenAndNeverBlockOpenspec(t *testi
 			}
 			trackerCorpusWrite(t, filepath.Join(repo, "ai-specs", "ai-specs.toml"), []byte(
 				"[project]\nname = 'bridge'\n\n"+
-					"[recipes.trello-mcp-workflow]\nenabled = true\n"+
-					"[recipes.trello-mcp-workflow.config]\n"+
+					"[recipes.tracker-flow]\nenabled = true\n"+
+					"[recipes.tracker-flow.config]\n"+
 					fmt.Sprintf("ledger_mode = %q\n", mode)))
 			stubLog := filepath.Join(root, "stub.log")
 			change := filepath.Join(repo, "openspec", "changes", "fixture-change")

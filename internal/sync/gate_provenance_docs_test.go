@@ -1,7 +1,7 @@
 package sync
 
 // The gate provenance contract is user-facing documentation, not only code: the
-// worktree-flow README, the trello-mcp-workflow README and docs/recipes-catalog.md
+// worktree-flow README, the tracker-flow README and docs/recipes-catalog.md
 // describe when a gate is refreshed, preserved or backed up. The legacy suite
 // pinned that prose (tests/test_override_ownership.py::
 // test_gate_provenance_policy_is_documented); it moves here with the behavior it
@@ -22,7 +22,7 @@ func TestGateProvenanceDocsStayAccurate(t *testing.T) {
 	var surface strings.Builder
 	for _, rel := range []string{
 		"catalog/recipes/worktree-flow/README.md",
-		"catalog/recipes/trello-mcp-workflow/README.md",
+		"catalog/recipes/tracker-flow/README.md",
 		"docs/recipes-catalog.md",
 	} {
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))

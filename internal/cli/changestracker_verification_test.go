@@ -136,7 +136,7 @@ func TestVerifierRetentionBoundaries(t *testing.T) {
 	f := ledger.EmptyLedger()
 	v := f.View()
 	for n := 0; n <= ledger.MaxItems; n++ {
-		if _, _, err := v.OpenIfAbsent(ledger.ItemIdentity{CommonDir: common, Branch: fmt.Sprintf("feat/%d", n)}, "trello-mcp-workflow", time.Now()); err != nil {
+		if _, _, err := v.OpenIfAbsent(ledger.ItemIdentity{CommonDir: common, Branch: fmt.Sprintf("feat/%d", n)}, "tracker-flow", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		v.Tracker.Items[n].ItemID = "Shared-case-sensitive-ID"

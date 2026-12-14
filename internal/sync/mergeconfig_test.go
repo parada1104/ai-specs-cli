@@ -799,7 +799,7 @@ func TestNativeMergeConfigRealCatalogSchema(t *testing.T) {
 		// The retired Python suite read the recipe schema; ledger_mode is the
 		// Tracker-domain mode policy, declared in the adapter recipe and read
 		// by the gate's ResolveLedgerMode.
-		got := plan(t, "trello-mcp-workflow", "board_id = \"b\"\n")
+		got := plan(t, "tracker-flow", "board_id = \"b\"\n")
 		if got.Error != "" {
 			t.Fatalf("error = %q, want none", got.Error)
 		}
@@ -812,8 +812,8 @@ func TestNativeMergeConfigRealCatalogSchema(t *testing.T) {
 			t.Fatalf("ledger_mode = %s, want \"ask\"", raw)
 		}
 
-		got = plan(t, "trello-mcp-workflow", "board_id = \"b\"\nledger_mode = \"bogus\"\n")
-		want := "recipe 'Trello MCP Workflow': config field 'ledger_mode' value 'bogus' is invalid; allowed: always | ask | off | warn"
+		got = plan(t, "tracker-flow", "board_id = \"b\"\nledger_mode = \"bogus\"\n")
+		want := "recipe 'Tracker Flow': config field 'ledger_mode' value 'bogus' is invalid; allowed: always | ask | off | warn"
 		if got.Error != want {
 			t.Fatalf("error = %q, want %q", got.Error, want)
 		}

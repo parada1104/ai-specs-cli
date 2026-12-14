@@ -185,9 +185,9 @@ func TestExtInitPortGitignoreCommittableRelocatedRecipeTemplates(t *testing.T) {
 	e.gitInit()
 	e.ok("init", "--no-tui")
 	const (
-		trelloOvr  = "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-feature.md"
+		trelloOvr  = "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"
 		wtOvr      = "ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh"
-		trelloBare = "ai-specs/recipes/trello-mcp-workflow/templates/card-feature.md"
+		trelloBare = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
 		wtBare     = "ai-specs/recipes/worktree-flow/bin/worktree-cleanup.sh"
 	)
 	WriteFile(t, e.path(trelloOvr), "# feature\n")
@@ -212,12 +212,12 @@ var (
 // ai-specs/recipes/ must nest under overrides/. Reads catalog/, never writes it.
 func TestExtInitPortCatalogNotExistsTemplateTargetsUseOverrides(t *testing.T) {
 	want := []string{
-		"ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-feature.md",
-		"ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-bug.md",
-		"ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-spike.md",
-		"ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-epic.md",
-		"ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-handoff.md",
-		"ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-decision.md",
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md",
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md",
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md",
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md",
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md",
+		"ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md",
 		"ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
 	}
 	files, err := filepath.Glob(filepath.Join(repoRoot, "catalog", "recipes", "*", "recipe.toml"))

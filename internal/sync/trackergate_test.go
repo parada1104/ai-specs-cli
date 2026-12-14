@@ -24,13 +24,13 @@ render = false
 [agents]
 enabled = ['claude', 'cursor', 'opencode', 'pi', 'omp']
 
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
 board_id = '69ec097f13e2d38ecd89a557'
 `
 
-const trackerGateScriptPath = "ai-specs/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh"
+const trackerGateScriptPath = "ai-specs/recipes/tracker-flow/hooks/tracker-card-gate.sh"
 
 // S1/T6: no tracker-card-gate.sh is materialized, the snapshot carries the
 // recipe's gate_mode hint, and every renderer wires the CLI verb.
@@ -63,10 +63,10 @@ func TestSyncServesTrackerCardGateFromCLI(t *testing.T) {
 	}
 	for _, rel := range []string{
 		".claude/settings.json",
-		".cursor/hooks/trello-mcp-workflow-tracker-card-gate-shell.sh",
-		".opencode/plugin/trello-mcp-workflow-tracker-card-gate-shell.ts",
-		".pi/extensions/trello-mcp-workflow-tracker-card-gate-shell.ts",
-		".omp/extensions/trello-mcp-workflow-tracker-card-gate-shell.ts",
+		".cursor/hooks/tracker-flow-tracker-card-gate-shell.sh",
+		".opencode/plugin/tracker-flow-tracker-card-gate-shell.ts",
+		".pi/extensions/tracker-flow-tracker-card-gate-shell.ts",
+		".omp/extensions/tracker-flow-tracker-card-gate-shell.ts",
 	} {
 		body := readFileString(t, filepath.Join(project, filepath.FromSlash(rel)))
 		// The rendered command is the installed-CLI lookup plus the verb; JSON and
@@ -103,7 +103,7 @@ func TestSyncRetiresTrackerCardGateScript(t *testing.T) {
 				t.Fatal(err)
 			}
 			lock.SetGateBaseline(lk, trackerGateScriptPath, lock.Sha256Bytes([]byte(body)),
-				strPtr("trello-mcp-workflow"), strPtr("hooks/tracker-card-gate.sh"))
+				strPtr("tracker-flow"), strPtr("hooks/tracker-card-gate.sh"))
 			if err := lock.WriteLock(lockPath, lk); err != nil {
 				t.Fatal(err)
 			}
@@ -155,7 +155,7 @@ func TestTrackerCardGateHookBindsSyncTimeCLIHome(t *testing.T) {
 	// The agent's environment carries no AI_SPECS_HOME and PATH resolves a
 	// different ai-specs first: neither may decide which CLI grades the event.
 	cmd := exec.Command("bash", filepath.Join(project, ".cursor", "hooks",
-		"trello-mcp-workflow-tracker-card-gate-shell.sh"))
+		"tracker-flow-tracker-card-gate-shell.sh"))
 	cmd.Env = []string{"PATH=" + decoyDir + ":" + os.Getenv("PATH"), "CURSOR_PROJECT_DIR=" + project}
 	cmd.Stdin = strings.NewReader(`{"tool_name":"Shell","tool_input":{"command":"git status"}}`)
 	if out, err := cmd.CombinedOutput(); err != nil {

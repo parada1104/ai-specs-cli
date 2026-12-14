@@ -16,7 +16,7 @@
   "../../catalog/recipes/tdd-flow/recipe.toml": {
    "rejected": false
   },
-  "../../catalog/recipes/trello-mcp-workflow/recipe.toml": {
+  "../../catalog/recipes/tracker-flow/recipe.toml": {
    "rejected": false
   },
   "../../catalog/recipes/vault-canonical-store/recipe.toml": {

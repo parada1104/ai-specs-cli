@@ -57,11 +57,11 @@ func TestTrackerLedgerAmbiguousWitnessStaysInPlay(t *testing.T) {
 const incidentWitness = `{"candidates":[],"capability":"tracker","recipe_id":"","state":"unbound","v":1,"written_at":"2026-12-03T05:30:15Z"}`
 
 const (
-	trelloEnabledManifest  = "[recipes.trello-mcp-workflow]\nenabled = true\n"
-	trelloDisabledManifest = "[recipes.trello-mcp-workflow]\nenabled = false\n"
+	trelloEnabledManifest  = "[recipes.tracker-flow]\nenabled = true\n"
+	trelloDisabledManifest = "[recipes.tracker-flow]\nenabled = false\n"
 	// S3: a manifest that declares a tracker while the witness records unbound is an
 	// outage, never the silent "no tracker" answer.
-	unboundWarn         = "manifest enables trello-mcp-workflow but the tracker witness records unbound, so the ledger records nothing"
+	unboundWarn         = "manifest enables tracker-flow but the tracker witness records unbound, so the ledger records nothing"
 	declaredUnboundWarn = "manifest declares a tracker but the tracker witness records unbound, so the ledger records nothing"
 )
 
@@ -97,7 +97,7 @@ func TestTrackerLedgerWarnsWhenManifestDeclaresTrackerButWitnessIsUnbound(t *tes
 func TestTrackerLedgerBoundWitnessWithRecipeEnabledAddsNoUnboundWarn(t *testing.T) {
 	root := gitRootWithWitness(t, "bound")
 	writeFile(t, filepath.Join(root, ".git", "ai-specs", "ledger", "witness.json"),
-		`{"candidates":[],"capability":"tracker","recipe_id":"trello-mcp-workflow","state":"bound","v":1,"written_at":"2026-12-03T05:30:15Z"}`)
+		`{"candidates":[],"capability":"tracker","recipe_id":"tracker-flow","state":"bound","v":1,"written_at":"2026-12-03T05:30:15Z"}`)
 	writeManifest(t, root, trelloEnabledManifest)
 	d := New(root, t.TempDir())
 	d.checkTrackerLedger()

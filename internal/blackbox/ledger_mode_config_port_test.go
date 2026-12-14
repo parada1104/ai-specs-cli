@@ -1,5 +1,5 @@
 // Ported from tests/test_ledger_mode_config.py (slice 13E): the static contracts on the
-// trello-mcp-workflow recipe, its docs, and the provider-neutral Tracker-domain core.
+// tracker-flow recipe, its docs, and the provider-neutral Tracker-domain core.
 //
 // Not ported, pinned by live Go tests (the stub-CLI cases drove the retired
 // tracker-card-gate.sh transport; sync never materializes it, see
@@ -34,7 +34,7 @@ import (
 )
 
 func ledModePortRecipeDir() string {
-	return filepath.Join(repoRoot, "catalog", "recipes", "trello-mcp-workflow")
+	return filepath.Join(repoRoot, "catalog", "recipes", "tracker-flow")
 }
 
 func ledModePortRecipe(t *testing.T) *toml.Table {

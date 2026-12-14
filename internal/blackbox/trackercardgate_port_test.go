@@ -43,7 +43,7 @@ func tcgPortNewEnv(t *testing.T) *tcgPortEnv {
 	common := filepath.Join(repo, ".git")
 	body, err := json.Marshal(map[string]any{
 		"v": 1, "capability": "tracker", "state": "bound",
-		"recipe_id": "trello-mcp-workflow", "candidates": []string{},
+		"recipe_id": "tracker-flow", "candidates": []string{},
 		"written_at": "2026-09-13T00:00:00Z",
 	})
 	if err != nil {

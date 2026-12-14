@@ -29,7 +29,7 @@ func writeTrackerLedgerPredecessor(t *testing.T, common string) string {
 			"id":          "legacy-row",
 			"identity":    map[string]string{"common_dir": common, "branch": "legacy-branch"},
 			"item_id":     "card-legacy",
-			"provider_id": "trello-mcp-workflow",
+			"provider_id": "tracker-flow",
 			"decisions":   []any{},
 		}},
 	})

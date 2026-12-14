@@ -194,7 +194,7 @@ func TestDocsContractVCSSpecKeepsProviderNeutralSafety(t *testing.T) {
 
 func TestDocsContractTrackerGateCommentsNameTheDirectCheckpointHost(t *testing.T) {
 	root := docsRepoRoot(t)
-	text := docsRead(t, docsPath(t, root, "catalog", "recipes", "trello-mcp-workflow", "hooks", "tracker-card-gate.sh"))
+	text := docsRead(t, docsPath(t, root, "internal", "cli", "trackercardgate.go"))
 	docsMustNotContain(t, text, "pre-merge guardian")
 	docsMustContain(t, text, "--checkpoint pre-merge")
 	docsMustContain(t, text, "--checkpoint archive-close is retired")

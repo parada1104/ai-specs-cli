@@ -274,11 +274,11 @@ func TestMaterializeSnapshotShortlinkNonBoardIDFieldIgnored(t *testing.T) {
 
 func TestMaterializeSnapshotMaterializeTrelloMCPWorkflowRecipe(t *testing.T) {
 	root, home := materializeSnapshotProject(t,
-		"[recipes.trello-mcp-workflow]\nenabled = true\n"+
-			"[recipes.trello-mcp-workflow.config]\nboard_id = 'abc123'\n")
-	materializeSnapshotSeed(t, home, "trello-mcp-workflow",
+		"[recipes.tracker-flow]\nenabled = true\n"+
+			"[recipes.tracker-flow.config]\nboard_id = 'abc123'\n")
+	materializeSnapshotSeed(t, home, "tracker-flow",
 		"[recipe]\n"+
-			"id = \"trello-mcp-workflow\"\n"+
+			"id = \"tracker-flow\"\n"+
 			"name = \"Trello MCP Workflow\"\n"+
 			"description = \"Trello-based project tracking\"\n"+
 			"version = \"1.0\"\n"+
@@ -296,12 +296,12 @@ func TestMaterializeSnapshotMaterializeTrelloMCPWorkflowRecipe(t *testing.T) {
 			"[[provides.skills]]\nid = \"trello-pm-workflow\"\nsource = \"bundled\"\n",
 		map[string]string{"skills/trello-pm-workflow/SKILL.md": "# Trello PM Workflow\n"})
 	materializeSnapshotSync(t, root, home)
-	skill := materializeSnapshotCache(t, root, home, ".recipe", "trello-mcp-workflow", "skills", "trello-pm-workflow")
+	skill := materializeSnapshotCache(t, root, home, ".recipe", "tracker-flow", "skills", "trello-pm-workflow")
 	if info, err := os.Stat(skill); err != nil || !info.IsDir() {
 		t.Errorf("%s is not a directory (err=%v)", skill, err)
 	}
 	materializeSnapshotWantFile(t, filepath.Join(skill, "SKILL.md"))
-	marker := materializeSnapshotCache(t, root, home, ".recipe", "trello-mcp-workflow", "bootstrap-ready")
+	marker := materializeSnapshotCache(t, root, home, ".recipe", "tracker-flow", "bootstrap-ready")
 	materializeSnapshotWantFile(t, marker)
 	materializeSnapshotWantIn(t, "bootstrap marker", ReadFile(t, marker), "board_id=abc123")
 }

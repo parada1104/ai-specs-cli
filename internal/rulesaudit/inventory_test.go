@@ -185,7 +185,7 @@ const emptyProjectJSON = `{
       "worktree-flow",
       "vcs-flow",
       "tdd-flow",
-      "trello-mcp-workflow",
+      "tracker-flow",
       "vault-canonical-store"
     ],
     "atl_registry": {

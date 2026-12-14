@@ -82,7 +82,7 @@ func coverageSeed(t *testing.T, common string, mutate func(*ledger.View)) {
 func coverageOpen(t *testing.T, v *ledger.View, common, branch, itemID string) {
 	t.Helper()
 	ident := ledger.ItemIdentity{CommonDir: common, Branch: branch}
-	if _, _, err := v.OpenIfAbsent(ident, "trello-mcp-workflow", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)); err != nil {
+	if _, _, err := v.OpenIfAbsent(ident, "tracker-flow", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	if itemID != "" {

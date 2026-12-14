@@ -372,9 +372,9 @@ func TestInitCatalogResolution(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		brief := mustBrief(t, root, "trello-mcp-workflow", InitOptions{InstallRoot: installRoot})
+		brief := mustBrief(t, root, "tracker-flow", InitOptions{InstallRoot: installRoot})
 		for _, want := range []string{
-			"- ID: trello-mcp-workflow",
+			"- ID: tracker-flow",
 			"- Install state: available (not installed)",
 			"- trello: configured",
 			"# Recipe Init Contract",

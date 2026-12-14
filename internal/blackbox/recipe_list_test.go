@@ -129,7 +129,7 @@ func TestRecipeListHidesInternalTestRecipes(t *testing.T) {
 func TestRecipeListUsesCLICatalogWhenProjectHasNoLocalCatalog(t *testing.T) {
 	r := listFullCatalog(t, "[project]\nname = \"test\"\n")
 	requireListOK(t, r)
-	requireContains(t, r.Stdout, "trello-mcp-workflow")
+	requireContains(t, r.Stdout, "tracker-flow")
 	if strings.Contains(r.Stdout, "test-fixture") {
 		t.Errorf("stdout lists test-fixture:\n%s", r.Stdout)
 	}
@@ -171,7 +171,7 @@ func TestRecipeListUninitializedProject(t *testing.T) {
 func TestRecipeListProducesOutput(t *testing.T) {
 	r := Run(t, repoRoot, "recipe", "list")
 	requireListOK(t, r)
-	requireContains(t, r.Stdout, "trello-mcp-workflow")
+	requireContains(t, r.Stdout, "tracker-flow")
 	if strings.Contains(r.Stdout, "test-fixture") {
 		t.Errorf("stdout lists test-fixture:\n%s", r.Stdout)
 	}

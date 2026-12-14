@@ -168,7 +168,7 @@ func TestScafPortCatalogConfigFieldsHaveHelpText(t *testing.T) {
 		recipe string
 		keys   []string
 	}{
-		{"trello-mcp-workflow", []string{"board_id", "default_list", "epic_list"}},
+		{"tracker-flow", []string{"board_id", "default_list", "epic_list"}},
 		{"worktree-flow", []string{"integration_branch", "worktrees_dir", "gate_mode"}},
 		{"vcs-flow", []string{"provider", "base_branch", "expected_owner", "auto_switch_account"}},
 		{"vault-canonical-store", []string{"vault_scope", "decisions_folder", "sessions_folder"}},

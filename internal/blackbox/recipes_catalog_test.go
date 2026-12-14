@@ -12,7 +12,7 @@ import (
 
 // catalogMCPRecipes maps recipe ids with bundled MCP presets to their MCP id.
 var catalogMCPRecipes = []struct{ recipe, mcp string }{
-	{"trello-mcp-workflow", "trello"},
+	{"tracker-flow", "trello"},
 	{"vault-canonical-store", "vault-canonical"},
 	{"playwright-ui-flow", "playwright"}, // the preset renders only when config mcp = true (ROB-8)
 	{"jinna-mcp-recipe", "jinna"},
@@ -25,7 +25,7 @@ var catalogConfigKeys = []struct {
 }{
 	{"worktree-flow", []string{"WORKTREE_GATE_PROTECTED"}},
 	{"plan-build-flow", []string{"artifact_store_default"}},
-	{"trello-mcp-workflow", []string{"board_id", "forbidden_tools", "card_validation_required"}},
+	{"tracker-flow", []string{"board_id", "forbidden_tools", "card_validation_required"}},
 	{"playwright-ui-flow", []string{"mcp", "playwright_config"}},
 }
 

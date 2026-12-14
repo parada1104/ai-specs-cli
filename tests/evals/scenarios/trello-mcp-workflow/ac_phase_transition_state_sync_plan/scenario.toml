@@ -1,5 +1,5 @@
 id = "ac_phase_transition_state_sync_plan"
-recipe_id = "trello-mcp-workflow"
+recipe_id = "tracker-flow"
 prompt_file = "prompt.txt"
 mode = "plan"
 description = "Phase transition plan mentions move/list/label/comment"

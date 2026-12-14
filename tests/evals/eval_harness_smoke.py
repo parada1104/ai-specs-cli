@@ -338,7 +338,7 @@ class HarnessSmokeTests(unittest.TestCase):
                 / scenario_id
             )
             scenario = load_scenario(scenario_dir)
-            self.assertEqual(scenario.recipe_id, "trello-mcp-workflow")
+            self.assertEqual(scenario.recipe_id, "tracker-flow")
             self.assertEqual(scenario.id, scenario_id)
             assert_natural_prompt(scenario.prompt_path.read_text())
 

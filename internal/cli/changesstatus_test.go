@@ -505,7 +505,7 @@ func TestChangesStatusTrackerNotApplicableOnlyWithoutARecipe(t *testing.T) {
 			root := workstreamRepo(t)
 			changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
 				"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n\n"+
-					"[recipes.trello-mcp-workflow]\nenabled = "+tc.enabled+"\n")
+					"[recipes.tracker-flow]\nenabled = "+tc.enabled+"\n")
 			workstreamGit(t, root, "add", "-A")
 			workstreamGit(t, root, "commit", "-q", "-m", "docs: the tracker recipe")
 
@@ -572,7 +572,7 @@ func trackerWitnessRepo(t *testing.T, enabled, witness string) string {
 	root := workstreamRepo(t)
 	changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
 		"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n\n"+
-			"[recipes.trello-mcp-workflow]\nenabled = "+enabled+"\n")
+			"[recipes.tracker-flow]\nenabled = "+enabled+"\n")
 	if witness != "" {
 		changesWrite(t, filepath.Join(root, ".git", "ai-specs", "ledger", "witness.json"), witness)
 	}
@@ -582,7 +582,7 @@ func trackerWitnessRepo(t *testing.T, enabled, witness string) string {
 // S3: a manifest that enables a tracker while the witness is not bound is a visible
 // outage on the tracker line and a fact in the JSON form, never silent.
 func TestChangesStatusWarnsWhenTheTrackerWitnessIsNotBound(t *testing.T) {
-	const warnFmt = "warning:  the manifest enables trello-mcp-workflow but the tracker witness is %s, so the ledger records nothing; run ai-specs sync"
+	const warnFmt = "warning:  the manifest enables tracker-flow but the tracker witness is %s, so the ledger records nothing; run ai-specs sync"
 	for _, tc := range []struct {
 		name, witness, state string
 	}{
@@ -624,7 +624,7 @@ func TestChangesStatusWarnsWhenTheTrackerWitnessIsNotBound(t *testing.T) {
 // S3 controls: no warning when the witness is bound, when no tracker recipe is
 // enabled, or outside a git repository.
 func TestChangesStatusTrackerWitnessWarningControls(t *testing.T) {
-	bound := `{"candidates":[],"capability":"tracker","recipe_id":"trello-mcp-workflow","state":"bound","v":1,"written_at":"2026-12-03T05:30:15Z"}`
+	bound := `{"candidates":[],"capability":"tracker","recipe_id":"tracker-flow","state":"bound","v":1,"written_at":"2026-12-03T05:30:15Z"}`
 	for _, tc := range []struct {
 		name, enabled, witness, want string
 	}{
@@ -643,7 +643,7 @@ func TestChangesStatusTrackerWitnessWarningControls(t *testing.T) {
 	t.Run("not a git repo", func(t *testing.T) {
 		root := t.TempDir()
 		changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
-			"[recipes.trello-mcp-workflow]\nenabled = true\n")
+			"[recipes.tracker-flow]\nenabled = true\n")
 		_, stdout, _ := runChangesCLI(t, "changes", "status", "--root", root)
 		if strings.Contains(stdout, "warning:") {
 			t.Fatalf("report %q warns outside a git repository", stdout)

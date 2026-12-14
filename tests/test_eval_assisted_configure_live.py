@@ -32,7 +32,8 @@ class AssistedConfigureEvalContractTests(unittest.TestCase):
             manifest = Path(tmp) / "ai-specs" / "ai-specs.toml"
             manifest.parent.mkdir()
             manifest.write_text(
-                '[recipes.trello-mcp-workflow.config]\n'
+                '[recipes.tracker-flow.config]\n'
+                'provider = "trello"\n'
                 'board_id = "69ec097f13e2d38ecd89a557"\n'
                 'gate_mode = "warn"\n'
             )
@@ -40,10 +41,10 @@ class AssistedConfigureEvalContractTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 _assert_gate_mode_changed(self, Path(tmp), "off", "apply")
     def test_apply_oracle_requires_noninteractive_helper_invocation(self):
-        transcript = 'run: ai-specs recipe configure trello-mcp-workflow --set board_id=...'
-        _assert_helper_invocation(self, transcript, "ai-specs recipe configure trello-mcp-workflow", "apply")
+        transcript = 'run: ai-specs recipe configure tracker-flow --set board_id=...'
+        _assert_helper_invocation(self, transcript, "ai-specs recipe configure tracker-flow", "apply")
         with self.assertRaises(AssertionError):
-            _assert_helper_invocation(self, "I applied the config directly", "ai-specs recipe configure trello-mcp-workflow", "apply")
+            _assert_helper_invocation(self, "I applied the config directly", "ai-specs recipe configure tracker-flow", "apply")
 
     def test_apply_oracle_requires_structured_report_fields(self):
         report = '{"report_version": 1, "status": "ok", "applied": {}, "sync": {}, "verify": {}}'

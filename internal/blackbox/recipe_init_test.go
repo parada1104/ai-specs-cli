@@ -326,14 +326,14 @@ func TestRecipeInitTrelloUsesCLICatalogWhenProjectHasNoLocalCatalog(t *testing.T
 		"[project]\nname = \"fixture\"\n\n[agents]\nenabled = [\"claude\"]\n\n"+
 			"[mcp.trello]\ncommand = \"npx\"\nargs = [\"-y\", \"@trello/mcp\"]\n")
 	// An empty home builds an isolated install root whose catalog is the repository catalog.
-	res := recipeInitRun(t, root, "trello-mcp-workflow", "")
+	res := recipeInitRun(t, root, "tracker-flow", "")
 	if res.Code != 0 {
 		t.Fatalf("exit %d:\n%s", res.Code, res.Output())
 	}
 	recipeInitWantContains(t, "stdout", res.Stdout,
-		"- ID: trello-mcp-workflow",
+		"- ID: tracker-flow",
 		"- Install state: available (not installed)",
-		"Configure Trello board and list mappings before sync",
+		"Choose the tracker provider and its project mapping before sync",
 		"board_id",
 		"trello: configured",
 		"# Recipe Init Contract")
