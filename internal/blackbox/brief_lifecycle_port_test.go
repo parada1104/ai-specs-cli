@@ -47,29 +47,28 @@ func briefPortRenderFalse(t *testing.T, project string) {
 	WriteFile(t, path, strings.TrimRight(ReadFile(t, path), "\n")+"\n\n[brief]\nrender = false\n\n")
 }
 
-func TestBriefPortFreshInitProducesBehavioralBrief(t *testing.T) {
+// The default template enables no recipe (session-context retired, ROB-7), so a
+// fresh brief carries the project identity only: no recipe Workflow Rules or
+// Conflict Policy, and no precedence order.
+func TestBriefPortFreshInitRendersIdentityWithoutRecipeSections(t *testing.T) {
 	project, _ := briefPortInit(t)
 	content := ReadFile(t, filepath.Join(project, "AGENTS.md"))
 
-	for _, want := range []string{
+	if strings.TrimSpace(content) == briefPortPlaceholder {
+		t.Fatalf("AGENTS.md is still the placeholder:\n%s", content)
+	}
+	if !strings.Contains(content, "## Project") {
+		t.Errorf("AGENTS.md lacks the project identity section:\n%s", content)
+	}
+	for _, gone := range []string{
 		"## Workflow Rules",
-		"A session works on one explicit user request",
 		"## Conflict Policy",
+		"A session works on one explicit user request",
+		"canonical docs > project skills",
 	} {
-		if !strings.Contains(content, want) {
-			t.Errorf("AGENTS.md lacks %q:\n%s", want, content)
+		if strings.Contains(content, gone) {
+			t.Errorf("AGENTS.md must not contain %q without a recipe:\n%s", gone, content)
 		}
-	}
-	start := strings.Index(content, "## Conflict Policy")
-	if start < 0 {
-		return
-	}
-	section := content[start:]
-	if next := strings.Index(section[4:], "\n## "); next >= 0 {
-		section = section[:next+4]
-	}
-	if bullets := strings.Count(section, "\n- "); bullets < 2 {
-		t.Errorf("## Conflict Policy has %d bullets, want at least 2:\n%s", bullets, section)
 	}
 }
 

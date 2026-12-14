@@ -352,6 +352,10 @@ func (r *runner) run(opts options) int {
 				return 1
 			}
 		}
+		// The prune plan already skipped retired recipes; their stale manifest
+		// segments leave only now, after the preflight passed, so a refusal
+		// above, or invalid inputs that skip the plan, write nothing.
+		dropRetiredRecipes(tomlPath, r.stdout, r.stderr)
 	}
 
 	rootTemplate := filepath.Join(r.home, "templates", "gitignore-root.tmpl")

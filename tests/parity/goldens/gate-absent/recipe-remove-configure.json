@@ -26,7 +26,7 @@
      [
       "file",
       "0o644",
-      "b834b47db7bb33d3bb95509c01f9722198fef2703bd0c23dd26823d105403307"
+      "ff45ea3aa90fc4c631d4aeca7377813558a637d6644dd09f6cf9d6f5b17fc7ed"
      ]
     ],
     [
@@ -70,7 +70,7 @@
      [
       "file",
       "0o644",
-      "23bc7f16f98de7259f08b1a08aac67f7a4295104dbccb92817e0c792fcf8b5d8"
+      "e3da400b8459317f1bb3549b5b080b71e069cad7a97f9803d1dfede69d1bb43b"
      ]
     ],
     [
@@ -98,7 +98,7 @@
    ],
    "rc": 0,
    "stderr": "",
-   "stdout": "[installed   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[installed   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[installed   ]  playwright-mcp            1.0.0     Playwright MCP\n[installed   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[installed   ]  session-context           2.0.0     Session Context\n[available   ]  tdd-flow                  1.0.0     TDD Flow\n[installed   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[installed   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[installed   ]  worktree-flow             1.6.0     Worktree Flow\n",
+   "stdout": "[installed   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[installed   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[installed   ]  playwright-mcp            1.0.0     Playwright MCP\n[installed   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tdd-flow                  1.0.0     TDD Flow\n[installed   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[installed   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[installed   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "tree": [
     [
      "ai-specs",
@@ -113,7 +113,7 @@
      [
       "file",
       "0o644",
-      "23bc7f16f98de7259f08b1a08aac67f7a4295104dbccb92817e0c792fcf8b5d8"
+      "e3da400b8459317f1bb3549b5b080b71e069cad7a97f9803d1dfede69d1bb43b"
      ]
     ],
     [

@@ -172,9 +172,9 @@ Declares vendored external skills.
 
 ```toml
 [[deps]]
-id = "context-precedence"
+id = "code-review"
 source = "https://github.com/example/skills"
-path = "skills/context-precedence"
+path = "skills/code-review"
 scope = ["root"]
 version = "1.0.0"
 ```
@@ -264,7 +264,7 @@ name = "my-project"
 enabled = ["claude", "cursor", "opencode"]
 
 [[deps]]
-id = "context-precedence"
+id = "code-review"
 source = "https://github.com/example/skills"
 version = "1.0.0"
 
