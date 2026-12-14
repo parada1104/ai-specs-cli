@@ -92,3 +92,29 @@ func TestResolveScopeSubmoduleWorktreeUnderRootPolicyStaysLocal(t *testing.T) {
 		t.Fatalf("scope = %#v, want the pre-existing root behavior", got)
 	}
 }
+
+// R1 (PR #792): a linked worktree of project A's submodule placed inside project
+// B, which carries its own manifest, still belongs to A. The foreign ancestor
+// must never hide the Git owner of the submodule.
+func TestResolveScopeSubmoduleWorktreeInsideAForeignProjectKeepsTheGitOwner(t *testing.T) {
+	super, api, _, _ := scopeSubmoduleFixture(t, worktreeSuperManifest)
+	foreign := scopeRepo(t, filepath.Join(filepath.Dir(super), "project-b"),
+		"[project]\nname = \"project-b\"\n\n[recipes.plan-build-flow]\nenabled = true\n\n"+
+			"[recipes.plan-build-flow.config]\nmode = \"openspec\"\n")
+	session := filepath.Join(foreign, "worktrees", "api-feat-z")
+	scopeGit(t, api, "worktree", "add", "-q", session, "-b", "feat-z")
+
+	got := ResolveScope(session)
+	if !got.Subrepo || got.Artifact != ArtifactScopeSubrepo || got.Superproject {
+		t.Fatalf("scope = %#v, want a subrepo session of project A", got)
+	}
+	if !samePath(got.ManifestRoot, super) {
+		t.Fatalf("manifest root = %q, want project A %q, not the foreign %q", got.ManifestRoot, super, foreign)
+	}
+	if !samePath(got.ArtifactRoot, session) {
+		t.Fatalf("artifact root = %q, want the session repository %q", got.ArtifactRoot, session)
+	}
+	if mode := ResolveRepo(session); mode != ModeOdd {
+		t.Fatalf("mode = %q, want project A's odd mode", mode)
+	}
+}

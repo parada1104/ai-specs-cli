@@ -172,22 +172,18 @@ func readArtifactScope(root string) (string, bool) {
 	return strings.TrimSpace(value), true
 }
 
-// centralManifestRoot walks up to the nearest ancestor holding a project
-// manifest: the superproject of a submodule session. A linked worktree of a
-// submodule may sit outside the superproject, so the superproject derived from
-// its Git common directory is the fallback.
+// centralManifestRoot is the manifest root of a submodule session. The
+// superproject that owns the submodule's Git directory wins: a linked worktree of
+// a submodule may sit anywhere, even inside another project carrying its own
+// manifest, and that foreign ancestor must never hide the Git owner. Without a
+// Git owner holding a manifest, the nearest ancestor holding one is used.
 func centralManifestRoot(repoRoot string) (string, bool) {
-	if dir, found := ancestorManifestRoot(repoRoot); found {
-		return dir, true
+	if super := submoduleSuperproject(repoRoot); super != "" {
+		if info, err := os.Stat(ManifestPath(super)); err == nil && !info.IsDir() {
+			return super, true
+		}
 	}
-	super := submoduleSuperproject(repoRoot)
-	if super == "" {
-		return "", false
-	}
-	if info, err := os.Stat(ManifestPath(super)); err == nil && !info.IsDir() {
-		return super, true
-	}
-	return "", false
+	return ancestorManifestRoot(repoRoot)
 }
 
 // ancestorManifestRoot is the nearest ancestor of repoRoot holding a manifest.

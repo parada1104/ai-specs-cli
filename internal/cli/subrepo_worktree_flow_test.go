@@ -119,6 +119,22 @@ func TestSubrepoWorktreeFlow(t *testing.T) {
 		}
 	})
 
+	t.Run("a worktree inside a foreign project keeps its owner's odd gate", func(t *testing.T) {
+		super, _, _, _ := subrepoWorktreeFlow(t)
+		foreign := filepath.Join(filepath.Dir(super), "project-b")
+		flowWrite(t, foreign, "ai-specs/ai-specs.toml",
+			"[project]\nname = \"project-b\"\n\n[recipes.plan-build-flow]\nenabled = true\n\n"+
+				"[recipes.plan-build-flow.config]\nmode = \"openspec\"\n")
+		session := filepath.Join(foreign, "worktrees", "api-foreign")
+		subrepoGit(t, filepath.Join(super, "apps", "api"), "worktree", "add", "-q", session, "-b", "feat/foreign")
+
+		target := filepath.Join(session, "odd", "specs", "cap", "spec.md")
+		_, stderr, code := flowRun(t, bin, session, flowEvent(session, target), "plan-build-gate")
+		if code != 2 || !strings.Contains(stderr, "R1:") || !strings.Contains(stderr, "odd/changes/foreign/specs/") {
+			t.Fatalf("gate = (%d, %q), want project A's odd gate: exit 2 naming R1 and odd/changes/foreign/specs/", code, stderr)
+		}
+	})
+
 	t.Run("relative and absolute --root agree from the superproject and the worktree", func(t *testing.T) {
 		super, _, inner, _ := subrepoWorktreeFlow(t)
 		flowWrite(t, inner, "odd/changes/thing/specs/cap/spec.md", "# cap\n")
