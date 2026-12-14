@@ -235,7 +235,7 @@ func directPatchID(repoRoot, from, to string) string {
 }
 
 // candidateHasSquashCommitCleanup proves a host squash merge from git state
-// alone, so it holds for GitLab and Bitbucket as well as GitHub: one non-merge
+// alone, so it holds on any hosting provider, with or without a provider CLI: one non-merge
 // commit the base gained since the fork point carries exactly the branch's
 // combined patch (`git patch-id --stable` of merge-base..tip). That covers a
 // squash committed straight onto the target and one landed behind a merge
