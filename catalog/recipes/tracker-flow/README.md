@@ -1,0 +1,191 @@
+# Tracker Flow
+
+Provider-neutral tracker integration for ai-specs projects. One recipe covers Trello,
+Linear and jinna (OpenProject work packages) through `provider`.
+
+## Installation
+
+```bash
+ai-specs recipe add tracker-flow
+ai-specs recipe init tracker-flow
+```
+
+This installs:
+
+- **Skill**: `tracker-flow` — the shared workflow (session bootstrap, item link, state
+  sync, progress comment, ledger checkpoints) plus one adapter per provider in
+  `skills/tracker-flow/adapters/` (`trello.md`, `linear.md`, `jinna.md`).
+- **Templates**: `card-feature.md`, `card-bug.md`, `card-spike.md`, `card-epic.md`,
+  `card-handoff.md`, `card-decision.md` — item description templates for any provider.
+  The `card-` prefix is kept for compatibility.
+- **Command**: `tracker-workflow` — quick-reference command with a section per provider.
+
+`ai-specs recipe add` only declares the recipe in `ai-specs/ai-specs.toml` and writes
+placeholder config. `ai-specs sync` materializes the bundled assets.
+`ai-specs recipe init tracker-flow` prints a read-only setup brief so the project can
+confirm `provider` and its mapping before sync.
+
+## Providers
+
+| `provider` | Item | Config | MCP |
+|---|---|---|---|
+| `trello` (default) | Trello card | `board_id` (24 hex), `default_list`, `review_list`, `done_list` | `trello` preset (`@delorenj/mcp-server-trello`, `TRELLO_*` env) |
+| `linear` | Linear issue (`ROB-14`) | `team_key` | `linear` preset (official remote MCP through `mcp-remote@0.18.3`, OAuth) |
+| `jinna` | OpenProject work package | optional `project` | the `jinna` MCP of the separately enabled `jinna-mcp-recipe` |
+
+Only the bound provider's MCP preset renders, and only its `TRELLO_*` variables are
+requested. A Linear project needs no API key.
+
+**S5: no migration between providers.** tracker-flow never migrates or copies existing
+Trello boards or cards to Linear, to OpenProject, or to any other provider. Switching
+`provider` starts fresh in the new tracker. The old tracker keeps its items where they are.
+
+## Migration from trello-mcp-workflow
+
+`ai-specs sync` migrates a manifest that declares `[recipes.trello-mcp-workflow]` to
+`[recipes.tracker-flow]` with `provider = "trello"`, keeps every other key, and moves
+project-owned files from `ai-specs/recipes/trello-mcp-workflow/` to
+`ai-specs/recipes/tracker-flow/` when the target does not exist. It does not copy boards
+or cards to any provider.
+
+## Template override ownership
+
+The card templates are governed `condition = "not_exists"` overrides. Sync records the
+last CLI-written bytes in `[managed.*]` in `ai-specs/.ai-specs.lock`:
+
+| State / policy | Behavior |
+|---|---|
+| Managed current | No rewrite and no warning. |
+| Managed stale + `auto` (default) | Refresh from the current catalog and update the lock. |
+| Managed stale + `confirm` or `never-force` | Preserve and warn; refresh explicitly when ready. |
+| User-modified or untracked custom | Preserve and warn; never force-overwrite. |
+
+To intentionally replace a customized template, delete that target and sync:
+
+```bash
+rm ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md
+ai-specs sync
+```
+
+Runtime hook scripts follow gate provenance instead of template policy. An explicit
+refresh (`ai-specs sync --refresh-gates`, or `rm <hook> && ai-specs sync`) replaces a
+customized hook only after its exact pre-refresh bytes are saved to a cache-only backup.
+
+## Configuration
+
+Add configuration under `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.toml`:
+
+| Field | Required | Default | Description |
+|---|---|---|---|
+| `provider` | No | `trello` | `trello`, `linear` or `jinna`. Selects the adapter and the MCP preset. |
+| `board_id` | When `provider = "trello"` | — | Trello board ID: 24 hex characters. |
+| `team_key` | When `provider = "linear"` | — | Linear team key, uppercase (for example `ROB`). |
+| `project` | No | `""` | OpenProject project for `provider = "jinna"`. |
+| `default_list` | No | `In Progress` | Trello: list where new cards land. |
+| `epic_list` | No | `Epic` | Trello: list for epic-type cards. |
+| `review_list` | No | `Review` | Trello: list for the review lifecycle event. |
+| `done_list` | No | `Done` | Trello: list for the merge lifecycle event. |
+| `published_list` | No | — | Trello: optional list meaning released; leave unset when absent. |
+| `gate_mode` | No | `warn` | **Deprecated compatibility only.** The tracker is advisory and never blocks. Consulted only when `ledger_mode` is unset. |
+| `ledger_mode` | No | `ask` | **Canonical** Tracker mode: `always` / `ask` / `off` / `warn` (deprecated). Tracker checkpoints never block. |
+| `reconcile` | No | — | Remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). It is trello-shaped; linear and jinna report `unconfigured` until a mapping ships. |
+
+### Example
+
+```toml
+[recipes.tracker-flow]
+enabled = true
+version = "2.0.0"
+
+[recipes.tracker-flow.config]
+provider = "linear"
+team_key = "ROB"
+```
+
+The `provider` key is validated against `trello | linear | jinna`. A `required_when`
+field such as `board_id` or `team_key` is enforced by `ai-specs sync` and by the
+merge-config check.
+
+## Tracker-domain adapter
+
+This recipe is a **Tracker-domain adapter**: it provides the `tracker` capability and
+extends the one autonomous Go ledger by *mapping*, never by grading. The mapping is
+declarative data in `[config.reconcile]`; it is trello-shaped today, and `linear` and
+`jinna` report `unconfigured` until they declare their own mapping. The Go core reads
+only the project manifest and hardcodes no provider field, list or property name.
+
+Adapter mapping and Tracker-domain policy are separate surfaces. `ledger_mode` /
+`gate_mode` decide *when* the ledger speaks and live in `[config.tracker-flow]`;
+`[config.reconcile]` only declares *what* the recipe maps. The mapping surface rejects
+a policy key, and an unbound mapping is an explicit `unconfigured`, never a default.
+
+## Write surface
+
+Items are opened, linked, closed, and exempted only by explicit writes. `bind` combines open
+and link, and it is the generic binding command for SDD, ODD, and no-flow work alike:
+
+```bash
+ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
+  --project-root <root> \
+  --write '{"kind":"bind","item_id":"<item-id>","url":"<url>","native_type":"<item-kind>","state":"in-progress","provider":{}}'
+```
+
+Provider recipes only map native state through `[config.reconcile]`: provider recipes do not enable, configure, or implement the ledger, and they never grade. The bound provider's adapter
+supplies `native_type` and the `provider` snapshot.
+
+## Card-per-change contract
+
+The change-to-item link is the ledger row that `ai-specs changes tracker --link` records:
+
+```bash
+ai-specs changes tracker --root "$PWD" --link <item-id> --url <url>
+```
+
+A `## Tracker` section in `proposal.md` (fallback `tasks.md`) is optional. It is a
+human-facing restatement of the recorded link and is never a required step. The ledger is
+the only authority. The `tracker-card-gate` hook reports the Go verdict (advisory, never
+blocking), and `doctor` renders its finding. The only documented exemption is the recorded
+decline (`--skip`). The legacy `openspec/changes/<slug>/tracker.none` file is read only in
+openspec mode.
+
+## Gate modes
+
+The ledger is the only grader. Its checkpoints (`work-start`, `apply-start`, `pr-review`,
+`pre-merge`, `archive-close`) are provider-neutral and reach the same verified Go predicate.
+
+**Every Tracker verdict is advisory.** A `block`, `ask` or `needs-item` verdict is reported
+on stderr and exits `0`. It never blocks a source change or a lifecycle boundary. Only the
+Plan Build `work-start` checkpoint keeps its own blocking authorization.
+
+| Mode | Behavior |
+|------|----------|
+| `off` | Tracker checkpoints skip (doctor still reports the witness). |
+| `ask` (default) | Prompt at each checkpoint; an explicit opt-out is lifecycle-scoped. |
+| `warn` (deprecated) | stderr verdict, never blocks. |
+| `always` | Strictest verdict; the Plan Build `work-start` checkpoint may still block on it. |
+
+The lifecycle host is `ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>`.
+**Tracker item closure is not a host checkpoint.** `--checkpoint archive-close` is a usage error: `ai-specs worktree-cleanup` records tracker item closure
+after the merge.
+
+## Residual platform gaps
+
+- **Cursor**: no pre-file-write hook; the file-write matcher is skipped and the shell id
+  registers as `beforeShellExecution`.
+- **OpenCode**: primary-agent pre-tool-use only, not subagent or MCP tool calls.
+- **pi / omp**: this-process only; child processes are not covered.
+- **MCP interception**: not implemented. Do not claim the gate prevents provider MCP misuse;
+  the brief and the skill's anti-bypass rules cover that surface.
+
+## Live evals (manual / nightly)
+
+```bash
+EVALS_LIVE=1 ./tests/evals/run-live-trello.sh
+```
+
+Not wired into `./tests/validate.sh`. See `tests/evals/scenarios/tracker-flow/`.
+
+## Ceremony vocabulary note
+
+Ceremony and depth classification live in `plan-build-flow`, in `openspec` mode only.
+`odd` mode has no tier.

@@ -39,7 +39,7 @@ redaction. The interactive `ai-specs configure-recipes` wizard remains
 unchanged, and `ai-specs recipe init` remains read-only and does not sync.
 
 The broader evidence MVP covers `worktree-flow` topology grounding without an
-`init.md`, `trello-mcp-workflow` MCP/secrets/init guidance, and
+`init.md`, `tracker-flow` MCP/secrets/init guidance, and
 `plan-build-flow` plain config. Runtime evidence lives in the existing
 `tests/evals/` system as an additive client; deterministic helper tests remain
 the merge gate. An optional Orca/OMP orchestration skill may invoke the
@@ -71,7 +71,7 @@ never touches the foundational layer.
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
 | [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account` |
-| [`trello-mcp-workflow`](#trello-mcp-workflow) | Specific | Trello board integration (tracker) + card-per-change gate | `tracker` (+ 4 trello-* capabilities) | `trello` | **`board_id` (required)**, `default_list`, `epic_list`, `gate_mode` |
+| [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear or jinna/OpenProject via `provider`) + item-per-change gate | `tracker` | `trello`, `linear` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `default_list`, `epic_list`, `gate_mode` |
 | [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in a vault MCP | `canonical-store` | `vault-canonical` | `vault_scope`, `decisions_folder`, `sessions_folder` |
 
 ---
@@ -88,7 +88,7 @@ installer on an interactive TTY.
 | Recipe | Binary | Purpose | Required |
 |--------|--------|---------|----------|
 | `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab), `bb` (bitbucket) | PR/MR create/merge; only the selected provider's CLI is checked | yes |
-| `trello-mcp-workflow` | `npx` | Trello MCP server runtime | yes |
+| `tracker-flow` | `npx` | Trello MCP server runtime (`provider = trello`) or Linear remote MCP through `mcp-remote` (`provider = linear`); jinna uses the `jinna` binary of `jinna-mcp-recipe` | yes (per provider) |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
 | `tdd-flow` | — | Test command is config-driven | — |
@@ -321,6 +321,7 @@ binary `jinna`, offers an explicit verified GitHub Release installation when it
 is absent, and materializes the local `jinna mcp` server.
 
 - **Provides:** skill `jinna-mcp-recipe`, local MCP preset `jinna`.
+- **Backs `tracker-flow`:** with `tracker-flow` `provider = "jinna"`, OpenProject work packages are tracked through this `jinna` MCP server. Enable this recipe separately: tracker-flow ships no jinna MCP. This recipe stays standalone and is not migrated.
 - **Dependency:** provider binary `jinna` from
   [`parada1104/jinna-provider`](https://github.com/parada1104/jinna-provider/releases).
   Existing compatible PATH installations are reused; the interactive dependency
@@ -612,50 +613,70 @@ Migration: sync rewrites an existing `[recipes.git-pr-flow]`,
 `[recipes.vcs-flow]` with `provider` set to the old host, keeping `base_branch`
 and `expected_owner`.
 
-## trello-mcp-workflow
+## tracker-flow
 
-**Concrete Trello provider for the `tracker` capability.** Board-scoped
-integration: card linking, state sync, and progress comments, plus card
-templates (feature, bug, spike, epic, handoff, decision). Enforces board
-isolation — forbids cross-board tools and requires card validation against the
-configured board. Ships an MCP preset for `@delorenj/mcp-server-trello` (needs
-`TRELLO_API_KEY` / `TRELLO_TOKEN` in the environment), a read-only
-`ai-specs recipe init` brief to confirm setup before sync, and a phased
-`tracker-card-gate` (`ledger_mode` = `always|ask|off`, default `ask`; the legacy
-`gate_mode` is deprecated) that reports a missing recorded card link before
-production/PR work: the link is the ledger row `ai-specs changes tracker --link`
-records, never a markdown section.
+**Provider-neutral tracker integration for the `tracker` capability.** One recipe
+serves three providers through `provider`: `trello` (default, a Trello card),
+`linear` (a Linear issue through the official Linear remote MCP, OAuth) and `jinna`
+(an OpenProject work package through the `jinna` MCP of the separately enabled
+`jinna-mcp-recipe`). The workflow, the tags and the tracker ledger are the same for
+every provider: session bootstrap, item linking, state sync, progress comments and
+ledger checkpoints. Only the adapter changes. Replaces `trello-mcp-workflow`; `ai-specs
+sync` migrates an existing manifest.
 
-- **Provides:** skill `trello-mcp-workflow`, command `/trello-workflow`, 6 card
-  templates, an MCP preset, dual runtime hooks (`tracker-card-gate` +
-  `tracker-card-gate-shell`, both served by `ai-specs tracker-card-gate`); capability `tracker` (+ `trello-session-bootstrap`,
-  `trello-card-linking`, `trello-state-sync`, `trello-progress-comment`).
+- **S5 — no migration between providers.** tracker-flow never migrates or copies
+  existing Trello boards or cards to Linear, to OpenProject, or to any other provider.
+  Switching `provider` starts fresh in the new tracker.
+- **Provides:** skill `tracker-flow` (shared workflow plus `adapters/{trello,linear,jinna}.md`),
+  command `tracker-workflow`, 6 item templates (`card-*.md`), dual runtime hooks
+  (`tracker-card-gate` + `tracker-card-gate-shell`, both served by
+  `ai-specs tracker-card-gate`), capability `tracker`, and an MCP preset for `trello`
+  and for `linear` (the `jinna` provider ships no preset).
 - **Config:**
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
-  | `board_id` | string | **yes** | — | Trello board ID. Validated against `^[0-9a-fA-F]{24}$`. |
-  | `default_list` | string | no | `In Progress` | List where new cards are created. |
-  | `epic_list` | string | no | `Epic` | List where epic-type cards are placed. |
-  | `gate_mode` | string | no | `warn` | Tracker card gate: `off` / `warn` / `always`. |
+  | `provider` | string | no | `trello` | `trello`, `linear` or `jinna`. |
+  | `board_id` | string | when `provider = trello` | — | Trello board ID, 24 hex characters. |
+  | `team_key` | string | when `provider = linear` | — | Linear team key, uppercase (for example `ROB`). |
+  | `project` | string | no | `""` | OpenProject project for `provider = jinna`. |
+  | `default_list` | string | no | `In Progress` | Trello: list where new cards are created. |
+  | `epic_list` | string | no | `Epic` | Trello: list where epic-type cards are placed. |
+  | `review_list` | string | no | `Review` | Trello: list for the review lifecycle event. |
+  | `done_list` | string | no | `Done` | Trello: list for the merge lifecycle event. |
+  | `published_list` | string | no | — | Trello: optional list meaning released. |
+  | `gate_mode` | string | no | `warn` | Deprecated: consulted only when `ledger_mode` is unset. |
+  | `ledger_mode` | string | no | `ask` | Canonical tracker mode, `always|ask|off|warn`. Checkpoints never block. |
 
-- **Board isolation** (declared in `recipe.toml`, not overridden per project):
-  `forbidden_tools` = `trello_get_my_cards`, `trello_list_boards`;
-  `restricted_tools` = `trello_set_active_board`;
-  `card_validation_required` = `true` (cards must belong to the configured
-  `board_id`).
-
-- **Setup:** `ai-specs recipe add trello-mcp-workflow` then
-  `ai-specs recipe init trello-mcp-workflow` (read-only brief), then set
-  `board_id` and run `ai-specs sync`.
-- **Full README:** [`catalog/recipes/trello-mcp-workflow/README.md`](../catalog/recipes/trello-mcp-workflow/README.md)
+- **`required_when`.** `board_id` is required when `provider = trello`, and
+  `team_key` when `provider = linear`. The rule is enforced by `ai-specs sync` and by
+  the merge-config check.
+- **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =
+  `trello_get_my_cards`, `trello_list_boards`; `restricted_tools` = `trello_set_active_board`
+  (board guard only); `card_validation_required` = `true` (cards must belong to the
+  configured `board_id`). See `adapters/trello.md`.
+- **Reconcile.** The `[config.reconcile]` mapping is trello-shaped. `linear` and `jinna`
+  report `unconfigured` until a mapping ships.
+- **Setup:** `ai-specs recipe add tracker-flow` then
+  `ai-specs recipe init tracker-flow` (read-only brief), then set `provider` and its
+  key, and run `ai-specs sync`.
+- **Full README:** [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md)
 
 ```toml
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
-version = "1.4.0"
+version = "2.0.0"
 
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = "linear"
+team_key = "ROB"
+```
+
+A Trello project keeps its existing keys and sets `provider = "trello"`:
+
+```toml
+[recipes.tracker-flow.config]
+provider = "trello"
 board_id = "69ec097f13e2d38ecd89a557"
 gate_mode = "warn"
 ```
