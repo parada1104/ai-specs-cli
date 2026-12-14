@@ -31,16 +31,59 @@ import (
 // recipePreset is one [[provides.mcp]] entry: its id and its config mapping
 // (every key except "id") in TOML declaration order.
 type recipePreset struct {
-	id     string
-	config *mcpObj
+	id         string
+	config     *mcpObj
+	whenConfig map[string]string
 }
 
 // recipeMCP is the slice of a recipe this authority needs: the recipe name for
-// warnings, its cli_deps, and its ordered mcp presets.
+// warnings, its cli_deps, its ordered mcp presets, and the validated schema the
+// presets' when_config is evaluated against.
 type recipeMCP struct {
 	name    string
 	cliDeps []*schema.CliDep
 	presets []recipePreset
+	schema  *schema.Recipe
+}
+
+// recipeConfigFor reads a manifest recipe entry's [config] table as the
+// effective-config overlay schema.Recipe.WhenConfigHolds takes. A missing
+// manifest, recipe or config table yields nil, so every field takes its default.
+func recipeConfigFor(manifest *toml.Table, rid string) map[string]any {
+	if manifest == nil {
+		return nil
+	}
+	recipes, ok := manifest.Table("recipes")
+	if !ok || recipes == nil {
+		return nil
+	}
+	entry, ok := recipes.Table(rid)
+	if !ok || entry == nil {
+		return nil
+	}
+	cfg, ok := entry.Table("config")
+	if !ok || cfg == nil {
+		return nil
+	}
+	values := map[string]any{}
+	for _, key := range cfg.Keys() {
+		if v, ok := cfg.Get(key); ok {
+			values[key] = v
+		}
+	}
+	return values
+}
+
+// presetsInForce returns the recipe's presets whose when_config holds over the
+// effective config, in declaration order.
+func (r *recipeMCP) presetsInForce(values map[string]any) []recipePreset {
+	out := make([]recipePreset, 0, len(r.presets))
+	for _, preset := range r.presets {
+		if r.schema.WhenConfigHolds(preset.whenConfig, values) {
+			out = append(out, preset)
+		}
+	}
+	return out
 }
 
 // mcpObjDelete removes k from the ordered object, matching dict.pop(k, None):
@@ -81,7 +124,7 @@ func readRecipeMCP(catalogDir, rid string) (*recipeMCP, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &recipeMCP{name: recipe.Name, cliDeps: recipe.CliDeps, presets: presets}, nil
+	return &recipeMCP{name: recipe.Name, cliDeps: recipe.CliDeps, presets: presets, schema: recipe}, nil
 }
 
 // recipeMCPPresets re-reads recipe.toml to recover the [[provides.mcp]] config
@@ -111,15 +154,23 @@ func recipeMCPPresets(path string) ([]recipePreset, error) {
 			continue
 		}
 		id, _ := tbl.String("id")
+		whenConfig := map[string]string{}
+		if when, ok := tbl.Table("when_config"); ok && when != nil {
+			for _, key := range when.Keys() {
+				if s, ok := when.String(key); ok {
+					whenConfig[key] = s
+				}
+			}
+		}
 		config := newMCPObj()
 		for _, k := range tbl.Keys() {
-			if k == "id" {
+			if k == "id" || k == "when_config" {
 				continue
 			}
 			v, _ := tbl.Get(k)
 			config.set(k, mcpToOrdered(v))
 		}
-		out = append(out, recipePreset{id: id, config: config})
+		out = append(out, recipePreset{id: id, config: config, whenConfig: whenConfig})
 	}
 	return out, nil
 }
@@ -129,6 +180,13 @@ func recipeMCPPresets(path string) ([]recipePreset, error) {
 // caller serializes it. aiSpecsHome is nil exactly when the caller passes no
 // ai-specs home (Python's None), which skips provider-marker resolution.
 func BuildRecipeMCP(catalogDir string, recipeIDs []string, manifestMCP *mcpObj, aiSpecsHome *string, stderr io.Writer) (*mcpObj, error) {
+	return BuildRecipeMCPFor(catalogDir, recipeIDs, nil, manifestMCP, aiSpecsHome, stderr)
+}
+
+// BuildRecipeMCPFor is BuildRecipeMCP for a project: manifest is the parsed
+// ai-specs.toml whose [recipes.<id>.config] tables decide which presets are in
+// force (each preset's when_config). A nil manifest uses every field default.
+func BuildRecipeMCPFor(catalogDir string, recipeIDs []string, manifest *toml.Table, manifestMCP *mcpObj, aiSpecsHome *string, stderr io.Writer) (*mcpObj, error) {
 	merged := newMCPObj()
 	if manifestMCP != nil {
 		for _, sid := range manifestMCP.keys {
@@ -144,7 +202,7 @@ func BuildRecipeMCP(catalogDir string, recipeIDs []string, manifestMCP *mcpObj, 
 		if err != nil {
 			return nil, err
 		}
-		for _, preset := range recipe.presets {
+		for _, preset := range recipe.presetsInForce(recipeConfigFor(manifest, rid)) {
 			existing, present := merged.get(preset.id)
 			if !present {
 				// A CLI-served preset (T4/S5) renders as the verb, keeping its env
@@ -176,7 +234,7 @@ func BuildRecipeMCP(catalogDir string, recipeIDs []string, manifestMCP *mcpObj, 
 		}
 	}
 	if aiSpecsHome != nil {
-		resolveProviderMarkers(merged, catalogDir, recipeIDs, *aiSpecsHome, stderr)
+		resolveProviderMarkers(merged, catalogDir, recipeIDs, manifest, *aiSpecsHome, stderr)
 	}
 	return merged, nil
 }
@@ -205,7 +263,7 @@ func mcpManifestKeySet(key string, val any) bool {
 // raises: a recipe that cannot be read, a missing jinna declaration, and an
 // unresolved or failed provider resolution each warn and skip or drop the
 // server.
-func resolveProviderMarkers(merged *mcpObj, catalogDir string, recipeIDs []string, aiSpecsHome string, stderr io.Writer) {
+func resolveProviderMarkers(merged *mcpObj, catalogDir string, recipeIDs []string, manifest *toml.Table, aiSpecsHome string, stderr io.Writer) {
 	home := aiSpecsHome
 	for _, rid := range recipeIDs {
 		recipe, err := readRecipeMCP(catalogDir, rid)
@@ -217,7 +275,7 @@ func resolveProviderMarkers(merged *mcpObj, catalogDir string, recipeIDs []strin
 		for _, dep := range recipe.cliDeps {
 			dependencies[dep.Binary] = dep
 		}
-		for _, preset := range recipe.presets {
+		for _, preset := range recipe.presetsInForce(recipeConfigFor(manifest, rid)) {
 			config, present := merged.get(preset.id)
 			if !present {
 				continue

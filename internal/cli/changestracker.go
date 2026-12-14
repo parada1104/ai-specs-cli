@@ -347,7 +347,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 			"kind":        ledger.WriteBind,
 			"item_id":     request.link,
 			"url":         request.url,
-			"native_type": trackerGateItemNoun(provider),
+			"native_type": trackerItemNoun(root, provider),
 		}
 	case request.skip:
 		action = "skip"

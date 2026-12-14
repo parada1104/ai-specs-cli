@@ -39,7 +39,7 @@ const worktreeGateHookVerb = "worktree-gate"
 
 // cliServedHookCommand is the shell command that serves this hook, or "" when
 // the hook keeps its materialized script. Every hook is CLI-served once its
-// phase has landed: worktree-flow's worktree-gate (F1), trello-mcp-workflow's
+// phase has landed: worktree-flow's worktree-gate (F1), tracker-flow's
 // tracker-card-gate (F2) and plan-build-flow's plan-build-gate (F3).
 func cliServedHookCommand(recipeID string, hook *schema.RuntimeHook) string {
 	verb := ""
@@ -49,7 +49,7 @@ func cliServedHookCommand(recipeID string, hook *schema.RuntimeHook) string {
 		// The id is shell-quoted: it is recipe data, so an id with spaces or shell
 		// metacharacters must reach the CLI as one argument instead of as source.
 		verb = worktreeGateHookVerb + " --hook " + shellQuote(hook.ID)
-	case recipeID == "trello-mcp-workflow" && script == trackerCardGateScript:
+	case recipeID == "tracker-flow" && script == trackerCardGateScript:
 		// Both hook matchers (path writes and shell) are one verb: the event on
 		// stdin decides the checkpoint.
 		verb = "tracker-card-gate"
@@ -101,7 +101,7 @@ func shellQuote(value string) string {
 // publishing an empty one.
 func recipeContributesRuntimeSnapshot(recipeID string) bool {
 	switch recipeID {
-	case "worktree-flow", "trello-mcp-workflow":
+	case "worktree-flow", "tracker-flow":
 		return true
 	}
 	return false

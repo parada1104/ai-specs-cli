@@ -3,7 +3,8 @@ package tracker
 import "strings"
 
 // classifySegments mirrors segments() from the python classifier embedded in
-// catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh.
+// the retired catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh
+// (now served by the tracker-flow recipe).
 //
 // Input is decoded to runes, so invalid UTF-8 bytes arrive as U+FFFD and are
 // treated as ordinary characters; that matches every decision python makes here.

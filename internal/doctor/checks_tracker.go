@@ -20,7 +20,7 @@ import (
 )
 
 // legacyTrackerRecipeID mirrors ledger_bridge.LEGACY_RECIPE_ID.
-const legacyTrackerRecipeID = "trello-mcp-workflow"
+const legacyTrackerRecipeID = "tracker-flow"
 
 // trackerCommonDir mirrors doctor._tracker_common_dir (and
 // ledger_bridge._git_common_dir): the owning repo's Git common dir, or "" when

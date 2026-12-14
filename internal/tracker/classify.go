@@ -1,7 +1,8 @@
 package tracker
 
 // Event half of the python classifier embedded in
-// catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh: it turns one
+// the retired catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh
+// (now served by the tracker-flow recipe): it turns one
 // hook event (the JSON the hook gets on stdin) into the path/shell protocol the
 // bash hook reads. Port of the reference's module-level main plus
 // command_word/nonflag_args/detect_shell_actions; classifySegments supplies the

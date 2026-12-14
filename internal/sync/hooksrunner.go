@@ -70,12 +70,16 @@ func RunRecipeHooks(req HooksRequest, stdout, stderr io.Writer) error {
 				return err
 			}
 		case "bootstrap-board":
+			// The board marker is a Trello-only artifact: other providers have no board.
+			if !hooksProviderIsTrello(req.MergedConfig) {
+				continue
+			}
 			if err := hooksBootstrapBoard(recipe, req.MergedConfig, req.ProjectRoot, req.CLIHome); err != nil {
 				return err
 			}
 		case "check-playwright-env":
 			runPlaywrightEnvCheck(recipe.Name, req.ProjectRoot, req.MergedConfig, stderr)
-		case "link-trello-card", "sync-card-state", "comment-verification":
+		case "link-tracker-item", "sync-item-state", "comment-verification":
 			fmt.Fprintf(stdout, "  \u2139 recipe '%s': hook '%s' deferred to agent runtime\n", recipe.Name, hook.Action)
 		default:
 			fmt.Fprintf(stderr, "  ! recipe '%s': unknown hook action '%s' (skipped)\n", recipe.Name, hook.Action)
@@ -115,7 +119,7 @@ func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[strin
 		if !isField {
 			continue
 		}
-		if field.Required {
+		if recipe.FieldRequiredFor(key, merged) {
 			if _, ok := merged[key]; !ok {
 				return fmt.Errorf(
 					"recipe '%s': hook 'validate-config' failed: missing required config field '%s'",
@@ -194,6 +198,13 @@ func hooksBootstrapBoard(recipe *schema.Recipe, merged map[string]any, projectRo
 		"default_list=" + hooksFString(merged, "default_list", "In Progress") + "\n" +
 		"epic_list=" + hooksFString(merged, "epic_list", "Epic") + "\n"
 	return os.WriteFile(filepath.Join(markerDir, "bootstrap-ready"), []byte(content), 0o644)
+}
+
+// hooksProviderIsTrello reports whether the bootstrap-board marker applies: an
+// unset provider means trello (the recipe default), so only linear and jinna skip it.
+func hooksProviderIsTrello(merged map[string]any) bool {
+	v, ok := merged["provider"]
+	return !ok || hooksPyStr(v) == "trello"
 }
 
 // hooksFString mirrors an f-string interpolation of `merged.get(key, default)`:

@@ -54,7 +54,10 @@ func mergeCatalogDefaultsIntoResolved(doc *mcpObj, enabled []string, catalogDir 
 // attachBriefFragmentsToResolved is attach_brief_fragments_to_resolved
 // (lib/_internal/recipe-materialize.py:224): every enabled recipe gets its
 // catalog [provides.brief] fragments attached, `{}` when it declares none. A
-// recipe whose recipe.toml does not load is skipped silently.
+// recipe whose recipe.toml does not load is skipped silently. The mcp_descriptions
+// are filtered by the recipe's MCP presets over the effective config here, because
+// this is the one place the catalog recipe and the effective config meet; the brief
+// renderer reads only this document.
 func attachBriefFragmentsToResolved(doc *mcpObj, enabled []string, catalogDir string) {
 	recipes := resolvedRecipesDoc(doc)
 	for _, rid := range enabled {
@@ -62,8 +65,52 @@ func attachBriefFragmentsToResolved(doc *mcpObj, enabled []string, catalogDir st
 		if recipe == nil {
 			continue
 		}
-		resolvedRecipeEntry(recipes, rid).set("brief_fragments", resolvedFragmentsJSON(recipe.BriefFragments))
+		entry := resolvedRecipeEntry(recipes, rid)
+		bf := recipe.BriefFragments
+		if bf != nil {
+			filtered := *bf
+			filtered.McpDescriptions = mcpDescriptionsInForce(recipe, effectiveConfigValues(entry), bf.McpDescriptions)
+			bf = &filtered
+		}
+		entry.set("brief_fragments", resolvedFragmentsJSON(bf))
 	}
+}
+
+// effectiveConfigValues reads a resolved recipe entry as the effective-config overlay
+// schema.Recipe.WhenConfigHolds takes: the entry's flat config keys, with catalog
+// defaults already merged in.
+func effectiveConfigValues(entry *mcpObj) map[string]any {
+	values := map[string]any{}
+	for _, key := range entry.keys {
+		values[key] = entry.vals[key]
+	}
+	return values
+}
+
+// mcpDescriptionsInForce drops an mcp_descriptions fragment whose key names one of the
+// recipe's [[provides.mcp]] presets when no preset with that id is in force for the
+// effective config: the same when_config rule the MCP filter applies. A key that names
+// no preset of the recipe is kept.
+func mcpDescriptionsInForce(recipe *schema.Recipe, values map[string]any, frags []schema.BriefFragment) []schema.BriefFragment {
+	if frags == nil {
+		return nil
+	}
+	declared := map[string]bool{}
+	for _, preset := range recipe.MCP {
+		declared[preset.ID] = true
+	}
+	inForce := map[string]bool{}
+	for _, preset := range recipe.McpPresetsFor(values) {
+		inForce[preset.ID] = true
+	}
+	out := make([]schema.BriefFragment, 0, len(frags))
+	for _, frag := range frags {
+		if key, ok := frag.Key.(string); ok && declared[key] && !inForce[key] {
+			continue
+		}
+		out = append(out, frag)
+	}
+	return out
 }
 
 // resolvedRecipesDoc is Python's `resolved.setdefault("recipes", {})`: the

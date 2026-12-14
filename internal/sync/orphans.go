@@ -382,8 +382,10 @@ func applyRecipeArtifactPrune(root, home, lockPath string, doomed, stale []strin
 // their materialized path (cli-served-recipes: F1 worktree-gate, F2
 // tracker-card-gate, F3 plan-build-gate).
 var retiredGateLaunchers = map[string]string{
-	shared.HookScriptRelPath("worktree-flow", worktreeGateLauncherScript):  "worktree-gate launcher",
+	shared.HookScriptRelPath("worktree-flow", worktreeGateLauncherScript): "worktree-gate launcher",
+	// The retired trello-mcp-workflow launcher stays recognised so an old materialized copy is still reported.
 	shared.HookScriptRelPath("trello-mcp-workflow", trackerCardGateScript): "tracker-card-gate launcher",
+	shared.HookScriptRelPath("tracker-flow", trackerCardGateScript):        "tracker-card-gate launcher",
 	shared.HookScriptRelPath("plan-build-flow", planBuildGateScript):       "plan-build-gate launcher",
 }
 
