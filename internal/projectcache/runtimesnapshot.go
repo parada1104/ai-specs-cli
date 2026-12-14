@@ -84,33 +84,83 @@ func WriteRuntimeSnapshot(projectRoot, cliHome string, snap RuntimeSnapshot) (st
 }
 
 // renderRuntimeSnapshot emits the TOML document in declaration order. Values
-// are TOML strings, so the serializer owns the quoting.
+// are TOML strings, so the serializer owns the quoting. A snapshot with no
+// worktree-flow policy (its recipe is disabled) writes no worktree table, so the
+// worktree verbs never read zeroed values as a policy.
 func renderRuntimeSnapshot(snap RuntimeSnapshot) string {
 	var sb strings.Builder
 	sb.WriteString("# ai-specs runtime snapshot — written by `ai-specs sync`; do not edit.\n")
 	sb.WriteString("# The CLI verbs read this file instead of ai-specs.toml.\n\n")
-	sb.WriteString("[" + runtimeSnapshotTable + "]\n")
-	for _, field := range []struct{ key, value string }{
-		{"gate_mode", snap.GateMode},
-		{"gate_scope", snap.GateScope},
-		{"repo_topology", snap.RepoTopology},
-		{"protected", snap.Protected},
-		{"worktrees_dir", snap.WorktreesDir},
-		{"integration_branch", snap.IntegrationBranch},
-	} {
-		quoted, err := toml.TOMLValue(field.value)
-		if err != nil {
-			quoted = `""`
+	if snap.hasWorktreePolicy() {
+		sb.WriteString("[" + runtimeSnapshotTable + "]\n")
+		for _, field := range []struct{ key, value string }{
+			{"gate_mode", snap.GateMode},
+			{"gate_scope", snap.GateScope},
+			{"repo_topology", snap.RepoTopology},
+			{"protected", snap.Protected},
+			{"worktrees_dir", snap.WorktreesDir},
+			{"integration_branch", snap.IntegrationBranch},
+		} {
+			quoted, err := toml.TOMLValue(field.value)
+			if err != nil {
+				quoted = `""`
+			}
+			sb.WriteString(field.key + " = " + quoted + "\n")
 		}
-		sb.WriteString(field.key + " = " + quoted + "\n")
+		sb.WriteString("\n")
 	}
-	sb.WriteString("\n[" + runtimeSnapshotTrackerTable + "]\n")
+	sb.WriteString("[" + runtimeSnapshotTrackerTable + "]\n")
 	quoted, err := toml.TOMLValue(snap.TrackerGateMode)
 	if err != nil {
 		quoted = `""`
 	}
 	sb.WriteString("gate_mode = " + quoted + "\n")
 	return sb.String()
+}
+
+// hasWorktreePolicy reports whether any worktree-flow field is set. sync leaves
+// them all empty when worktree-flow is not enabled.
+func (snap RuntimeSnapshot) hasWorktreePolicy() bool {
+	return snap.GateMode != "" || snap.GateScope != "" || snap.RepoTopology != "" ||
+		snap.Protected != "" || snap.WorktreesDir != "" || snap.IntegrationBranch != ""
+}
+
+// RemoveRuntimeSnapshot deletes the snapshot once no recipe contributes to it
+// (ROB-5 S4). A missing snapshot is a no-op. A symlinked one is refused, so the
+// removal never reaches outside the CLI home.
+func RemoveRuntimeSnapshot(projectRoot, cliHome string) error {
+	path := RuntimeSnapshotPath(projectRoot, cliHome)
+	if err := ContainWrite(AISpecsHome(cliHome), path, true, true, false); err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// ReadTrackerGateMode reads only the tracker hint, so it survives a snapshot
+// with no worktree table (worktree-flow disabled, the tracker recipe enabled).
+// found is false when the snapshot is absent or unparseable; a snapshot without
+// the tracker table is found with an empty hint.
+func ReadTrackerGateMode(projectRoot, cliHome string) (string, bool) {
+	data, err := os.ReadFile(RuntimeSnapshotPath(projectRoot, cliHome))
+	if err != nil {
+		return "", false
+	}
+	root, err := toml.Parse(data)
+	if err != nil {
+		return "", false
+	}
+	if trackerVal, ok := root.Get(runtimeSnapshotTrackerTable); ok {
+		if trackerTable, ok := trackerVal.(*toml.Table); ok {
+			if value, ok := trackerTable.Get("gate_mode"); ok {
+				mode, _ := value.(string)
+				return mode, true
+			}
+		}
+	}
+	return "", true
 }
 
 // ReadRuntimeSnapshot loads the snapshot. found is false when the project has

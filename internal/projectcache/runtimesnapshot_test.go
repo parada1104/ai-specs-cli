@@ -101,3 +101,64 @@ func TestRuntimeSnapshotRefusesSymlinkedDestination(t *testing.T) {
 		t.Fatalf("outside file changed: %q err=%v", data, err)
 	}
 }
+
+// ROB-5 T4/S4: a snapshot that carries only the tracker hint (worktree-flow
+// disabled, trello-mcp-workflow enabled) writes no [worktree_gate] table, so the
+// worktree verbs read no policy from it.
+func TestRuntimeSnapshotTrackerOnlyOmitsWorktreeTable(t *testing.T) {
+	project := t.TempDir()
+	home := t.TempDir()
+	if _, err := WriteRuntimeSnapshot(project, home, RuntimeSnapshot{TrackerGateMode: "warn"}); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	data, err := os.ReadFile(RuntimeSnapshotPath(project, home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "[worktree_gate]") {
+		t.Fatalf("tracker-only snapshot writes a worktree table:\n%s", data)
+	}
+	if !strings.Contains(string(data), "[tracker_gate]") {
+		t.Fatalf("tracker-only snapshot lost the tracker table:\n%s", data)
+	}
+	if _, found, err := ReadRuntimeSnapshot(project, home); found || err != nil {
+		t.Fatalf("tracker-only snapshot must not read as a worktree snapshot: found=%v err=%v", found, err)
+	}
+}
+
+// ROB-5 T4/S4: RemoveRuntimeSnapshot deletes the snapshot, is a no-op when it is
+// already absent, and refuses a redirected snapshot without touching the target.
+func TestRemoveRuntimeSnapshot(t *testing.T) {
+	project := t.TempDir()
+	home := t.TempDir()
+	if _, err := WriteRuntimeSnapshot(project, home, RuntimeSnapshot{GateMode: "ask"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveRuntimeSnapshot(project, home); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if _, err := os.Lstat(RuntimeSnapshotPath(project, home)); !os.IsNotExist(err) {
+		t.Fatalf("snapshot survived removal: %v", err)
+	}
+	if err := RemoveRuntimeSnapshot(project, home); err != nil {
+		t.Fatalf("removing an absent snapshot must be a no-op: %v", err)
+	}
+
+	outside := filepath.Join(t.TempDir(), "outside.toml")
+	if err := os.WriteFile(outside, []byte("keep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := RuntimeSnapshotPath(project, home)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveRuntimeSnapshot(project, home); err == nil {
+		t.Fatal("removing a symlinked snapshot must refuse")
+	}
+	if data, err := os.ReadFile(outside); err != nil || string(data) != "keep\n" {
+		t.Fatalf("outside file changed: %q err=%v", data, err)
+	}
+}

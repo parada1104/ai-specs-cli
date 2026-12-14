@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -549,6 +550,21 @@ func (r *runner) run(opts options) int {
 	if pendingSnapshot.Found && !publishedSnapshot {
 		if _, err := projectcache.WriteRuntimeSnapshot(root, r.home, pendingSnapshot.Snapshot); err != nil {
 			fmt.Fprintf(r.stderr, "ERROR: cannot write the runtime snapshot: %v\n", err)
+			return 1
+		}
+	}
+
+	// S4: a disabled worktree-flow leaves no git hook or snapshot behind. This
+	// runs only once the whole run succeeded, so a failed run keeps the gate armed.
+	if !slices.Contains(materialized.EnabledRecipeIDs, worktreeFlowRecipeID) {
+		if err := retireWorktreeFlowGitHooks(root, r.stdout); err != nil {
+			fmt.Fprintf(r.stderr, "ERROR: cannot retire worktree-flow git hooks: %v\n", err)
+			return 1
+		}
+	}
+	if !pendingSnapshot.Found {
+		if err := projectcache.RemoveRuntimeSnapshot(root, r.home); err != nil {
+			fmt.Fprintf(r.stderr, "ERROR: cannot remove the runtime snapshot: %v\n", err)
 			return 1
 		}
 	}
