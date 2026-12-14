@@ -109,3 +109,29 @@ func TestSyncWarnsAndSucceedsOnUncuttableRetiredRecipe(t *testing.T) {
 		t.Fatalf("manifest changed:\n%s", got)
 	}
 }
+
+// ROB-7 R2 (Checo on PR #794): when the prune inputs are invalid the prune plan
+// is skipped, so the retired-recipe drop must be skipped too and sync must not
+// touch the manifest before materialization fails.
+func TestSyncKeepsARetiredRecipeWhenThePruneInputsAreInvalid(t *testing.T) {
+	home, project := agentLeftoverFixture(t, "['claude']")
+	manifestPath := materializeManifestPath(project)
+	before, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "ghost" has no recipe.toml in the catalog, so loadPruneInputs fails.
+	withRetired := string(before) + "\n[recipes.session-context]\nenabled = true\n\n[recipes.ghost]\nenabled = true\n"
+	spineWrite(t, manifestPath, withRetired, 0o644)
+
+	var out, stderr bytes.Buffer
+	if rc := Run([]string{"sync", project}, home, strings.NewReader(""), &out, &stderr); rc == 0 {
+		t.Fatalf("sync rc=0, want a failure (stdout=%s stderr=%s)", out.String(), stderr.String())
+	}
+	if got, _ := os.ReadFile(manifestPath); string(got) != withRetired {
+		t.Fatalf("invalid prune inputs still rewrote the manifest:\n%s", got)
+	}
+	if strings.Contains(out.String(), "is retired") {
+		t.Fatalf("the retirement notice was printed although the prune plan was skipped:\n%s", out.String())
+	}
+}
