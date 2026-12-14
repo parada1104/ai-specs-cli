@@ -22,11 +22,12 @@ import (
 // All writes are atomic (temp file in the target's directory + rename),
 // preserving the original file mode (0o7777 mask).
 
-// segment is one block of the manifest: an optional column-0 '[' header
-// line plus every following line until the next such header. The preamble
-// before the first header is its own segment (no header). An indented
-// "  [other.table]" line is invisible to the segmenter and stays attached
-// to the preceding block — mirroring the Python heredocs exactly.
+// segment is one block of the manifest: an optional header line plus every
+// following line until the next header. The preamble before the first header
+// is its own segment (no header). A header is a column-0 '[' line (the Python
+// heredocs' rule) or an indented line that is a whole TOML table header, so an
+// indented "  [other.table]" neighbour is never swallowed by the block above
+// it (ROB-17).
 type segment struct {
 	header    string
 	hasHeader bool
@@ -67,13 +68,21 @@ func splitLinesKeepEnds(s string) []string {
 	return lines
 }
 
+// tomlKeyPattern is one TOML key part: bare, basic-quoted or literal-quoted.
+const tomlKeyPattern = `(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')`
+
+// indentedHeaderRe matches a whole (possibly indented) [table] or
+// [[array]] header line with an optional trailing comment.
+var indentedHeaderRe = regexp.MustCompile(`^[ \t]*\[\[?[ \t]*` + tomlKeyPattern +
+	`(?:[ \t]*\.[ \t]*` + tomlKeyPattern + `)*[ \t]*\]\]?[ \t]*(?:#.*)?\n?$`)
+
 // splitSegments ports the heredocs' segmenter: a new segment begins at each
-// line whose FIRST character is '['.
+// line whose FIRST character is '[', and at each indented table header.
 func splitSegments(content string) []segment {
 	var segments []segment
 	current := segment{}
 	for _, line := range splitLinesKeepEnds(content) {
-		if strings.HasPrefix(line, "[") {
+		if strings.HasPrefix(line, "[") || indentedHeaderRe.MatchString(line) {
 			if len(current.lines) > 0 || current.hasHeader {
 				segments = append(segments, current)
 			}
@@ -250,8 +259,10 @@ func AppendDepsBlock(manifestPath, depID, url, subdir, scopeCSV, trigger, licens
 }
 
 // RemoveRecipeSegments is the port of the recipe-remove.sh heredoc: remove
-// ALL [recipes.<id>] / [recipes.<id>.*] segments matching the heredoc's
-// header regex. When no segment matches, the file is untouched.
+// ALL [recipes.<id>] / [recipes.<id>.*] segments, the id bare or quoted and
+// the header possibly indented. When no segment matches, the file is
+// untouched. Over a valid manifest the parsed result must equal the original
+// without recipes.<id>; otherwise nothing is written.
 func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
 	original, err := readManifestText(manifestPath)
 	if err != nil {
@@ -259,8 +270,9 @@ func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
 	}
 	segments := splitSegments(original)
 
-	pattern := regexp.MustCompile(
-		`^\s*\[\s*recipes\s*\.\s*` + regexp.QuoteMeta(recipeID) + `(\s*[.\]]|\s*$)`)
+	id := regexp.QuoteMeta(recipeID)
+	pattern := regexp.MustCompile(`^\s*\[\s*(?:recipes|"recipes"|'recipes')\s*\.\s*(?:` +
+		id + `|"` + id + `"|'` + id + `')(\s*[.\]]|\s*$)`)
 	var targets []int
 	for i, seg := range segments {
 		if !seg.hasHeader {
@@ -291,10 +303,37 @@ func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
 		fmt.Sprintf("ERROR: removing recipe '%s' would produce invalid TOML: ", recipeID)); err != nil {
 		return 0, "", err
 	}
+	if !removesOnlyRecipe(original, newContent, recipeID) {
+		return 0, "", fmt.Errorf("ERROR: removing recipe '%s' would change content outside it; edit %s by hand", recipeID, manifestPath)
+	}
 	if err := atomicWrite(manifestPath, newContent); err != nil {
 		return 0, "", err
 	}
 	return len(targets), fmt.Sprintf("  ✓ removed %d section(s) for recipe '%s' from %s", len(targets), recipeID, manifestPath), nil
+}
+
+// removesOnlyRecipe reports whether newContent parses to original without
+// recipes.<id> (an emptied [recipes] table and an absent one are the same).
+// An unparsable original keeps the heredoc contract: it is not checked.
+func removesOnlyRecipe(original, newContent, recipeID string) bool {
+	before, err := toml.Parse([]byte(original))
+	if err != nil {
+		return true
+	}
+	after, err := toml.Parse([]byte(newContent))
+	if err != nil {
+		return false
+	}
+	want, got := before.Any(), after.Any()
+	if recipes, ok := want["recipes"].(map[string]any); ok {
+		delete(recipes, recipeID)
+	}
+	for _, doc := range []map[string]any{want, got} {
+		if recipes, ok := doc["recipes"].(map[string]any); ok && len(recipes) == 0 {
+			delete(doc, "recipes")
+		}
+	}
+	return reflect.DeepEqual(want, got)
 }
 
 // RemoveDepSegment is the port of the skills-remove.sh heredoc: delete the
