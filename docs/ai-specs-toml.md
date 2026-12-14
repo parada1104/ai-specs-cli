@@ -370,6 +370,43 @@ Replace mode for one section does not affect other sections — each section's m
 is independent. Any `_mode` value other than `"append"` or `"replace"` is a
 validation error at render time.
 
+#### Key contract and unknown keys
+
+`[brief]` is a closed, typed contract. These are the only keys the brief reads:
+
+| Key | Type | Notes |
+|-----|------|-------|
+| `intro` | string | Project-only blockquote at the top of the brief. |
+| `purpose` | string | Project-only; shown in `## Project`. |
+| `render` | boolean | `false` opts out of the managed `AGENTS.md` (see below). |
+| `runtime_flow` | list | Contributable section. |
+| `context_sources` | list | Contributable section. |
+| `conflict_policy` | list | Contributable section. |
+| `workflow_rules` | list | Contributable section. |
+| `useful_commands` | list | Contributable section. |
+| `<section>_mode` | `"append"` \| `"replace"` | Only for the five list sections above. |
+| `mcp_descriptions` | table of strings | See [`[brief.mcp_descriptions]`](#briefmcp_descriptions). |
+
+Custom sections are not supported: the brief's section set is fixed. Anything
+outside the contract is still ignored by the renderer, but it is no longer ignored
+in silence. `ai-specs sync` prints one warning per key on stderr and
+`ai-specs doctor` reports one `WARN brief-keys` line per key; neither changes the
+exit code, so an existing project keeps syncing while it migrates:
+
+| Manifest | Diagnostic |
+|----------|------------|
+| `language = "es"` | `[brief].language: unknown key (ignored); valid keys: intro, purpose, render, runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions, <section>_mode` |
+| `glossary_mode = "append"` | `[brief].glossary_mode: unknown key (ignored); valid keys: …` |
+| `workflow_rule = ["…"]` or `[brief.glossary]` | `[brief].workflow_rule: custom brief sections are not supported (ignored); valid sections: runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions` |
+| `runtime_flow = "one line"` | `[brief].runtime_flow must be a list; got str (ignored)` |
+| `mcp_descriptions = ["…"]` | `[brief].mcp_descriptions must be a table; got list (ignored)` |
+| `intro = ["…"]` | `[brief].intro must be a string; got list` |
+
+To migrate, rename a misspelled key to its contract name, move a would-be custom
+section's lines into the closest contract section (usually `workflow_rules`), or
+delete the key. A non-boolean `render` and an invalid `_mode` value keep their own
+diagnostics described in this section.
+
 ### `[brief.mcp_descriptions]`
 
 Keyed by MCP server name. Each value is the description shown for that server's

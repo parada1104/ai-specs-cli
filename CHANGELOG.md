@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **`[brief]` is a typed key contract** (ROB-11). Keys outside it (unknown keys, would-be custom sections such as `[brief.glossary]` or a misspelled `workflow_rule`, or a list section declared as a string) are no longer ignored in silence: `ai-specs sync` warns on stderr and `ai-specs doctor` reports `WARN brief-keys` with the valid keys. Exit codes are unchanged, so existing projects keep syncing while they migrate; see the contract table in `docs/ai-specs-toml.md`.
 - **`playwright-mcp` merged into `playwright-ui-flow`** (ROB-8). One recipe, `playwright-ui-flow`, carries the suite/smoke discipline and the optional Playwright MCP behind `mcp = true|false` (default `false`, so enabling the recipe alone starts no MCP server). A partial `[mcp.playwright]` override still applies; its `command` is inherited from the preset. When the managed mcp-gateway runs in a container, sync drops the preset with a warning (`runtime = "local"` keeps it).
 - **`ai-specs sync` checks the Playwright environment** with warnings only: `node` on `PATH`, Playwright browsers (`npx playwright install`) and an existing `playwright_config` file. Sync never fails on these.
 - **`AGENTS.md` shows the effective UI commands**: `playwright_config` is appended as `--config <path>`, with ` -- ` inserted before it for `npm run` commands, and an unset command renders as `unset`.
