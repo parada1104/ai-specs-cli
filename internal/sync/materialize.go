@@ -252,6 +252,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		return result, materializeFatal(stderr, err.Error())
 	}
 	mcpRecipeIDs := jinnaFilteredRecipeIDs(enabledIDs, jinnaMode, jinnaEnabled)
+	mcpRecipeIDs, manifestMCP = playwrightMCPInputs(mcpRecipeIDs, manifest, manifestMCP, stderr)
 	recipeMCP, err := BuildRecipeMCP(catalogDir, mcpRecipeIDs, manifestMCP, &cliHome, stderr)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())

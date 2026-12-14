@@ -24,12 +24,36 @@
 - **Required**: no
 - **Type**: string
 - **Pregunta**: "¿Ruta a `playwright.config.*` si no es la estándar? (vacío = default del proyecto)"
+- **Hint**: Se añade como `--config <path>` a los comandos de AGENTS.md; con `npm run` va detrás de `--`.
+
+### mcp
+
+- **Required**: no
+- **Type**: bool
+- **Default**: `false`
+- **Pregunta**: "¿Quieres el servidor Playwright MCP (`npx -y @playwright/mcp@latest --headless`) para exploración interactiva? (sí/no)"
+- **Hint**: Sin MCP, el recipe cubre solo suites y smokes. Si el gateway gestionado corre en contenedor, sync descarta el preset con una advertencia; para conservarlo, `[recipes.mcp-gateway.config].runtime = "local"`.
+
+### browsers_installed
+
+- **Required**: no
+- **Type**: bool
+- **Pregunta**: "¿Ya corriste `npx playwright install` en esta máquina/CI?"
+- **Hint**: Si no, proponlo como paso manual post-sync. Sync solo advierte si no encuentra browsers; no los instala.
+
+### mcp_override
+
+- **Required**: no
+- **Type**: string
+- **Pregunta**: "¿Quieres override de browser/headless en `[mcp.playwright]`? (vacío = preset headless del recipe)"
+- **Hint**: Solo aplica con `mcp = true`. Override parcial: basta `args`; `command` se hereda del preset. Ejemplo de args: `["-y", "@playwright/mcp@latest", "--browser", "chromium"]`
 
 ## Discovery
 
 1. Busca `playwright.config.ts|js|mjs` en la raíz o `e2e/` / `tests/`.
 2. Busca scripts en `package.json` que mencionen `playwright`.
 3. Propón valores; no escribas secretos.
+4. Si propones `mcp = true`, confirma que el gateway no corre en contenedor (`[recipes.mcp-gateway.config].runtime`).
 
 ## TOML Target
 
@@ -41,10 +65,16 @@ enabled = true
 ui_test_command = "<answer:ui_test_command>"   # omitir si vacío
 ui_smoke_command = "<answer:ui_smoke_command>" # omitir si vacío
 playwright_config = "<answer:playwright_config>" # omitir si vacío
+# mcp = true                                   # opcional: Playwright MCP para exploración
+
+# Opcional — solo si hay override (requiere mcp = true):
+# [mcp.playwright]
+# args = ["-y", "@playwright/mcp@latest", "--browser", "chromium"]
 ```
 
 ## Post-write
 
 - Recordar: `ai-specs sync` para materializar skills/commands/docs.
 - No invocar `sync` automáticamente; requiere review humano.
-- Para exploración interactiva, considerar también `playwright-mcp`.
+- Si existe `[recipes.playwright-mcp]`, sync lo migra a `[recipes.playwright-ui-flow]` con `mcp = true`; revisa el resultado.
+- Tras sync, atiende las advertencias de entorno (Node, browsers, `playwright_config`); no son fatales.

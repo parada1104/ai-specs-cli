@@ -95,6 +95,9 @@ func (d *Doctor) recipeMcpCount(data *toml.Table) int {
 		if enabled, isBool := entry.Bool("enabled"); !isBool || !enabled {
 			continue
 		}
+		if id == "playwright-ui-flow" && !playwrightMCPFlag(entry) {
+			continue
+		}
 		if id == "jinna-mcp-recipe" {
 			mode := ""
 			if cfg, ok := entry.Table("config"); ok && cfg != nil {
@@ -117,6 +120,17 @@ func (d *Doctor) recipeMcpCount(data *toml.Table) int {
 		}
 	}
 	return count
+}
+
+// playwrightMCPFlag mirrors sync's playwrightMCPOn (internal/sync/playwrightmcp.go):
+// the playwright-ui-flow preset counts only when its config mcp is true.
+func playwrightMCPFlag(entry *toml.Table) bool {
+	cfg, _ := entry.Table("config")
+	if cfg == nil {
+		return false
+	}
+	v, ok := cfg.Get("mcp")
+	return ok && fmt.Sprint(v) == "true"
 }
 
 // presetRenders mirrors sync's provider-marker rule: an unresolved or

@@ -135,6 +135,21 @@ var (
 	parityRetiredVCSWarn  = regexp.MustCompile(`(?m)^  ! (?:capability ambiguity: capability\.id='vcs-pr-flow' declared by bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow\.|tag overlap: recipes bitbucket-pr-flow, git-pr-flow, gitlab-mr-flow share tag 'vcs').*\n`)
 )
 
+// The retired playwright-mcp recipe's lines in the frozen sync output (ROB-8 S6):
+// its recipe block, its name in the syncing list and the tag-overlap warning it
+// shared with jinna-mcp-recipe. The merged playwright-ui-flow carries none of them.
+var (
+	parityRetiredPWBlock = regexp.MustCompile(`(?m)^  ▸ recipe playwright-mcp\n(?:    .*\n)*`)
+	parityRetiredPWWarn  = regexp.MustCompile(`(?m)^  ! tag overlap: recipes jinna-mcp-recipe, playwright-mcp share tag 'mcp'.*\n`)
+	parityPWSyncList     = regexp.MustCompile(`(?m)^  syncing recipes → .*$`)
+	parityPWName         = regexp.MustCompile(`playwright-mcp, `)
+)
+
+// The check-playwright-env warnings (ROB-8 S4) depend on the machine: node on PATH,
+// the browser cache, and whether the fixture's playwright_config exists. Only those
+// three warning lines are stripped; the hook's behaviour is pinned by internal/sync.
+var parityPlaywrightEnvWarn = regexp.MustCompile(`(?m)^  ! recipe 'Playwright UI Flow': (?:node not found on PATH|no Playwright browsers in |playwright_config ')[^\n]*\n`)
+
 var parityNorms = parityBuildNorms()
 
 func parityBuildNorms() []parityNorm {
@@ -247,6 +262,23 @@ func parityBuildNorms() []parityNorm {
 			return parityRetiredVCSList.ReplaceAllStringFunc(text, func(line string) string {
 				return parityRetiredVCSName.ReplaceAllString(line, "")
 			})
+		}})
+	norms = append(norms, parityNorm{"N23-playwright-ui-flow-replaces-playwright-mcp", []string{"stdout", "stderr"},
+		"ROB-8 S6: playwright-mcp is merged into playwright-ui-flow; the frozen sync output lists the retired recipe, the live output does not",
+		func(text string, c parityCtx) string {
+			if !c.verb("sync") {
+				return text
+			}
+			text = parityRetiredPWBlock.ReplaceAllString(text, "")
+			text = parityRetiredPWWarn.ReplaceAllString(text, "")
+			return parityPWSyncList.ReplaceAllStringFunc(text, func(line string) string {
+				return parityPWName.ReplaceAllString(line, "")
+			})
+		}})
+	norms = append(norms, parityNorm{"N24-playwright-env-warnings", []string{"stderr"},
+		"ROB-8 S4: check-playwright-env warns about this machine's Node, browser cache and playwright_config; the frozen output does not depend on them",
+		func(text string, _ parityCtx) string {
+			return parityPlaywrightEnvWarn.ReplaceAllString(text, "")
 		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",

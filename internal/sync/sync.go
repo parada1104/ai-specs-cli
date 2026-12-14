@@ -283,6 +283,18 @@ func (r *runner) run(opts options) int {
 		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", oldID, config.VCSRecipeID, provider)
 	}
 
+	// ROB-8 L3a: a retired [recipes.playwright-mcp] section becomes
+	// [recipes.playwright-ui-flow] with mcp = true, or is removed when ui-flow already
+	// exists and the old section was disabled; a refusal leaves the manifest untouched.
+	if migrated, mcpSet, err := config.MigratePlaywrightMCPRecipe(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	} else if migrated && mcpSet {
+		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.playwright-mcp] to [recipes.playwright-ui-flow] (mcp = true) in ai-specs/ai-specs.toml")
+	} else if migrated {
+		fmt.Fprintln(r.stdout, "  ✓ removed retired [recipes.playwright-mcp] from ai-specs/ai-specs.toml")
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "ai-specs sync")
 	fmt.Fprintf(r.stdout, "  root:    %s\n", root)

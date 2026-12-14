@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **`playwright-mcp` merged into `playwright-ui-flow`** (ROB-8). One recipe, `playwright-ui-flow`, carries the suite/smoke discipline and the optional Playwright MCP behind `mcp = true|false` (default `false`, so enabling the recipe alone starts no MCP server). A partial `[mcp.playwright]` override still applies; its `command` is inherited from the preset. When the managed mcp-gateway runs in a container, sync drops the preset with a warning (`runtime = "local"` keeps it).
+- **`ai-specs sync` checks the Playwright environment** with warnings only: `node` on `PATH`, Playwright browsers (`npx playwright install`) and an existing `playwright_config` file. Sync never fails on these.
+- **`AGENTS.md` shows the effective UI commands**: `playwright_config` is appended as `--config <path>`, with ` -- ` inserted before it for `npm run` commands, and an unset command renders as `unset`.
 - The `session-context` recipe is retired. Its skills are core bundled skills: `session-bootstrap` (bilingual bootstrap) and `context-precedence` (the single precedence order) reach every project on `ai-specs sync` without enabling a recipe. `ai-specs sync` drops a leftover `[recipes.session-context]` from the manifest with a notice, and `ai-specs init` no longer pre-enables it. The `catalog/skills/context-precedence` mirror is removed; use the core skill.
 - **`vcs-flow` replaces `git-pr-flow`, `gitlab-mr-flow` and `bitbucket-pr-flow`** (ROB-6). One recipe, `vcs-flow`, with `provider = github | gitlab | bitbucket` (default `github`) selects the host. It keeps `base_branch`, `expected_owner` and `auto_switch_account` with the same semantics, provides one shared `vcs-merge-workflow` skill with per-provider adapters, and one `/pr-create` command. `ai-specs doctor` checks only the selected provider's CLI: `gh` for GitHub, `glab` and `jq` for GitLab, `bb` for Bitbucket.
 - **Bitbucket CLI is `@pilatos/bitbucket-cli` only** (issue [#321](https://github.com/parada1104/ai-specs-cli/issues/321)). The PHP `bb-cli` is no longer accepted or documented: the flow uses `bb auth status`, `bb pr create --source --destination --title --body`, `bb pr view <id> --json`, `bb pr comments add|reply|resolve` and `bb pr merge <id> --strategy squash`. Install with `npm i -g @pilatos/bitbucket-cli`.
@@ -15,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Delivery evidence:** the VCS flow records the PR/MR URL, provider, base branch, approved head SHA and merged SHA with `ai-specs delivery record`.
 
 ### Migration
+- `[recipes.playwright-mcp]` is removed from the catalog. Sync migrates an existing `[recipes.playwright-mcp]` entry to `[recipes.playwright-ui-flow]` with `mcp = true`. When `[recipes.playwright-ui-flow]` already exists, the retired section is removed and `mcp = true` is set only if it was enabled. A manifest that already sets `mcp` in `[recipes.playwright-ui-flow.config]` is refused and left unchanged.
 - The old recipe ids are removed from the catalog. Sync migrates an existing `[recipes.git-pr-flow]`, `[recipes.gitlab-mr-flow]` or `[recipes.bitbucket-pr-flow]` entry automatically to `[recipes.vcs-flow]` with `provider` set to the old host, keeping `base_branch` and `expected_owner`. No manual edit is needed; the migration is implemented alongside this change.
 
 ### Fixed

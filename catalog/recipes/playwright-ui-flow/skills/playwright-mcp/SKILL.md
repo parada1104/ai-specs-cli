@@ -20,12 +20,14 @@ metadata:
 UI suites/smokes and how to record evidence.** This skill covers *how* on the
 MCP surface.
 
-## Augments playwright-ui-flow
+## Enablement
 
-This recipe is an **add-on** to `playwright-ui-flow`. Enable both for hybrid
-behavior (CLI suites + MCP explore). If the base recipe is not enabled,
-limit yourself to explore/debug/locator help and tell the user that full
-suite/smoke discipline lives in `playwright-ui-flow`.
+The Playwright MCP is part of `playwright-ui-flow` and is enabled by
+`[recipes.playwright-ui-flow.config].mcp = true`. It is dropped when a managed
+mcp-gateway runs in a container, since the server needs browsers and the host's
+localhost. If the recipe is not enabled, limit yourself to explore/debug/locator
+help and tell the user that full suite/smoke discipline lives in
+`playwright-ui-flow`.
 
 ## When to use MCP
 
