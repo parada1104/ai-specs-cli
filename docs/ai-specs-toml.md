@@ -43,6 +43,8 @@ Conservative compatibility rules in V1:
 | `[project]` | `subrepos` | optional, default `[]`, validated as root-relative target paths |
 | `[project]` | `repo_topology` | optional, default `auto`; `auto` / `standalone` / `monorepo-apps` / `monorepo-submodules` |
 | `[project]` | `artifact_scope` | optional, default `"root"`; `root` / `subrepo`; an unknown value resolves to `root` and is reported by `doctor` |
+| `[project]` | `test_command` | optional; a string or an array of non-empty strings, run at the repository root |
+| `[project.test_commands]` | `<subrepo>` | optional; one string or array per key; each key must be listed in `[project].subrepos` |
 | `[agents]` | `enabled` | optional, default `[]` |
 | `[[deps]]` | `id`, `source` | only required minimum fields |
 | `[[deps]]` | `path`, `scope`, `auto_invoke`, `license`, `vendor_attribution`, `version` | optional passthrough fields consumed by vendoring/rendering |
@@ -88,6 +90,26 @@ subrepos = ["packages/app", "packages/docs"]
 repo_topology = "auto"   # auto | standalone | monorepo-apps | monorepo-submodules
 artifact_scope = "root"  # root | subrepo
 ```
+
+`test_command` declares how the project runs its tests. It is a string, or an array
+of non-empty strings for a polyglot root (the commands run in order). A monorepo
+adds one command per declared subrepo under `[project.test_commands]`:
+
+```toml
+[project]
+subrepos = ["web", "api"]
+test_command = "./tests/validate.sh"   # or ["go test ./...", "npm test"]
+
+[project.test_commands]
+"web" = "npm test"
+"api" = ["go test ./...", "golangci-lint run"]
+```
+
+`ai-specs sync` renders these into the runtime brief's Useful Commands section,
+labelled with their scope (`- Tests (web): ...`). An empty value, a wrong type or
+a subrepo key that is not in `subrepos` is an invalid declaration and renders no
+command line. `ai-specs sync` also migrates the retired
+`[recipes.tdd-flow.config].test_command` into `test_command` here.
 
 `repo_topology` is CLI-owned: planning, materialization/stamping, brief
 rendering, `doctor`, `status`, recipe-configure grounding, and the init TUI all

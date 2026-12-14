@@ -21,7 +21,7 @@ Branch `feat/rob-10-tdd-verify` from `origin/development` `4ca2c88f`. Local comm
 - C5 gate (worker B): a receipt passes when it exists for HEAD, every entry exits 0, and its (scope, cmd) list equals the current C1 list. openspec `standard` grades the receipt instead of the `## Verification` / `verify-report.md` regexes; odd `gates premerge` grades it when C1 is declared. `changes finish`'s internal premerge skips the receipt (it grades before the archive commit).
 
 ## Tasks
-- [ ] T1 (S1, S7, C1) `internal/testcmd` resolver + tests — parent — commit: pending
+- [x] T1 (S1, S7, C1) `internal/testcmd` resolver + tests — parent — commit: eb490495 (RED: `go test ./internal/testcmd/` build failed, undefined `Resolve`/`Command`; GREEN: `go test ./internal/testcmd/` ok, `go vet` clean)
 - [ ] T2 (S1, S2, S5, S6, C2, C3) migration in sync + slim tdd-flow + brief useful-commands from `[project]` + rulesaudit/goldens/docs/migration note — worker A — commit: pending
 - [ ] T3 (S2, S3, S4, S8, C4, C5) `ai-specs verify` + receipt store + gate swap (openspec + odd) + plan-build-flow docs + help — worker B — commit: pending
 - [ ] T4 closing: this repo's manifest migrated via sync, ODD deltas, `changes finish`, build-cli + `bin/SHA256SUMS`, `go test ./...`, `ai-specs verify`, `gates premerge` — parent — commit: pending

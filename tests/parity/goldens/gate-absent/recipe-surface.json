@@ -10,7 +10,7 @@
    ],
    "rc": 0,
    "stderr": "",
-   "stdout": "[available   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-mcp            1.0.0     Playwright MCP\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  session-context           2.0.0     Session Context\n[available   ]  tdd-flow                  1.0.0     TDD Flow\n[available   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[available   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
+   "stdout": "[available   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-mcp            1.0.0     Playwright MCP\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  session-context           2.0.0     Session Context\n[available   ]  tdd-flow                  2.0.0     TDD Flow\n[available   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[available   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "tree": [
     [
      "ai-specs",
@@ -98,7 +98,7 @@
    ],
    "rc": 0,
    "stderr": "",
-   "stdout": "Recipe 'tdd-flow' added to the manifest.\nThe next sync will materialize:\n  - skills: tdd-flow\n  - commands: tdd\n  - doc: README.md \u2192 ai-specs/recipes/tdd-flow/README.md\n\nNext steps:\n  - Configure required values: ai-specs configure-recipes\n",
+   "stdout": "Recipe 'tdd-flow' added to the manifest.\nThe next sync will materialize:\n  - skills: tdd-flow\n  - doc: README.md → ai-specs/recipes/tdd-flow/README.md\n",
    "tree": [
     [
      "ai-specs",
@@ -113,7 +113,7 @@
      [
       "file",
       "0o644",
-      "8308b1b97a964ecd2d2b77aac5c904c3a45d9605c5d55a8d75e4ac52586f7011"
+      "1dbfac99a30ed69feecdbe0432bae5f51be8ae3cd5e439a7edfa072e774d5798"
      ]
     ],
     [
@@ -141,7 +141,7 @@
    ],
    "rc": 0,
    "stderr": "",
-   "stdout": "[available   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-mcp            1.0.0     Playwright MCP\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  session-context           2.0.0     Session Context\n[installed   ]  tdd-flow                  1.0.0     TDD Flow\n[available   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[available   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
+   "stdout": "[available   ]  jinna-mcp-recipe          1.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-mcp            1.0.0     Playwright MCP\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  session-context           2.0.0     Session Context\n[installed   ]  tdd-flow                  2.0.0     TDD Flow\n[available   ]  trello-mcp-workflow       1.4.0     Trello MCP Workflow\n[available   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "tree": [
     [
      "ai-specs",
@@ -156,7 +156,7 @@
      [
       "file",
       "0o644",
-      "8308b1b97a964ecd2d2b77aac5c904c3a45d9605c5d55a8d75e4ac52586f7011"
+      "1dbfac99a30ed69feecdbe0432bae5f51be8ae3cd5e439a7edfa072e774d5798"
      ]
     ],
     [

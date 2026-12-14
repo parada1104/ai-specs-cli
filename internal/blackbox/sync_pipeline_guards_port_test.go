@@ -214,11 +214,10 @@ func TestSpGuardPortTrelloSectionHasNoRecipeIDParenthetical(t *testing.T) {
 	spGuardPortWantNotIn(t, agents, "(`trello-mcp-workflow`)", "(trello-mcp-workflow)")
 }
 
+// spGuardPortTDDManifest declares the test command in [project] (C1); the retired
+// tdd-flow config and test-runner binding no longer feed the brief.
 func spGuardPortTDDManifest(name, brief string) string {
-	return "[project]\nname = '" + name + "'\n\n[agents]\nenabled = ['claude']\n\n" + brief +
-		"[recipes.tdd-flow]\nenabled = true\nversion = '1.0.0'\n" +
-		"[recipes.tdd-flow.config]\ntest_command = './tests/run.sh'\n\n" +
-		"[[bindings]]\ncapability = 'test-runner'\nrecipe = 'tdd-flow'\n"
+	return "[project]\nname = '" + name + "'\ntest_command = './tests/run.sh'\n\n[agents]\nenabled = ['claude']\n\n" + brief
 }
 
 func TestSpGuardPortUsefulCommandsDoesNotFabricateValidateSh(t *testing.T) {

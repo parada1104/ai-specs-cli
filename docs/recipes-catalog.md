@@ -65,7 +65,7 @@ never touches the foundational layer.
 | Recipe | Tier | Focus | Provides capability | Installs MCP | Key config |
 |--------|------|-------|---------------------|--------------|------------|
 | [`session-context`](#session-context) | Foundational | Session-start focus resolution + conflict policy | `session-bootstrap`, `conflict-policy` | — | — (consumes `memory`, `tracker`, `canonical-store`) |
-| [`tdd-flow`](#tdd-flow) | Foundational | Red-green-refactor with a configurable test command | `test-runner` | — | `test_command` |
+| [`tdd-flow`](#tdd-flow) | Foundational | Optional light red-green guidance (one skill) | — | — | — (test command is `[project].test_command`) |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface | `ui-browser-testing` | — | `ui_test_command`, `ui_smoke_command`, `playwright_config` |
 | [`playwright-mcp`](#playwright-mcp) | Specific | Exploratory browser automation via `@playwright/mcp` (add-on) | — (augments base) | `playwright` | — (override via `[mcp.playwright]`) |
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
@@ -93,7 +93,7 @@ installer on an interactive TTY.
 | `trello-mcp-workflow` | `npx` | Trello MCP server runtime | yes |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
-| `tdd-flow` | — | Test command is config-driven | — |
+| `tdd-flow` | — | Skill-only; the test command lives in `[project]` | — |
 | `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands | yes |
 | `playwright-mcp` | `npx` | `@playwright/mcp` server runtime | yes |
 | `jinna-mcp-recipe` | `jinna` | Local OpenProject provider MCP server; interactive GitHub Release installer | yes |
@@ -123,29 +123,27 @@ version = "2.0.0"
 
 ## tdd-flow
 
-**Red-green-refactor discipline for any project.** Write a failing test (RED),
-make it pass minimally (GREEN), refactor — and record RED/GREEN evidence before
-merge. The test command is *configuration*: the recipe never hardcodes how your
-project runs tests. If `test_command` is unset, the skill asks rather than
-guessing.
+**Optional light red-green guidance (version 2.0.0).** One short skill: when a
+deterministic test exists, write it first, make it pass, then refactor. The test
+command is no longer recipe config; declare it in `[project]` (see
+[`ai-specs-toml.md`](ai-specs-toml.md#project)). The recipe adds no `/tdd`
+command, no brief rules, no config and no capability.
 
-- **Provides:** skill `tdd-flow`, command `/tdd`; capability `test-runner`.
-- **Config:**
-
-  | Key | Type | Required | Default | Description |
-  |-----|------|----------|---------|-------------|
-  | `test_command` | string | no | _(none)_ | Exact command run for every RED/GREEN step. Project-specific — no default. |
-
+- **Provides:** skill `tdd-flow` (bundled).
+- **Config:** none.
 - **Full README:** [`catalog/recipes/tdd-flow/README.md`](../catalog/recipes/tdd-flow/README.md)
+  (includes the migration from 1.0.0)
 
 ```toml
 [recipes.tdd-flow]
 enabled = true
-version = "1.0.0"
 
-[recipes.tdd-flow.config]
+[project]
 test_command = "./tests/run.sh"
 ```
+
+From 1.0.0, `ai-specs sync` moves `[recipes.tdd-flow.config].test_command` to
+`[project].test_command` automatically (see the README).
 
 ## playwright-ui-flow
 

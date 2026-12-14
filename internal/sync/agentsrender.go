@@ -37,6 +37,7 @@ import (
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/lock"
 	"ai-specs.dev/ai-specs/internal/target"
+	"ai-specs.dev/ai-specs/internal/testcmd"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
@@ -544,20 +545,10 @@ func sectionWorkflowRules(brief *toml.Table, resolved map[string]any) []string {
 	return bulletLines("Workflow Rules", mergeSectionBullets(recipeItems, tableList(brief, "workflow_rules")))
 }
 
-// sectionUsefulCommands is _section_useful_commands().
-func sectionUsefulCommands(brief *toml.Table, resolved map[string]any) []string {
-	recipes := resolvedMap(resolved, "recipes")
-	bindings := resolvedMap(resolved, "bindings")
-
-	var testCommand any
-	if runnerRaw := mapGetAny(bindings, "test-runner"); pyTruthy(runnerRaw) {
-		runnerID, _ := runnerRaw.(string)
-		testCommand = cfgField(recipes, runnerID, "test_command")
-	}
-	if !pyTruthy(testCommand) {
-		testCommand = cfgField(recipes, "tdd-flow", "test_command")
-	}
-
+// sectionUsefulCommands is _section_useful_commands(). The test commands come
+// from the manifest's [project] declaration (testcmd.Resolve); an invalid
+// declaration renders no command line rather than failing the brief.
+func sectionUsefulCommands(manifest *toml.Table, brief *toml.Table, resolved map[string]any) []string {
 	mode := tableStringDefault(brief, "useful_commands_mode", agentsBriefModeAppend)
 	var recipeItems []recipeFragment
 	if mode != agentsBriefModeReplace {
@@ -578,12 +569,11 @@ func sectionUsefulCommands(brief *toml.Table, resolved map[string]any) []string 
 	}
 
 	lines := []string{"## Useful Commands", ""}
-	if pyTruthy(testCommand) {
-		cmd := pyStr(testCommand)
-		if strings.Contains(cmd, "validate.sh") {
-			lines = append(lines, "- Full validation: `"+cmd+"`")
-		} else {
-			lines = append(lines, "- Focused tests: `"+cmd+"`")
+	if manifest != nil {
+		if cmds, err := testcmd.Resolve(manifest); err == nil {
+			for _, c := range cmds {
+				lines = append(lines, testCommandBullet(c))
+			}
 		}
 	}
 	for _, b := range recipeBullets {
@@ -602,6 +592,18 @@ func sectionUsefulCommands(brief *toml.Table, resolved map[string]any) []string 
 		lines = append(lines, "- "+harnessCLILiteracyPointer)
 	}
 	return append(lines, "")
+}
+
+// testCommandBullet labels one declared test command: a root command keeps the
+// validation or focused-tests label, a subrepo command is labelled with its scope.
+func testCommandBullet(c testcmd.Command) string {
+	if c.Scope != testcmd.RootScope {
+		return "- Tests (" + c.Scope + "): `" + c.Cmd + "`"
+	}
+	if strings.Contains(c.Cmd, "validate.sh") {
+		return "- Full validation: `" + c.Cmd + "`"
+	}
+	return "- Focused tests: `" + c.Cmd + "`"
 }
 
 // ---------------------------------------------------------------------------
@@ -627,7 +629,7 @@ func renderLines(manifest *toml.Table, resolved map[string]any) []string {
 	lines = append(lines, sectionContextSources(brief, resolved)...)
 	lines = append(lines, sectionConflictPolicy(brief, resolved)...)
 	lines = append(lines, sectionWorkflowRules(brief, resolved)...)
-	lines = append(lines, sectionUsefulCommands(brief, resolved)...)
+	lines = append(lines, sectionUsefulCommands(manifest, brief, resolved)...)
 	return lines
 }
 

@@ -172,7 +172,6 @@ func TestScafPortCatalogConfigFieldsHaveHelpText(t *testing.T) {
 		{"worktree-flow", []string{"integration_branch", "worktrees_dir", "gate_mode"}},
 		{"vcs-flow", []string{"provider", "base_branch", "expected_owner", "auto_switch_account"}},
 		{"vault-canonical-store", []string{"vault_scope", "decisions_folder", "sessions_folder"}},
-		{"tdd-flow", []string{"test_command"}},
 	}
 	project := filepath.Join(TempDir(t), "project")
 	WriteFile(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), "[project]\nname = \"p\"\n")
