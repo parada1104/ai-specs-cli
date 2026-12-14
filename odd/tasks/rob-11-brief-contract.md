@@ -19,8 +19,8 @@ unknown-key diagnostics. Branch `feat/rob-11-brief-contract`; local commits only
 
 ## Tasks
 
-- [ ] T1 — S1, S2, S3, S4 — inline — `BriefContract` + `ValidateBriefKeys` in `internal/sync`, sync stderr warning, doctor `brief-keys` WARN, tests, docs, spec delta — commit: _
-- [ ] T2 — S5 — inline — rebuild CLI + `bin/SHA256SUMS`, promote/archive the change, full gates — commit: _
+- [x] T1 — S1, S2, S3, S4 — inline — `BriefContract` + `ValidateBriefKeys` in `internal/sync`, sync stderr warning, doctor `brief-keys` WARN, tests, docs, spec delta — commit: 95a22dab
+- [x] T2 — S5 — inline — rebuild CLI + `bin/SHA256SUMS`, promote/archive the change, full gates — commits: 72a0ef9c (sums), archive = the commit that records this line
 
 ## Log
 
@@ -51,3 +51,13 @@ unknown-key diagnostics. Branch `feat/rob-11-brief-contract`; local commits only
   (`[brief.<name>]` table or unknown list key) is reported as unsupported rather than adding a
   custom-section feature nobody specified. `render` type and `_mode` values keep their existing
   dedicated diagnostics and are not repeated.
+- **L5** — Evidence: RED = `briefcontract_test.go` / `checks_brief_keys_test.go` failed to
+  compile (undefined `ValidateBriefKeys`, `BriefContract`, `checkBriefKeys`); GREEN after T1.
+  `go test -timeout 30m ./internal/...` → exit 0 (15m07s). Real CLI: `doctor` on this repo emits
+  no `brief-keys` line; on a scratch manifest with `language` + `workflow_rule` it emits the two
+  WARN lines; `sync` on a scratch project exits 0, prints the warning and still renders
+  `workflow_rules`. Native assess on 95a22dab: tier medium, `reviewDue: false` (under budget).
+- **L6** — `./scripts/build-cli.sh` (go1.24.13, canonical) changed the CLI digests;
+  `bin/SHA256SUMS` regenerated, `./scripts/verify-cli-sums.sh` → ok, 4 entries match.
+  `ai-specs changes finish rob-11-brief-contract --root .` promoted both deltas, archived to
+  `odd/changes/archive/2026-12-14-rob-11-brief-contract/`, `premerge-guardian: OK`.
