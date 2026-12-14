@@ -241,7 +241,9 @@ func directPatchID(repoRoot, from, to string) string {
 // squash committed straight onto the target and one landed behind a merge
 // commit. A base commit carrying the inverse patch means the squash was
 // reverted, so the work is not integrated and the proof fails closed; a squash
-// edited while merging matches nothing and is left to provider evidence.
+// edited while merging matches nothing and is left to provider evidence. A
+// matching commit only counts once the base provably took it: see
+// squashCommitIncorporated.
 func candidateHasSquashCommitCleanup(repoRoot, sha, candidate string) bool {
 	common := git(repoRoot, "merge-base", candidate, sha)
 	if common == "" || common == sha {
@@ -252,19 +254,66 @@ func candidateHasSquashCommitCleanup(repoRoot, sha, candidate string) bool {
 	if forward == "" || reverse == "" {
 		return false
 	}
-	found := false
-	for _, id := range commitPatchIDs(repoRoot, common, candidate) {
-		if id == reverse {
+	var matches []string
+	for _, c := range commitPatchIDs(repoRoot, common, candidate) {
+		if c.patchID == reverse {
 			return false
 		}
-		found = found || id == forward
+		if c.patchID == forward {
+			matches = append(matches, c.commit)
+		}
 	}
-	return found
+	for _, commit := range matches {
+		if squashCommitIncorporated(repoRoot, common, sha, commit, candidate) {
+			return true
+		}
+	}
+	return false
+}
+
+// squashCommitIncorporated proves the base took commit's change. The history
+// common..candidate also holds side-branch commits whose content a merge
+// discarded (`git merge -s ours`), so a matching patch-id alone proves nothing.
+// A commit on the base's first-parent chain is the base's own change. Otherwise
+// the first first-parent commit that reaches it is the merge that brought it in,
+// and that merge must keep commit's content at every path the branch changed;
+// anything else is doubt, and doubt keeps the candidate.
+func squashCommitIncorporated(repoRoot, common, sha, commit, candidate string) bool {
+	paths := gitRawBytes(repoRoot, "diff", "--no-ext-diff", "--name-only", "-z", "--no-renames", common, sha)
+	if len(paths) == 0 {
+		return false
+	}
+	for _, step := range strings.Fields(git(repoRoot, "rev-list", "--first-parent", "--reverse", common+".."+candidate)) {
+		if step == commit {
+			return true
+		}
+		if !candidateHasMergedTipCleanup(repoRoot, commit, step) {
+			continue
+		}
+		for _, path := range bytes.Split(paths, []byte{0}) {
+			if len(path) == 0 {
+				continue
+			}
+			want, wantOK := treeEntry(repoRoot, commit, string(path))
+			got, gotOK := treeEntry(repoRoot, step, string(path))
+			if want != got || wantOK != gotOK {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+type commitPatchID struct {
+	patchID string
+	commit  string
 }
 
 // commitPatchIDs returns the stable patch-id of every non-merge commit in
-// from..to. Any git failure yields none, which proves nothing.
-func commitPatchIDs(repoRoot, from, to string) []string {
+// from..to, with the commit it belongs to. Any git failure yields none, which
+// proves nothing.
+func commitPatchIDs(repoRoot, from, to string) []commitPatchID {
 	log := gitRawBytes(repoRoot, "log", "-p", "--no-merges", "--no-ext-diff", "--no-color", "--binary", from+".."+to)
 	if len(log) == 0 {
 		return nil
@@ -275,10 +324,10 @@ func commitPatchIDs(repoRoot, from, to string) []string {
 	if err != nil {
 		return nil
 	}
-	var ids []string
+	var ids []commitPatchID
 	for _, line := range strings.Split(string(out), "\n") {
-		if fields := strings.Fields(line); len(fields) > 0 {
-			ids = append(ids, fields[0])
+		if fields := strings.Fields(line); len(fields) == 2 {
+			ids = append(ids, commitPatchID{patchID: fields[0], commit: fields[1]})
 		}
 	}
 	return ids

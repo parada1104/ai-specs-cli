@@ -1122,6 +1122,17 @@ func TestCleanupPreservesUnprovenHostSquash(t *testing.T) {
 			cleanupGitTest(t, root, "commit", "-qm", "squash "+branch)
 			commitCleanupFile(t, wt, "squash-three.txt", "three\n", "unmerged follow-up")
 		}},
+		// The squash sits on a side branch whose content the base merge discarded,
+		// so its patch-id is in the base history while the base never took it.
+		{"squash side branch merged with -s ours", func(t *testing.T, root, wt, branch string) {
+			fork := cleanupGitTest(t, root, "merge-base", "main", branch)
+			cleanupGitTest(t, root, "checkout", "-q", "-b", "gitlab-squash", fork)
+			cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
+			cleanupGitTest(t, root, "commit", "-qm", "squash "+branch)
+			cleanupGitTest(t, root, "checkout", "-q", "main")
+			cleanupGitTest(t, root, "merge", "-q", "-s", "ours", "--no-ff", "-m", "discard "+branch, "gitlab-squash")
+			cleanupGitTest(t, root, "branch", "-q", "-D", "gitlab-squash")
+		}},
 		{"squash reverted on the base", func(t *testing.T, root, wt, branch string) {
 			cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
 			cleanupGitTest(t, root, "commit", "-qm", "squash "+branch)
