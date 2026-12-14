@@ -119,7 +119,7 @@ func Check(root string, want []testcmd.Command) Verdict {
 		return Verdict{Reason: "unreadable receipt for " + head + ": " + err.Error()}
 	}
 	var file File
-	if err := json.Unmarshal(data, &file); err != nil || file.HeadSHA != head {
+	if err := json.Unmarshal(data, &file); err != nil || file.HeadSHA != head || !wellFormed(data, head) {
 		return Verdict{Reason: "missing receipt for " + head + " (the file for it is malformed)"}
 	}
 	if !sameCommands(file.Receipts, want) {
@@ -132,6 +132,27 @@ func Check(root string, want []testcmd.Command) Verdict {
 		}
 	}
 	return Verdict{OK: true}
+}
+
+// wellFormed requires every entry to carry an explicit exit_code, this HEAD's
+// sha and the test kind, so a partial entry never reads as a passing exit 0.
+func wellFormed(data []byte, head string) bool {
+	var raw struct {
+		Receipts []struct {
+			Kind     string `json:"kind"`
+			ExitCode *int   `json:"exit_code"`
+			HeadSHA  string `json:"head_sha"`
+		} `json:"receipts"`
+	}
+	if json.Unmarshal(data, &raw) != nil {
+		return false
+	}
+	for _, entry := range raw.Receipts {
+		if entry.ExitCode == nil || entry.HeadSHA != head || entry.Kind != KindTest {
+			return false
+		}
+	}
+	return true
 }
 
 // sameCommands compares the receipts' (scope, cmd) list with the declared one.

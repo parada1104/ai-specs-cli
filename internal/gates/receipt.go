@@ -36,11 +36,13 @@ func verifyReceiptBlockers(root string) []string {
 }
 
 // oddDeclaresTests reports whether the manifest at root declares a test command,
-// valid or not. An unreadable manifest declares nothing, so odd is unchanged.
+// valid or not. A missing manifest declares nothing, so odd is unchanged; a
+// manifest that does not parse fails closed so the grade reports it.
 func oddDeclaresTests(root string) bool {
 	manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root))
 	if err != nil {
-		return false
+		var missing *config.ManifestNotFoundError
+		return !errors.As(err, &missing)
 	}
 	return declaresTests(manifest)
 }

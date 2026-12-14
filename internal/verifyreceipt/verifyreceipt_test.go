@@ -163,3 +163,26 @@ func TestRunExecutesEveryCommandInItsScopeAndKeepsGoing(t *testing.T) {
 		t.Fatalf("stdout = %q, want %q (the scope directory)", stdout.String(), want)
 	}
 }
+
+// TestCheckRejectsMalformedReceiptEntries: an entry with no exit_code, another
+// HEAD's sha, or a foreign kind certifies nothing.
+func TestCheckRejectsMalformedReceiptEntries(t *testing.T) {
+	root, head := gitRepo(t)
+	want := []testcmd.Command{{Scope: ".", Cmd: "true"}}
+	if err := os.MkdirAll(Dir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"omitted exit_code": `{"head_sha":"` + head + `","receipts":[{"kind":"test","scope":".","cmd":"true","head_sha":"` + head + `"}]}`,
+		"entry head_sha":    `{"head_sha":"` + head + `","receipts":[{"kind":"test","scope":".","cmd":"true","exit_code":0,"head_sha":"` + strings.Repeat("0", 40) + `"}]}`,
+		"unexpected kind":   `{"head_sha":"` + head + `","receipts":[{"kind":"other","scope":".","cmd":"true","exit_code":0,"head_sha":"` + head + `"}]}`,
+	}
+	for name, body := range cases {
+		if err := os.WriteFile(Path(root, head), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if v := Check(root, want); v.OK || !strings.Contains(v.Reason, "malformed") {
+			t.Errorf("%s: verdict %+v, want a malformed refusal", name, v)
+		}
+	}
+}

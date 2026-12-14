@@ -230,3 +230,13 @@ func TestOddGradesTheReceiptOnlyWhenTheManifestDeclaresTests(t *testing.T) {
 		t.Fatalf("skipped odd = %+v, want OK", result)
 	}
 }
+
+// An unparsable manifest must not silently disable the odd receipt grade.
+func TestOddBlocksWhenTheManifestDoesNotParse(t *testing.T) {
+	root := newRepo(t)
+	writeFile(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\ntest_command = \"true\"\n[broken\n")
+	gitIn(t, root, "init", "-q")
+	gitIn(t, root, "add", "-A")
+	gitIn(t, root, "commit", "-q", "-m", "broken")
+	assertBlockerContains(t, CheckPremergeOdd(root, "thing"), "run `ai-specs verify --root "+root+"`")
+}
