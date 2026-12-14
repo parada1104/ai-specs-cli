@@ -431,7 +431,7 @@ func removeWorktreeCleanup(repoRoot string, record worktreeRecord, displayName s
 	if len(subs) > 0 {
 		// --force also drops the worktree's own changes, which a plain removal refuses,
 		// so the worktree's status is re-proven clean here as well as its submodules.
-		status, statusErr := newGitCommand(record.path, "status", "--porcelain").Output()
+		status, statusErr := newGitCommand(record.path, "status", "--porcelain", "--untracked-files=all").Output()
 		if statusErr != nil || len(bytes.TrimSpace(status)) > 0 || submodulesUnintegrated(subs) {
 			return fmt.Errorf("worktree-cleanup: refusing worktree removal for %q: a submodule holds uncommitted or unpushed work", record.path)
 		}
@@ -474,7 +474,9 @@ func submodulePaths(worktree string) ([]string, error) {
 // cannot answer counts as unintegrated (fail closed).
 func submodulesUnintegrated(subs []string) bool {
 	for _, sub := range subs {
-		status, err := newGitCommand(sub, "status", "--porcelain").Output()
+		// --untracked-files=all overrides status.showUntrackedFiles=no, which would
+		// otherwise hide a new file from every clean check before a forced removal.
+		status, err := newGitCommand(sub, "status", "--porcelain", "--untracked-files=all").Output()
 		if err != nil || len(bytes.TrimSpace(status)) > 0 {
 			return true
 		}
@@ -686,7 +688,7 @@ func linkedWorktreeObservationCleanup(repoRoot string, record worktreeRecord, ca
 	}
 	// A submodule can hold work the superproject status cannot see, such as a local
 	// branch that no remote has while HEAD sits on a pushed commit. That is dirty.
-	obs.Dirty = strings.TrimSpace(git(record.path, "status", "--porcelain")) != "" || worktreeSubmodulesUnsafe(record.path)
+	obs.Dirty = strings.TrimSpace(git(record.path, "status", "--porcelain", "--untracked-files=all")) != "" || worktreeSubmodulesUnsafe(record.path)
 	return mergeEvidenceWorktreeObservation(repoRoot, record.branch, record.sha, candidates, obs)
 }
 

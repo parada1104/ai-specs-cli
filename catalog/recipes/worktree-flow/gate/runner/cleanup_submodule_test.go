@@ -327,3 +327,67 @@ func failingGhOnPath(t *testing.T) {
 	t.Helper()
 	installFakeGh(t, "exit 1")
 }
+
+// TestCleanupSeesUntrackedFilesWhenStatusHidesThem pins R1 P1-1 (S6): `git
+// status --porcelain` honors status.showUntrackedFiles=no, so a new untracked
+// file would pass every clean check and `worktree remove --force` would delete
+// it. Each check forces --untracked-files=all, so the file survives.
+func TestCleanupSeesUntrackedFilesWhenStatusHidesThem(t *testing.T) {
+	cases := map[string]func(wt string) string{
+		"worktree file":  func(wt string) string { return filepath.Join(wt, "new.txt") },
+		"submodule file": func(wt string) string { return filepath.Join(wt, "apps", "api", "new.txt") },
+	}
+	for name, at := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := makeCleanupRepoWithSubmodule(t)
+			wt := mergedSubmoduleWorktree(t, root, "feat-sub")
+			cleanupGitTest(t, root, "config", "status.showUntrackedFiles", "no")
+			cleanupGitTest(t, filepath.Join(wt, "apps", "api"), "config", "status.showUntrackedFiles", "no")
+			file := at(wt)
+			if err := os.WriteFile(file, []byte("keep\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			failingGhOnPath(t)
+			var stdout, stderr bytes.Buffer
+			cfg := newCleanupConfig(root, ".worktrees", "main", "main", "standalone", false, nil)
+			if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
+				t.Fatalf("cleanup exit=%d stderr=%s", code, stderr.String())
+			}
+			if !strings.Contains(stdout.String(), "skipped feat-sub (dirty)") {
+				t.Fatalf("untracked file was not seen as dirty: %q", stdout.String())
+			}
+			assertCleanupPreserved(t, root, wt, "feat-sub")
+			if data, err := os.ReadFile(file); err != nil || string(data) != "keep\n" {
+				t.Fatalf("untracked file was lost: %q %v", data, err)
+			}
+		})
+	}
+}
+
+// TestForcedRemovalSeesUntrackedFilesWhenStatusHidesThem pins the re-check right
+// before `worktree remove --force` on its own (S6), independent of classification.
+func TestForcedRemovalSeesUntrackedFilesWhenStatusHidesThem(t *testing.T) {
+	root := makeCleanupRepoWithSubmodule(t)
+	wt := mergedSubmoduleWorktree(t, root, "feat-race")
+	cleanupGitTest(t, root, "config", "status.showUntrackedFiles", "no")
+	late := filepath.Join(wt, "late.txt")
+	if err := os.WriteFile(late, []byte("late work\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	records := worktreeRecords(root)
+	var record worktreeRecord
+	for _, r := range records {
+		if r.branch == "feat-race" {
+			record = r
+		}
+	}
+	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "standalone", false, nil)
+	err := removeWorktreeCleanup(root, record, "feat-race", cfg, records, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "uncommitted or unpushed work") {
+		t.Fatalf("forced removal ignored a hidden untracked file: %v", err)
+	}
+	if data, readErr := os.ReadFile(late); readErr != nil || string(data) != "late work\n" {
+		t.Fatalf("late work was lost: %q %v", data, readErr)
+	}
+}
