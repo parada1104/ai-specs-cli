@@ -1412,6 +1412,11 @@ func renderAgentsStep(tomlPath, outputPath, resolvedConfigPath string, adoptBrie
 	if verr := ValidateBriefRender(tomlPath); verr != nil && err == nil {
 		warnf(errW, "%s: %v; brief rendering stays enabled", tomlPath, verr)
 	}
+	if err == nil {
+		for _, msg := range BriefKeyDiagnostics(tomlPath) {
+			warnf(errW, "%s: %s", tomlPath, msg)
+		}
+	}
 	if !enabled {
 		fmt.Fprintln(out, "  \u2139 skipped AGENTS.md (brief.render = false)")
 		return 0

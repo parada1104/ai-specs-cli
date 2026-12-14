@@ -43,6 +43,22 @@ func (d *Doctor) checkBriefRenderPolicy() {
 		"remove unused recipes or set [brief].render = true")
 }
 
+// briefKeysGuidance is the migration hint attached to every brief-keys WARN.
+const briefKeysGuidance = "rename or remove the key; see the [brief] contract in docs/ai-specs-toml.md"
+
+// checkBriefKeys reports [brief] keys outside sync.BriefContract (unknown keys,
+// would-be custom sections, mistyped sections) as WARN; it never fails doctor.
+func (d *Doctor) checkBriefKeys() {
+	d.loadManifest()
+	if d.manifest.data == nil {
+		return
+	}
+	brief, _ := d.manifest.data.Table("brief")
+	for _, msg := range sync.ValidateBriefKeys(brief) {
+		d.add(WARN, "brief-keys", msg, briefKeysGuidance)
+	}
+}
+
 // checkBriefProvenance is doctor._check_brief_provenance.
 func (d *Doctor) checkBriefProvenance() {
 	if !isFile(d.manifestPath()) {
