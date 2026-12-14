@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -233,6 +234,105 @@ func directPatchID(repoRoot, from, to string) string {
 	return pid
 }
 
+// candidateHasSquashCommitCleanup proves a host squash merge from git state
+// alone, so it holds on any hosting provider, with or without a provider CLI: one non-merge
+// commit the base gained since the fork point carries exactly the branch's
+// combined patch (`git patch-id --stable` of merge-base..tip). That covers a
+// squash committed straight onto the target and one landed behind a merge
+// commit. A base commit carrying the inverse patch means the squash was
+// reverted, so the work is not integrated and the proof fails closed; a squash
+// edited while merging matches nothing and is left to provider evidence. A
+// matching commit only counts once the base provably took it: see
+// squashCommitIncorporated.
+func candidateHasSquashCommitCleanup(repoRoot, sha, candidate string) bool {
+	common := git(repoRoot, "merge-base", candidate, sha)
+	if common == "" || common == sha {
+		return false
+	}
+	forward := directPatchID(repoRoot, common, sha)
+	reverse := directPatchID(repoRoot, sha, common)
+	if forward == "" || reverse == "" {
+		return false
+	}
+	var matches []string
+	for _, c := range commitPatchIDs(repoRoot, common, candidate) {
+		if c.patchID == reverse {
+			return false
+		}
+		if c.patchID == forward {
+			matches = append(matches, c.commit)
+		}
+	}
+	for _, commit := range matches {
+		if squashCommitIncorporated(repoRoot, common, sha, commit, candidate) {
+			return true
+		}
+	}
+	return false
+}
+
+// squashCommitIncorporated proves the base took commit's change. The history
+// common..candidate also holds side-branch commits whose content a merge
+// discarded (`git merge -s ours`), so a matching patch-id alone proves nothing.
+// A commit on the base's first-parent chain is the base's own change. Otherwise
+// the first first-parent commit that reaches it is the merge that brought it in,
+// and that merge must keep commit's content at every path the branch changed;
+// anything else is doubt, and doubt keeps the candidate.
+func squashCommitIncorporated(repoRoot, common, sha, commit, candidate string) bool {
+	paths := gitRawBytes(repoRoot, "diff", "--no-ext-diff", "--name-only", "-z", "--no-renames", common, sha)
+	if len(paths) == 0 {
+		return false
+	}
+	for _, step := range strings.Fields(git(repoRoot, "rev-list", "--first-parent", "--reverse", common+".."+candidate)) {
+		if step == commit {
+			return true
+		}
+		if !candidateHasMergedTipCleanup(repoRoot, commit, step) {
+			continue
+		}
+		for _, path := range bytes.Split(paths, []byte{0}) {
+			if len(path) == 0 {
+				continue
+			}
+			want, wantOK := treeEntry(repoRoot, commit, string(path))
+			got, gotOK := treeEntry(repoRoot, step, string(path))
+			if want != got || wantOK != gotOK {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+type commitPatchID struct {
+	patchID string
+	commit  string
+}
+
+// commitPatchIDs returns the stable patch-id of every non-merge commit in
+// from..to, with the commit it belongs to. Any git failure yields none, which
+// proves nothing.
+func commitPatchIDs(repoRoot, from, to string) []commitPatchID {
+	log := gitRawBytes(repoRoot, "log", "-p", "--no-merges", "--no-ext-diff", "--no-color", "--binary", from+".."+to)
+	if len(log) == 0 {
+		return nil
+	}
+	cmd := exec.Command("git", "patch-id", "--stable")
+	cmd.Stdin = bytes.NewReader(log)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	var ids []commitPatchID
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 {
+			ids = append(ids, commitPatchID{patchID: fields[0], commit: fields[1]})
+		}
+	}
+	return ids
+}
+
 func candidateHasCombinedTreeEquivalenceCleanup(repoRoot, sha, candidate string) bool {
 	common := git(repoRoot, "merge-base", candidate, sha)
 	if common == "" {
@@ -273,6 +373,7 @@ func isMergedWithCandidates(repoRoot, sha string, candidates []string) bool {
 	for _, candidate := range candidates {
 		if candidateHasPatchEquivalenceCleanup(repoRoot, sha, candidate) ||
 			candidateHasCombinedPatchEquivalenceCleanup(repoRoot, sha, candidate) ||
+			candidateHasSquashCommitCleanup(repoRoot, sha, candidate) ||
 			candidateHasCombinedTreeEquivalenceCleanup(repoRoot, sha, candidate) {
 			return true
 		}
@@ -368,10 +469,116 @@ func removeWorktreeCleanup(repoRoot string, record worktreeRecord, displayName s
 		formatCleanupStatus(out, "would remove %s", displayName)
 		return nil
 	}
-	if err := runGit(repoRoot, "worktree", "remove", record.path); err != nil {
+	args := []string{"worktree", "remove", record.path}
+	// Git refuses to remove a checkout that holds submodules even when they are
+	// clean, so --force is needed there. The submodule proof is re-run right before
+	// that forced removal rather than trusted from classification.
+	subs, err := submodulePaths(record.path)
+	if err != nil {
+		return fmt.Errorf("worktree-cleanup: submodule listing for %q failed; refusing removal: %w", record.path, err)
+	}
+	if len(subs) > 0 {
+		// --force also drops the worktree's own changes, which a plain removal refuses,
+		// so the worktree's status is re-proven clean here as well as its submodules.
+		status, statusErr := newGitCommand(record.path, "status", "--porcelain", "--untracked-files=all").Output()
+		if statusErr != nil || len(bytes.TrimSpace(status)) > 0 || submodulesUnintegrated(subs) {
+			return fmt.Errorf("worktree-cleanup: refusing worktree removal for %q: a submodule holds uncommitted or unpushed work", record.path)
+		}
+		args = []string{"worktree", "remove", "--force", record.path}
+	}
+	if err := runGit(repoRoot, args...); err != nil {
 		return fmt.Errorf("worktree-cleanup: worktree remove %q failed: %w", record.path, err)
 	}
 	return nil
+}
+
+// submodulePaths lists the initialized submodules of a checkout, nested ones
+// included, as absolute paths. An error means the set is unknown, not empty.
+func submodulePaths(worktree string) ([]string, error) {
+	// No .gitmodules means no registered submodule, so there is nothing to list and
+	// the shell-script `git submodule` need not run.
+	if _, err := os.Stat(filepath.Join(worktree, ".gitmodules")); os.IsNotExist(err) {
+		return nil, nil
+	}
+	var paths []string
+	var walk func(repo string) error
+	walk = func(repo string) error {
+		rels, err := initializedGitlinks(repo)
+		if err != nil {
+			return err
+		}
+		for _, rel := range rels {
+			sub := filepath.Join(repo, rel)
+			paths = append(paths, sub)
+			if err := walk(sub); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := walk(worktree); err != nil {
+		return nil, err
+	}
+	return paths, nil
+}
+
+// initializedGitlinks lists, relative to repo, the submodules its index registers
+// whose checkout exists. The listing is NUL-delimited so a path with spaces stays
+// whole; an uninitialized submodule has no checkout to lose and is skipped.
+func initializedGitlinks(repo string) ([]string, error) {
+	out, err := newGitCommand(repo, "ls-files", "-z", "--stage").Output()
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range bytes.Split(out, []byte{0}) {
+		meta, path, ok := bytes.Cut(entry, []byte{'\t'})
+		// A conflicted gitlink has one entry per stage; the index is sorted, so
+		// repeats are adjacent.
+		if !ok || !bytes.HasPrefix(meta, []byte("160000 ")) || (len(paths) > 0 && paths[len(paths)-1] == string(path)) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(repo, string(path), ".git")); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		paths = append(paths, string(path))
+	}
+	return paths, nil
+}
+
+// submodulesUnintegrated reports whether any submodule may hold work that deleting
+// its git dir would lose: uncommitted or untracked changes, a stash, or a commit
+// on HEAD or a local branch that no remote-tracking ref contains. Anything git
+// cannot answer counts as unintegrated (fail closed).
+func submodulesUnintegrated(subs []string) bool {
+	for _, sub := range subs {
+		// --untracked-files=all overrides status.showUntrackedFiles=no, which would
+		// otherwise hide a new file from every clean check before a forced removal.
+		status, err := newGitCommand(sub, "status", "--porcelain", "--untracked-files=all").Output()
+		if err != nil || len(bytes.TrimSpace(status)) > 0 {
+			return true
+		}
+		// A stash entry is never pushed, so any entry is work the removal would lose.
+		stash, err := newGitCommand(sub, "for-each-ref", "--count=1", "refs/stash").Output()
+		if err != nil || len(bytes.TrimSpace(stash)) > 0 {
+			return true
+		}
+		unpushed, err := newGitCommand(sub, "rev-list", "-n", "1", "HEAD", "--branches", "--not", "--remotes").Output()
+		if err != nil || len(bytes.TrimSpace(unpushed)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// worktreeSubmodulesUnsafe is the classification form: submodules that cannot be
+// listed or proven integrated make the worktree dirty.
+func worktreeSubmodulesUnsafe(worktree string) bool {
+	subs, err := submodulePaths(worktree)
+	return err != nil || submodulesUnintegrated(subs)
 }
 
 func removeLocalBranchCleanup(repoRoot string, record worktreeRecord, cfg cleanupConfig, out io.Writer) error {
@@ -560,7 +767,9 @@ func linkedWorktreeObservationCleanup(repoRoot string, record worktreeRecord, ca
 	if obs.Detached {
 		return obs
 	}
-	obs.Dirty = strings.TrimSpace(git(record.path, "status", "--porcelain")) != ""
+	// A submodule can hold work the superproject status cannot see, such as a local
+	// branch that no remote has while HEAD sits on a pushed commit. That is dirty.
+	obs.Dirty = strings.TrimSpace(git(record.path, "status", "--porcelain", "--untracked-files=all")) != "" || worktreeSubmodulesUnsafe(record.path)
 	return mergeEvidenceWorktreeObservation(repoRoot, record.branch, record.sha, candidates, obs)
 }
 
@@ -762,7 +971,7 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 // syncBaseCleanup is intentionally separate from candidate deletion. It is
 // called only after every pass completes successfully, making base sync the
 // final operation in the post-merge sequence.
-func syncBaseCleanup(repoRoot string, cfg cleanupConfig, out io.Writer) error {
+func syncBaseCleanup(repoRoot string, submodulePass bool, cfg cleanupConfig, out io.Writer) error {
 	if cfg.dryRun {
 		return nil
 	}
@@ -774,6 +983,12 @@ func syncBaseCleanup(repoRoot string, cfg cleanupConfig, out io.Writer) error {
 		return fmt.Errorf("worktree-cleanup: base branch is unavailable; refusing final sync")
 	}
 	current := git(repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD")
+	// A submodule is detached by default after `submodule update`. There is no
+	// branch to pull there, so the skip is a status line, not a failure.
+	if current == "" && submodulePass {
+		formatCleanupStatus(out, "skipped base sync %s (detached HEAD)", base)
+		return nil
+	}
 	if current != base {
 		return fmt.Errorf("worktree-cleanup: base branch %q is not checked out in the primary worktree; refusing final sync", base)
 	}
@@ -802,38 +1017,49 @@ func syncBaseCleanup(repoRoot string, cfg cleanupConfig, out io.Writer) error {
 // must scan initialized submodules with custom gitmodule names too (for example
 // name=web at path=apps/web), while the gate's ownership proof correctly uses a
 // different `.git/modules/<registration>` invariant.
-func cleanupModulePaths(superRoot string, scopes []string) []string {
-	raw := strings.TrimRight(gitRaw(superRoot, "submodule", "status"), "\n")
+func cleanupModulePaths(superRoot string, scopes []string) ([]string, error) {
+	rels, err := initializedGitlinks(superRoot)
+	if err != nil {
+		return nil, fmt.Errorf("worktree-cleanup: submodule listing failed for %s: %w", superRoot, err)
+	}
 	var paths []string
-	for _, line := range strings.Split(raw, "\n") {
-		if line == "" || line[0] == '-' {
-			continue
-		}
-		fields := strings.Fields(line[1:])
-		if len(fields) < 2 {
-			continue
-		}
-		rel := fields[1]
+	for _, rel := range rels {
 		module := RealPath(filepath.Join(superRoot, rel))
 		if len(scopes) > 0 && !containsString(scopes, rel) && !containsString(scopes, module) {
 			continue
 		}
 		paths = append(paths, module)
 	}
-	return paths
+	return paths, nil
 }
 
-// enumerateCleanupPasses mirrors the Bash topology contract, but returns a
-// slice so every module is necessarily visited by a Go range loop.
-func enumerateCleanupPasses(superRoot string, topology string, scopes []string) []repoPass {
+// enumerateCleanupPasses mirrors the Bash topology contract as a slice, so every
+// module is visited by a Go range loop. Under the submodule topologies the
+// superproject is its own candidate source and gets a pass alongside every module
+// pass, unless a scope names modules: a scope selects only those modules and never
+// falls back to the superproject. A listing failure is an error, never a silent
+// superproject-only run.
+func enumerateCleanupPasses(superRoot string, topology string, scopes []string) ([]repoPass, error) {
 	if topology == "standalone" || topology == "monorepo-apps" {
-		return []repoPass{{root: superRoot}}
+		return []repoPass{{root: superRoot}}, nil
 	}
-	modules := cleanupModulePaths(superRoot, scopes)
-	if len(modules) == 0 {
-		return []repoPass{{root: superRoot}}
+	// No initialized submodule means the repository is standalone after all: a
+	// module scope is then inert and the single root pass runs, as `auto` resolves.
+	all, err := cleanupModulePaths(superRoot, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(all) == 0 {
+		return []repoPass{{root: superRoot}}, nil
+	}
+	modules, err := cleanupModulePaths(superRoot, scopes)
+	if err != nil {
+		return nil, err
 	}
 	var passes []repoPass
+	if len(scopes) == 0 {
+		passes = append(passes, repoPass{root: superRoot})
+	}
 	for _, module := range modules {
 		rel, err := filepath.Rel(superRoot, module)
 		if err != nil {
@@ -841,7 +1067,7 @@ func enumerateCleanupPasses(superRoot string, topology string, scopes []string) 
 		}
 		passes = append(passes, repoPass{root: module, modulePath: rel})
 	}
-	return passes
+	return passes, nil
 }
 
 // worktreeFlowRecipeID is the recipe that owns the cleanup launcher and the
@@ -970,7 +1196,11 @@ func runCleanupPasses(superRoot string, cfg cleanupConfig, out, errOut io.Writer
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
-	passes := enumerateCleanupPasses(superRoot, cfg.topology, cfg.scopes)
+	passes, err := enumerateCleanupPasses(superRoot, cfg.topology, cfg.scopes)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 2
+	}
 	if len(passes) == 0 {
 		return 0
 	}
@@ -982,7 +1212,7 @@ func runCleanupPasses(superRoot string, cfg cleanupConfig, out, errOut io.Writer
 	}
 	if len(failures) == 0 && !cfg.dryRun {
 		for _, pass := range passes {
-			if err := syncBaseCleanup(pass.root, cfg, out); err != nil {
+			if err := syncBaseCleanup(pass.root, pass.modulePath != "", cfg, out); err != nil {
 				failures = append(failures, err.Error())
 			}
 		}

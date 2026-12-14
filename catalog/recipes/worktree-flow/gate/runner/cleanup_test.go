@@ -257,7 +257,8 @@ func TestCleanupDryRunVisitsEveryCandidate(t *testing.T) {
 func TestCleanupEnumeratesAllInitializedModules(t *testing.T) {
 	// The topology fixture is exercised by the Python integration suite; this
 	// unit assertion locks the structural slice contract used by cleanup.
-	if got := enumerateCleanupPasses(t.TempDir(), "standalone", nil); len(got) != 1 {
+	got, err := enumerateCleanupPasses(t.TempDir(), "standalone", nil)
+	if err != nil || len(got) != 1 {
 		t.Fatalf("standalone passes=%d, want one root pass", len(got))
 	}
 }
@@ -983,9 +984,12 @@ func hideGhFromPath(t *testing.T) {
 
 // squashMergeFixture builds the confirmed false negative: a clean linked
 // worktree whose branch was squash-merged, then made unreachable to every local
-// proof. Two branch commits make the squash a combined patch no single patch-id
-// matches, and the base then advances over one of the branch's own paths with
-// different content, so the combined-tree proof fails too.
+// proof. Two branch commits make the squash a combined patch no single branch
+// commit matches; the squash itself is edited while merging (a conflict
+// resolution on the host), so no base commit carries the branch's combined
+// patch either; and the base then advances over one of the branch's own paths
+// with different content, so the combined-tree proof fails too. Only provider
+// evidence can prove this merge.
 //
 // It returns the branch tip (provably not in base) and the squash merge commit
 // (provably in base) so the tests can drive the provider both ways.
@@ -1005,6 +1009,10 @@ func squashMergeFixture(t *testing.T) (root, branchTip, mergeCommit string) {
 	cleanupGitTest(t, wt, "commit", "-qm", "pr two")
 	branchTip = cleanupGitTest(t, wt, "rev-parse", "HEAD")
 	cleanupGitTest(t, root, "merge", "-q", "--squash", "feat-squash-pr")
+	if err := os.WriteFile(filepath.Join(root, "pr-two.txt"), []byte("two, resolved on merge\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cleanupGitTest(t, root, "add", ".")
 	cleanupGitTest(t, root, "commit", "-qm", "squash merge feat-squash-pr")
 	mergeCommit = cleanupGitTest(t, root, "rev-parse", "HEAD")
 	if err := os.WriteFile(filepath.Join(root, "pr-one.txt"), []byte("advanced\n"), 0600); err != nil {
@@ -1013,6 +1021,134 @@ func squashMergeFixture(t *testing.T) (root, branchTip, mergeCommit string) {
 	cleanupGitTest(t, root, "add", ".")
 	cleanupGitTest(t, root, "commit", "-qm", "advance base over the branch path")
 	return root, branchTip, mergeCommit
+}
+
+// --- Local squash proof: hosts without provider evidence (ROB-5 S1) ----------
+
+// commitCleanupFile writes one file in dir and commits it.
+func commitCleanupFile(t *testing.T, dir, name, body, msg string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cleanupGitTest(t, dir, "add", ".")
+	cleanupGitTest(t, dir, "commit", "-qm", msg)
+}
+
+// hostSquashFixture leaves a clean two-commit branch in a linked worktree and
+// returns it for a host-style squash merge. The base is not touched yet.
+func hostSquashFixture(t *testing.T, branch string) (root, wt string) {
+	t.Helper()
+	root = makeCleanupRepo(t)
+	wt = addCleanupWorktree(t, root, branch)
+	commitCleanupFile(t, wt, "squash-one.txt", "one\n", "squash one")
+	commitCleanupFile(t, wt, "squash-two.txt", "two\n", "squash two")
+	// An unrelated base commit before the squash: the fork point is no longer
+	// the squash's parent, as on any busy integration branch.
+	commitCleanupFile(t, root, "base-before.txt", "before\n", "base before squash")
+	return root, wt
+}
+
+// advanceBaseOverSquashPath rewrites one of the branch's own paths on the base
+// and adds an unrelated commit, so neither the combined-patch nor the
+// combined-tree proof can see the squash any more.
+func advanceBaseOverSquashPath(t *testing.T, root string) {
+	t.Helper()
+	commitCleanupFile(t, root, "squash-one.txt", "one, edited later\n", "later edit of a branch path")
+	commitCleanupFile(t, root, "base-after.txt", "after\n", "base after squash")
+}
+
+func dryRunCleanupOutput(t *testing.T, root string) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "standalone", true, nil)
+	if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
+		t.Fatalf("dry run exit=%d stderr=%s", code, stderr.String())
+	}
+	return stdout.String()
+}
+
+// TestCleanupProvesHostSquashMergeFromLocalState pins S1: GitLab and Bitbucket
+// give cleanup no `gh` evidence, so a squash merge is proven from git state
+// alone. Bitbucket's squash strategy (and GitLab's fast-forward squash) lands
+// one commit on the target; GitLab's default squash lands that commit behind a
+// merge commit. In both, one base commit carries the branch's combined patch.
+func TestCleanupProvesHostSquashMergeFromLocalState(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		merge func(t *testing.T, root, branch string)
+	}{
+		{"bitbucket squash commit on the target", func(t *testing.T, root, branch string) {
+			cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
+			cleanupGitTest(t, root, "commit", "-qm", "Merged in "+branch+" (pull request #7)")
+		}},
+		{"gitlab squash commit behind a merge commit", func(t *testing.T, root, branch string) {
+			fork := cleanupGitTest(t, root, "merge-base", "main", branch)
+			cleanupGitTest(t, root, "checkout", "-q", "-b", "gitlab-squash", fork)
+			cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
+			cleanupGitTest(t, root, "commit", "-qm", "squash "+branch)
+			cleanupGitTest(t, root, "checkout", "-q", "main")
+			cleanupGitTest(t, root, "merge", "-q", "--no-ff", "-m", "Merge branch '"+branch+"' into 'main'", "gitlab-squash")
+			cleanupGitTest(t, root, "branch", "-q", "-D", "gitlab-squash")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _ := hostSquashFixture(t, "feat-host-squash")
+			tc.merge(t, root, "feat-host-squash")
+			advanceBaseOverSquashPath(t, root)
+			hideGhFromPath(t)
+			if out := dryRunCleanupOutput(t, root); !strings.Contains(out, "would remove feat-host-squash") {
+				t.Fatalf("a host squash merge provable from git state was not accepted: %q", out)
+			}
+		})
+	}
+}
+
+// TestCleanupPreservesUnprovenHostSquash is the negative half of S1: each case
+// looks like a squash merge but leaves branch work outside the base, so the
+// candidate must survive without provider evidence.
+func TestCleanupPreservesUnprovenHostSquash(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		merge func(t *testing.T, root, wt, branch string)
+	}{
+		{"never merged", func(t *testing.T, root, wt, branch string) {}},
+		{"same paths, different content", func(t *testing.T, root, wt, branch string) {
+			commitCleanupFile(t, root, "squash-one.txt", "one\n", "lookalike one")
+			commitCleanupFile(t, root, "squash-two.txt", "not the branch's two\n", "lookalike two")
+		}},
+		{"branch gained work after the squash", func(t *testing.T, root, wt, branch string) {
+			cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
+			cleanupGitTest(t, root, "commit", "-qm", "squash "+branch)
+			commitCleanupFile(t, wt, "squash-three.txt", "three\n", "unmerged follow-up")
+		}},
+		// The squash sits on a side branch whose content the base merge discarded,
+		// so its patch-id is in the base history while the base never took it.
+		{"squash side branch merged with -s ours", func(t *testing.T, root, wt, branch string) {
+			fork := cleanupGitTest(t, root, "merge-base", "main", branch)
+			cleanupGitTest(t, root, "checkout", "-q", "-b", "gitlab-squash", fork)
+			cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
+			cleanupGitTest(t, root, "commit", "-qm", "squash "+branch)
+			cleanupGitTest(t, root, "checkout", "-q", "main")
+			cleanupGitTest(t, root, "merge", "-q", "-s", "ours", "--no-ff", "-m", "discard "+branch, "gitlab-squash")
+			cleanupGitTest(t, root, "branch", "-q", "-D", "gitlab-squash")
+		}},
+		{"squash reverted on the base", func(t *testing.T, root, wt, branch string) {
+			cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
+			cleanupGitTest(t, root, "commit", "-qm", "squash "+branch)
+			cleanupGitTest(t, root, "revert", "--no-edit", "HEAD")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, wt := hostSquashFixture(t, "feat-host-squash")
+			tc.merge(t, root, wt, "feat-host-squash")
+			advanceBaseOverSquashPath(t, root)
+			hideGhFromPath(t)
+			if out := dryRunCleanupOutput(t, root); !strings.Contains(out, "skipped feat-host-squash (unmerged)") {
+				t.Fatalf("unproven squash work was not preserved: %q", out)
+			}
+		})
+	}
 }
 
 // TestCleanupProvesSquashMergeFromPRMergeCommit is the regression for the

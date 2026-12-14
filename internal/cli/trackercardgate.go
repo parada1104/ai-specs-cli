@@ -46,6 +46,7 @@ import (
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/projectcache"
 	"ai-specs.dev/ai-specs/internal/tracker"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
@@ -533,13 +534,15 @@ func trackerGateRelayNotes(stderr io.Writer, notes []string) {
 // The graded repository comes first — it owns the ledger being read — then the
 // project that installed the hook, so a linked worktree still finds the policy
 // sync wrote in its main checkout. No snapshot leaves the hint empty, so the
-// resolver falls through to env, the manifest and its warn default.
+// resolver falls through to env, the manifest and its warn default. The hint is
+// read on its own: a disabled worktree-flow writes no worktree table (ROB-5 S4).
 func trackerGateMode(home, root string) string {
-	snapshot, found := worktreeGateSnapshot(home, append([]string{root}, worktreeGateRoots()...))
-	if !found {
-		return ""
+	for _, candidate := range append([]string{root}, worktreeGateRoots()...) {
+		if mode, found := projectcache.ReadTrackerGateMode(candidate, home); found {
+			return mode
+		}
 	}
-	return snapshot.TrackerGateMode
+	return ""
 }
 
 // trackerGateResolvedMode is the effective tracker ledger mode of this project,

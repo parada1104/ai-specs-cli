@@ -50,12 +50,16 @@ func TestSyncServesTrackerCardGateFromCLI(t *testing.T) {
 	if lk.Managed[trackerGateScriptPath] != nil {
 		t.Fatalf("lock record must be gone: %v", lk.Managed[trackerGateScriptPath])
 	}
-	snapshot, found, err := projectcache.ReadRuntimeSnapshot(project, home)
-	if err != nil || !found {
-		t.Fatalf("snapshot: found=%v err=%v", found, err)
+	mode, found := projectcache.ReadTrackerGateMode(project, home)
+	if !found {
+		t.Fatal("snapshot: tracker hint not found")
 	}
-	if snapshot.TrackerGateMode != "warn" {
-		t.Fatalf("tracker gate mode = %q, want the recipe default 'warn'", snapshot.TrackerGateMode)
+	if mode != "warn" {
+		t.Fatalf("tracker gate mode = %q, want the recipe default 'warn'", mode)
+	}
+	// worktree-flow is not enabled here, so no worktree policy is left for its verbs (ROB-5 S4).
+	if _, found, err := projectcache.ReadRuntimeSnapshot(project, home); err != nil || found {
+		t.Fatalf("worktree snapshot: found=%v err=%v, want none", found, err)
 	}
 	for _, rel := range []string{
 		".claude/settings.json",
