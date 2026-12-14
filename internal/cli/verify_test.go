@@ -204,3 +204,33 @@ func TestVerifyBadUsageIsExitTwo(t *testing.T) {
 		t.Fatalf("receipt written on bad usage: %v", files)
 	}
 }
+
+// TestVerifyRefusesWhenCommandDirtiesTrackedTree pins that a command modifying
+// a tracked file causes verify to refuse with exit 2 and write no receipt, even
+// when a subsequent command would pass.
+func TestVerifyRefusesWhenCommandDirtiesTrackedTree(t *testing.T) {
+	root := verifyRepo(t, "test_command = [\"echo '# dirty' >> ai-specs/ai-specs.toml\", \"echo second-should-not-certify\"]\n")
+	code, stdout, stderr := verifyCLI(t, "--root", root)
+	if code != 2 || !strings.Contains(stderr, "tracked changes") {
+		t.Fatalf("exit = %d, stderr = %q; want 2 and tracked-changes refusal", code, stderr)
+	}
+	if strings.Contains(stdout, "second-should-not-certify") {
+		t.Fatalf("stdout = %q; second command should not run after dirty tree", stdout)
+	}
+	if files := receiptFiles(t, root); files != nil {
+		t.Fatalf("receipt written after command dirtied tracked tree: %v", files)
+	}
+}
+
+// TestVerifyRefusesWhenCommandChangesHEAD pins that a command advancing HEAD
+// causes verify to refuse with exit 2 and write no receipt for either HEAD.
+func TestVerifyRefusesWhenCommandChangesHEAD(t *testing.T) {
+	root := verifyRepo(t, "test_command = [\"git -c user.name=t -c user.email=t@t commit --allow-empty -q -m bump\", \"true\"]\n")
+	code, _, stderr := verifyCLI(t, "--root", root)
+	if code != 2 || !strings.Contains(stderr, "HEAD changed during verify") {
+		t.Fatalf("exit = %d, stderr = %q; want 2 and HEAD-changed refusal", code, stderr)
+	}
+	if files := receiptFiles(t, root); files != nil {
+		t.Fatalf("receipt written after command changed HEAD: %v", files)
+	}
+}

@@ -144,7 +144,7 @@ func TestPlaywrightBriefRendersInAgentsUsefulCommands(t *testing.T) {
 		"ui_test_command":   "npm run e2e",
 		"playwright_config": "e2e/pw.config.ts",
 	}, nil)
-	lines := sectionUsefulCommands(nil, resolved)
+	lines := sectionUsefulCommands(nil, nil, resolved)
 	want := "- UI smoke: `npm run e2e -- --grep @smoke --config e2e/pw.config.ts`; full UI suite: `npm run e2e -- --config e2e/pw.config.ts`."
 	if !stringInSlice(lines, want) {
 		t.Fatalf("Useful Commands section lacks %q; got %q", want, lines)

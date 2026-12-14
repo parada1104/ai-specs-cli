@@ -86,13 +86,8 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return verifyRefuse(stderr, "ERROR: cannot certify HEAD: "+err.Error())
 	}
-	dirty, err := exec.Command("git", "-C", abs, "status", "--porcelain", "--untracked-files=no").Output()
-	if err != nil {
-		return verifyRefuse(stderr, "ERROR: cannot read the worktree status: "+err.Error())
-	}
-	if strings.TrimSpace(string(dirty)) != "" {
-		return verifyRefuse(stderr, "ERROR: the worktree has tracked changes: commit them first, because "+
-			"a receipt certifies HEAD and a dirty tree cannot be certified")
+	if msg := verifyCleanHead(abs, head); msg != "" {
+		return verifyRefuse(stderr, msg)
 	}
 
 	// --json keeps stdout for the receipt alone: command output moves to stderr.
@@ -100,7 +95,13 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 	if asJSON {
 		commandOut = stderr
 	}
-	receipts := verifyreceipt.Run(abs, head, cmds, commandOut, stderr)
+	receipts := make([]verifyreceipt.Receipt, 0, len(cmds))
+	for _, cmd := range cmds {
+		receipts = append(receipts, verifyreceipt.Run(abs, head, []testcmd.Command{cmd}, commandOut, stderr)...)
+		if msg := verifyCleanHead(abs, head); msg != "" {
+			return verifyRefuse(stderr, msg)
+		}
+	}
 	path, err := verifyreceipt.Write(abs, head, receipts)
 	if err != nil {
 		return verifyRefuse(stderr, "ERROR: cannot write the verify receipt: "+err.Error())
@@ -123,6 +124,27 @@ func runVerify(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// verifyCleanHead confirms HEAD still matches expectedHead and no tracked files
+// are dirty. Returns an error message on mismatch or dirty worktree, else "".
+func verifyCleanHead(abs, expectedHead string) string {
+	curHead, err := verifyreceipt.Head(abs)
+	if err != nil {
+		return "ERROR: cannot certify HEAD: " + err.Error()
+	}
+	if curHead != expectedHead {
+		return fmt.Sprintf("ERROR: HEAD changed during verify: started at %s, now %s", expectedHead, curHead)
+	}
+	dirty, err := exec.Command("git", "-C", abs, "status", "--porcelain", "--untracked-files=no").Output()
+	if err != nil {
+		return "ERROR: cannot read the worktree status: " + err.Error()
+	}
+	if strings.TrimSpace(string(dirty)) != "" {
+		return "ERROR: the worktree has tracked changes: commit them first, because " +
+			"a receipt certifies HEAD and a dirty tree cannot be certified"
+	}
+	return ""
 }
 
 // verifyRefuse is the verb's refusal: a message on stderr and exit 2.
