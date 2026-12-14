@@ -324,7 +324,8 @@ remote-tracking ref contains. Any submodule that fails the proof, or that git ca
 answer for, makes the worktree `dirty` and preserves it; the proof runs again right
 before the forced removal. Under the submodule topologies the superproject is cleaned
 in its own pass alongside each module; a module scope names modules only and never
-falls back to the superproject. A final base sync of a detached submodule pass is
+falls back to the superproject (on a repository with no initialized submodule the
+scope is inert and the single root pass runs). A final base sync of a detached submodule pass is
 reported as `skipped base sync <base> (detached HEAD)`; a submodule checked out on a
 different branch still fails the sync.
 

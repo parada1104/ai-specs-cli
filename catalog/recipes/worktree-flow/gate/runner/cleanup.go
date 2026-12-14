@@ -966,6 +966,15 @@ func enumerateCleanupPasses(superRoot string, topology string, scopes []string) 
 	if topology == "standalone" || topology == "monorepo-apps" {
 		return []repoPass{{root: superRoot}}, nil
 	}
+	// No initialized submodule means the repository is standalone after all: a
+	// module scope is then inert and the single root pass runs, as `auto` resolves.
+	all, err := cleanupModulePaths(superRoot, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(all) == 0 {
+		return []repoPass{{root: superRoot}}, nil
+	}
 	modules, err := cleanupModulePaths(superRoot, scopes)
 	if err != nil {
 		return nil, err

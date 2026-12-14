@@ -84,7 +84,7 @@ provider, and fails closed.
 
 ### Requirement: worktree-cleanup.sh submodule enumeration
 
-Under a resolved `monorepo-submodules` topology, `worktree-cleanup.sh` MUST iterate every initialized submodule (via `git submodule foreach` and/or per-module `git -C`) and MUST NOT trust the superproject `git worktree list` alone as the candidate source. Under the submodule topologies the superproject is a candidate source of its own: when no scope is given, its pass runs alongside every module pass, and each pass touches only the worktrees and branches of its own repository. A scope names modules only and never adds the superproject pass; a scope that matches no module runs no pass and MUST NOT fall back to the superproject. A failure to list the submodules is an error, not a superproject-only run. Under `standalone` and `monorepo-apps`, cleanup MUST keep byte-identical single-pass behavior over the repository root so the existing Positive Base Candidate Resolution merge-detection scenarios remain unchanged. An optional `--submodule` / `--subrepo` scope flag MAY limit the scan; when omitted, the default MUST be all initialized submodules plus the superproject. Uninitialized (`-` prefix) submodules MUST be skipped, not scanned.
+Under a resolved `monorepo-submodules` topology, `worktree-cleanup.sh` MUST iterate every initialized submodule (via `git submodule foreach` and/or per-module `git -C`) and MUST NOT trust the superproject `git worktree list` alone as the candidate source. Under the submodule topologies the superproject is a candidate source of its own: when no scope is given, its pass runs alongside every module pass, and each pass touches only the worktrees and branches of its own repository. A scope names modules only and never adds the superproject pass; when the repository has initialized submodules, a scope that matches none of them runs no pass and MUST NOT fall back to the superproject. A repository with no initialized submodule resolves as standalone: the scope is inert and the single root pass runs. A failure to list the submodules is an error, not a superproject-only run. Under `standalone` and `monorepo-apps`, cleanup MUST keep byte-identical single-pass behavior over the repository root so the existing Positive Base Candidate Resolution merge-detection scenarios remain unchanged. An optional `--submodule` / `--subrepo` scope flag MAY limit the scan; when omitted, the default MUST be all initialized submodules plus the superproject. Uninitialized (`-` prefix) submodules MUST be skipped, not scanned.
 
 #### Scenario: Standalone repo cleanup unchanged
 - GIVEN a standalone repo with no `.gitmodules`
@@ -134,6 +134,12 @@ Under a resolved `monorepo-submodules` topology, `worktree-cleanup.sh` MUST iter
 - WHEN `worktree-cleanup.sh` runs with a module scope that matches no module
 - THEN it MUST run no pass
 - AND it MUST NOT remove or report the superproject worktree
+
+#### Scenario: Module scope is inert on a repository without submodules
+- GIVEN a repository with no initialized submodule and a clean merged feature worktree
+- WHEN `worktree-cleanup.sh --submodule apps/api --dry-run` runs
+- THEN the single root pass MUST run
+- AND it MUST report `would remove <name>`
 
 ## ADDED Requirements
 
