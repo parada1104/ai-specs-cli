@@ -1,0 +1,94 @@
+package planbuild
+
+// ROB-9: a linked worktree of a submodule is a session inside that submodule, so
+// it must discover the central manifest exactly like the submodule's own checkout,
+// whether the worktree sits under the superproject or outside it.
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+// scopeGit runs git in dir with a fixed identity and fails the test on error.
+func scopeGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "protocol.file.allow=always"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t",
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// scopeSubmoduleFixture builds a real superproject with apps/api as a Git
+// submodule and two linked worktrees of that submodule: one under the
+// superproject, one outside it. It returns super, api, the inner and the outer
+// worktree.
+func scopeSubmoduleFixture(t *testing.T, manifest string) (string, string, string, string) {
+	t.Helper()
+	base := t.TempDir()
+	source := filepath.Join(base, "api-src")
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scopeGit(t, source, "init", "-q", "-b", "main")
+	scopeGit(t, source, "commit", "-q", "--allow-empty", "-m", "init")
+
+	super := scopeRepo(t, filepath.Join(base, "super"), manifest)
+	scopeGit(t, super, "init", "-q", "-b", "main")
+	scopeGit(t, super, "add", ".")
+	scopeGit(t, super, "commit", "-q", "-m", "init")
+	scopeGit(t, super, "submodule", "add", "-q", source, "apps/api")
+	scopeGit(t, super, "commit", "-q", "-m", "submodule")
+
+	api := filepath.Join(super, "apps", "api")
+	inner := filepath.Join(super, ".worktrees", "apps-api-feat-x")
+	outer := filepath.Join(base, "outside-wt")
+	scopeGit(t, api, "worktree", "add", "-q", inner, "-b", "feat-x")
+	scopeGit(t, api, "worktree", "add", "-q", outer, "-b", "feat-y")
+	return super, api, inner, outer
+}
+
+const worktreeSuperManifest = "[project]\nname = \"workspace\"\nrepo_topology = \"monorepo-submodules\"\n" +
+	"subrepos = [\"apps/api\"]\nartifact_scope = \"subrepo\"\n\n" +
+	"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n"
+
+func TestResolveScopeSubmoduleWorktreeFindsTheCentralManifest(t *testing.T) {
+	super, api, inner, outer := scopeSubmoduleFixture(t, worktreeSuperManifest)
+	for name, session := range map[string]string{"checkout": api, "inner worktree": inner, "outer worktree": outer} {
+		got := ResolveScope(session)
+		if !got.Subrepo || got.Artifact != ArtifactScopeSubrepo || got.Superproject {
+			t.Fatalf("%s: scope = %#v, want a subrepo session", name, got)
+		}
+		if !samePath(got.ManifestRoot, super) {
+			t.Fatalf("%s: manifest root = %q, want the superproject %q", name, got.ManifestRoot, super)
+		}
+		if !samePath(got.ArtifactRoot, session) {
+			t.Fatalf("%s: artifact root = %q, want the session repository %q", name, got.ArtifactRoot, session)
+		}
+		if mode := ResolveRepo(session); mode != ModeOdd {
+			t.Fatalf("%s: mode = %q, want the central odd mode", name, mode)
+		}
+	}
+}
+
+func TestResolveScopeSubmoduleWorktreeKeepsTheSuperprojectSession(t *testing.T) {
+	super, _, _, _ := scopeSubmoduleFixture(t, worktreeSuperManifest)
+	got := ResolveScope(super)
+	if got.Subrepo || !got.Superproject || !samePath(got.ManifestRoot, super) {
+		t.Fatalf("scope = %#v, want the superproject session", got)
+	}
+}
+
+func TestResolveScopeSubmoduleWorktreeUnderRootPolicyStaysLocal(t *testing.T) {
+	_, _, inner, _ := scopeSubmoduleFixture(t, "[project]\nname = \"workspace\"\nsubrepos = [\"apps/api\"]\n")
+	got := ResolveScope(inner)
+	if got.Subrepo || got.Artifact != ArtifactScopeRoot || !samePath(got.ManifestRoot, inner) {
+		t.Fatalf("scope = %#v, want the pre-existing root behavior", got)
+	}
+}

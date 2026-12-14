@@ -173,8 +173,25 @@ func readArtifactScope(root string) (string, bool) {
 }
 
 // centralManifestRoot walks up to the nearest ancestor holding a project
-// manifest: the superproject of a submodule session.
+// manifest: the superproject of a submodule session. A linked worktree of a
+// submodule may sit outside the superproject, so the superproject derived from
+// its Git common directory is the fallback.
 func centralManifestRoot(repoRoot string) (string, bool) {
+	if dir, found := ancestorManifestRoot(repoRoot); found {
+		return dir, true
+	}
+	super := submoduleSuperproject(repoRoot)
+	if super == "" {
+		return "", false
+	}
+	if info, err := os.Stat(ManifestPath(super)); err == nil && !info.IsDir() {
+		return super, true
+	}
+	return "", false
+}
+
+// ancestorManifestRoot is the nearest ancestor of repoRoot holding a manifest.
+func ancestorManifestRoot(repoRoot string) (string, bool) {
 	dir := filepath.Dir(repoRoot)
 	for i := 0; i < ancestorsWalk; i++ {
 		parent := filepath.Dir(dir)
@@ -205,7 +222,25 @@ func isSubrepoOf(root, super string) bool {
 			return true
 		}
 	}
-	return samePath(gitSuperproject(root), super)
+	return samePath(gitSuperproject(root), super) || samePath(submoduleSuperproject(root), super)
+}
+
+// submoduleSuperproject is the superproject working tree that owns the Git
+// directory of a submodule, "" otherwise. A submodule keeps its repository in
+// <super>/.git/modules/<name>, and every linked worktree of that submodule
+// shares it as its common directory, which --show-superproject-working-tree
+// does not report for a linked worktree.
+func submoduleSuperproject(dir string) string {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return ""
+	}
+	common := filepath.Clean(strings.TrimSpace(string(out)))
+	marker := string(filepath.Separator) + filepath.Join(".git", "modules") + string(filepath.Separator)
+	if index := strings.Index(common, marker); index > 0 {
+		return common[:index]
+	}
+	return ""
 }
 
 // gitToplevel is the repository root of dir, "" outside a repository.
