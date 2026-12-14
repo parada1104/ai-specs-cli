@@ -169,6 +169,128 @@ func TestCleanupBaseSyncStillRefusesOtherCheckedOutBranch(t *testing.T) {
 	}
 }
 
+// makeCleanupSuperrepo is a main checkout with two initialized submodules,
+// apps/api and apps/web, each from its own remote.
+func makeCleanupSuperrepo(t *testing.T) string {
+	t.Helper()
+	root := makeCleanupRepo(t)
+	addCleanupSubmodule(t, root, "api")
+	addCleanupSubmodule(t, root, "web")
+	cleanupGitTest(t, root, "commit", "-qm", "add modules")
+	return root
+}
+
+// addModuleCleanupWorktree creates a linked worktree of a submodule repository
+// at <root>/.worktrees/apps/<name>-<branch>, the layout cleanup scans.
+func addModuleCleanupWorktree(t *testing.T, root, module, name, branch string) string {
+	t.Helper()
+	path := filepath.Join(root, ".worktrees", "apps", name+"-"+branch)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cleanupGitTest(t, module, "worktree", "add", "-q", "-b", branch, path, "main")
+	if err := os.WriteFile(filepath.Join(path, branch+".txt"), []byte("work\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cleanupGitTest(t, path, "add", ".")
+	cleanupGitTest(t, path, "commit", "-qm", branch)
+	cleanupGitTest(t, module, "merge", "-q", "--no-ff", "-m", "merge "+branch, branch)
+	return path
+}
+
+// TestCleanupSuperrepoWorktreesAreCleanedPerRepository covers ROB-5 T3: the
+// superproject pass cleans merged superproject worktrees, each module pass
+// cleans its own submodule's worktrees, and the unmerged root branch survives.
+func TestCleanupSuperrepoWorktreesAreCleanedPerRepository(t *testing.T) {
+	root := makeCleanupSuperrepo(t)
+	superWT := mergedCleanupCandidate(t, root, "feat-super")
+	apiWT := addModuleCleanupWorktree(t, root, filepath.Join(root, "apps", "api"), "api", "feat-done")
+	openWT := addCleanupWorktree(t, root, "feat-open")
+	if err := os.WriteFile(filepath.Join(openWT, "open.txt"), []byte("open\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cleanupGitTest(t, openWT, "add", ".")
+	cleanupGitTest(t, openWT, "commit", "-qm", "open work")
+
+	failingGhOnPath(t)
+	var stdout, stderr bytes.Buffer
+	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "monorepo-submodules", false, nil)
+	code := runCleanup(root, cfg, &stdout, &stderr)
+	out := stdout.String()
+	if code != 0 {
+		t.Fatalf("cleanup exit=%d stdout=%q stderr=%s", code, out, stderr.String())
+	}
+	if !strings.Contains(out, "removed feat-super") {
+		t.Fatalf("merged superproject worktree was not cleaned: %q", out)
+	}
+	if !strings.Contains(out, "removed apps/api-feat-done") {
+		t.Fatalf("merged submodule worktree was not cleaned: %q", out)
+	}
+	if !strings.Contains(out, "skipped feat-open (unmerged)") {
+		t.Fatalf("unmerged root branch was not preserved: %q", out)
+	}
+	if _, err := os.Stat(superWT); !os.IsNotExist(err) {
+		t.Fatalf("superproject worktree survived: %v", err)
+	}
+	if _, err := os.Stat(apiWT); !os.IsNotExist(err) {
+		t.Fatalf("submodule worktree survived: %v", err)
+	}
+	assertCleanupPreserved(t, root, openWT, "feat-open")
+}
+
+// TestCleanupModuleScopeLeavesOtherRepositoriesUntouched covers ROB-5 T3 with a
+// --submodule scope: only apps/api is scanned, so the other submodule's merged
+// worktree and the superproject's merged worktree both survive.
+func TestCleanupModuleScopeLeavesOtherRepositoriesUntouched(t *testing.T) {
+	root := makeCleanupSuperrepo(t)
+	rootWT := mergedCleanupCandidate(t, root, "feat-super")
+	webWT := addModuleCleanupWorktree(t, root, filepath.Join(root, "apps", "web"), "web", "feat-web")
+	apiWT := addModuleCleanupWorktree(t, root, filepath.Join(root, "apps", "api"), "api", "feat-done")
+
+	failingGhOnPath(t)
+	var stdout, stderr bytes.Buffer
+	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "monorepo-submodules", false, []string{"apps/api"})
+	if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
+		t.Fatalf("scoped cleanup exit=%d stderr=%s", code, stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "removed apps/api-feat-done") {
+		t.Fatalf("scoped submodule worktree was not cleaned: %q", out)
+	}
+	if strings.Contains(out, "apps/web") || strings.Contains(out, "feat-super") {
+		t.Fatalf("out-of-scope repository was reported: %q", out)
+	}
+	if _, err := os.Stat(apiWT); !os.IsNotExist(err) {
+		t.Fatalf("scoped submodule worktree survived: %v", err)
+	}
+	for _, wt := range []string{webWT, rootWT} {
+		if _, err := os.Stat(wt); err != nil {
+			t.Fatalf("out-of-scope worktree %s was touched: %v", wt, err)
+		}
+	}
+}
+
+// TestCleanupScopeMatchingNoModuleNeverFallsBackToRoot covers ROB-5 T3: a scope
+// that matches no module returns no pass, so the root's merged worktree is
+// never removed by an unrequested destructive pass.
+func TestCleanupScopeMatchingNoModuleNeverFallsBackToRoot(t *testing.T) {
+	root := makeCleanupSuperrepo(t)
+	rootWT := mergedCleanupCandidate(t, root, "feat-super")
+
+	failingGhOnPath(t)
+	var stdout, stderr bytes.Buffer
+	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "monorepo-submodules", false, []string{"apps/nope"})
+	if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
+		t.Fatalf("unmatched scope exit=%d stderr=%s", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("unmatched scope produced cleanup output: %q", stdout.String())
+	}
+	if _, err := os.Stat(rootWT); err != nil {
+		t.Fatalf("root worktree touched by unmatched scope: %v", err)
+	}
+}
+
 // failingGhOnPath shadows gh with a stub that always fails, so provider evidence
 // is absent. Unlike hideGhFromPath it keeps PATH intact: `git submodule` is a
 // shell script and needs sh, sed and basename on PATH.

@@ -257,7 +257,8 @@ func TestCleanupDryRunVisitsEveryCandidate(t *testing.T) {
 func TestCleanupEnumeratesAllInitializedModules(t *testing.T) {
 	// The topology fixture is exercised by the Python integration suite; this
 	// unit assertion locks the structural slice contract used by cleanup.
-	if got := enumerateCleanupPasses(t.TempDir(), "standalone", nil); len(got) != 1 {
+	got, err := enumerateCleanupPasses(t.TempDir(), "standalone", nil)
+	if err != nil || len(got) != 1 {
 		t.Fatalf("standalone passes=%d, want one root pass", len(got))
 	}
 }

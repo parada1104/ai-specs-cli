@@ -931,8 +931,12 @@ func syncBaseCleanup(repoRoot string, submodulePass bool, cfg cleanupConfig, out
 // must scan initialized submodules with custom gitmodule names too (for example
 // name=web at path=apps/web), while the gate's ownership proof correctly uses a
 // different `.git/modules/<registration>` invariant.
-func cleanupModulePaths(superRoot string, scopes []string) []string {
-	raw := strings.TrimRight(gitRaw(superRoot, "submodule", "status"), "\n")
+func cleanupModulePaths(superRoot string, scopes []string) ([]string, error) {
+	out, err := newGitCommand(superRoot, "submodule", "status").Output()
+	if err != nil {
+		return nil, fmt.Errorf("worktree-cleanup: submodule listing failed for %s: %w", superRoot, err)
+	}
+	raw := strings.TrimRight(string(out), "\n")
 	var paths []string
 	for _, line := range strings.Split(raw, "\n") {
 		if line == "" || line[0] == '-' {
@@ -949,20 +953,27 @@ func cleanupModulePaths(superRoot string, scopes []string) []string {
 		}
 		paths = append(paths, module)
 	}
-	return paths
+	return paths, nil
 }
 
-// enumerateCleanupPasses mirrors the Bash topology contract, but returns a
-// slice so every module is necessarily visited by a Go range loop.
-func enumerateCleanupPasses(superRoot string, topology string, scopes []string) []repoPass {
+// enumerateCleanupPasses mirrors the Bash topology contract as a slice, so every
+// module is visited by a Go range loop. Under the submodule topologies the
+// superproject is its own candidate source and gets a pass alongside every module
+// pass, unless a scope names modules: a scope selects only those modules and never
+// falls back to the superproject. A listing failure is an error, never a silent
+// superproject-only run.
+func enumerateCleanupPasses(superRoot string, topology string, scopes []string) ([]repoPass, error) {
 	if topology == "standalone" || topology == "monorepo-apps" {
-		return []repoPass{{root: superRoot}}
+		return []repoPass{{root: superRoot}}, nil
 	}
-	modules := cleanupModulePaths(superRoot, scopes)
-	if len(modules) == 0 {
-		return []repoPass{{root: superRoot}}
+	modules, err := cleanupModulePaths(superRoot, scopes)
+	if err != nil {
+		return nil, err
 	}
 	var passes []repoPass
+	if len(scopes) == 0 {
+		passes = append(passes, repoPass{root: superRoot})
+	}
 	for _, module := range modules {
 		rel, err := filepath.Rel(superRoot, module)
 		if err != nil {
@@ -970,7 +981,7 @@ func enumerateCleanupPasses(superRoot string, topology string, scopes []string) 
 		}
 		passes = append(passes, repoPass{root: module, modulePath: rel})
 	}
-	return passes
+	return passes, nil
 }
 
 // worktreeFlowRecipeID is the recipe that owns the cleanup launcher and the
@@ -1099,7 +1110,11 @@ func runCleanupPasses(superRoot string, cfg cleanupConfig, out, errOut io.Writer
 		fmt.Fprintln(errOut, err)
 		return 2
 	}
-	passes := enumerateCleanupPasses(superRoot, cfg.topology, cfg.scopes)
+	passes, err := enumerateCleanupPasses(superRoot, cfg.topology, cfg.scopes)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 2
+	}
 	if len(passes) == 0 {
 		return 0
 	}

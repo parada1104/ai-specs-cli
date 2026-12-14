@@ -81,3 +81,81 @@ provider, and fails closed.
 - WHEN cleanup evaluates the branch
 - THEN it MUST report `skipped <name> (unmerged)`
 - AND it MUST preserve both the worktree and branch
+
+### Requirement: worktree-cleanup.sh submodule enumeration
+
+Under a resolved `monorepo-submodules` topology, `worktree-cleanup.sh` MUST iterate every initialized submodule (via `git submodule foreach` and/or per-module `git -C`) and MUST NOT trust the superproject `git worktree list` alone as the candidate source. Under the submodule topologies the superproject is a candidate source of its own: when no scope is given, its pass runs alongside every module pass, and each pass touches only the worktrees and branches of its own repository. A scope names modules only and never adds the superproject pass; a scope that matches no module runs no pass and MUST NOT fall back to the superproject. A failure to list the submodules is an error, not a superproject-only run. Under `standalone` and `monorepo-apps`, cleanup MUST keep byte-identical single-pass behavior over the repository root so the existing Positive Base Candidate Resolution merge-detection scenarios remain unchanged. An optional `--submodule` / `--subrepo` scope flag MAY limit the scan; when omitted, the default MUST be all initialized submodules plus the superproject. Uninitialized (`-` prefix) submodules MUST be skipped, not scanned.
+
+#### Scenario: Standalone repo cleanup unchanged
+- GIVEN a standalone repo with no `.gitmodules`
+- AND a clean merged feature worktree under the shared worktrees dir
+- WHEN `worktree-cleanup.sh --base main --dry-run` runs
+- THEN behavior MUST match today's single-pass cleanup
+- AND it MUST report `would remove` for the merged worktree using the same output lines as before
+
+#### Scenario: Merged feature worktree under one submodule is cleaned
+- GIVEN a superproject with initialized submodule `apps/api`
+- AND a clean feature worktree at `<super>/<worktrees_dir>/apps/api-feat-done` owned by that submodule
+- AND the feature branch is merged into the submodule base
+- WHEN `worktree-cleanup.sh --base main --dry-run` runs from the superproject
+- THEN it MUST scan via the submodule's worktree list (not the superproject list alone)
+- AND it MUST report `would remove` for `apps/api-feat-done`
+
+#### Scenario: Worktrees under multiple submodules are all scanned
+- GIVEN initialized submodules `apps/api` and `apps/web`
+- AND each owns a linked feature worktree under the shared `<worktrees_dir>`
+- WHEN `worktree-cleanup.sh` runs with no submodule scope
+- THEN it MUST scan both submodule repositories
+- AND candidates from both modules MUST be considered for merge detection and cleanup
+
+#### Scenario: Scoped --submodule flag limits the scan
+- GIVEN initialized submodules `apps/api` and `apps/web`
+- AND each owns a merged feature worktree under the shared worktrees dir
+- WHEN `worktree-cleanup.sh --submodule apps/api --dry-run` runs
+- THEN it MUST scan only `apps/api`
+- AND it MUST NOT remove or report cleanup for the `apps/web` worktree in that run
+
+#### Scenario: Uninitialized submodules are skipped
+- GIVEN `.gitmodules` lists `apps/api` (initialized) and `apps/legacy` (status prefix `-`)
+- WHEN `worktree-cleanup.sh` runs with default scope
+- THEN it MUST scan `apps/api`
+- AND it MUST NOT attempt to `git -C` / enumerate worktrees for `apps/legacy`
+
+#### Scenario: Merged superproject worktree is cleaned alongside the modules
+- GIVEN a superproject with initialized submodules `apps/api` and `apps/web`
+- AND a clean merged feature worktree at `<super>/<worktrees_dir>/feat-super` owned by the superproject
+- WHEN `worktree-cleanup.sh` runs from the superproject with no scope
+- THEN it MUST report `removed feat-super`
+- AND each module pass MUST touch only its own repository's worktrees and branches
+
+#### Scenario: Scope matching no module never falls back to the superproject
+- GIVEN a superproject with initialized submodule `apps/api`
+- AND a clean merged feature worktree at `<super>/<worktrees_dir>/feat-super`
+- WHEN `worktree-cleanup.sh` runs with a module scope that matches no module
+- THEN it MUST run no pass
+- AND it MUST NOT remove or report the superproject worktree
+
+## ADDED Requirements
+
+### Requirement: Detached-HEAD submodule cleanup
+
+A linked worktree whose checkout has initialized submodules (detached HEAD, the git default) MUST be cleaned like any other merged worktree once every initialized submodule, recursively, is proven integrated: no uncommitted or untracked change, no stash entry, and no commit on HEAD or on a local branch that no remote-tracking ref contains. Git refuses a plain removal of a checkout that holds submodules, so the proven-clean worktree is removed with `--force`, and `.git/worktrees/<name>` (including its `modules/`) MUST NOT survive. The proof MUST run again immediately before the forced removal. Any submodule that fails the proof, or that git cannot answer for, makes the worktree `dirty` and preserves the worktree and branch. A final base sync of a submodule pass whose checkout is detached MUST be reported as `skipped base sync <base> (detached HEAD)` and MUST NOT fail the run; a submodule checked out on a different branch still refuses the sync.
+
+#### Scenario: Merged worktree with clean detached submodule is removed
+- GIVEN a merged clean feature worktree whose submodule is initialized and detached
+- AND every submodule commit is reachable from a remote-tracking ref
+- WHEN cleanup runs without dry-run
+- THEN it MUST report `removed <name>`
+- AND the worktree, its branch, and `.git/worktrees/<name>` MUST NOT survive
+
+#### Scenario: Unintegrated submodule work preserves the candidate
+- GIVEN a merged feature worktree whose submodule has an uncommitted or untracked change, a stash entry, a commit on HEAD that no remote has, or a local branch with a commit no remote has while HEAD sits on a pushed commit
+- WHEN cleanup evaluates the worktree
+- THEN it MUST report `skipped <name> (dirty)`
+- AND the worktree, the branch, and every submodule file and commit MUST survive
+
+#### Scenario: Detached submodule base sync is skipped, another branch still refuses
+- GIVEN a submodule pass whose checkout is detached
+- WHEN the final base sync runs
+- THEN it MUST report `skipped base sync <base> (detached HEAD)` without failing the run
+- AND a submodule checked out on another branch MUST still refuse the sync
