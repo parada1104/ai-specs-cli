@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -419,10 +420,79 @@ func removeWorktreeCleanup(repoRoot string, record worktreeRecord, displayName s
 		formatCleanupStatus(out, "would remove %s", displayName)
 		return nil
 	}
-	if err := runGit(repoRoot, "worktree", "remove", record.path); err != nil {
+	args := []string{"worktree", "remove", record.path}
+	// Git refuses to remove a checkout that holds submodules even when they are
+	// clean, so --force is needed there. The submodule proof is re-run right before
+	// that forced removal rather than trusted from classification.
+	subs, err := submodulePaths(record.path)
+	if err != nil {
+		return fmt.Errorf("worktree-cleanup: submodule listing for %q failed; refusing removal: %w", record.path, err)
+	}
+	if len(subs) > 0 {
+		if submodulesUnintegrated(subs) {
+			return fmt.Errorf("worktree-cleanup: refusing worktree removal for %q: a submodule holds uncommitted or unpushed work", record.path)
+		}
+		args = []string{"worktree", "remove", "--force", record.path}
+	}
+	if err := runGit(repoRoot, args...); err != nil {
 		return fmt.Errorf("worktree-cleanup: worktree remove %q failed: %w", record.path, err)
 	}
 	return nil
+}
+
+// submodulePaths lists the initialized submodules of a checkout, nested ones
+// included, as absolute paths. An error means the set is unknown, not empty.
+func submodulePaths(worktree string) ([]string, error) {
+	// No .gitmodules means no registered submodule, so there is nothing to list and
+	// the shell-script `git submodule` need not run.
+	if _, err := os.Stat(filepath.Join(worktree, ".gitmodules")); os.IsNotExist(err) {
+		return nil, nil
+	}
+	out, err := newGitCommand(worktree, "submodule", "status", "--recursive").Output()
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		// "-" marks an uninitialized submodule, which has no checkout to lose.
+		if line == "" || line[0] == '-' {
+			continue
+		}
+		if fields := strings.Fields(line[1:]); len(fields) >= 2 {
+			paths = append(paths, filepath.Join(worktree, fields[1]))
+		}
+	}
+	return paths, nil
+}
+
+// submodulesUnintegrated reports whether any submodule may hold work that deleting
+// its git dir would lose: uncommitted or untracked changes, a stash, or a commit
+// on HEAD or a local branch that no remote-tracking ref contains. Anything git
+// cannot answer counts as unintegrated (fail closed).
+func submodulesUnintegrated(subs []string) bool {
+	for _, sub := range subs {
+		status, err := newGitCommand(sub, "status", "--porcelain").Output()
+		if err != nil || len(bytes.TrimSpace(status)) > 0 {
+			return true
+		}
+		// A stash entry is never pushed, so any entry is work the removal would lose.
+		stash, err := newGitCommand(sub, "for-each-ref", "--count=1", "refs/stash").Output()
+		if err != nil || len(bytes.TrimSpace(stash)) > 0 {
+			return true
+		}
+		unpushed, err := newGitCommand(sub, "rev-list", "-n", "1", "HEAD", "--branches", "--not", "--remotes").Output()
+		if err != nil || len(bytes.TrimSpace(unpushed)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// worktreeSubmodulesUnsafe is the classification form: submodules that cannot be
+// listed or proven integrated make the worktree dirty.
+func worktreeSubmodulesUnsafe(worktree string) bool {
+	subs, err := submodulePaths(worktree)
+	return err != nil || submodulesUnintegrated(subs)
 }
 
 func removeLocalBranchCleanup(repoRoot string, record worktreeRecord, cfg cleanupConfig, out io.Writer) error {
@@ -611,7 +681,9 @@ func linkedWorktreeObservationCleanup(repoRoot string, record worktreeRecord, ca
 	if obs.Detached {
 		return obs
 	}
-	obs.Dirty = strings.TrimSpace(git(record.path, "status", "--porcelain")) != ""
+	// A submodule can hold work the superproject status cannot see, such as a local
+	// branch that no remote has while HEAD sits on a pushed commit. That is dirty.
+	obs.Dirty = strings.TrimSpace(git(record.path, "status", "--porcelain")) != "" || worktreeSubmodulesUnsafe(record.path)
 	return mergeEvidenceWorktreeObservation(repoRoot, record.branch, record.sha, candidates, obs)
 }
 
@@ -813,7 +885,7 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 // syncBaseCleanup is intentionally separate from candidate deletion. It is
 // called only after every pass completes successfully, making base sync the
 // final operation in the post-merge sequence.
-func syncBaseCleanup(repoRoot string, cfg cleanupConfig, out io.Writer) error {
+func syncBaseCleanup(repoRoot string, submodulePass bool, cfg cleanupConfig, out io.Writer) error {
 	if cfg.dryRun {
 		return nil
 	}
@@ -825,6 +897,12 @@ func syncBaseCleanup(repoRoot string, cfg cleanupConfig, out io.Writer) error {
 		return fmt.Errorf("worktree-cleanup: base branch is unavailable; refusing final sync")
 	}
 	current := git(repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD")
+	// A submodule is detached by default after `submodule update`. There is no
+	// branch to pull there, so the skip is a status line, not a failure.
+	if current == "" && submodulePass {
+		formatCleanupStatus(out, "skipped base sync %s (detached HEAD)", base)
+		return nil
+	}
 	if current != base {
 		return fmt.Errorf("worktree-cleanup: base branch %q is not checked out in the primary worktree; refusing final sync", base)
 	}
@@ -1033,7 +1111,7 @@ func runCleanupPasses(superRoot string, cfg cleanupConfig, out, errOut io.Writer
 	}
 	if len(failures) == 0 && !cfg.dryRun {
 		for _, pass := range passes {
-			if err := syncBaseCleanup(pass.root, cfg, out); err != nil {
+			if err := syncBaseCleanup(pass.root, pass.modulePath != "", cfg, out); err != nil {
 				failures = append(failures, err.Error())
 			}
 		}
