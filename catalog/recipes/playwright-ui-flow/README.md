@@ -1,8 +1,12 @@
 # Playwright UI Flow
 
-Base recipe for Playwright-backed **UI tests and smokes**. Ships the canonical
-`ui-browser-testing` discipline plus a thin CLI adapter. For interactive
-exploration, enable the add-on recipe [`playwright-mcp`](../playwright-mcp/).
+Playwright-backed **UI tests, smokes and, optionally, interactive exploration**
+in one recipe. It ships the canonical `ui-browser-testing` discipline and a thin
+CLI adapter; set `mcp = true` to also render the `@playwright/mcp` server for
+exploration, debugging and locator discovery.
+
+Replaces the former `playwright-mcp` add-on recipe (see
+[Migration](#migration-from-playwright-mcp)).
 
 ## What it provides
 
@@ -10,8 +14,13 @@ exploration, enable the add-on recipe [`playwright-mcp`](../playwright-mcp/).
   precedence, evidence policy; complements `tdd-flow`.
 - **Skill `playwright-cli`** — how to invoke configured Playwright commands,
   install browsers, codegen.
+- **Skill `playwright-mcp`** — when/how to use the Playwright MCP tools. It
+  defers policy to `ui-browser-testing`; it is materialized with the recipe
+  but is only useful when `mcp = true`.
 - **Command `/ui-smoke`** — run the configured smoke/suite command and record
   evidence.
+- **MCP preset `playwright`** — rendered only when `mcp = true` (see
+  [Playwright MCP](#playwright-mcp)).
 - **Doc** — this README, materialized to
   `ai-specs/recipes/playwright-ui-flow/README.md`.
 
@@ -20,6 +29,8 @@ exploration, enable the add-on recipe [`playwright-mcp`](../playwright-mcp/).
 - `ui-browser-testing` — agent-operable browser UI verification.
 
 ## Enable
+
+Suites and smokes only:
 
 ```toml
 [recipes.playwright-ui-flow]
@@ -30,7 +41,19 @@ ui_test_command = "npx playwright test"
 ui_smoke_command = "npx playwright test --grep @smoke"
 ```
 
-Then run `ai-specs sync`. Optional hybrid: also enable `playwright-mcp`.
+Suites plus the Playwright MCP (hybrid):
+
+```toml
+[recipes.playwright-ui-flow]
+enabled = true
+
+[recipes.playwright-ui-flow.config]
+ui_test_command = "npx playwright test"
+ui_smoke_command = "npx playwright test --grep @smoke"
+mcp = true
+```
+
+Then run `ai-specs sync`.
 
 ## Config
 
@@ -38,14 +61,115 @@ Then run `ai-specs sync`. Optional hybrid: also enable `playwright-mcp`.
 | --- | ---- | -------- | ------- | ----------- |
 | `ui_test_command` | string | no | _(unset)_ | Full UI suite command. |
 | `ui_smoke_command` | string | no | _(unset)_ | Fast smoke subset (e.g. `--grep @smoke`). |
-| `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. |
+| `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. Appended as `--config <path>` to the commands shown in AGENTS.md. |
+| `mcp` | bool | no | `false` | Render the Playwright MCP server (`npx -y @playwright/mcp@latest --headless`) for exploration. |
 
 Suggested smoke convention: tag tests with `@smoke` and filter via
 `ui_smoke_command`.
+
+## AGENTS.md commands
+
+`ai-specs sync` writes the effective commands into `AGENTS.md`, not the raw
+config values:
+
+- `playwright_config` is appended as `--config <path>` when the command has no
+  `--config` yet.
+- For an `npm run …` command the flag goes after the `--` separator, because
+  npm would otherwise consume `--config` itself:
+
+| Config | Rendered in AGENTS.md |
+| ------ | --------------------- |
+| `ui_smoke_command = "npx playwright test --grep @smoke"`, no `playwright_config` | `npx playwright test --grep @smoke` |
+| `ui_smoke_command = "npx playwright test --grep @smoke"`, `playwright_config = "e2e/pw.config.ts"` | `npx playwright test --grep @smoke --config e2e/pw.config.ts` |
+| `ui_test_command = "npm run test:e2e"`, `playwright_config = "e2e/pw.config.ts"` | `npm run test:e2e -- --config e2e/pw.config.ts` |
+| `ui_test_command` unset | `unset` |
+
+## Playwright MCP
+
+With `mcp = true`, sync renders the `playwright` preset into the agent MCP
+configuration: `npx -y @playwright/mcp@latest --headless`. The preset is
+enabled per recipe; `mcp` defaults to `false`, so enabling the recipe alone
+never starts an MCP server.
+
+Tune it with a **partial** `[mcp.playwright]` override in the project manifest.
+Keys you set win; keys you omit keep the preset value, so `command` is still
+`npx`:
+
+```toml
+[recipes.playwright-ui-flow.config]
+mcp = true
+
+[mcp.playwright]
+args = ["-y", "@playwright/mcp@latest", "--browser", "chromium"]
+```
+
+Browsers must be installed on the machine that runs the agent (see
+[Environment checks](#environment-checks)).
+
+### Container gateway guard
+
+The Playwright MCP needs installed browsers and the host's `localhost`. When the
+managed `mcp-gateway` runs in a container, the preset cannot work there. Sync
+then drops the `playwright` preset and prints a warning:
+
+```text
+playwright-ui-flow: mcp = true ignored: mcp-gateway runs in a container (...)
+```
+
+To keep the Playwright MCP, run the gateway locally:
+
+```toml
+[recipes.mcp-gateway.config]
+runtime = "local"
+```
+
+## Environment checks
+
+On every `ai-specs sync` the recipe runs `check-playwright-env`. It only
+**warns** on stderr; sync never fails because of these checks.
+
+- **Node** — `node` is not on `PATH`.
+- **Browsers** — no Playwright browsers in the browser cache. The cache is
+  `PLAYWRIGHT_BROWSERS_PATH` when set (skipped when it is `0`), otherwise the
+  platform default (`~/Library/Caches/ms-playwright` on macOS,
+  `%LOCALAPPDATA%\ms-playwright` on Windows, `$XDG_CACHE_HOME/ms-playwright` or
+  `~/.cache/ms-playwright` elsewhere). Fix it with `npx playwright install`.
+- **`playwright_config`** — set, but the file does not exist relative to the
+  project root.
 
 ## Hybrid precedence
 
 | Job | Surface |
 | --- | ------- |
 | Suite / smoke | CLI (this recipe) |
-| Explore / debug / locators | MCP (`playwright-mcp`) when enabled |
+| Explore / debug / locators | MCP (`mcp = true`) |
+
+## Migration from playwright-mcp
+
+The `playwright-mcp` recipe is retired. A `[recipes.playwright-mcp]` section in
+an existing manifest is migrated by `ai-specs sync` to
+`[recipes.playwright-ui-flow]` with `mcp = true`, and a one-line notice is
+printed. Keep any `[mcp.playwright]` override as it is; it still applies.
+
+Before:
+
+```toml
+[recipes.playwright-ui-flow]
+enabled = true
+
+[recipes.playwright-mcp]
+enabled = true
+```
+
+After sync:
+
+```toml
+[recipes.playwright-ui-flow]
+enabled = true
+
+[recipes.playwright-ui-flow.config]
+mcp = true
+```
+
+If `[recipes.playwright-ui-flow.config]` already sets `mcp`, the migration is
+refused and the manifest is left unchanged; resolve the conflict by hand.
