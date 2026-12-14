@@ -53,7 +53,7 @@ var relMatOutputPaths = []string{
 }
 
 var relMatBundledSkills = []string{
-	"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync",
+	"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync",
 }
 
 // ReleaseMaterializationTests.test_isolated_init_sync_doctor_materializes_clean_consumer.
