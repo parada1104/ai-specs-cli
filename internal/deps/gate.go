@@ -69,8 +69,12 @@ type GateRequest struct {
 	// Prompt asks the questions. A nil Prompt cannot answer for the user, so
 	// the gate treats every question as unanswered.
 	Prompt GatePrompts
-	// Probe reads the dep results; nil means CheckRecipe(Recipe, Home). The
-	// recheck after the offer runs the SAME closure — one probe, two reads.
+	// Config is the effective recipe config the when_config deps are selected
+	// by; nil means the recipe's field defaults.
+	Config map[string]any
+	// Probe reads the dep results; nil means CheckRecipeFor(Recipe, Home,
+	// Config). The recheck after the offer runs the SAME closure — one probe,
+	// two reads.
 	Probe func() []Result
 	// Run installs one package-manager plan; nil means the production runner
 	// over Stdin/Stdout/Out.
@@ -101,7 +105,7 @@ func Gate(req GateRequest) (bool, error) {
 	}
 	probe := req.Probe
 	if probe == nil {
-		probe = func() []Result { return CheckRecipe(req.Recipe, req.Home) }
+		probe = func() []Result { return CheckRecipeFor(req.Recipe, req.Home, req.Config) }
 	}
 
 	results := probe()

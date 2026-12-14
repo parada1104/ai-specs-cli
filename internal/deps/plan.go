@@ -55,7 +55,7 @@ var packageMap = map[string][2]string{
 }
 
 // guidanceOnly is dep_install._GUIDANCE_ONLY: never a blind package install.
-var guidanceOnly = map[string]bool{"npx": true}
+var guidanceOnly = map[string]bool{"npx": true, "bb": true}
 
 // hostSystem is platform.system()'s answer in Go's own vocabulary
 // ("darwin"/"linux"/"windows"). It is a variable so tests can script the matrix

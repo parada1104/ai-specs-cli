@@ -8,15 +8,17 @@ import (
 	"testing"
 )
 
+// vcsFlowRoot is the unified vcs-flow recipe (ROB-6): one shared skill plus the
+// per-provider adapters it selects by the `provider` config key.
+var vcsFlowRoot = filepath.Join("..", "..", "catalog", "recipes", "vcs-flow")
+
 func TestVCSRecipesNoP0Bugs(t *testing.T) {
-	recipesRoot := filepath.Join("..", "..", "catalog", "recipes")
 	files := []string{
-		filepath.Join(recipesRoot, "git-pr-flow", "commands", "pr-create.md"),
-		filepath.Join(recipesRoot, "git-pr-flow", "skills", "git-merge-workflow", "SKILL.md"),
-		filepath.Join(recipesRoot, "gitlab-mr-flow", "commands", "mr-create.md"),
-		filepath.Join(recipesRoot, "gitlab-mr-flow", "skills", "gitlab-merge-workflow", "SKILL.md"),
-		filepath.Join(recipesRoot, "bitbucket-pr-flow", "commands", "bb-pr-create.md"),
-		filepath.Join(recipesRoot, "bitbucket-pr-flow", "skills", "bitbucket-merge-workflow", "SKILL.md"),
+		filepath.Join(vcsFlowRoot, "commands", "pr-create.md"),
+		filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "SKILL.md"),
+		filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "adapters", "github.md"),
+		filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "adapters", "gitlab.md"),
+		filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "adapters", "bitbucket.md"),
 	}
 
 	bashBlockRE := regexp.MustCompile("(?ms)^[ \\t]*```bash\\n(.*?)\\n[ \\t]*```")
@@ -43,13 +45,13 @@ func TestVCSRecipesNoP0Bugs(t *testing.T) {
 		}
 	}
 
-	remoteBugFiles := []string{
-		filepath.Join(recipesRoot, "gitlab-mr-flow", "commands", "mr-create.md"),
-		filepath.Join(recipesRoot, "gitlab-mr-flow", "skills", "gitlab-merge-workflow", "SKILL.md"),
-		filepath.Join(recipesRoot, "bitbucket-pr-flow", "commands", "bb-pr-create.md"),
-		filepath.Join(recipesRoot, "bitbucket-pr-flow", "skills", "bitbucket-merge-workflow", "SKILL.md"),
+	// Every adapter resolves $REMOTE and guards it against an empty result.
+	adapters := []string{
+		filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "adapters", "github.md"),
+		filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "adapters", "gitlab.md"),
+		filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "adapters", "bitbucket.md"),
 	}
-	for _, path := range remoteBugFiles {
+	for _, path := range adapters {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
@@ -63,30 +65,25 @@ func TestVCSRecipesNoP0Bugs(t *testing.T) {
 		}
 	}
 
-	step9Skills := []string{
-		filepath.Join(recipesRoot, "gitlab-mr-flow", "skills", "gitlab-merge-workflow", "SKILL.md"),
-		filepath.Join(recipesRoot, "bitbucket-pr-flow", "skills", "bitbucket-merge-workflow", "SKILL.md"),
+	// Step 9 of the shared workflow runs from the main repo root before the base sync.
+	skill := filepath.Join(vcsFlowRoot, "skills", "vcs-merge-workflow", "SKILL.md")
+	raw, err := os.ReadFile(skill)
+	if err != nil {
+		t.Fatalf("read %s: %v", skill, err)
 	}
-	for _, path := range step9Skills {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
+	_, afterStep9, ok := strings.Cut(string(raw), "9. After the ")
+	if !ok {
+		t.Fatalf("%s missing Step 9", skill)
+	}
+	for _, m := range bashBlockRE.FindAllStringSubmatch(afterStep9, -1) {
+		block := m[1]
+		checkoutIdx := strings.Index(block, "git checkout <base_branch>")
+		if checkoutIdx < 0 {
+			continue
 		}
-		text := string(raw)
-		_, afterStep9, ok := strings.Cut(text, "9. After the ")
-		if !ok {
-			t.Fatalf("%s missing Step 9", path)
-		}
-		for _, m := range bashBlockRE.FindAllStringSubmatch(afterStep9, -1) {
-			block := m[1]
-			checkoutIdx := strings.Index(block, "git checkout <base_branch>")
-			if checkoutIdx < 0 {
-				continue
-			}
-			cdIdx := strings.Index(block, "cd <main-repo-root>")
-			if cdIdx < 0 || cdIdx > checkoutIdx {
-				t.Errorf("%s Step 9 bash block runs 'git checkout <base_branch>' without preceding 'cd <main-repo-root>':\n%s", path, block)
-			}
+		cdIdx := strings.Index(block, "cd <main-repo-root>")
+		if cdIdx < 0 || cdIdx > checkoutIdx {
+			t.Errorf("%s Step 9 bash block runs 'git checkout <base_branch>' without preceding 'cd <main-repo-root>':\n%s", skill, block)
 		}
 	}
 }

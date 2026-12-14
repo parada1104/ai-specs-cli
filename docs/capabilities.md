@@ -24,7 +24,7 @@ through the manifest.
 | `tracker` | Work-state tracking (cards/issues, status, dependencies) | `trello-mcp-workflow`; future `jira-*`, `github-issues-*` |
 | `memory` | Operational/session memory (searchable continuity) | the gentle-ai stack (Engram) |
 | `canonical-store` | Durable decisions and handoffs | `vault-canonical-store`; future `notion-*` |
-| `vcs-pr-flow` | Branch → PR/MR → review → merge | `git-pr-flow` (GitHub/gh), `gitlab-mr-flow` (GitLab/glab), `bitbucket-pr-flow` (Bitbucket/bb) |
+| `vcs-pr-flow` | Branch → PR/MR → review → merge | `vcs-flow` (`provider` = `github` gh, `gitlab` glab, or `bitbucket` @pilatos bb) |
 | `test-runner` | Red-green-refactor discipline with a project test command | `tdd-flow` |
 | `ui-browser-testing` | Browser UI suites/smokes (+ optional explore surface) | `playwright-ui-flow` (CLI/discipline); optional add-on `playwright-mcp` |
 | `worktree-isolation` | Per-change git worktrees + post-merge cleanup | `worktree-flow` |
@@ -74,10 +74,10 @@ an **adapter**: it honors the baseline for one concrete tool. The baseline fixes
 
 ### The `vcs-pr-flow` baseline
 
-`vcs-pr-flow` is the branch → PR/MR → review → merge pattern. Its providers
-(`git-pr-flow`, `gitlab-mr-flow`, `bitbucket-pr-flow`) declare the same
-capability id and expose the same configuration keys, with the same
-provider-neutral meaning:
+`vcs-pr-flow` is the branch → PR/MR → review → merge pattern. The unified
+`vcs-flow` recipe provides it for every host: the `provider` config key selects the
+host, and per-provider adapters under its skill supply the CLI commands. The
+configuration keys share the same provider-neutral meaning:
 
 | Baseline config key | Meaning |
 |---------------------|---------|
@@ -85,15 +85,14 @@ provider-neutral meaning:
 | `expected_owner` | The account/org the remote is expected to belong to; empty skips the check. |
 | `auto_switch_account` | Whether the provider may switch the active CLI account on a mismatch. |
 
-The baseline fixes the key names and their neutral meaning, not their defaults
-or support: `base_branch` defaults to `main` on GitHub and `development` on
-Bitbucket, and `auto_switch_account` is a no-op on a CLI with no auth switch.
-Those remain adapter-owned.
+The baseline fixes the key names and their neutral meaning, not their support:
+`auto_switch_account` is a no-op on a CLI with no auth switch (GitLab and
+Bitbucket), and the provider-specific commands live in the adapters.
 
-Adapter assets stay adapter-specific. A provider's command and skill ids belong
-to the concrete tool, not to the capability: `pr-create` / `git-merge-workflow`
-on GitHub and `bb-pr-create` / `bitbucket-merge-workflow` on Bitbucket are
-interchangeable *because* they differ. The capability id `vcs-pr-flow` is never
+Adapter assets stay adapter-specific. A provider's commands belong to the
+concrete tool, not to the capability: the shared `vcs-merge-workflow` skill reads
+`adapters/github.md`, `adapters/gitlab.md` or `adapters/bitbucket.md` for the
+provider it is configured with, and `pr-create` is the single create command. The capability id `vcs-pr-flow` is never
 a command id, a skill id, or a config key, so swapping the provider swaps those
 ids and touches nothing in the foundational layer.
 

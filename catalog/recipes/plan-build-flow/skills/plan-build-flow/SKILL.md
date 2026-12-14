@@ -480,7 +480,7 @@ that contradicts them blocks naming the derived tier and both exits, and
 `--tier full` blocks with the migration message. In `odd`, `--tier` is refused
 (exit 2, `--tier is openspec-only: odd mode derives no tier from the artifacts; drop the flag (the change's spec artifacts are graded instead)`). `--base` pins the ref the
 objective refutations are graded against; without it the guardian
-uses the project's `[recipes.git-pr-flow.config] base_branch`, resolved as
+uses the project's `[recipes.vcs-flow.config] base_branch`, resolved as
 `origin/<base>`, `<base>`, then `main` or `master`.
 
 The helper ships with the CLI install under `~/.ai-specs` (not copied into

@@ -26,12 +26,10 @@ from tests.evals.lib.project_fixture import (  # noqa: E402
     setup_runtime_skills,
 )
 
-VCS_RECIPES = ("git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow")
-VCS_SKILL_IDS = {
-    "git-pr-flow": "git-merge-workflow",
-    "gitlab-mr-flow": "gitlab-merge-workflow",
-    "bitbucket-pr-flow": "bitbucket-merge-workflow",
-}
+# The unified vcs-flow recipe serves every provider; the provider is config.
+VCS_RECIPE = "vcs-flow"
+VCS_PROVIDERS = ("github", "gitlab", "bitbucket")
+VCS_SKILL_ID = "vcs-merge-workflow"
 
 
 class HarnessSmokeTests(unittest.TestCase):
@@ -151,11 +149,11 @@ class HarnessSmokeTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         dest = setup_runtime_skills(
-            root, "cursor-agent", "git-pr-flow", catalog_root=REPO_ROOT / "catalog"
+            root, "cursor-agent", VCS_RECIPE, catalog_root=REPO_ROOT / "catalog"
         )
         self.assertEqual(
             dest,
-            root / ".cursor" / "skills" / "git-merge-workflow" / "SKILL.md",
+            root / ".cursor" / "skills" / VCS_SKILL_ID / "SKILL.md",
         )
         self.assertTrue(dest.is_file())
 
@@ -285,40 +283,46 @@ class HarnessSmokeTests(unittest.TestCase):
     def test_vcs_scenario_fixtures_load(self):
         from tests.evals import eval_vcs_pr_flow_live as vcs
 
-        for recipe_id, scenario_id in vcs.LIVE_SCENARIOS:
+        for provider, scenario_id in vcs.LIVE_SCENARIOS:
             scenario_dir = (
-                REPO_ROOT / "tests" / "evals" / "scenarios" / recipe_id / scenario_id
+                REPO_ROOT / "tests" / "evals" / "scenarios" / VCS_RECIPE / provider / scenario_id
             )
             scenario = load_scenario(scenario_dir)
-            self.assertEqual(scenario.recipe_id, recipe_id)
+            self.assertEqual(scenario.recipe_id, VCS_RECIPE)
             self.assertEqual(scenario.id, scenario_id)
+            self.assertEqual(scenario.meta.get("provider"), provider)
             assert_natural_prompt(scenario.prompt_path.read_text())
 
-    def test_resolve_vcs_skill_ids(self):
-        for recipe_id, skill_id in VCS_SKILL_IDS.items():
-            path, resolved = resolve_recipe_skill(
-                recipe_id, catalog_root=REPO_ROOT / "catalog"
-            )
-            self.assertEqual(resolved, skill_id)
-            self.assertTrue(path.is_file())
+    def test_resolve_vcs_skill_id(self):
+        path, resolved = resolve_recipe_skill(
+            VCS_RECIPE, catalog_root=REPO_ROOT / "catalog"
+        )
+        self.assertEqual(resolved, VCS_SKILL_ID)
+        self.assertTrue(path.is_file())
 
-    def test_materialize_and_setup_vcs_recipes(self):
-        for recipe_id in VCS_RECIPES:
-            with self.subTest(recipe=recipe_id):
+    def test_materialize_and_setup_vcs_recipe_per_provider(self):
+        for provider in VCS_PROVIDERS:
+            with self.subTest(provider=provider):
                 tmp = tempfile.TemporaryDirectory()
                 self.addCleanup(tmp.cleanup)
                 root = Path(tmp.name)
-                version = recipe_version(REPO_ROOT / "catalog", recipe_id)
-                materialize_project(root, recipe_id, version)
-                dest = setup_runtime_skills(
-                    root, "claude", recipe_id, catalog_root=REPO_ROOT / "catalog"
+                version = recipe_version(REPO_ROOT / "catalog", VCS_RECIPE)
+                materialize_project(
+                    root,
+                    VCS_RECIPE,
+                    version,
+                    extra=f'\n[recipes.{VCS_RECIPE}.config]\nprovider = "{provider}"\n',
                 )
-                skill_id = VCS_SKILL_IDS[recipe_id]
+                dest = setup_runtime_skills(
+                    root, "claude", VCS_RECIPE, catalog_root=REPO_ROOT / "catalog"
+                )
                 self.assertEqual(
                     dest,
-                    root / ".claude" / "skills" / skill_id / "SKILL.md",
+                    root / ".claude" / "skills" / VCS_SKILL_ID / "SKILL.md",
                 )
                 self.assertTrue(dest.is_file())
+                adapter = dest.parent / "adapters" / f"{provider}.md"
+                self.assertTrue(adapter.is_file(), f"adapter missing for {provider}")
 
 
     def test_trello_mcp_workflow_scenario_fixtures_load(self):

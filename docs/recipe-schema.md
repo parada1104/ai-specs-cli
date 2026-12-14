@@ -37,10 +37,10 @@ catalog/recipes/<id>/
 
 ```toml
 [recipe]
-id = "bitbucket-pr-flow"
+id = "vcs-flow"
 # ...
-tags = ["vcs", "bitbucket"]
-conflicts_with = ["git-pr-flow", "gitlab-mr-flow"]
+tags = ["vcs"]
+conflicts_with = ["another-vcs-recipe"]
 ```
 
 During `ai-specs sync`, enabled recipes are checked for tag conflicts:
@@ -370,6 +370,7 @@ Placement convention: after `[[capabilities]]` / `[[hooks]]`, before the first
 | `installer` | no | `""` | Constrained installer kind; currently `github-release` for the OpenProject provider |
 | `repository` | no | `""` | Allowlisted source repository required by `github-release` |
 | `release_policy` | no | `""` | Release selection policy; currently `latest-stable` |
+| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string. Doctor and the config gate probe only the deps in force. |
 
 ```toml
 [[deps.cli]]
@@ -379,7 +380,12 @@ required = true
 install_url = "https://cli.github.com/"
 version_check = "gh --version"
 min_version = "2.0.0"
+when_config = { provider = "github" }
 ```
+
+`when_config` lets one recipe declare per-provider CLIs. With `provider` set to
+`gitlab`, doctor checks `glab` and `jq` and skips `gh` and `bb`. The golden
+projection includes `when_config` only for deps that declare it.
 
 Unknown keys raise `RecipeValidationError`. Detection is always safe: doctor and
 non-TTY paths never install. On an interactive TTY, configure may **offer** opt-in

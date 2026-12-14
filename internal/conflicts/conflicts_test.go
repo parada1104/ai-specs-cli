@@ -228,12 +228,20 @@ func TestCapabilityAndTagConflictsGoOnly(t *testing.T) {
 		}
 	})
 
-	t.Run("catalog vcs recipes warn when enabled together", func(t *testing.T) {
-		var recipes []*schema.Recipe
-		for _, id := range []string{"git-pr-flow", "bitbucket-pr-flow"} {
-			recipes = append(recipes, load(filepath.Join("..", "..", "catalog", "recipes", id, "recipe.toml")))
+	t.Run("catalog vcs-flow alone has no tag conflict", func(t *testing.T) {
+		vcsFlow := load(filepath.Join("..", "..", "catalog", "recipes", "vcs-flow", "recipe.toml"))
+		if got := CheckTagConflicts([]*schema.Recipe{vcsFlow}); len(got) != 0 {
+			t.Errorf("got %v, want none", got)
 		}
-		want := []Conflict{{"tag_conflict", "vcs", []string{"bitbucket-pr-flow", "git-pr-flow"}, "warning"}}
+	})
+
+	t.Run("vcs-tagged recipes warn when enabled together", func(t *testing.T) {
+		write("vcs-other", "tags = [\"vcs\"]\n")
+		recipes := []*schema.Recipe{
+			load(filepath.Join("..", "..", "catalog", "recipes", "vcs-flow", "recipe.toml")),
+			load(filepath.Join(dir, "vcs-other", "recipe.toml")),
+		}
+		want := []Conflict{{"tag_conflict", "vcs", []string{"vcs-flow", "vcs-other"}, "warning"}}
 		if got := CheckTagConflicts(recipes); !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
 		}

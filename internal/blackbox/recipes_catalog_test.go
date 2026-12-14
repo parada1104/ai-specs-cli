@@ -156,202 +156,137 @@ func TestRecipesCatalogVaultRecipeNoLongerClaimsMCPIsExternalOnly(t *testing.T) 
 	requireContains(t, section, "vault-canonical")
 }
 
-func TestGitlabMrFlowDocsReadmeExists(t *testing.T) {
-	path, _ := catalogReadme(t, "gitlab-mr-flow")
+// --- vcs-flow (ROB-6): one recipe replaces git-pr-flow, gitlab-mr-flow and
+// bitbucket-pr-flow. The docs must describe the unified recipe and must not
+// reintroduce the retired ids as catalog sections.
+
+// vcsFlowRetiredIDs are the recipe ids removed by the unification.
+var vcsFlowRetiredIDs = []string{"git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow"}
+
+func TestVcsFlowDocsReadmeExists(t *testing.T) {
+	path, _ := catalogReadme(t, "vcs-flow")
 	if !isFile(path) {
-		t.Errorf("gitlab-mr-flow README.md must exist: %s", path)
+		t.Errorf("vcs-flow README.md must exist: %s", path)
 	}
 }
 
-func TestGitlabMrFlowDocsReadmeIsNotPlaceholder(t *testing.T) {
-	_, readme := catalogReadme(t, "gitlab-mr-flow")
+func TestVcsFlowDocsReadmeIsNotPlaceholder(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
 	catalogRequireAbsent(t, readme, "Placeholder")
 }
 
-func TestGitlabMrFlowDocsReadmeHasOverview(t *testing.T) {
-	_, readme := catalogReadme(t, "gitlab-mr-flow")
+func TestVcsFlowDocsReadmeHasOverviewForEveryProvider(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
+	requireContains(t, readme, "GitHub")
 	requireContains(t, readme, "GitLab")
+	requireContains(t, readme, "Bitbucket")
 	requireContains(t, strings.ToLower(readme), "merge request")
 }
 
-func TestGitlabMrFlowDocsReadmeHasPrerequisites(t *testing.T) {
-	_, readme := catalogReadme(t, "gitlab-mr-flow")
-	requireContains(t, readme, "glab")
+func TestVcsFlowDocsReadmeHasProviderAndSharedConfigTable(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
+	requireContains(t, readme, "| `provider`")
+	requireContains(t, readme, "| `base_branch`")
+	requireContains(t, readme, "| `expected_owner`")
+	requireContains(t, readme, "| `auto_switch_account`")
 }
 
-func TestGitlabMrFlowDocsReadmeHasConfigTable(t *testing.T) {
-	_, readme := catalogReadme(t, "gitlab-mr-flow")
-	requireContains(t, readme, "base_branch")
-	catalogRequireAbsent(t, readme, "| `provider`")
+func TestVcsFlowDocsReadmeNamesEachProviderCLI(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
+	requireContains(t, readme, "`gh`")
+	requireContains(t, readme, "`glab`")
+	requireContains(t, readme, "`jq`")
+	requireContains(t, readme, "@pilatos/bitbucket-cli")
 }
 
-func TestGitlabMrFlowDocsReadmeDocumentsVcsPrFlowCapability(t *testing.T) {
-	_, readme := catalogReadme(t, "gitlab-mr-flow")
+func TestVcsFlowDocsReadmeDocumentsVcsPrFlowCapability(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
 	requireContains(t, readme, "vcs-pr-flow")
 }
 
-func TestGitlabMrFlowDocsReadmeHasSafetyNote(t *testing.T) {
-	_, readme := catalogReadme(t, "gitlab-mr-flow")
+func TestVcsFlowDocsReadmeHasSafetyNote(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
 	requireContains(t, readme, "Safety")
 	requireContains(t, strings.ToLower(readme), "explicit")
 }
 
-func TestGitlabMrFlowDocsReadmeReferencesSiblingGitPrFlow(t *testing.T) {
-	_, readme := catalogReadme(t, "gitlab-mr-flow")
-	requireContains(t, readme, "git-pr-flow")
+func TestVcsFlowDocsReadmeCarriesNoPhpBbCli(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
+	catalogRequireAbsent(t, readme, "PHP")
+	catalogRequireAbsent(t, readme, "bb auth show")
+	catalogRequireAbsent(t, readme, "brew install bb-cli")
 }
 
-func TestGitlabMrFlowDocsCatalogHasSection(t *testing.T) {
-	catalogRequireSection(t, catalogDoc(t), "gitlab-mr-flow")
+func TestVcsFlowDocsReadmeDocumentsMigrationOfRetiredIds(t *testing.T) {
+	_, readme := catalogReadme(t, "vcs-flow")
+	for _, id := range vcsFlowRetiredIDs {
+		requireContains(t, readme, id)
+	}
+	requireContains(t, readme, "provider")
 }
 
-func TestGitlabMrFlowDocsCatalogAtAGlanceIncludesRecipe(t *testing.T) {
+func TestVcsFlowDocsCatalogHasSection(t *testing.T) {
+	catalogRequireSection(t, catalogDoc(t), "vcs-flow")
+}
+
+func TestVcsFlowDocsCatalogRetiredIDsHaveNoSection(t *testing.T) {
 	catalog := catalogDoc(t)
-	requireContains(t, catalog, "gitlab-mr-flow")
-	requireContains(t, catalogAtAGlance(t, catalog), "gitlab-mr-flow")
-}
-
-func TestGitlabMrFlowDocsCatalogSectionHasConfigTable(t *testing.T) {
-	section := catalogSection(t, catalogDoc(t), "gitlab-mr-flow")
-	requireContains(t, section, "base_branch")
-	catalogRequireAbsent(t, section, "| `provider`")
-}
-
-func TestGitlabMrFlowDocsCatalogSectionLinksReadme(t *testing.T) {
-	requireContains(t, catalogSection(t, catalogDoc(t), "gitlab-mr-flow"), "README.md")
-}
-
-func TestGitlabMrFlowDocsCatalogSectionMentionsNoMCP(t *testing.T) {
-	requireContains(t, catalogSection(t, catalogDoc(t), "gitlab-mr-flow"), "Installs no MCP server")
-}
-
-func TestGitlabMrFlowDocsCatalogSectionCrossLinksGitPrFlow(t *testing.T) {
-	requireContains(t, catalogSection(t, catalogDoc(t), "gitlab-mr-flow"), "git-pr-flow")
-}
-
-func TestGitlabMrFlowDocsCapabilitiesMentionsRecipeAsProvider(t *testing.T) {
-	requireContains(t, catalogCapabilitiesDoc(t), "gitlab-mr-flow")
-}
-
-var catalogNotPHPBBCLI = regexp.MustCompile(`(?i)not PHP bb-cli`)
-
-func TestBitbucketPrFlowDocsReadmeExists(t *testing.T) {
-	if path, _ := catalogReadme(t, "bitbucket-pr-flow"); !isFile(path) {
-		t.Errorf("bitbucket-pr-flow README.md must exist: %s", path)
+	for _, id := range vcsFlowRetiredIDs {
+		if strings.Contains(catalog, "\n## "+id+"\n") {
+			t.Errorf("retired recipe %s must not have its own catalog section", id)
+		}
 	}
 }
 
-func TestBitbucketPrFlowDocsReadmeHasConfigTableWithoutProvider(t *testing.T) {
-	_, readme := catalogReadme(t, "bitbucket-pr-flow")
-	requireContains(t, readme, "base_branch")
-	catalogRequireAbsent(t, readme, "| `provider`")
+func TestVcsFlowDocsCatalogAtAGlanceIncludesRecipe(t *testing.T) {
+	catalog := catalogDoc(t)
+	requireContains(t, catalog, "vcs-flow")
+	requireContains(t, catalogAtAGlance(t, catalog), "vcs-flow")
 }
 
-func TestBitbucketPrFlowDocsReadmePHPIdentityVersionAndAuth(t *testing.T) {
-	_, readme := catalogReadme(t, "bitbucket-pr-flow")
-	requireContains(t, readme, "https://bb-cli.github.io")
-	requireContains(t, readme, "bb-cli")
-	requireContains(t, readme, `version = "1.3.0"`)
-	catalogRequireAbsent(t, readme, `version = "1.1.0"`)
-	requireContains(t, readme, "bb auth show")
-	requireContains(t, readme, "bb auth save")
-	catalogRequireAbsent(t, readme, "paulvanderlei")
-	catalogRequireAbsent(t, readme, "@pilatos")
-	catalogRequireAbsent(t, readme, "bb auth login")
-	catalogRequireAbsent(t, readme, "bb pr view")
-}
-
-func TestBitbucketPrFlowDocsReadmeDocumentsHostMinVersionAndIdentityGuard(t *testing.T) {
-	_, readme := catalogReadme(t, "bitbucket-pr-flow")
-	requireContains(t, readme, "1.4.1")
-	requireContains(t, readme, "bb --version")
-	requireContains(t, readme, `version = "1.3.0"`)
-	if !catalogNotPHPBBCLI.MatchString(strings.ReplaceAll(readme, "`", "")) {
-		t.Error("README must state the host binary is not PHP bb-cli")
-	}
-}
-
-func TestBitbucketPrFlowDocsCatalogHasSection(t *testing.T) {
-	catalogRequireSection(t, catalogDoc(t), "bitbucket-pr-flow")
-}
-
-func TestBitbucketPrFlowDocsCatalogSectionHasBaseBranchOnly(t *testing.T) {
-	section := catalogSection(t, catalogDoc(t), "bitbucket-pr-flow")
+func TestVcsFlowDocsCatalogSectionHasProviderConfig(t *testing.T) {
+	section := catalogSection(t, catalogDoc(t), "vcs-flow")
+	requireContains(t, section, "`provider`")
 	requireContains(t, section, "base_branch")
-	catalogRequireAbsent(t, section, "| `provider`")
+	requireContains(t, section, "@pilatos/bitbucket-cli")
+	catalogRequireAbsent(t, section, "PHP bb-cli")
 }
 
-func TestBitbucketPrFlowDocsCatalogSectionPHPIdentityAndVersion(t *testing.T) {
-	section := catalogSection(t, catalogDoc(t), "bitbucket-pr-flow")
-	requireContains(t, section, "bb-cli")
-	requireContains(t, section, "https://bb-cli.github.io")
-	requireContains(t, section, `version = "1.3.0"`)
-	catalogRequireAbsent(t, section, "1.1.0")
-	requireContains(t, section, "brew install bb-cli")
-	catalogRequireAbsent(t, section, "paulvanderlei")
-	catalogRequireAbsent(t, section, "@pilatos")
+func TestVcsFlowDocsCatalogSectionLinksReadmeAndMentionsNoMCP(t *testing.T) {
+	section := catalogSection(t, catalogDoc(t), "vcs-flow")
+	requireContains(t, section, "README.md")
+	requireContains(t, section, "Installs no MCP server")
 }
 
-func TestBitbucketPrFlowDocsCatalogSectionDocumentsHostMinVersion(t *testing.T) {
-	section := catalogSection(t, catalogDoc(t), "bitbucket-pr-flow")
-	requireContains(t, section, "1.4.1")
-	requireContains(t, section, "bb --version")
-	requireContains(t, section, `version = "1.3.0"`)
+func TestVcsFlowDocsCapabilitiesMentionsRecipe(t *testing.T) {
+	requireContains(t, catalogCapabilitiesDoc(t), "vcs-flow")
 }
 
-func TestBitbucketPrFlowDocsSchemaMapsBBCLIAndProviderReleaseInstaller(t *testing.T) {
+func TestVcsFlowDocsSchemaDocumentsWhenConfig(t *testing.T) {
 	schema := ReadFile(t, filepath.Join(repoRoot, "docs", "recipe-schema.md"))
-	requireContains(t, schema, "bb-cli")
-	requireContains(t, schema, "`npx` remains guidance-only")
-	requireContains(t, schema, "github-release")
-	catalogRequireAbsent(t, schema, "`npx` / `bb` stay guidance-only")
-	catalogRequireAbsent(t, schema, "paulvanderlei")
+	requireContains(t, schema, "when_config")
+	catalogRequireAbsent(t, schema, "PHP `bb-cli`")
 }
 
-func TestBitbucketPrFlowDocsCapabilitiesMentionsRecipe(t *testing.T) {
-	requireContains(t, catalogCapabilitiesDoc(t), "bitbucket-pr-flow")
-}
-
-func TestGitPrFlowDocsReadmeExists(t *testing.T) {
-	if path, _ := catalogReadme(t, "git-pr-flow"); !isFile(path) {
-		t.Errorf("git-pr-flow README.md must exist: %s", path)
+func TestVcsFlowDocsTierAtAGlanceMarksVcsFlowAsSpecific(t *testing.T) {
+	table := catalogAtAGlance(t, catalogDoc(t))
+	line := ""
+	for _, ln := range strings.Split(table, "\n") {
+		if strings.Contains(ln, "vcs-flow") {
+			line = ln
+			break
+		}
+	}
+	if !strings.Contains(line, "Specific") {
+		t.Errorf("vcs-flow must be Specific tier in catalog, row: %q", line)
 	}
 }
 
-func TestGitPrFlowDocsReadmeHasConfigTableWithoutProvider(t *testing.T) {
-	_, readme := catalogReadme(t, "git-pr-flow")
-	requireContains(t, readme, "base_branch")
-	catalogRequireAbsent(t, readme, "| `provider`")
-}
+var catalogBBPHP = regexp.MustCompile(`(?i)PHP bb-cli`)
 
-func TestGitPrFlowDocsCatalogHasSection(t *testing.T) {
-	catalogRequireSection(t, catalogDoc(t), "git-pr-flow")
-}
-
-func TestGitPrFlowDocsCatalogSectionHasBaseBranchOnly(t *testing.T) {
-	section := catalogSection(t, catalogDoc(t), "git-pr-flow")
-	requireContains(t, section, "base_branch")
-	catalogRequireAbsent(t, section, "| `provider`")
-}
-
-func TestGitPrFlowDocsCapabilitiesMentionsRecipe(t *testing.T) {
-	requireContains(t, catalogCapabilitiesDoc(t), "git-pr-flow")
-}
-
-func TestVcsRecipesCatalogTierAtAGlanceMarksVcsRecipesAsSpecific(t *testing.T) {
-	table := catalogAtAGlance(t, catalogDoc(t))
-	for _, id := range []string{"git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow"} {
-		t.Run(id, func(t *testing.T) {
-			line := ""
-			for _, ln := range strings.Split(table, "\n") {
-				if strings.Contains(ln, id) {
-					line = ln
-					break
-				}
-			}
-			if !strings.Contains(line, "Specific") {
-				t.Errorf("%s must be Specific tier in catalog, row: %q", id, line)
-			}
-		})
+// The capability doc may name the bound host, but must not claim PHP bb-cli.
+func TestVcsFlowDocsCapabilitiesCarryNoPhpBbCli(t *testing.T) {
+	if m := catalogBBPHP.FindString(catalogCapabilitiesDoc(t)); m != "" {
+		t.Errorf("capabilities.md must not reference %q", m)
 	}
 }
