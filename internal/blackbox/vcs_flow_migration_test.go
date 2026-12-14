@@ -220,3 +220,32 @@ func TestVcsFlowMigrationFailsClosedWhenRetiredSectionSetsProvider(t *testing.T)
 		t.Errorf("refused migration changed the manifest:\n%s", got)
 	}
 }
+
+// A manifest that names no retired VCS recipe must keep sync's own diagnostic:
+// the migration step never relabels an unrelated parse failure as its own.
+func TestVcsFlowMigrationLeavesUnrelatedManifestErrorsToSync(t *testing.T) {
+	e, before := vfmEnv(t, vfmManifestHead+"[recipes.trello-mcp-workflow\nenabled = true\n")
+
+	r := e.sync()
+	if r.Code == 0 {
+		t.Fatalf("sync of a malformed manifest exited 0:\n%s", r.Output())
+	}
+	if strings.Contains(r.Stderr, "cannot migrate") {
+		t.Errorf("a manifest with no retired VCS recipe got a migration error:\n%s", r.Stderr)
+	}
+	if got := vfmBytes(t, e); string(got) != string(before) {
+		t.Errorf("sync changed the malformed manifest:\n%s", got)
+	}
+}
+
+func TestVcsFlowMigrationKeepsADisabledRetiredSectionDisabled(t *testing.T) {
+	e, _ := vfmEnv(t, vfmManifestHead+"[recipes.git-pr-flow]\nenabled = false\n[recipes.git-pr-flow.config]\nbase_branch = 'development'\n")
+	r := e.sync()
+	if r.Code != 0 {
+		t.Fatalf("sync exit %d, want 0:\n%s", r.Code, r.Output())
+	}
+	want := vfmManifestHead + "[recipes.vcs-flow]\nenabled = false\n[recipes.vcs-flow.config]\nprovider = \"github\"\nbase_branch = 'development'\n"
+	if got := string(vfmBytes(t, e)); got != want {
+		t.Errorf("ai-specs.toml after migration:\n%s\nwant:\n%s", got, want)
+	}
+}

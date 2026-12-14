@@ -226,3 +226,20 @@ func TestWorktreeDeliveryProofMergesOnlyAlongsideOtherProofs(t *testing.T) {
 		t.Fatalf("no proof = %+v, want unmerged", got)
 	}
 }
+
+// Cleanup compares approved_head_sha with the lowercase tip git prints, so an
+// uppercase SHA must be stored lowercase.
+func TestDeliveryRecordStoresSHAsLowercase(t *testing.T) {
+	loc := StoreAt(ledgerPath(t))
+	upper := strings.ToUpper(deliverySHA)
+	if _, err := RecordDelivery(loc, "feat/x", DeliveryUpdate{ApprovedHeadSHA: upper, MergedSHA: strings.ToUpper(deliverySHA2)}, deliveryNow); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	got, ok, err := ReadDelivery(loc, "feat/x")
+	if err != nil || !ok {
+		t.Fatalf("read = (%+v, %v, %v), want the record", got, ok, err)
+	}
+	if got.ApprovedHeadSHA != strings.ToLower(deliverySHA) || got.MergedSHA != strings.ToLower(deliverySHA2) {
+		t.Errorf("stored SHAs = %q / %q, want lowercase", got.ApprovedHeadSHA, got.MergedSHA)
+	}
+}
