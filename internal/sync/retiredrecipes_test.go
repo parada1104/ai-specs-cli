@@ -87,3 +87,25 @@ func TestDropRetiredRecipesWarnsWhenItCannotCutTheEntry(t *testing.T) {
 		t.Fatalf("manifest changed:\n%s", got)
 	}
 }
+
+func TestSyncWarnsAndSucceedsOnUncuttableRetiredRecipe(t *testing.T) {
+	home, project := agentLeftoverFixture(t, "['claude']")
+	manifestPath := materializeManifestPath(project)
+	before, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withInline := string(before) + "\n[recipes]\nsession-context = { enabled = true }\n"
+	spineWrite(t, manifestPath, withInline, 0o644)
+
+	var out, stderr bytes.Buffer
+	if rc := Run([]string{"sync", project}, home, strings.NewReader(""), &out, &stderr); rc != 0 {
+		t.Fatalf("sync rc=%d, want 0 (stdout=%s stderr=%s)", rc, out.String(), stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "  ! recipe 'session-context' is retired") {
+		t.Fatalf("stderr = %q, want the retirement warning", stderr.String())
+	}
+	if got, _ := os.ReadFile(manifestPath); string(got) != withInline {
+		t.Fatalf("manifest changed:\n%s", got)
+	}
+}

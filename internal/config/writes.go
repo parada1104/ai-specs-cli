@@ -77,12 +77,20 @@ var indentedHeaderRe = regexp.MustCompile(`^[ \t]*\[\[?[ \t]*` + tomlKeyPattern 
 	`(?:[ \t]*\.[ \t]*` + tomlKeyPattern + `)*[ \t]*\]\]?[ \t]*(?:#.*)?\n?$`)
 
 // splitSegments ports the heredocs' segmenter: a new segment begins at each
-// line whose FIRST character is '[', and at each indented table header.
+// line whose FIRST character is '[', and at each indented table header that
+// sits outside a multi-line string or array value.
 func splitSegments(content string) []segment {
 	var segments []segment
 	current := segment{}
+	var value valueState
 	for _, line := range splitLinesKeepEnds(content) {
-		if strings.HasPrefix(line, "[") || indentedHeaderRe.MatchString(line) {
+		header := strings.HasPrefix(line, "[") || (value.topLevel() && indentedHeaderRe.MatchString(line))
+		if header {
+			value = valueState{}
+		} else {
+			value.scan(line)
+		}
+		if header {
 			if len(current.lines) > 0 || current.hasHeader {
 				segments = append(segments, current)
 			}
@@ -95,6 +103,53 @@ func splitSegments(content string) []segment {
 		segments = append(segments, current)
 	}
 	return segments
+}
+
+// valueState tracks whether a line continues a value: an open multi-line
+// string (its delimiter) or an open array (bracket depth).
+type valueState struct {
+	multiline string
+	depth     int
+}
+
+func (v valueState) topLevel() bool { return v.multiline == "" && v.depth == 0 }
+
+// scan advances the state over one non-header line.
+func (v *valueState) scan(line string) {
+	for i := 0; i < len(line); i++ {
+		if v.multiline != "" {
+			end := strings.Index(line[i:], v.multiline)
+			if end < 0 {
+				return
+			}
+			i += end + len(v.multiline) - 1
+			v.multiline = ""
+			continue
+		}
+		switch c := line[i]; c {
+		case '#':
+			return
+		case '[':
+			v.depth++
+		case ']':
+			if v.depth > 0 {
+				v.depth--
+			}
+		case '"', '\'':
+			delim := strings.Repeat(string(c), 3)
+			if strings.HasPrefix(line[i:], delim) {
+				v.multiline = delim
+				i += 2
+				continue
+			}
+			// single-line string: skip to its unescaped closing quote
+			for i++; i < len(line) && line[i] != c; i++ {
+				if c == '"' && line[i] == '\\' {
+					i++
+				}
+			}
+		}
+	}
 }
 
 // joinSegments reassembles content from remaining segments, verbatim.

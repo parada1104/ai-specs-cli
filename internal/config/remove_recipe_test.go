@@ -85,11 +85,11 @@ func TestRemoveRecipeSegmentsKeepsIndentedNeighboursAndMatchesQuotedIDs(t *testi
 	}
 }
 
-// A line that only looks like a header (here inside a multi-line string) must
-// not split the recipe: the cut text still parses, but to more than the
-// original minus the recipe, so nothing is written.
+// A column-0 header-looking line inside a multi-line string still splits the
+// recipe (the heredocs' column-0 rule): the cut text parses, but to more than
+// the original minus the recipe, so nothing is written.
 func TestRemoveRecipeSegmentsRefusesAWriteThatChangesOtherContent(t *testing.T) {
-	manifest := "[recipes.session-context]\nnote = '''\n  [tools]\nx = 1 #'''\n\n[recipes.other]\nenabled = true\n"
+	manifest := "[recipes.session-context]\nnote = '''\n[tools]\nx = 1 #'''\n\n[recipes.other]\nenabled = true\n"
 	path := writeManifest(t, manifest)
 	_, _, err := RemoveRecipeSegments(path, "session-context")
 	if err == nil || !strings.Contains(err.Error(), "would change content outside it") {
@@ -111,5 +111,42 @@ func TestRemoveRecipeSegmentsLeavesAnInlineRecipeAlone(t *testing.T) {
 	}
 	if got := readManifest(t, path); got != manifest {
 		t.Fatalf("manifest changed:\n%s", got)
+	}
+}
+
+// An indented line that only looks like a header — inside a multi-line string
+// or a multi-line array — never starts a segment, for every segment writer
+// (independent verify of ROB-17, Risk item 3).
+func TestRemoveDepSegmentKeepsMultiLineStringAndArrayIntact(t *testing.T) {
+	for name, manifest := range map[string]string{
+		"multi-line string": "[[deps]]\nid = \"first\"\nnote = '''\n  [tools]\nx = 1 #'''\n\n[[deps]]\nid = \"second\"\n",
+		"nested array":      "[[deps]]\nid = \"first\"\nmatrix = [\n  [\"a\"]\n]\n\n[[deps]]\nid = \"second\"\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeManifest(t, manifest)
+			if _, err := RemoveDepSegment(path, "first"); err != nil {
+				t.Fatalf("RemoveDepSegment: %v", err)
+			}
+			if got, want := readManifest(t, path), "[[deps]]\nid = \"second\"\n"; got != want {
+				t.Fatalf("manifest:\n%s\nwant:\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestMigrateVCSRecipeIgnoresIndentedHeaderInsideMultiLineString(t *testing.T) {
+	path := writeManifest(t, "[recipes.git-pr-flow]\nenabled = true\nnote = \"\"\"\n  [recipes.git-pr-flow]\n\"\"\"\n")
+	if oldID, provider, err := MigrateVCSRecipe(path); err != nil || oldID != "git-pr-flow" || provider != "github" {
+		t.Fatalf("MigrateVCSRecipe = (%q, %q, %v), want git-pr-flow/github", oldID, provider, err)
+	}
+}
+
+func TestRemoveRecipeSegmentsHandlesMultiLineNestedArray(t *testing.T) {
+	path := writeManifest(t, "[recipes.other]\nenabled = true\ntags = [\n  [\"a\"]\n]\n\n  [tools]\n  x = 1\n")
+	if _, _, err := RemoveRecipeSegments(path, "other"); err != nil {
+		t.Fatalf("RemoveRecipeSegments: %v", err)
+	}
+	if got, want := readManifest(t, path), "  [tools]\n  x = 1\n"; got != want {
+		t.Fatalf("manifest:\n%s\nwant:\n%s", got, want)
 	}
 }
