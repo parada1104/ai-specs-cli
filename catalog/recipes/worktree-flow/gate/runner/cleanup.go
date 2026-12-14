@@ -233,6 +233,56 @@ func directPatchID(repoRoot, from, to string) string {
 	return pid
 }
 
+// candidateHasSquashCommitCleanup proves a host squash merge from git state
+// alone, so it holds for GitLab and Bitbucket as well as GitHub: one non-merge
+// commit the base gained since the fork point carries exactly the branch's
+// combined patch (`git patch-id --stable` of merge-base..tip). That covers a
+// squash committed straight onto the target and one landed behind a merge
+// commit. A base commit carrying the inverse patch means the squash was
+// reverted, so the work is not integrated and the proof fails closed; a squash
+// edited while merging matches nothing and is left to provider evidence.
+func candidateHasSquashCommitCleanup(repoRoot, sha, candidate string) bool {
+	common := git(repoRoot, "merge-base", candidate, sha)
+	if common == "" || common == sha {
+		return false
+	}
+	forward := directPatchID(repoRoot, common, sha)
+	reverse := directPatchID(repoRoot, sha, common)
+	if forward == "" || reverse == "" {
+		return false
+	}
+	found := false
+	for _, id := range commitPatchIDs(repoRoot, common, candidate) {
+		if id == reverse {
+			return false
+		}
+		found = found || id == forward
+	}
+	return found
+}
+
+// commitPatchIDs returns the stable patch-id of every non-merge commit in
+// from..to. Any git failure yields none, which proves nothing.
+func commitPatchIDs(repoRoot, from, to string) []string {
+	log := gitRawBytes(repoRoot, "log", "-p", "--no-merges", "--no-ext-diff", "--no-color", "--binary", from+".."+to)
+	if len(log) == 0 {
+		return nil
+	}
+	cmd := exec.Command("git", "patch-id", "--stable")
+	cmd.Stdin = bytes.NewReader(log)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			ids = append(ids, fields[0])
+		}
+	}
+	return ids
+}
+
 func candidateHasCombinedTreeEquivalenceCleanup(repoRoot, sha, candidate string) bool {
 	common := git(repoRoot, "merge-base", candidate, sha)
 	if common == "" {
@@ -273,6 +323,7 @@ func isMergedWithCandidates(repoRoot, sha string, candidates []string) bool {
 	for _, candidate := range candidates {
 		if candidateHasPatchEquivalenceCleanup(repoRoot, sha, candidate) ||
 			candidateHasCombinedPatchEquivalenceCleanup(repoRoot, sha, candidate) ||
+			candidateHasSquashCommitCleanup(repoRoot, sha, candidate) ||
 			candidateHasCombinedTreeEquivalenceCleanup(repoRoot, sha, candidate) {
 			return true
 		}

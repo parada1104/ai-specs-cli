@@ -299,8 +299,20 @@ destructive actions remain the host git operations and run only after a proven m
 | Main / detached HEAD | never touched |
 
 Squash/rebase merges are detected by patch-id (`git cherry`), since the squashed
-commit is not an ancestor of the base branch. When no local proof succeeds, cleanup
-may fall back to the read-only `gh pr list` merge-commit evidence described above;
-missing or out-of-base evidence preserves the candidate.
+commit is not an ancestor of the base branch. The local evidence cleanup accepts,
+in order, against each resolved base candidate:
+
+1. the branch tip is an ancestor of the base (regular or fast-forward merge);
+2. every branch commit has a patch-id match on the base (`git cherry`, rebase);
+3. the branch's combined diff from the merge-base equals the base's;
+4. one non-merge base commit since the merge-base carries the branch's combined
+   patch-id (a GitLab, Bitbucket or GitHub squash, directly on the target or
+   behind a merge commit), and no base commit carries its inverse (a revert);
+5. every path the branch changed has the same tree entry on the base.
+
+A squash edited while merging (a conflict resolved on the host) matches none of
+these. When no local proof succeeds, cleanup may fall back to the read-only
+`gh pr list` merge-commit evidence described above; missing or out-of-base
+evidence preserves the candidate.
 
 Run with `--dry-run` to preview before removing anything.
