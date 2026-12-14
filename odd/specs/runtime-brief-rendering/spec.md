@@ -235,27 +235,6 @@ decision as the root.
 - **THEN** sync MUST fail with an explicit error indicating `AGENTS.md` is missing
 - **AND** the error MUST guide the user to create the file manually or enable rendering
 
-### Requirement: Default template pre-enables session-context recipe
-
-The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST ship with
-`[recipes.session-context]` enabled by default (`enabled = true`). This ensures
-recipe materialization produces a non-empty `enabled` list on a fresh project
-without any user edits.
-
-#### Scenario: Fresh template parse yields session-context enabled
-
-- GIVEN a freshly written `ai-specs.toml` produced from the default template
-- WHEN recipe materialization builds `resolved-config.json`
-- THEN the `enabled` list in the resolved config MUST contain `"session-context"`
-- AND `session-context.brief_fragments` MUST be present in the resolved output
-
-#### Scenario: Template default does not include project-specific values
-
-- GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
-- WHEN recipe materialization resolves the config
-- THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
-  or any other project-specific token beyond `PROJECT_NAME`
-
 ### Requirement: init renders a non-empty AGENTS.md immediately
 
 After writing `ai-specs.toml`, `ai-specs init` MUST run recipe materialization (resolved
@@ -270,19 +249,20 @@ message indicating render was disabled. If `AGENTS.md` already exists, init MUST
 The bare one-line placeholder MUST NOT be the final init output when render is
 enabled and the render succeeds.
 
-The rendered brief (when render is enabled) MUST include at least the baseline
-behavioral sections contributed by `session-context`: one `## Workflow Rules`
-bullet and two `## Conflict Policy` bullets.
+The rendered brief (when render is enabled) MUST include the behavioral sections that the enabled
+recipes and the manifest `[brief]` contribute. No recipe is enabled by default, so a fresh project
+renders its project-identity sections and no `## Conflict Policy` section unless a recipe or the
+manifest `[brief]` supplies one. The precedence order is never written into `AGENTS.md`
+(see `context-precedence`).
 
-#### Scenario: Fresh init produces non-empty behavioral brief
+#### Scenario: Fresh init produces a non-empty brief
 
 - GIVEN a new project directory with no existing `ai-specs.toml` or `AGENTS.md`
 - AND the manifest does NOT set `[brief].render = false`
 - WHEN `ai-specs init` completes successfully
-- THEN `AGENTS.md` MUST contain a `## Workflow Rules` section with at least one bullet
-- AND MUST contain a `## Conflict Policy` section with at least two bullets
-- AND those bullets MUST match the fragments declared in
-  `catalog/recipes/session-context/recipe.toml [provides.brief]`
+- THEN `AGENTS.md` MUST NOT be the one-line placeholder
+- AND MUST contain the project-identity sections declared by the manifest `[brief]`
+- AND MUST NOT contain a precedence order
 
 #### Scenario: Init with render disabled creates placeholder only
 
@@ -358,13 +338,12 @@ preserved) MUST be honored at both init-time and sync-time when rendering is ena
 ### Requirement: Fragment deduplication on additional recipe enable
 
 The renderer MUST NOT produce duplicate bullets when additional recipes contribute
-fragments to the same sections as `session-context`. Key-based and exact-string
-deduplication (from the existing `Fragment deduplication` requirement) applies
-across `session-context` and all additionally enabled recipes.
+fragments to the same sections. Key-based and exact-string deduplication (from the existing
+`Fragment deduplication` requirement) applies across all enabled recipes.
 
 #### Scenario: No duplication when second recipe provides same key
 
-- GIVEN `session-context` is enabled (contributing `conflict-policy-source-authority`)
+- GIVEN a recipe is enabled that contributes `conflict-policy-source-authority` to `## Conflict Policy`
 - AND the user enables a second recipe contributing a fragment with the same
   `key = "conflict-policy-source-authority"`
 - WHEN the brief renderer renders the manifest
@@ -829,3 +808,69 @@ NOT fail the render. The rendered brief MUST NOT contain a literal `{config.test
 - WHEN the brief renderer renders the manifest
 - THEN the `## Useful Commands` heading MUST still be emitted
 - AND no test command line MUST be rendered
+
+### Requirement: Default template pre-enables no recipe
+
+The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST NOT enable any recipe by
+default. The core bundled skills reach a fresh project on `ai-specs sync` without one.
+
+#### Scenario: Fresh template has no recipes table
+
+- GIVEN a freshly written `ai-specs.toml` produced from the default template
+- WHEN it is parsed
+- THEN it MUST NOT contain a `[recipes]` table or any `[recipes.<id>]` entry
+
+#### Scenario: Template default does not include project-specific values
+
+- GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
+- WHEN recipe materialization resolves the config
+- THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
+  or any other project-specific token beyond `PROJECT_NAME`
+
+### Requirement: Typed [brief] key contract
+The system SHALL define the manifest `[brief]` table as a closed contract of typed keys:
+`intro` (string), `purpose` (string), `render` (boolean), the list sections `runtime_flow`,
+`context_sources`, `conflict_policy`, `workflow_rules` and `useful_commands`, a
+`<section>_mode` key for each of those five list sections, and `mcp_descriptions` (table).
+The manifest MUST NOT support custom brief sections.
+
+#### Scenario: Every contract key is accepted silently
+- **GIVEN** a `[brief]` that uses only contract keys with their declared types
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** the brief step MUST print no `[brief]` key warning
+
+#### Scenario: The contract sections match the recipe-contributable sections
+- **GIVEN** the `[brief]` contract
+- **WHEN** its list and table sections are listed in order
+- **THEN** they MUST be `runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions`
+
+### Requirement: Unknown [brief] keys warn instead of being ignored in silence
+The system SHALL report every `[brief]` key outside the contract, and every list or table
+section declared with the wrong type, as one warning per key in document order. The warning
+MUST name the key and the valid keys or sections. The renderer MUST still ignore such keys and
+the warning MUST NOT change the exit code. A non-boolean `render` and an invalid `_mode` value
+keep their existing diagnostics and MUST NOT be repeated.
+
+#### Scenario: Unknown scalar key
+- **GIVEN** `[brief]` contains `language = "es"`
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** stderr MUST contain `  ! <manifest>: [brief].language: unknown key (ignored); valid keys: intro, purpose, render, runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions, <section>_mode`
+- **AND** the sync step MUST exit 0
+
+#### Scenario: Would-be custom section
+- **GIVEN** `[brief]` contains `workflow_rule = ["typo"]` or a `[brief.glossary]` sub-table
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** stderr MUST contain `[brief].<key>: custom brief sections are not supported (ignored); valid sections: runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions`
+- **AND** `AGENTS.md` MUST render the contract sections and omit the ignored key's lines
+
+#### Scenario: Mode for an unknown section
+- **GIVEN** `[brief]` contains `glossary_mode = "append"`
+- **WHEN** the brief keys are validated
+- **THEN** the diagnostic MUST be `[brief].glossary_mode: unknown key (ignored); valid keys: …`
+
+#### Scenario: Section declared with the wrong type
+- **GIVEN** `[brief]` contains `runtime_flow = "one line"`
+- **WHEN** the brief keys are validated
+- **THEN** the diagnostic MUST be `[brief].runtime_flow must be a list; got str (ignored)`
+- **AND** `mcp_descriptions = ["x"]` MUST yield `[brief].mcp_descriptions must be a table; got list (ignored)`
+- **AND** `intro = ["a"]` MUST yield `[brief].intro must be a string; got list`

@@ -10,13 +10,7 @@
   "../../catalog/recipes/plan-build-flow/recipe.toml": {
    "rejected": false
   },
-  "../../catalog/recipes/playwright-mcp/recipe.toml": {
-   "rejected": false
-  },
   "../../catalog/recipes/playwright-ui-flow/recipe.toml": {
-   "rejected": false
-  },
-  "../../catalog/recipes/session-context/recipe.toml": {
    "rejected": false
   },
   "../../catalog/recipes/tdd-flow/recipe.toml": {

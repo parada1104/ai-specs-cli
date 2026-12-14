@@ -44,12 +44,11 @@ import (
 )
 
 // The picker vocabularies init_tui.py freezes: SUPPORTED_AGENTS in its order
-// with DEFAULT_AGENTS pre-checked, and DEFAULT_RECIPES pre-checked in the
-// catalog picker.
+// with DEFAULT_AGENTS pre-checked. The catalog picker pre-checks no recipe:
+// session-context retired into the core bundled skills (ROB-7).
 var (
-	initWizardAgents         = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
-	initWizardDefaultAgents  = []string{"claude", "cursor", "opencode"}
-	initWizardDefaultRecipes = []string{"session-context"}
+	initWizardAgents        = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
+	initWizardDefaultAgents = []string{"claude", "cursor", "opencode"}
 )
 
 // initWizardProjectOwnedConfigKey is init_tui._PROJECT_OWNED_KEYS: topology
@@ -240,7 +239,6 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 				Title: fmt.Sprintf("%s  (%s) — %s", entry.ID, entry.Version, runeTruncate(entry.Description, 64)),
 				Value: entry.ID,
 			}
-			recipeChecked[i] = slices.Contains(initWizardDefaultRecipes, entry.ID)
 		}
 		recipes, ok = tui.MultiSelect(req.Stdout, keys, "Select recipes to enable:", recipeChoices, recipeChecked)
 		if !ok {

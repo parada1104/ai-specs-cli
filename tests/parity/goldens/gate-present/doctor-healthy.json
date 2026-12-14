@@ -8,8 +8,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "  ! tag overlap: recipes session-context, worktree-flow share tag 'infra' (same capability category).\n",
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow, session-context, worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow, worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -176,7 +176,7 @@
      [
       "file",
       "0o644",
-      "428d1b2efc172eef77d1557f406837e805c2d58017e609718fce235139e28c5b"
+      "35830863932bb228e280343a309bf03725e83f1a53e7bd5e859a245e7b6bd4a0"
      ]
     ],
     [
@@ -208,7 +208,7 @@
      [
       "file",
       "0o600",
-      "00b6c3b10a3a1586c4211ba588362800b27c01431f0757d7d6ab76e7fdbe9da5"
+      "55c115e747fd5f63256188edd0b2a8bbb3121cbb8f83e8cd4b463fb8cb907b9b"
      ]
     ],
     [
@@ -224,7 +224,7 @@
      [
       "file",
       "0o644",
-      "184cf8a108b7fb3d433b848914f2d906be3b8ab1304978ac911ebfe179502d93"
+      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
      ]
     ],
     [
@@ -251,8 +251,8 @@
     "--all"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude pi\n  enabled:     claude pi\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -419,7 +419,7 @@
      [
       "file",
       "0o644",
-      "428d1b2efc172eef77d1557f406837e805c2d58017e609718fce235139e28c5b"
+      "35830863932bb228e280343a309bf03725e83f1a53e7bd5e859a245e7b6bd4a0"
      ]
     ],
     [
@@ -451,7 +451,7 @@
      [
       "file",
       "0o600",
-      "00b6c3b10a3a1586c4211ba588362800b27c01431f0757d7d6ab76e7fdbe9da5"
+      "55c115e747fd5f63256188edd0b2a8bbb3121cbb8f83e8cd4b463fb8cb907b9b"
      ]
     ],
     [
@@ -467,7 +467,7 @@
      [
       "file",
       "0o644",
-      "184cf8a108b7fb3d433b848914f2d906be3b8ab1304978ac911ebfe179502d93"
+      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
      ]
     ],
     [
@@ -493,8 +493,8 @@
     "doctor"
    ],
    "rc": 0,
+   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/context-precedence present\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-migrate present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/session-bootstrap present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  4 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  OK     worktree-gate    CLI at <TEMP>/dist/ai-specs serves worktree-gate; selftest passed\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 21 OK, 1 INFO, 1 WARN, 0 ERROR\n",
    "stderr": "",
-   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  OK     cli-version      installed <CLI_VERSION>, no [tool] pin, last sync <CLI_VERSION>\n  OK     agents-md        AGENTS.md found\n  OK     brief-provenance  runtime brief ownership: managed_current\n  OK     bundled-skill    cache .bundled/skills/harness-lifecycle present\n  OK     bundled-skill    cache .bundled/skills/harness-migrate present\n  OK     bundled-skill    cache .bundled/skills/harness-recipes present\n  OK     bundled-skill    cache .bundled/skills/harness-skills-deps present\n  OK     bundled-skill    cache .bundled/skills/skill-creator present\n  OK     bundled-skill    cache .bundled/skills/skill-sync present\n  OK     bundled-commands  cache .bundled/commands/rules-audit.md present\n  OK     bundled-commands  cache .bundled/commands/skills-as-rules.md present\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude, pi\n  OK     CLAUDE.md        symlink valid → AGENTS.md\n  OK     .claude/skills   symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     .claude/commands  4 command(s) in sync\n  OK     .pi/skills       symlink valid → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  OK     recipe-dep       git available for worktree-flow\n  OK     worktree-gate    CLI at <TEMP>/dist/ai-specs serves worktree-gate; selftest passed\n  INFO   repo-topology    standalone (via auto; source: default; 0 initialized submodule(s))\n\nSummary: 19 OK, 1 INFO, 1 WARN, 0 ERROR\n",
    "tree": [
     [
      ".claude",
@@ -661,7 +661,7 @@
      [
       "file",
       "0o644",
-      "428d1b2efc172eef77d1557f406837e805c2d58017e609718fce235139e28c5b"
+      "35830863932bb228e280343a309bf03725e83f1a53e7bd5e859a245e7b6bd4a0"
      ]
     ],
     [
@@ -693,7 +693,7 @@
      [
       "file",
       "0o600",
-      "00b6c3b10a3a1586c4211ba588362800b27c01431f0757d7d6ab76e7fdbe9da5"
+      "55c115e747fd5f63256188edd0b2a8bbb3121cbb8f83e8cd4b463fb8cb907b9b"
      ]
     ],
     [
@@ -709,7 +709,7 @@
      [
       "file",
       "0o644",
-      "184cf8a108b7fb3d433b848914f2d906be3b8ab1304978ac911ebfe179502d93"
+      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
      ]
     ],
     [

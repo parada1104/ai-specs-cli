@@ -43,7 +43,8 @@ type materializeRecipe struct {
 
 // loadMaterializeRecipes mirrors toml-read.read_recipes ordered by document
 // order: a non-table recipe value is skipped, a missing enabled key reads as
-// false, and a missing version reads as the empty string.
+// false, and a missing version reads as the empty string. A retired recipe is
+// skipped: it is no longer in the catalog (retiredrecipes.go).
 func loadMaterializeRecipes(manifest *toml.Table) []materializeRecipe {
 	recipes, _ := manifest.Table("recipes")
 	if recipes == nil {
@@ -53,7 +54,7 @@ func loadMaterializeRecipes(manifest *toml.Table) []materializeRecipe {
 	for _, id := range recipes.Keys() {
 		value, _ := recipes.Get(id)
 		entry, ok := value.(*toml.Table)
-		if !ok {
+		if _, retired := retiredRecipes[id]; !ok || retired {
 			continue
 		}
 		recipe := materializeRecipe{ID: id}

@@ -98,6 +98,7 @@ func (d *Doctor) Run() int {
 	d.checkLegacyRecipeVersions()
 	d.checkAgentsMD()
 	d.checkBriefRenderPolicy()
+	d.checkBriefKeys()
 	d.checkBriefProvenance()
 	d.checkBundledAssets()
 	d.checkTrackedBundledLeftovers()

@@ -64,10 +64,8 @@ never touches the foundational layer.
 
 | Recipe | Tier | Focus | Provides capability | Installs MCP | Key config |
 |--------|------|-------|---------------------|--------------|------------|
-| [`session-context`](#session-context) | Foundational | Session-start focus resolution + conflict policy | `session-bootstrap`, `conflict-policy` | — | — (consumes `memory`, `tracker`, `canonical-store`) |
 | [`tdd-flow`](#tdd-flow) | Foundational | Optional light red-green guidance (one skill) | — | — | — (test command is `[project].test_command`) |
-| [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface | `ui-browser-testing` | — | `ui_test_command`, `ui_smoke_command`, `playwright_config` |
-| [`playwright-mcp`](#playwright-mcp) | Specific | Exploratory browser automation via `@playwright/mcp` (add-on) | — (augments base) | `playwright` | — (override via `[mcp.playwright]`) |
+| [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
 | [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Install and configure the local OpenProject provider | — | `jinna` | OpenProject env references |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
@@ -94,32 +92,17 @@ installer on an interactive TTY.
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
 | `tdd-flow` | — | Skill-only; the test command lives in `[project]` | — |
-| `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands | yes |
-| `playwright-mcp` | `npx` | `@playwright/mcp` server runtime | yes |
+| `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands; `@playwright/mcp` server runtime when `mcp = true` | yes |
 | `jinna-mcp-recipe` | `jinna` | Local OpenProject provider MCP server; interactive GitHub Release installer | yes |
 
 
-## session-context
+## session-context (retired)
 
-**Tool-agnostic session-start discipline.** Resolves the active focus from the
-`memory` capability first, then the runtime brief (`AGENTS.md`), and
-cross-checks the `tracker` on every session bootstrap. Bundles the
-canonical conflict-resolution policy used when context sources disagree. Catches
-referential ambiguity ("siguiente card", "continuar", "apply" without a named
-change) and asks one concrete question instead of guessing.
-
-- **Provides:** skills `session-bootstrap`, `context-precedence`; capabilities
-  `session-bootstrap`, `conflict-policy`.
-- **Consumes (by convention):** `memory`, `tracker`, `canonical-store` — bind
-  concrete providers in the manifest.
-- **Config:** none.
-- **Full README:** [`catalog/recipes/session-context/README.md`](../catalog/recipes/session-context/README.md)
-
-```toml
-[recipes.session-context]
-enabled = true
-version = "2.0.0"
-```
+`session-context` was retired into the core bundled skills (ROB-7). `session-bootstrap` and
+`context-precedence` now ship with every project on `ai-specs sync`, without enabling a recipe.
+`ai-specs sync` removes a leftover `[recipes.session-context]` segment from
+`ai-specs/ai-specs.toml` and prints `  ✓ recipe 'session-context' is retired (now core: session-bootstrap, context-precedence); removed it from ai-specs/ai-specs.toml`.
+Drop any `ai-specs recipe add session-context` from your scripts: it is no longer a catalog recipe.
 
 ## tdd-flow
 
@@ -147,22 +130,32 @@ From 1.0.0, `ai-specs sync` moves `[recipes.tdd-flow.config].test_command` to
 
 ## playwright-ui-flow
 
-**Playwright UI test/smoke discipline + CLI surface.** Canonical
-`ui-browser-testing` capability: when to run suites/smokes, CLI-first
-precedence, and evidence before merge. Complements `tdd-flow` (does not
-replace it). Installs no MCP server — add [`playwright-mcp`](#playwright-mcp)
-for exploratory automation.
+**Playwright UI test/smoke discipline + CLI surface, with an optional Playwright
+MCP.** Canonical `ui-browser-testing` capability: when to run suites/smokes,
+CLI-first precedence, and evidence before merge. Complements `tdd-flow` (does
+not replace it). Set `mcp = true` to also render the `playwright` MCP preset for
+exploratory automation. The former `playwright-mcp` recipe is merged here.
 
-- **Provides:** skills `ui-browser-testing`, `playwright-cli`, command
-  `/ui-smoke`; capability `ui-browser-testing`.
+- **Provides:** skills `ui-browser-testing`, `playwright-cli`, `playwright-mcp`,
+  command `/ui-smoke`; capability `ui-browser-testing`; MCP preset `playwright`
+  (only with `mcp = true`).
 - **Config:**
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
   | `ui_test_command` | string | no | _(unset)_ | Full UI suite command (e.g. `npx playwright test`). |
   | `ui_smoke_command` | string | no | _(unset)_ | Fast smoke subset (e.g. `npx playwright test --grep @smoke`). |
-  | `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. |
+  | `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard; rendered as `--config <path>` in AGENTS.md (after `--` for `npm run`; single-quoted when it contains spaces or shell characters). |
+  | `mcp` | bool | no | `false` | Render the `playwright` MCP preset (`npx -y @playwright/mcp@latest --headless`). Dropped with a warning when the managed mcp-gateway runs in a container. |
 
+- **Overrides:** tune the MCP with a partial `[mcp.playwright]` in the manifest
+  (`command` is inherited from the preset). When the preset is not rendered, a
+  partial override without `command` or `url` is skipped with a warning.
+- **Environment checks:** on sync, warnings (never fatal) for a missing `node`,
+  missing Playwright browsers (`npx playwright install`) and a missing
+  `playwright_config` file.
+- **Migration:** `[recipes.playwright-mcp]` is migrated on sync to
+  `[recipes.playwright-ui-flow]` with `mcp = true`.
 - **Full README:** [`catalog/recipes/playwright-ui-flow/README.md`](../catalog/recipes/playwright-ui-flow/README.md)
 
 ```toml
@@ -172,25 +165,7 @@ enabled = true
 [recipes.playwright-ui-flow.config]
 ui_test_command = "npx playwright test"
 ui_smoke_command = "npx playwright test --grep @smoke"
-```
-
-## playwright-mcp
-
-**Exploratory browser automation via `@playwright/mcp`.** Add-on to
-[`playwright-ui-flow`](#playwright-ui-flow): hybrid = enable both. Declares no
-capability of its own (avoids binding ambiguity). Ships MCP preset `playwright`.
-
-- **Provides:** skill `playwright-mcp`, MCP preset `playwright`.
-- **Config:** none in v1 — tune browser/headless via `[mcp.playwright]` in the
-  project manifest.
-- **Full README:** [`catalog/recipes/playwright-mcp/README.md`](../catalog/recipes/playwright-mcp/README.md)
-
-```toml
-[recipes.playwright-ui-flow]
-enabled = true
-
-[recipes.playwright-mcp]
-enabled = true
+mcp = true
 ```
 
 ## mcp-gateway

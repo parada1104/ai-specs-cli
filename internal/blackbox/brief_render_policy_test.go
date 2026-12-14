@@ -26,7 +26,7 @@ func TestDoctorWarnsOnDeadRecipeFragments(t *testing.T) {
 	project := briefRenderPolicyProject(t,
 		"[project]\nname = 'dead-fragments'\n\n"+
 			"[brief]\nrender = false\n\n"+
-			"[recipes.session-context]\nenabled = true\nversion = '2.0.0'\n")
+			"[recipes.tdd-flow]\nenabled = true\n")
 	home := isolatedHomeIn(t, filepath.Dir(project), true)
 
 	result := RunWith(t, project, Options{Home: home}, "doctor")

@@ -284,6 +284,22 @@
      ]
     ],
     [
+     "sub-a/ai-specs/skills/context-precedence",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/context-precedence/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "3a40597a879afb669f8be001d76a5eadc8d42657dbd7879034d021b877c7bfa9"
+     ]
+    ],
+    [
      "sub-a/ai-specs/skills/harness-lifecycle",
      [
       "dir",
@@ -345,6 +361,22 @@
       "file",
       "0o644",
       "46e97091f41383c7ebaa2705accf10848218173ce7e328530101419c8302426d"
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/session-bootstrap",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/session-bootstrap/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "f2307247f0b7fab6ecb13c9edab43fe0f8d929c42ffa26da8e6af185c552bae0"
      ]
     ],
     [
@@ -548,6 +580,22 @@
      ]
     ],
     [
+     "sub-b/ai-specs/skills/context-precedence",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/context-precedence/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "3a40597a879afb669f8be001d76a5eadc8d42657dbd7879034d021b877c7bfa9"
+     ]
+    ],
+    [
      "sub-b/ai-specs/skills/harness-lifecycle",
      [
       "dir",
@@ -609,6 +657,22 @@
       "file",
       "0o644",
       "46e97091f41383c7ebaa2705accf10848218173ce7e328530101419c8302426d"
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/session-bootstrap",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/session-bootstrap/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "f2307247f0b7fab6ecb13c9edab43fe0f8d929c42ffa26da8e6af185c552bae0"
      ]
     ],
     [
@@ -967,6 +1031,22 @@
      ]
     ],
     [
+     "sub-a/ai-specs/skills/context-precedence",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/context-precedence/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "3a40597a879afb669f8be001d76a5eadc8d42657dbd7879034d021b877c7bfa9"
+     ]
+    ],
+    [
      "sub-a/ai-specs/skills/harness-lifecycle",
      [
       "dir",
@@ -1028,6 +1108,22 @@
       "file",
       "0o644",
       "46e97091f41383c7ebaa2705accf10848218173ce7e328530101419c8302426d"
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/session-bootstrap",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-a/ai-specs/skills/session-bootstrap/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "f2307247f0b7fab6ecb13c9edab43fe0f8d929c42ffa26da8e6af185c552bae0"
      ]
     ],
     [
@@ -1231,6 +1327,22 @@
      ]
     ],
     [
+     "sub-b/ai-specs/skills/context-precedence",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/context-precedence/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "3a40597a879afb669f8be001d76a5eadc8d42657dbd7879034d021b877c7bfa9"
+     ]
+    ],
+    [
      "sub-b/ai-specs/skills/harness-lifecycle",
      [
       "dir",
@@ -1292,6 +1404,22 @@
       "file",
       "0o644",
       "46e97091f41383c7ebaa2705accf10848218173ce7e328530101419c8302426d"
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/session-bootstrap",
+     [
+      "dir",
+      "0o755",
+      ""
+     ]
+    ],
+    [
+     "sub-b/ai-specs/skills/session-bootstrap/SKILL.md",
+     [
+      "file",
+      "0o644",
+      "f2307247f0b7fab6ecb13c9edab43fe0f8d929c42ffa26da8e6af185c552bae0"
      ]
     ],
     [

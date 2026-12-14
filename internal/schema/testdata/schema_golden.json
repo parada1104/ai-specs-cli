@@ -373,7 +373,7 @@
    "templates": [],
    "version": "1.8.0"
   },
-  "catalog/recipes/playwright-mcp/recipe.toml": {
+  "catalog/recipes/playwright-ui-flow/recipe.toml": {
    "author": "ai-specs",
    "brief": {
     "mcp_descriptions": [
@@ -382,90 +382,10 @@
       "text": "Interactive browser automation for UI exploration, debugging, and locator discovery."
      }
     ],
-    "workflow_rules": [
-     {
-      "key": "ui-explore-via-mcp",
-      "text": "For interactive UI exploration, debugging, or locator discovery, prefer the Playwright MCP tools over ad-hoc browser drivers."
-     }
-    ]
-   },
-   "capabilities": [],
-   "cli_deps": [
-    {
-     "binary": "npx",
-     "install_url": "https://nodejs.org/en/download",
-     "installer": "",
-     "min_version": "",
-     "purpose": "Run the @playwright/mcp server",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "npx --version"
-    }
-   ],
-   "commands": [],
-   "config": {
-    "extra": {},
-    "fields": {},
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Exploratory browser automation surface via @playwright/mcp (augments playwright-ui-flow)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/playwright-mcp/README.md"
-    }
-   ],
-   "hooks": [],
-   "id": "playwright-mcp",
-   "init": {
-    "description": "Install browsers and select headless/browser via the manifest MCP override",
-    "needs_manifest": false,
-    "needs_mcp": [
-     "playwright"
-    ],
-    "prompt": "init.md"
-   },
-   "license": "MIT",
-   "mcp": [
-    {
-     "config": {
-      "args": [
-       "-y",
-       "@playwright/mcp@latest",
-       "--headless"
-      ],
-      "command": "npx",
-      "timeout": 30000
-     },
-     "id": "playwright"
-    }
-   ],
-   "name": "Playwright MCP",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "playwright-mcp",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "mcp",
-    "browser-automation"
-   ],
-   "templates": [],
-   "version": "1.0.0"
-  },
-  "catalog/recipes/playwright-ui-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
     "useful_commands": [
      {
       "key": null,
-      "text": "Run UI smokes via the command configured at `[recipes.playwright-ui-flow.config].ui_smoke_command` (or `ui_test_command` for the full suite); if unset, discover the project's Playwright script and propose a config value."
+      "text": "UI smoke: {config.ui_smoke_command}; full UI suite: {config.ui_test_command}. When a command is unset, discover the project's Playwright script and propose a `[recipes.playwright-ui-flow.config]` value."
      }
     ],
     "workflow_rules": [
@@ -504,10 +424,17 @@
    "config": {
     "extra": {},
     "fields": {
+     "mcp": {
+      "default": false,
+      "enum": null,
+      "help_text": "Render the Playwright MCP server (`npx -y @playwright/mcp@latest --headless`) for exploration. Tune it with a partial `[mcp.playwright]` override.",
+      "type": "bool",
+      "validation": {}
+     },
      "playwright_config": {
       "default": null,
       "enum": null,
-      "help_text": "Optional path to playwright.config.* when non-standard.",
+      "help_text": "Optional path to playwright.config.* when non-standard; appended as `--config <path>` to the commands shown in AGENTS.md.",
       "type": "string",
       "validation": {}
      },
@@ -529,7 +456,7 @@
     "tables": {}
    },
    "conflicts_with": [],
-   "description": "Playwright UI test/smoke discipline + CLI surface for agents",
+   "description": "Playwright UI test/smoke discipline + CLI surface, with an optional Playwright MCP (mcp = true)",
    "docs": [
     {
      "source": "README.md",
@@ -539,6 +466,10 @@
    "hooks": [
     {
      "action": "validate-config",
+     "event": "on-sync"
+    },
+    {
+     "action": "check-playwright-env",
      "event": "on-sync"
     }
    ],
@@ -550,7 +481,20 @@
     "prompt": "init.md"
    },
    "license": "MIT",
-   "mcp": [],
+   "mcp": [
+    {
+     "config": {
+      "args": [
+       "-y",
+       "@playwright/mcp@latest",
+       "--headless"
+      ],
+      "command": "npx",
+      "timeout": 30000
+     },
+     "id": "playwright"
+    }
+   ],
    "name": "Playwright UI Flow",
    "runtime_hooks": [],
    "skills": [
@@ -565,6 +509,12 @@
      "path": "",
      "source": "bundled",
      "url": ""
+    },
+    {
+     "id": "playwright-mcp",
+     "path": "",
+     "source": "bundled",
+     "url": ""
     }
    ],
    "tags": [
@@ -572,77 +522,6 @@
    ],
    "templates": [],
    "version": "1.0.0"
-  },
-  "catalog/recipes/session-context/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "conflict_policy": [
-     {
-      "key": "conflict-policy-source-authority",
-      "text": "Current explicit human instruction controls the immediate scope unless it conflicts with safety, secrets, or a higher-authority project rule."
-     },
-     {
-      "key": "conflict-policy-source-hierarchy",
-      "text": "Tracker controls work state; vault controls canonical decisions and handoffs; repo docs and manifests control versioned project contracts. Agent plans are lowest authority until accepted and recorded."
-     }
-    ],
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "A session works on one explicit user request or tracker card; resolve focus from memory and tracker before starting."
-     }
-    ]
-   },
-   "capabilities": [
-    "session-bootstrap",
-    "conflict-policy"
-   ],
-   "cli_deps": [],
-   "commands": [],
-   "config": {
-    "extra": {},
-    "fields": {},
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Foundational session-start discipline: bootstrap focus from the memory/tracker capabilities and resolve source conflicts (tool-agnostic)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/session-context/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "session-context",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "Session Context",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "session-bootstrap",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    },
-    {
-     "id": "context-precedence",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "infra"
-   ],
-   "templates": [],
-   "version": "2.0.0"
   },
   "catalog/recipes/tdd-flow/recipe.toml": {
    "author": "ai-specs",

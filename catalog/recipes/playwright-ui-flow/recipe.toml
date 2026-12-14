@@ -1,7 +1,7 @@
 [recipe]
 id = "playwright-ui-flow"
 name = "Playwright UI Flow"
-description = "Playwright UI test/smoke discipline + CLI surface for agents"
+description = "Playwright UI test/smoke discipline + CLI surface, with an optional Playwright MCP (mcp = true)"
 version = "1.0.0"
 author = "ai-specs"
 license = "MIT"
@@ -13,6 +13,10 @@ id = "ui-browser-testing"
 [[hooks]]
 event = "on-sync"
 action = "validate-config"
+
+[[hooks]]
+event = "on-sync"
+action = "check-playwright-env"
 
 [[deps.cli]]
 binary = "npx"
@@ -34,7 +38,13 @@ help_text = "Fast smoke subset (e.g. `npx playwright test --grep @smoke`)."
 [config.playwright_config]
 required = false
 type = "string"
-help_text = "Optional path to playwright.config.* when non-standard."
+help_text = "Optional path to playwright.config.* when non-standard; appended as `--config <path>` to the commands shown in AGENTS.md."
+
+[config.mcp]
+required = false
+type = "bool"
+default = false
+help_text = "Render the Playwright MCP server (`npx -y @playwright/mcp@latest --headless`) for exploration. Tune it with a partial `[mcp.playwright]` override."
 
 [init]
 prompt = "init.md"
@@ -45,12 +55,13 @@ needs_manifest = true
 skills = [
   { id = "ui-browser-testing", source = "bundled" },
   { id = "playwright-cli", source = "bundled" },
+  { id = "playwright-mcp", source = "bundled" },
 ]
 commands = [{ id = "ui-smoke", path = "commands/ui-smoke.md" }]
 
 [provides.brief]
 useful_commands = [
-  "Run UI smokes via the command configured at `[recipes.playwright-ui-flow.config].ui_smoke_command` (or `ui_test_command` for the full suite); if unset, discover the project's Playwright script and propose a config value.",
+  "UI smoke: {config.ui_smoke_command}; full UI suite: {config.ui_test_command}. When a command is unset, discover the project's Playwright script and propose a `[recipes.playwright-ui-flow.config]` value.",
 ]
 
 [[provides.brief.workflow_rules]]
@@ -60,6 +71,18 @@ text = "Run UI suites and smokes via the CLI/project test command; use the brows
 [[provides.brief.workflow_rules]]
 key = "ui-evidence-before-done"
 text = "Record the UI smoke/suite command and its pass/fail result as evidence before treating UI verification as done."
+
+[[provides.brief.mcp_descriptions]]
+key = "playwright"
+text = "Interactive browser automation for UI exploration, debugging, and locator discovery."
+
+# Rendered only when [recipes.playwright-ui-flow.config].mcp = true and no
+# containerized mcp-gateway is managed (internal/sync/playwrightmcp.go).
+[[provides.mcp]]
+id = "playwright"
+command = "npx"
+args = ["-y", "@playwright/mcp@latest", "--headless"]
+timeout = 30000
 
 [[provides.docs]]
 source = "README.md"

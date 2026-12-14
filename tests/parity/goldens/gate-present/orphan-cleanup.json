@@ -9,8 +9,8 @@
     "--verbose"
    ],
    "rc": 0,
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  ✓ wrote <TEMP>/ai-specs/.gitignore (1 dep(s))\n  syncing root .gitignore (agent block)\n  ✓ appended root .gitignore (agent block)\n  syncing bundled skills + commands\n  ⇢ flattened 8 bundled skill(s) → cache/.bundled/skills\n  ⇢ flattened 2 bundled command(s) → cache/.bundled/commands\n  syncing vendored skills\n  ▸ vendor-one  ←  ../dep-src\n  ✓ vendored 1 dep(s)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow\n  ✓ removed orphaned cache .recipe/obsolete-recipe\n  ✓ removed orphaned cache .deps/obsolete-dep\n  ✓ removed orphaned ai-specs/.deps/obsolete-dep\n  ▸ recipe tdd-flow\n    ✓ bundled skill tdd-flow\n  ✓ wrote recipe MCP temp (0 server(s))\n  ✓ wrote resolved-config (1 recipe(s))\n  ✓ wrote resolved-hooks (0 hook(s))\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  ✓ flattened 10 skill(s) to <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  syncing merge commands\n  ✓ merged 2 command file(s) → <TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands\n  syncing claude\n    ✓ symlink created <TEMP>/CLAUDE.md → AGENTS.md\n    ✓ symlink created <TEMP>/.claude/skills → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n    ℹ mcp skipped (no [mcp.*] in manifest)\n    ✓ commands     .claude/commands/ (2 file(s))\n    ✓ runtime hooks .claude/settings.json\n\n✓ ai-specs sync complete\n",
    "stderr": "",
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  ✓ wrote <TEMP>/ai-specs/.gitignore (1 dep(s))\n  syncing root .gitignore (agent block)\n  ✓ appended root .gitignore (agent block)\n  syncing bundled skills + commands\n  ⇢ flattened 6 bundled skill(s) → cache/.bundled/skills\n  ⇢ flattened 2 bundled command(s) → cache/.bundled/commands\n  syncing vendored skills\n  ▸ vendor-one  ←  ../dep-src\n  ✓ vendored 1 dep(s)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow, session-context\n  ✓ removed orphaned cache .recipe/obsolete-recipe\n  ✓ removed orphaned cache .deps/obsolete-dep\n  ✓ removed orphaned ai-specs/.deps/obsolete-dep\n  ▸ recipe tdd-flow\n    ✓ bundled skill tdd-flow\n  ▸ recipe session-context\n    ✓ bundled skill session-bootstrap\n    ✓ bundled skill context-precedence\n  ✓ wrote recipe MCP temp (0 server(s))\n  ✓ wrote resolved-config (2 recipe(s))\n  ✓ wrote resolved-hooks (0 hook(s))\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  ✓ flattened 10 skill(s) to <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  syncing merge commands\n  ✓ merged 2 command file(s) → <TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands\n  syncing claude\n    ✓ symlink created <TEMP>/CLAUDE.md → AGENTS.md\n    ✓ symlink created <TEMP>/.claude/skills → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n    ℹ mcp skipped (no [mcp.*] in manifest)\n    ✓ commands     .claude/commands/ (2 file(s))\n    ✓ runtime hooks .claude/settings.json\n\n✓ ai-specs sync complete\n",
    "tree": [
     [
      ".claude",
@@ -73,7 +73,7 @@
      [
       "file",
       "0o644",
-      "d4278268e2e20481fb4251dbd14bba66bb335d0312e8b52a316b0b1ca4289c18"
+      "d83df3e7d163563a0e4b46c753546a32dd375438d9f648e147c2042e85dc6159"
      ]
     ],
     [
@@ -105,7 +105,7 @@
      [
       "file",
       "0o600",
-      "0c321ed6c0a0443ea99f48c7790912ee78a1dbd5b656b026a0063f973c6fa4c7"
+      "837bb2f2d0ee0d38660df8c3ba1c1181c0ddc3009455925e93c37eb112c0cb60"
      ]
     ],
     [
@@ -169,7 +169,7 @@
      [
       "file",
       "0o644",
-      "eabbe1d4844996aec7d407f57812a26297ebce299f8a249df237eab5d9525180"
+      "4ddd313019af454cad2f2e0369d2d93e9ce5fd97d0b323e7a6174ffcec6764fc"
      ]
     ],
     [
