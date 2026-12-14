@@ -243,3 +243,43 @@ func TestDeliveryRecordStoresSHAsLowercase(t *testing.T) {
 		t.Errorf("stored SHAs = %q / %q, want lowercase", got.ApprovedHeadSHA, got.MergedSHA)
 	}
 }
+
+// TestDeliveryRecordInvalidatesMergedSHAWhenThePROrTipChanges pins Checo R1-1: a branch
+// reused after a squash merge gets a new PR or a new approved tip, and the old merged_sha
+// proves nothing about it, so a write that changes pr_url or approved_head_sha without its
+// own merged_sha clears it. A write that names the same values, or that gives merged_sha
+// with the change, keeps the merge evidence it provides.
+func TestDeliveryRecordInvalidatesMergedSHAWhenThePROrTipChanges(t *testing.T) {
+	const deliverySHA3 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	first := DeliveryUpdate{PRURL: "https://h/pr/1", Provider: "github", ApprovedHeadSHA: deliverySHA, MergedSHA: deliverySHA2}
+	for _, tc := range []struct {
+		name       string
+		update     DeliveryUpdate
+		wantMerged string
+	}{
+		{"new approved tip", DeliveryUpdate{ApprovedHeadSHA: deliverySHA3}, ""},
+		{"new pr url", DeliveryUpdate{PRURL: "https://h/pr/2"}, ""},
+		{"new tip with its own merge", DeliveryUpdate{ApprovedHeadSHA: deliverySHA3, MergedSHA: deliverySHA3}, deliverySHA3},
+		{"same approved tip", DeliveryUpdate{ApprovedHeadSHA: deliverySHA}, deliverySHA2},
+		{"same pr url", DeliveryUpdate{PRURL: "https://h/pr/1"}, deliverySHA2},
+		{"other fields only", DeliveryUpdate{Provider: "gitlab", BaseBranch: "main"}, deliverySHA2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			loc := StoreAt(ledgerPath(t))
+			if _, err := RecordDelivery(loc, "feat/x", first, deliveryNow); err != nil {
+				t.Fatal(err)
+			}
+			stored, err := RecordDelivery(loc, "feat/x", tc.update, deliveryLater)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, ok, err := ReadDelivery(loc, "feat/x")
+			if err != nil || !ok {
+				t.Fatalf("read = (%v, %v)", ok, err)
+			}
+			if got.MergedSHA != tc.wantMerged || stored.MergedSHA != tc.wantMerged {
+				t.Fatalf("merged_sha stored=%q returned=%q, want %q", got.MergedSHA, stored.MergedSHA, tc.wantMerged)
+			}
+		})
+	}
+}

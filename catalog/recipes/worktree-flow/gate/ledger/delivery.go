@@ -95,6 +95,12 @@ func RecordDelivery(loc StoreLocation, branch string, update DeliveryUpdate, now
 			at = len(file.Delivery.Items) - 1
 		}
 		row := &file.Delivery.Items[at]
+		// A new PR or a new approved tip (a branch reused after a squash merge) makes the
+		// stored merge prove nothing about it, so it is cleared unless this write gives one.
+		changed := func(stored, given string) bool { return given != "" && given != stored }
+		if update.MergedSHA == "" && (changed(row.PRURL, update.PRURL) || changed(row.ApprovedHeadSHA, update.ApprovedHeadSHA)) {
+			row.MergedSHA = ""
+		}
 		setDeliveryField(&row.PRURL, update.PRURL)
 		setDeliveryField(&row.Provider, update.Provider)
 		setDeliveryField(&row.BaseBranch, update.BaseBranch)

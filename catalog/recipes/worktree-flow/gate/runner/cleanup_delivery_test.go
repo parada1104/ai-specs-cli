@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"ai-specs.dev/worktree-gate/ledger"
 )
@@ -125,5 +126,36 @@ func TestCleanupPreservesDeliveryProofWhenItDoesNotMatch(t *testing.T) {
 				t.Fatalf("the delivery record preserved nothing it should: %q", out)
 			}
 		})
+	}
+}
+
+// TestCleanupKeepsAReusedBranchUntilItsOwnMergeIsRecorded pins Checo R1-1: after the
+// first squash merge (tip A, merge M) the branch is reused and gets tip B. Recording B's
+// approval clears M, so cleanup keeps the branch at B until B's own merge is recorded.
+func TestCleanupKeepsAReusedBranchUntilItsOwnMergeIsRecorded(t *testing.T) {
+	root, tipA, mergeA := squashMergeFixture(t)
+	loc := ledger.LedgerAt(cleanupGitTest(t, root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+	record := func(update ledger.DeliveryUpdate) {
+		t.Helper()
+		if _, err := ledger.RecordDelivery(loc, "feat-squash-pr", update, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(ledger.DeliveryUpdate{PRURL: "https://h/pr/1", ApprovedHeadSHA: tipA})
+	record(ledger.DeliveryUpdate{MergedSHA: mergeA})
+
+	wt := filepath.Join(root, ".worktrees", "feat-squash-pr")
+	commitCleanupFile(t, wt, "reuse.txt", "second round\n", "reuse the branch")
+	tipB := cleanupGitTest(t, wt, "rev-parse", "HEAD")
+	record(ledger.DeliveryUpdate{PRURL: "https://h/pr/2", ApprovedHeadSHA: tipB})
+
+	if out := deliveryDryRun(t, root); !strings.Contains(out, "skipped feat-squash-pr (unmerged)") {
+		t.Fatalf("the reused branch at tip B was removable on the first merge's evidence: %q", out)
+	}
+
+	commitCleanupFile(t, root, "reuse.txt", "second round\n", "squash merge feat-squash-pr again")
+	record(ledger.DeliveryUpdate{MergedSHA: cleanupGitTest(t, root, "rev-parse", "HEAD")})
+	if out := deliveryDryRun(t, root); !strings.Contains(out, "would remove feat-squash-pr") {
+		t.Fatalf("the branch was not removable after its own merge was recorded: %q", out)
 	}
 }
