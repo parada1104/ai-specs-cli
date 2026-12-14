@@ -74,3 +74,15 @@ inside a submodule discovers the central manifest), so no spec delta. Branch
   (exit 2, R1 naming `odd/changes/foo/specs/`) without writing the file once the delta is gone.
 - L6 — `GOFLAGS=-timeout=30m ./tests/validate.sh` exit 0 on the tree at 048dabe5 plus this
   document: `validate.sh: all 3 checks passed` (`run.sh: all 3 phases passed`).
+- L7 — Native review (RDD, escalated item 3, lenses risk/readability/reliability) closed
+  approved: lineage `review-dca40b37158bb5a7`, authority burned. One advisory, non-blocking:
+  `internal/planbuild/scope.go` `submoduleSuperproject` marker heuristic could document why
+  only `/.git/modules/` maps to a superproject and why index > 0.
+- L8 — Independent verify (gentle-ai-verify): S1-S5, S7, S8 PASS; S6 closed by the parent
+  (`npm view @delorenj/mcp-server-trello@1.8.1 version` → `1.8.1`). Differential base vs
+  candidate identical for `artifact_scope` root/absent in submodule worktrees, standalone repos
+  and their worktrees, and `sync`/`doctor` in the superrepo; a custom submodule name != path
+  works. Advisory: a nested submodule (`super -> apps/mid -> libs/leaf`) whose only manifest is
+  the outermost superproject now resolves that manifest (base stayed openspec); a closer
+  manifest in `mid` still wins through the ancestor walk.
+
