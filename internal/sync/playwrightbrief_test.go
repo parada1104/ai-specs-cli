@@ -96,6 +96,24 @@ func TestPlaywrightBriefUsefulCommandsRendering(t *testing.T) {
 			want: "UI smoke: `npx playwright test --config e2e/other.config.ts`; full UI suite: `npm run e2e -- --config e2e/other.config.ts`.",
 		},
 		{
+			name: "npm run quotes a playwright_config with spaces as one argument",
+			cfg: map[string]any{
+				"ui_smoke_command":  "npm run e2e",
+				"ui_test_command":   "npm run-script e2e -- --grep @full",
+				"playwright_config": "UI tests/pw.ts",
+			},
+			want: "UI smoke: `npm run e2e -- --config 'UI tests/pw.ts'`; full UI suite: `npm run-script e2e -- --grep @full --config 'UI tests/pw.ts'`.",
+		},
+		{
+			name: "npx quotes a playwright_config with spaces and quotes as one argument",
+			cfg: map[string]any{
+				"ui_smoke_command":  "npx playwright test --grep @smoke",
+				"ui_test_command":   "npx playwright test",
+				"playwright_config": "UI tests/bob's pw.ts",
+			},
+			want: "UI smoke: `npx playwright test --grep @smoke --config 'UI tests/bob'\\''s pw.ts'`; full UI suite: `npx playwright test --config 'UI tests/bob'\\''s pw.ts'`.",
+		},
+		{
 			name: "unset commands render the word unset",
 			cfg:  map[string]any{},
 			want: "UI smoke: unset; full UI suite: unset.",

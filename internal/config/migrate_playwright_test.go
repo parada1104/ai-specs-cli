@@ -116,6 +116,10 @@ func TestMigratePlaywrightMCPRecipeRefusesAndLeavesTheManifestUntouched(t *testi
 			"[recipes]\nplaywright-mcp = false\n",
 			"[recipes.playwright-mcp] is not a table",
 		},
+		"enabled playwright-mcp with ui-flow explicitly disabled": {
+			"[recipes.playwright-ui-flow]\nenabled = false\n[recipes.playwright-mcp]\nenabled = true\n",
+			"[recipes.playwright-mcp] is enabled but [recipes.playwright-ui-flow] sets enabled = false",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			text, migrated, mcpSet, err := migratePlaywright(t, tc.body)

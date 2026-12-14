@@ -162,11 +162,12 @@ exploratory automation. The former `playwright-mcp` recipe is merged here.
   |-----|------|----------|---------|-------------|
   | `ui_test_command` | string | no | _(unset)_ | Full UI suite command (e.g. `npx playwright test`). |
   | `ui_smoke_command` | string | no | _(unset)_ | Fast smoke subset (e.g. `npx playwright test --grep @smoke`). |
-  | `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard; rendered as `--config <path>` in AGENTS.md (after `--` for `npm run`). |
+  | `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard; rendered as `--config <path>` in AGENTS.md (after `--` for `npm run`; single-quoted when it contains spaces or shell characters). |
   | `mcp` | bool | no | `false` | Render the `playwright` MCP preset (`npx -y @playwright/mcp@latest --headless`). Dropped with a warning when the managed mcp-gateway runs in a container. |
 
 - **Overrides:** tune the MCP with a partial `[mcp.playwright]` in the manifest
-  (`command` is inherited from the preset).
+  (`command` is inherited from the preset). When the preset is not rendered, a
+  partial override without `command` or `url` is skipped with a warning.
 - **Environment checks:** on sync, warnings (never fatal) for a missing `node`,
   missing Playwright browsers (`npx playwright install`) and a missing
   `playwright_config` file.

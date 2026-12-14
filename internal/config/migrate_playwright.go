@@ -57,6 +57,12 @@ func MigratePlaywrightMCPRecipe(manifestPath string) (migrated, mcpSet bool, err
 		}
 	}
 	enabled, _ := oldTable.Bool("enabled")
+	if hasUI && enabled {
+		// Merging would drop the active recipe and park mcp = true in a disabled one.
+		if uiEnabled, ok := uiTable.Bool("enabled"); ok && !uiEnabled {
+			return false, false, fmt.Errorf("[recipes.%s] is enabled but [recipes.%s] sets enabled = false; enable %s or remove [recipes.%s] by hand. ai-specs.toml was not modified.", playwrightRetiredID, playwrightUIFlowID, playwrightUIFlowID, playwrightRetiredID)
+		}
+	}
 	setMCP := !hasUI || enabled
 
 	headerRe := regexp.MustCompile(`^(\s*\[\s*recipes\s*\.\s*)` + playwrightRetiredID + `(\s*[.\]])`)

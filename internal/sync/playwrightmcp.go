@@ -3,6 +3,7 @@ package sync
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/toml"
@@ -43,4 +44,30 @@ func playwrightMCPRecipeIDs(recipeIDs []string, manifest *toml.Table, stderr io.
 		}
 	}
 	return out
+}
+
+// playwrightMCPInputs returns the recipe ids and the manifest MCP set handed to
+// BuildRecipeMCP. When playwright-ui-flow's preset is suppressed, a
+// [mcp.playwright] entry that sets neither command nor url only overrides that
+// preset, so it is left out of the effective set (with a warning) instead of
+// reaching the gateway as a server it cannot launch. manifestMCP is not mutated.
+func playwrightMCPInputs(recipeIDs []string, manifest *toml.Table, manifestMCP *mcpObj, stderr io.Writer) ([]string, *mcpObj) {
+	ids := playwrightMCPRecipeIDs(recipeIDs, manifest, stderr)
+	if manifestMCP == nil || !slices.Contains(recipeIDs, playwrightRecipeID) || slices.Contains(ids, playwrightRecipeID) {
+		return ids, manifestMCP
+	}
+	entry, ok := manifestMCP.get("playwright")
+	cfg, isObj := entry.(*mcpObj)
+	if !ok || !isObj {
+		return ids, manifestMCP
+	}
+	for _, key := range []string{"command", "url"} {
+		if v, set := cfg.get(key); set && mcpManifestKeySet(key, v) {
+			return ids, manifestMCP
+		}
+	}
+	warnf(stderr, "%s: [mcp.playwright] ignored: it sets neither command nor url and the playwright preset it overrides is not rendered", playwrightRecipeID)
+	effective := mcpShallowCopy(manifestMCP)
+	mcpObjDelete(effective, "playwright")
+	return ids, effective
 }

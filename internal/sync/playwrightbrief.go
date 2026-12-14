@@ -3,7 +3,10 @@ package sync
 // T2 (S3, S5): the playwright-ui-flow brief fragments render the effective
 // configured commands and gate the playwright mcp_descriptions fragment.
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // playwrightBriefNamespace replaces the two configured command values in a
 // recipe's config namespace with the text the AGENTS.md brief shows: the
@@ -33,11 +36,23 @@ func playwrightWithConfig(cmd, configPath string) string {
 	if configPath == "" || playwrightHasConfigFlag(cmd) {
 		return cmd
 	}
+	arg := playwrightShellArg(configPath)
 	fields := strings.Fields(cmd)
 	if !playwrightHasSeparator(fields) && (strings.HasPrefix(cmd, "npm run ") || strings.HasPrefix(cmd, "npm run-script ")) {
-		return cmd + " -- --config " + configPath
+		return cmd + " -- --config " + arg
 	}
-	return cmd + " --config " + configPath
+	return cmd + " --config " + arg
+}
+
+var playwrightShellSafe = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+,-]+$`)
+
+// playwrightShellArg keeps a plain path as is and single-quotes any other so
+// the shell passes it as one argument.
+func playwrightShellArg(path string) string {
+	if playwrightShellSafe.MatchString(path) {
+		return path
+	}
+	return shellQuote(path)
 }
 
 func playwrightHasConfigFlag(cmd string) bool {

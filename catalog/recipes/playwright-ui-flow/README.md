@@ -116,6 +116,11 @@ then drops the `playwright` preset and prints a warning:
 playwright-ui-flow: mcp = true ignored: mcp-gateway runs in a container (...)
 ```
 
+A partial `[mcp.playwright]` override (one that sets neither `command` nor
+`url`) only tunes that preset, so it is left out too, with a second warning;
+`ai-specs.toml` is not changed. A complete `[mcp.playwright]` server that sets
+its own `command` or `url` is kept.
+
 To keep the Playwright MCP, run the gateway locally:
 
 ```toml
@@ -150,6 +155,9 @@ The `playwright-mcp` recipe is retired. A `[recipes.playwright-mcp]` section in
 an existing manifest is migrated by `ai-specs sync` to
 `[recipes.playwright-ui-flow]` with `mcp = true`, and a one-line notice is
 printed. Keep any `[mcp.playwright]` override as it is; it still applies.
+An enabled `[recipes.playwright-mcp]` next to a `[recipes.playwright-ui-flow]`
+that sets `enabled = false` is refused, and `ai-specs.toml` is left untouched:
+enable `playwright-ui-flow` or remove the retired section by hand.
 
 Before:
 
