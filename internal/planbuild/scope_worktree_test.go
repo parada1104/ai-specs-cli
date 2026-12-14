@@ -118,3 +118,39 @@ func TestResolveScopeSubmoduleWorktreeInsideAForeignProjectKeepsTheGitOwner(t *t
 		t.Fatalf("mode = %q, want project A's odd mode", mode)
 	}
 }
+
+// A nested submodule (super -> apps/mid -> libs/leaf) whose closer superproject
+// mid carries a manifest keeps resolving mid, even though the outermost super
+// also holds one: preferring the Git owner never skips the closer owner.
+func TestResolveScopeNestedSubmoduleKeepsTheCloserOwner(t *testing.T) {
+	base := t.TempDir()
+	leafSource := filepath.Join(base, "leaf-src")
+	if err := os.MkdirAll(leafSource, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scopeGit(t, leafSource, "init", "-q", "-b", "main")
+	scopeGit(t, leafSource, "commit", "-q", "--allow-empty", "-m", "init")
+
+	midSource := scopeRepo(t, filepath.Join(base, "mid-src"),
+		"[project]\nname = \"mid\"\nsubrepos = [\"libs/leaf\"]\nartifact_scope = \"subrepo\"\n")
+	scopeGit(t, midSource, "init", "-q", "-b", "main")
+	scopeGit(t, midSource, "add", ".")
+	scopeGit(t, midSource, "commit", "-q", "-m", "init")
+	scopeGit(t, midSource, "submodule", "add", "-q", leafSource, "libs/leaf")
+	scopeGit(t, midSource, "commit", "-q", "-m", "submodule")
+
+	super := scopeRepo(t, filepath.Join(base, "super"), worktreeSuperManifest)
+	scopeGit(t, super, "init", "-q", "-b", "main")
+	scopeGit(t, super, "add", ".")
+	scopeGit(t, super, "commit", "-q", "-m", "init")
+	scopeGit(t, super, "submodule", "add", "-q", midSource, "apps/mid")
+	scopeGit(t, super, "submodule", "update", "-q", "--init", "--recursive")
+	scopeGit(t, super, "commit", "-q", "-m", "submodule")
+
+	mid := filepath.Join(super, "apps", "mid")
+	leaf := filepath.Join(mid, "libs", "leaf")
+	got := ResolveScope(leaf)
+	if !got.Subrepo || !samePath(got.ManifestRoot, mid) {
+		t.Fatalf("scope = %#v, want a subrepo session governed by the closer owner %q", got, mid)
+	}
+}
