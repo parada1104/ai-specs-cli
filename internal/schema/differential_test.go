@@ -399,7 +399,7 @@ func TestDifferentialAgainstPython(t *testing.T) {
 		}
 		corpus = append(corpus, matches...)
 	}
-	if len(corpus) < 20 {
+	if len(corpus) < 19 { // 19 since ROB-8 merged playwright-mcp into playwright-ui-flow
 		t.Fatalf("clean corpus unexpectedly small: %d", len(corpus))
 	}
 	// A regeneration run must reach writeSchemaGolden even when the frozen oracle
@@ -575,7 +575,7 @@ func TestDifferentialAgainstPython(t *testing.T) {
 
 	t.Logf("differential: clean corpus %d recipes ok both sides; fixtures %d byte-identical (%d ok, %d error)",
 		cleanCount, okCount+errCount, okCount, errCount)
-	if cleanCount < 20 || okCount+errCount < 25 {
+	if cleanCount < 19 || okCount+errCount < 25 {
 		t.Fatalf("differential coverage unexpectedly small: clean=%d fixtures=%d", cleanCount, okCount+errCount)
 	}
 }

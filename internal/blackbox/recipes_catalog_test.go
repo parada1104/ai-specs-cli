@@ -14,7 +14,7 @@ import (
 var catalogMCPRecipes = []struct{ recipe, mcp string }{
 	{"trello-mcp-workflow", "trello"},
 	{"vault-canonical-store", "vault-canonical"},
-	{"playwright-mcp", "playwright"},
+	{"playwright-ui-flow", "playwright"}, // the preset renders only when config mcp = true (ROB-8)
 	{"jinna-mcp-recipe", "jinna"},
 }
 
@@ -26,6 +26,7 @@ var catalogConfigKeys = []struct {
 	{"worktree-flow", []string{"WORKTREE_GATE_PROTECTED"}},
 	{"plan-build-flow", []string{"artifact_store_default"}},
 	{"trello-mcp-workflow", []string{"board_id", "forbidden_tools", "card_validation_required"}},
+	{"playwright-ui-flow", []string{"mcp", "playwright_config"}},
 }
 
 func catalogRecipesDir() string { return filepath.Join(repoRoot, "catalog", "recipes") }
