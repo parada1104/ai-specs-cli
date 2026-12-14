@@ -77,6 +77,35 @@ func TestCleanupRemovesMergedWorktreeWithCleanSubmodule(t *testing.T) {
 	}
 }
 
+// TestForcedRemovalRefusesWorktreeDirtiedAfterClassification pins the race the
+// review flagged (R1-001): --force would delete a top-level file written between
+// classification and removal, which a plain `git worktree remove` refuses, so the
+// worktree's own status is re-proven right before the forced removal too.
+func TestForcedRemovalRefusesWorktreeDirtiedAfterClassification(t *testing.T) {
+	root := makeCleanupRepoWithSubmodule(t)
+	wt := mergedSubmoduleWorktree(t, root, "feat-race")
+	late := filepath.Join(wt, "written-after-classification.txt")
+	if err := os.WriteFile(late, []byte("late work\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	records := worktreeRecords(root)
+	var record worktreeRecord
+	for _, r := range records {
+		if r.branch == "feat-race" {
+			record = r
+		}
+	}
+	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "standalone", false, nil)
+
+	err := removeWorktreeCleanup(root, record, "feat-race", cfg, records, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "uncommitted or unpushed work") {
+		t.Fatalf("forced removal of a dirtied worktree was not refused: %v", err)
+	}
+	if data, readErr := os.ReadFile(late); readErr != nil || string(data) != "late work\n" {
+		t.Fatalf("late work was lost: %q %v", data, readErr)
+	}
+}
+
 // TestCleanupPreservesMergedWorktreeWithUnintegratedSubmoduleWork covers ROB-5
 // T2(a) negatives: a submodule whose work exists only in that checkout keeps the
 // whole candidate as `dirty`, and every file and commit survives.

@@ -429,7 +429,10 @@ func removeWorktreeCleanup(repoRoot string, record worktreeRecord, displayName s
 		return fmt.Errorf("worktree-cleanup: submodule listing for %q failed; refusing removal: %w", record.path, err)
 	}
 	if len(subs) > 0 {
-		if submodulesUnintegrated(subs) {
+		// --force also drops the worktree's own changes, which a plain removal refuses,
+		// so the worktree's status is re-proven clean here as well as its submodules.
+		status, statusErr := newGitCommand(record.path, "status", "--porcelain").Output()
+		if statusErr != nil || len(bytes.TrimSpace(status)) > 0 || submodulesUnintegrated(subs) {
 			return fmt.Errorf("worktree-cleanup: refusing worktree removal for %q: a submodule holds uncommitted or unpushed work", record.path)
 		}
 		args = []string{"worktree", "remove", "--force", record.path}
