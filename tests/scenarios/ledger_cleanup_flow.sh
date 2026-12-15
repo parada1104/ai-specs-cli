@@ -232,10 +232,11 @@ enabled = true
 worktrees_dir = ".worktrees"
 integration_branch = "main"
 
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
 
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = "trello"
 board_id = "69ec097f13e2d38ecd89a557"
 gate_mode = "warn"
 EOF

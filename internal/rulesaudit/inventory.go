@@ -35,7 +35,7 @@ var recipeCatalog = []string{
 	"worktree-flow",
 	"vcs-flow",
 	"tdd-flow",
-	"trello-mcp-workflow",
+	"tracker-flow",
 	"vault-canonical-store",
 }
 
@@ -45,7 +45,7 @@ var recipeKeywordOrder = []string{
 	"worktree-flow",
 	"vcs-flow",
 	"tdd-flow",
-	"trello-mcp-workflow",
+	"tracker-flow",
 	"vault-canonical-store",
 }
 
@@ -53,7 +53,7 @@ var recipeKeywords = map[string][]string{
 	"worktree-flow":         {"worktree"},
 	"vcs-flow":              {"pull request", "git pr", "open pr"},
 	"tdd-flow":              {"tdd", "test-driven", "red-green", "run tests first"},
-	"trello-mcp-workflow":   {"trello", "trello board", "trello card"},
+	"tracker-flow":          {"trello", "trello board", "trello card", "linear issue"},
 	"vault-canonical-store": {"vault", "obsidian", "canonical vault"},
 }
 

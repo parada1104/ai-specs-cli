@@ -387,8 +387,10 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	if loaded.ConfigSchema != nil {
 		fields = make([]config.RecipeConfigField, 0, len(loaded.ConfigSchema.Fields))
 		for key, f := range loaded.ConfigSchema.Fields {
+			// A required_when field is required over the declared defaults (provider
+			// defaults to trello), so a fresh trello manifest still marks board_id REQUIRED.
 			fields = append(fields, config.RecipeConfigField{
-				Key: key, Required: f.Required, Default: f.Default,
+				Key: key, Required: loaded.FieldRequiredFor(key, nil), Default: f.Default,
 			})
 		}
 	}

@@ -26,7 +26,7 @@ func tliDoctorRows(t *testing.T, integrationBranch string) []docGTCheck {
 		}
 	}
 	docGTWitness(t, root, map[string]any{"v": 1, "capability": "tracker", "state": "bound",
-		"recipe_id": "trello-mcp-workflow", "candidates": []string{}, "written_at": "2026-12-03T05:30:15Z"})
+		"recipe_id": "tracker-flow", "candidates": []string{}, "written_at": "2026-12-03T05:30:15Z"})
 	dist := filepath.Join(home, "dist", "ai-specs")
 	mustMkdir(t, filepath.Dir(dist))
 	_ = os.Remove(dist)

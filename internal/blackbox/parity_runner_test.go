@@ -123,6 +123,16 @@ var parityNewHelpLines = []struct{ id, line, why string }{
 var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 	{"N22-vcs-flow-replaces-vcs-recipes", "all-recipes-enabled", "ai-specs/ai-specs.toml",
 		"ROB-6 S6: the manifest names [recipes.vcs-flow] where the frozen one named the three retired VCS recipes; frozen goldens predate it"},
+	{"N25-tracker-flow-manifest-template", "fresh-init", "ai-specs/ai-specs.toml",
+		"ROB-14 T1a: the init template names [recipes.tracker-flow] (provider = trello) in its commented recipe block and [[bindings]]; the HEAD build differs from the live one by exactly those lines"},
+	{"N25-tracker-flow-env-example", "all-recipes-enabled", "ai-specs.env.example",
+		"ROB-14 T1a: the generated env example says required by trello (tracker-flow, ...) where the frozen one says (trello-mcp-workflow, ...); HEAD and live builds differ only by that rename"},
+	{"N25-tracker-flow-doctor-manifest", "doctor-degraded", "ai-specs/ai-specs.toml",
+		"ROB-14 T1c: the fixture manifest enables [recipes.tracker-flow] where the frozen one enabled trello-mcp-workflow, so doctor's recipe-dep check runs against the shipped recipe; the only changed ids are the recipe id"},
+	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-a/ai-specs/skills/harness-recipes/SKILL.md",
+		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
+	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-recipes/SKILL.md",
+		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
 }
 
 // The retired VCS recipes' lines in the frozen sync output of the all-recipes

@@ -76,7 +76,7 @@ Follow the phases in order:
 
 The deterministic helper is suitable for `worktree-flow` topology grounding
 without an `init.md`, `plan-build-flow` plain config, and
-`trello-mcp-workflow` MCP/secrets/init guidance. `recipe init` remains
+`tracker-flow` MCP/secrets/init guidance. `recipe init` remains
 read-only and does not invoke sync.
 
 ## Mental model

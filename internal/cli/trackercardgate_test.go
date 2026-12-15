@@ -66,7 +66,7 @@ func bindTrackerLedger(t *testing.T, common, branch string, withItem bool) {
 	}
 	body, err := json.Marshal(map[string]any{
 		"v": 1, "capability": "tracker", "state": "bound",
-		"recipe_id": "trello-mcp-workflow", "candidates": []string{},
+		"recipe_id": "tracker-flow", "candidates": []string{},
 		"written_at": "2026-09-13T00:00:00Z",
 	})
 	if err != nil {
@@ -87,7 +87,7 @@ func bindTrackerLedger(t *testing.T, common, branch string, withItem bool) {
 		file.Worktree.Items = append(file.Worktree.Items, ledger.WorktreeItem{
 			ID: id, Identity: ident, Status: ledger.StatusOpen, Decisions: []ledger.WorktreeDecision{}})
 		file.Tracker.Items = append(file.Tracker.Items, ledger.Item{
-			ID: id, Identity: ident, ItemID: "card-1", ProviderID: "trello-mcp-workflow",
+			ID: id, Identity: ident, ItemID: "card-1", ProviderID: "tracker-flow",
 			Decisions: []ledger.Decision{{At: stamp, Kind: ledger.DecisionOpen}}})
 	}
 	if _, err := ledger.StoreAt(path).Save(file, ledger.SectionWorktree, ledger.SectionTracker, ledger.SectionPlan); err != nil {
@@ -110,7 +110,7 @@ func trackerAddOpenRow(t *testing.T, common, branch, itemID, stamp string) {
 	file.Worktree.Items = append(file.Worktree.Items, ledger.WorktreeItem{
 		ID: id, Identity: ident, Status: ledger.StatusOpen, Decisions: []ledger.WorktreeDecision{}})
 	file.Tracker.Items = append(file.Tracker.Items, ledger.Item{
-		ID: id, Identity: ident, ItemID: itemID, ProviderID: "trello-mcp-workflow",
+		ID: id, Identity: ident, ItemID: itemID, ProviderID: "tracker-flow",
 		Decisions: []ledger.Decision{{At: stamp, Kind: ledger.DecisionOpen}}})
 	if _, err := ledger.StoreAt(path).Save(file, ledger.SectionWorktree, ledger.SectionTracker, ledger.SectionPlan); err != nil {
 		t.Fatal(err)

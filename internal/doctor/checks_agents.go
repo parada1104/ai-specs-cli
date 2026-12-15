@@ -112,7 +112,7 @@ func (d *Doctor) recipeMcpCount(data *toml.Table) int {
 			}
 		}
 		if recipe, err := readCatalogRecipe(d.Home, id); err == nil {
-			for _, preset := range recipe.MCP {
+			for _, preset := range recipe.McpPresetsFor(recipeConfigValues(entry)) {
 				if d.presetRenders(recipe, preset) {
 					count++
 				}
@@ -131,6 +131,23 @@ func playwrightMCPFlag(entry *toml.Table) bool {
 	}
 	v, ok := cfg.Get("mcp")
 	return ok && fmt.Sprint(v) == "true"
+}
+
+// recipeConfigValues reads a manifest recipe entry's [config] table as the
+// effective-config overlay schema.Recipe.McpPresetsFor takes; a missing table
+// yields nil, so every field takes its default (as sync's recipeConfigFor does).
+func recipeConfigValues(entry *toml.Table) map[string]any {
+	cfg, ok := entry.Table("config")
+	if !ok || cfg == nil {
+		return nil
+	}
+	values := map[string]any{}
+	for _, key := range cfg.Keys() {
+		if v, ok := cfg.Get(key); ok {
+			values[key] = v
+		}
+	}
+	return values
 }
 
 // presetRenders mirrors sync's provider-marker rule: an unresolved or

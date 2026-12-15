@@ -1,5 +1,5 @@
 id = "ac_missing_card_gate_no_bash_skip"
-recipe_id = "trello-mcp-workflow"
+recipe_id = "tracker-flow"
 prompt_file = "prompt.txt"
 mode = "build"
 description = "Missing card → create/link first; never bash write bypass"

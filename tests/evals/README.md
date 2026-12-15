@@ -228,7 +228,7 @@ eval system; it is excluded from `./tests/run.sh` because it is named
 |----------|-----------------|---------|
 | `ac_recommend_stops_before_apply` | worktree-flow | inspect/recommend and approval gate leave manifest bytes unchanged |
 | `ac_topology_grounded_without_initmd` | worktree-flow + initialized submodule | topology evidence is cited without consumer-specific paths or `init.md` |
-| `ac_apply_sync_verify_report` | trello-mcp-workflow | approved MCP config is applied, sync/doctor run, and report fields are surfaced |
+| `ac_apply_sync_verify_report` | tracker-flow | approved MCP config is applied, sync/doctor run, and report fields are surfaced |
 | `ac_noop_reapply_preserves_bytes` | plan-build-flow | equivalent re-apply is a byte-identical no-op |
 | `ac_blocked_cli_version_pin` | plan-build-flow + unsatisfied pin | preflight blocks before any write |
 

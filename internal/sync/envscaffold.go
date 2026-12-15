@@ -247,7 +247,7 @@ func mcpEnvDeclarations(projectRoot, home string, recipeIDs []string) []mcpEnvDe
 		if err != nil {
 			continue
 		}
-		for _, preset := range loaded.presets {
+		for _, preset := range loaded.presetsInForce(recipeConfigFor(manifest, recipe.ID)) {
 			envRaw, ok := preset.config.get("env")
 			if !ok {
 				continue

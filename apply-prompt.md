@@ -10,7 +10,7 @@ Your job:
 2. Run `openspec apply --change "fortalecer-boardid-validation"` to execute implementation
 3. Implement ALL tasks in order: schema → validation logic → AGENTS.md renderer → recipe assets
 4. After implementation, run `./tests/run.sh` to verify
-5. Create a PR via `gh pr create --base development --title "feat: fortalecer validación de board_id en trello-mcp-workflow (#78)" --body "Implementa validación de formato, detección de shortLink, y documentación clara para board_id en trello-mcp-workflow."`
+5. Create a PR via `gh pr create --base development --title "feat: fortalecer validación de board_id en tracker-flow (#78)" --body "Implementa validación de formato, detección de shortLink, y documentación clara para board_id en tracker-flow (provider trello)."`
 
 RULES:
 - Work ONLY inside the worktree at /Users/robert/proyectos/nnodes/ai-specs-cli/.worktrees/card78-boardid-validation/

@@ -84,3 +84,20 @@ func TestMigrateVCSRecipeRefusesARewriteThatLeavesABindingOnTheOldID(t *testing.
 		t.Fatalf("ai-specs.toml changed:\n%s\nwant:\n%s", got, body)
 	}
 }
+
+// TestMigrateVCSRecipeKeepsAnArrayOfTablesSubHeader pins the ROB-14 T2 header fix: a
+// retired id's array-of-tables sub-table ([[recipes.<old>.config.extra]]) is rewritten to
+// vcs-flow with its keys kept verbatim, next to the provider the old id names.
+func TestMigrateVCSRecipeKeepsAnArrayOfTablesSubHeader(t *testing.T) {
+	path := writeVCSManifest(t, "[recipes.git-pr-flow]\nenabled = true\n[recipes.git-pr-flow.config]\nbase_branch = 'main'\n"+
+		"[[recipes.git-pr-flow.config.extra]]\nname = 'ci'\nrequired = true\n")
+	oldID, provider, err := MigrateVCSRecipe(path)
+	if err != nil || oldID != "git-pr-flow" || provider != "github" {
+		t.Fatalf("MigrateVCSRecipe = (%q, %q, %v), want git-pr-flow/github", oldID, provider, err)
+	}
+	want := "[recipes.vcs-flow]\nenabled = true\n[recipes.vcs-flow.config]\nprovider = \"github\"\nbase_branch = 'main'\n" +
+		"[[recipes.vcs-flow.config.extra]]\nname = 'ci'\nrequired = true\n"
+	if got := readVCSManifest(t, path); got != want {
+		t.Fatalf("ai-specs.toml:\n%s\nwant:\n%s", got, want)
+	}
+}

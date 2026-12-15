@@ -460,10 +460,10 @@ const spSubPortRichManifest = "[project]\n" +
 	"[mcp.trello]\n" +
 	"command = 'npx'\n" +
 	"args = ['-y', '@trello/mcp']\n\n" +
-	"[recipes.trello-mcp-workflow]\n" +
+	"[recipes.tracker-flow]\n" +
 	"enabled = true\n" +
 	"version = '1.2.0'\n" +
-	"[recipes.trello-mcp-workflow.config]\n" +
+	"[recipes.tracker-flow.config]\n" +
 	"board_id = 'aabbcc112233445566778899'\n\n" +
 	"[recipes.worktree-flow]\n" +
 	"enabled = true\n" +
@@ -482,7 +482,7 @@ const spSubPortRichManifest = "[project]\n" +
 	"vault_scope = 'nnodes/proyectos/test-project'\n\n" +
 	"[[bindings]]\n" +
 	"capability = 'tracker'\n" +
-	"recipe = 'trello-mcp-workflow'\n\n" +
+	"recipe = 'tracker-flow'\n\n" +
 	"[[bindings]]\n" +
 	"capability = 'vcs-pr-flow'\n" +
 	"recipe = 'git-pr-flow'\n\n" +
@@ -527,8 +527,8 @@ func TestSpSubPortSyncRichBriefIdenticalOnSecondRun(t *testing.T) {
 	e := spSubPortNew(t)
 	e.manifest("[project]\nname = 'brief-idempotency-fixture'\ntest_command = './tests/validate.sh'\n\n[agents]\nenabled = ['claude']\n\n" +
 		"[brief]\nruntime_flow = [\"Session works on one card.\"]\nworkflow_rules = [\"No merges without instruction.\"]\n\n" +
-		"[recipes.trello-mcp-workflow]\nboard_id = 'idempotency-board-xyz'\n\n" +
-		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'trello-mcp-workflow'\n")
+		"[recipes.tracker-flow]\nboard_id = 'idempotency-board-xyz'\n\n" +
+		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 	e.ok("sync")
 	first := e.read("AGENTS.md")
 	e.ok("sync")

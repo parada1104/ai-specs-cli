@@ -107,9 +107,9 @@ The slash command `/recipe-init <id>` SHALL invoke `ai-specs recipe init <id>` v
 
 #### Scenario: Successful slash command invocation
 
-- **GIVEN** the user invokes `/recipe-init trello-mcp-workflow`
+- **GIVEN** the user invokes `/recipe-init tracker-flow`
 - **WHEN** the slash command runs
-- **THEN** it SHALL execute `ai-specs recipe init trello-mcp-workflow`
+- **THEN** it SHALL execute `ai-specs recipe init tracker-flow`
 - **AND** SHALL pass the captured output to the agent context
 - **AND** the agent SHALL proceed to follow the embedded contract
 

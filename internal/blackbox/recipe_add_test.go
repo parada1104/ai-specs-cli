@@ -269,9 +269,9 @@ func TestRecipeAddUninitializedProject(t *testing.T) {
 func TestRecipeAddUsesCLICatalogWhenProjectHasNoLocalCatalog(t *testing.T) {
 	project := recipeAddProject(t, recipeAddManifest, nil)
 	// An empty home builds an isolated install root whose catalog is the repository catalog.
-	res := recipeAddRun(t, project, "trello-mcp-workflow", "")
+	res := recipeAddRun(t, project, "tracker-flow", "")
 	recipeAddWantExit(t, res, 0)
-	recipeAddWantContains(t, "manifest", recipeAddManifestText(t, project), "[recipes.trello-mcp-workflow]")
+	recipeAddWantContains(t, "manifest", recipeAddManifestText(t, project), "[recipes.tracker-flow]")
 }
 
 func TestRecipeAddIgnoresProjectLocalCatalogInFavorOfCLICatalog(t *testing.T) {

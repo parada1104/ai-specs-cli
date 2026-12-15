@@ -189,9 +189,9 @@ func hooksRunnerCatalog(t *testing.T) string {
 	catalog := t.TempDir()
 	header := syncRecipeHeader
 	writeSyncCatalogRecipe(t, catalog, "hookorder", header("hookorder", "hookorder")+
-		"[[hooks]]\nevent = \"sync\"\naction = \"link-trello-card\"\n"+
+		"[[hooks]]\nevent = \"sync\"\naction = \"link-tracker-item\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"bootstrap-board\"\n"+
-		"[[hooks]]\nevent = \"sync\"\naction = \"sync-card-state\"\n"+
+		"[[hooks]]\nevent = \"sync\"\naction = \"sync-item-state\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"comment-verification\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"not-a-real-action\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"validate-config\"\n")
@@ -274,6 +274,16 @@ func readHooksMarker(t *testing.T, root, cliHome, recipeID string) ([]byte, bool
 	return data, true
 }
 
+// hooksRunnerRenamedActions is the parity deviation N25 (ROB-14 T1a): the frozen
+// Python records name the tracker hook actions link-trello-card and
+// sync-card-state; the tracker-flow recipe renames them to link-tracker-item and
+// sync-item-state (provider-neutral). Only those two names are mapped; the rest of
+// each frozen line is compared as recorded.
+var hooksRunnerRenamedActions = strings.NewReplacer(
+	"'link-trello-card'", "'link-tracker-item'",
+	"'sync-card-state'", "'sync-item-state'",
+)
+
 // TestRecipeHooksDifferentialFrozen pins RunRecipeHooks against the frozen
 // records captured once from the real Python execute_hooks (PR2-B S9): the
 // marker bytes, the raised error string and the printed info/warning lines must
@@ -286,6 +296,8 @@ func TestRecipeHooksDifferentialFrozen(t *testing.T) {
 	for _, tc := range hooksRunnerScenarios() {
 		t.Run(tc.name, func(t *testing.T) {
 			ref := frozenHooksRunnerRecord(t, golden, tc.name)
+			ref.Stdout = hooksRunnerRenamedActions.Replace(ref.Stdout)
+			ref.Stderr = hooksRunnerRenamedActions.Replace(ref.Stderr)
 			goRoot := t.TempDir()
 
 			goOut, goErr, goMessage := runNativeRecipeHooks(t, catalog, tc.recipe, tc.merged, goRoot, cliHome)
@@ -318,8 +330,8 @@ func TestRecipeHooksDeferredAndUnknownLines(t *testing.T) {
 	cliHome := t.TempDir()
 	goOut, goErr, goMessage := runNativeRecipeHooks(t, catalog, "hookorder", map[string]any{}, t.TempDir(), cliHome)
 
-	wantOut := "  \u2139 recipe 'hookorder': hook 'link-trello-card' deferred to agent runtime\n" +
-		"  \u2139 recipe 'hookorder': hook 'sync-card-state' deferred to agent runtime\n" +
+	wantOut := "  \u2139 recipe 'hookorder': hook 'link-tracker-item' deferred to agent runtime\n" +
+		"  \u2139 recipe 'hookorder': hook 'sync-item-state' deferred to agent runtime\n" +
 		"  \u2139 recipe 'hookorder': hook 'comment-verification' deferred to agent runtime\n"
 	wantErr := "  ! recipe 'hookorder': unknown hook action 'not-a-real-action' (skipped)\n"
 	if goOut != wantOut {
@@ -712,6 +724,36 @@ func TestRecipeHooksNestedValueReprDivergence(t *testing.T) {
 			}
 			if goMessage == ref.Error {
 				t.Fatalf("native and frozen now agree (%q); the recorded repr divergence changed", goMessage)
+			}
+		})
+	}
+}
+
+// TestRecipeHooksBootstrapBoardProviderRule pins the provider guard of the
+// bootstrap-board hook: the board marker is written when provider is trello or
+// unset (trello is the recipe default), and never for linear or jinna.
+func TestRecipeHooksBootstrapBoardProviderRule(t *testing.T) {
+	catalog := hooksRunnerCatalog(t)
+	cases := []struct {
+		name   string
+		merged map[string]any
+		marker bool
+	}{
+		{"provider unset means trello", map[string]any{}, true},
+		{"provider trello", map[string]any{"provider": "trello"}, true},
+		{"provider linear writes no board marker", map[string]any{"provider": "linear"}, false},
+		{"provider jinna writes no board marker", map[string]any{"provider": "jinna"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			cliHome := t.TempDir()
+			if _, _, message := runNativeRecipeHooks(t, catalog, "hookbootstrap", tc.merged, root, cliHome); message != "" {
+				t.Fatalf("unexpected error: %s", message)
+			}
+			_, ok := readHooksMarker(t, root, cliHome, "hookbootstrap")
+			if ok != tc.marker {
+				t.Fatalf("marker exists = %v, want %v", ok, tc.marker)
 			}
 		})
 	}

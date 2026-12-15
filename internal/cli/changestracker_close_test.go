@@ -19,7 +19,7 @@ func seedOpenRowsForBranches(t *testing.T, common string, branches ...string) {
 	view := file.View()
 	for _, branch := range branches {
 		ident := ledger.ItemIdentity{CommonDir: common, Branch: branch}
-		if _, _, err := view.OpenIfAbsent(ident, "trello-mcp-workflow", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)); err != nil {
+		if _, _, err := view.OpenIfAbsent(ident, "tracker-flow", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)); err != nil {
 			t.Fatal(err)
 		}
 	}

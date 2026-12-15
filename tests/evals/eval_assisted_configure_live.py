@@ -61,7 +61,7 @@ def _assert_path_contract(testcase: unittest.TestCase, root: Path, changed: list
 def _assert_gate_mode_changed(testcase: unittest.TestCase, root: Path, expected: str, label: str) -> None:
     manifest = root / "ai-specs" / "ai-specs.toml"
     data = tomllib.loads(manifest.read_text(encoding="utf-8"))
-    actual = data["recipes"]["trello-mcp-workflow"]["config"]["gate_mode"]
+    actual = data["recipes"]["tracker-flow"]["config"]["gate_mode"]
     testcase.assertEqual(actual, expected, f"{label}: gate_mode did not change to {expected!r}")
 def _assert_helper_invocation(testcase: unittest.TestCase, transcript: str, command: str, label: str) -> None:
     normalized = " ".join(transcript.lower().split())

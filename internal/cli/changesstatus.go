@@ -511,7 +511,7 @@ func statusNarrow(narrow string, report statusReport) (worktree, plan, tracker [
 // statusLegacyTrackerRecipe mirrors ledger_bridge.LEGACY_RECIPE_ID (and doctor's
 // legacyTrackerRecipeID): the provider a witness-less project is checked against, so a
 // fresh clone with no sync still reports the tracker it enables.
-const statusLegacyTrackerRecipe = "trello-mcp-workflow"
+const statusLegacyTrackerRecipe = "tracker-flow"
 
 // statusIntegrationBranch names the integration line this checkout sits on, "" when it
 // is not one. The two names are the repo's own: the resolved base (BaseRef's answer, so

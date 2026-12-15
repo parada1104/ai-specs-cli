@@ -55,7 +55,7 @@ func tchhRepo(t *testing.T) string {
 	tlwGit(t, repo, "commit", "-qm", "init")
 	common := tlwCommonDir(repo)
 	WriteFile(t, filepath.Join(common, "ai-specs", "ledger", "witness.json"),
-		`{"v":1,"capability":"tracker","state":"bound","recipe_id":"trello-mcp-workflow",`+
+		`{"v":1,"capability":"tracker","state":"bound","recipe_id":"tracker-flow",`+
 			`"candidates":[],"written_at":"2026-09-13T00:00:00Z"}`)
 	return repo
 }

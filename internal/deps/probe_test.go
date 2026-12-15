@@ -125,7 +125,7 @@ func TestCheckProjectDeps(t *testing.T) {
 		"enabled = true",
 		"[recipes.session-context]",
 		"enabled = true",
-		"[recipes.trello-mcp-workflow]",
+		"[recipes.tracker-flow]",
 		"enabled = false",
 		"[recipes.not-a-real-recipe]",
 		"enabled = true",

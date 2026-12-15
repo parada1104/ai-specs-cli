@@ -10,7 +10,7 @@ capability is the contract.
 | Tier | Role | Speaks in terms of | Examples |
 |------|------|--------------------|----------|
 | **Foundational** | Encodes a reusable *pattern*; tool-agnostic and configurable | capabilities | `worktree-flow`, `tdd-flow` |
-| **Specific** | A concrete integration that *provides* a capability | a named tool/service | `trello-mcp-workflow`, `vault-canonical-store`, future `github-*`, `gitlab-*`, `jira-*` |
+| **Specific** | A concrete integration that *provides* a capability | a named tool/service | `tracker-flow`, `vault-canonical-store`, future `github-*`, `gitlab-*`, `jira-*` |
 
 A foundational recipe should never hardcode a vendor (Trello, Engram, Obsidian,
 GitHub). It refers to the capability it needs (`tracker`, `memory`,
@@ -21,7 +21,7 @@ through the manifest.
 
 | Capability | Meaning | Typical provider |
 |------------|---------|------------------|
-| `tracker` | Work-state tracking (cards/issues, status, dependencies) | `trello-mcp-workflow`; future `jira-*`, `github-issues-*` |
+| `tracker` | Work-state tracking (cards/issues/work packages, status, dependencies) | `tracker-flow` (`provider` = `trello`, `linear` or `jinna`); future `jira-*`, `github-issues-*` |
 | `memory` | Operational/session memory (searchable continuity) | the gentle-ai stack (Engram) |
 | `canonical-store` | Durable decisions and handoffs | `vault-canonical-store`; future `notion-*` |
 | `vcs-pr-flow` | Branch → PR/MR → review → merge | `vcs-flow` (`provider` = `github` gh, `gitlab` glab, or `bitbucket` @pilatos bb) |
@@ -57,7 +57,7 @@ with an explicit binding:
 ```toml
 [[bindings]]
 capability = "tracker"
-recipe = "trello-mcp-workflow"
+recipe = "tracker-flow"
 ```
 
 See [`docs/recipe-schema.md`](recipe-schema.md) for the `[[capabilities]]` and

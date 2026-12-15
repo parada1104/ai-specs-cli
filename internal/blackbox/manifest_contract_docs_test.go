@@ -122,7 +122,7 @@ func TestRecipeReferenceCoversCurrentV2ContractAndBoundaries(t *testing.T) {
 		"The current validator treats\n`type` as descriptive metadata",
 		"| `condition` | string | no | `\"not_exists\"` (default) — skip if target already exists |",
 		"Only `source` and `target` are part of the supported docs contract.",
-		"## Reference recipe: `trello-mcp-workflow`",
+		"## Reference recipe: `tracker-flow`",
 	})
 }
 
@@ -154,7 +154,7 @@ func TestNoRetiredCeremonyTokensInLiveSurfaces(t *testing.T) {
 		{"docs", "legacy", "openspec-config.yaml"},
 		{"docs", "recipe-schema.md"},
 		{"docs", "recipes-catalog.md"},
-		{"catalog", "recipes", "trello-mcp-workflow", "README.md"},
+		{"catalog", "recipes", "tracker-flow", "README.md"},
 	}
 	for _, surface := range surfaces {
 		manifestDocsRequireAbsent(t, manifestDocsRead(t, surface...), filepath.Join(surface...), retired...)

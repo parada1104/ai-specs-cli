@@ -117,6 +117,10 @@ type CommandRef struct {
 type McpPreset struct {
 	ID     string
 	Config map[string]any
+	// WhenConfig gates the preset on the effective config: it is in force only
+	// when every key equals its value (see Recipe.McpPresetsFor). It is never
+	// part of Config, so it never reaches a rendered MCP config.
+	WhenConfig map[string]string
 }
 
 type TemplateRef struct {
@@ -148,12 +152,15 @@ type RuntimeHook struct {
 }
 
 type ConfigField struct {
-	Required   bool
-	Type       string
-	Default    any
-	Validation map[string]any
-	Enum       []string
-	HelpText   string
+	Required bool
+	// RequiredWhen makes the field required when every key equals its value over
+	// the effective config (see Recipe.FieldRequiredFor).
+	RequiredWhen map[string]string
+	Type         string
+	Default      any
+	Validation   map[string]any
+	Enum         []string
+	HelpText     string
 }
 
 type ConfigTable struct {
@@ -752,9 +759,13 @@ func parseMcp(raw any, context string) ([]*McpPreset, error) {
 		if err != nil {
 			return nil, err
 		}
+		whenConfig, err := parseWhenConfig(getOrNil(tbl, "when_config"), fmt.Sprintf("[provides.mcp][%d].when_config", idx))
+		if err != nil {
+			return nil, err
+		}
 		config := map[string]any{}
 		for _, k := range keys(tbl) {
-			if k != "id" {
+			if k != "id" && k != "when_config" {
 				v, _ := get(tbl, k)
 				config[k] = v
 			}
@@ -764,7 +775,7 @@ func parseMcp(raw any, context string) ([]*McpPreset, error) {
 				return nil, err
 			}
 		}
-		out = append(out, &McpPreset{ID: mcpID, Config: config})
+		out = append(out, &McpPreset{ID: mcpID, Config: config, WhenConfig: whenConfig})
 	}
 	return out, nil
 }
@@ -1151,36 +1162,71 @@ func sortedKeys(m map[string]string) []string {
 	return keysOut
 }
 
+// sortedFieldKeys returns the config field names in lexical order, so a
+// required_when validation error names the same field on every run.
+func sortedFieldKeys(fields map[string]*ConfigField) []string {
+	keysOut := make([]string, 0, len(fields))
+	for k := range fields {
+		keysOut = append(keysOut, k)
+	}
+	sort.Strings(keysOut)
+	return keysOut
+}
+
 // CliDepsFor returns the CLI deps in force for the given effective config, in
 // declaration order. A key missing from values takes the config field's
 // default; a dep with no when_config is always in force.
 func (r *Recipe) CliDepsFor(values map[string]any) []*CliDep {
-	effective := func(key string) (any, bool) {
-		if v, ok := values[key]; ok {
-			return v, true
-		}
-		if r.ConfigSchema != nil {
-			if field, ok := r.ConfigSchema.Fields[key]; ok && field.Default != nil {
-				return field.Default, true
-			}
-		}
-		return nil, false
-	}
 	out := []*CliDep{}
 	for _, dep := range r.CliDeps {
-		applies := true
-		for key, want := range dep.WhenConfig {
-			v, ok := effective(key)
-			if !ok || fmt.Sprint(v) != want {
-				applies = false
-				break
-			}
-		}
-		if applies {
+		if r.WhenConfigHolds(dep.WhenConfig, values) {
 			out = append(out, dep)
 		}
 	}
 	return out
+}
+
+// McpPresetsFor returns the [[provides.mcp]] presets in force for the given
+// effective config, in declaration order (same rule as CliDepsFor).
+func (r *Recipe) McpPresetsFor(values map[string]any) []*McpPreset {
+	out := []*McpPreset{}
+	for _, preset := range r.MCP {
+		if r.WhenConfigHolds(preset.WhenConfig, values) {
+			out = append(out, preset)
+		}
+	}
+	return out
+}
+
+// FieldRequiredFor reports whether a config field is required over the given
+// effective config: its `required` flag, or its non-empty required_when holding.
+func (r *Recipe) FieldRequiredFor(key string, values map[string]any) bool {
+	if r.ConfigSchema == nil {
+		return false
+	}
+	field, ok := r.ConfigSchema.Fields[key]
+	if !ok {
+		return false
+	}
+	return field.Required || (len(field.RequiredWhen) > 0 && r.WhenConfigHolds(field.RequiredWhen, values))
+}
+
+// WhenConfigHolds is the one when_config / required_when rule: every key of when
+// equals its value over the effective config, where a key missing from values
+// takes the config field's default. An empty when holds unconditionally.
+func (r *Recipe) WhenConfigHolds(when map[string]string, values map[string]any) bool {
+	for key, want := range when {
+		v, ok := values[key]
+		if !ok && r.ConfigSchema != nil {
+			if field, declared := r.ConfigSchema.Fields[key]; declared && field.Default != nil {
+				v, ok = field.Default, true
+			}
+		}
+		if !ok || fmt.Sprint(v) != want {
+			return false
+		}
+	}
+	return true
 }
 
 func parseConfig(raw any, context string) (*ConfigSchema, error) {
@@ -1232,7 +1278,7 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 		defVal := getOrNil(sub, "default")
 
 		allowedFieldKeys := map[string]bool{
-			"required": true, "type": true, "default": true,
+			"required": true, "required_when": true, "type": true, "default": true,
 			"validation": true, "enum": true, "help_text": true,
 		}
 		for _, fk := range keys(sub) {
@@ -1288,13 +1334,19 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 			return nil, err
 		}
 
+		requiredWhen, err := parseWhenConfig(getOrNil(sub, "required_when"), fmt.Sprintf("[config.%s].required_when", key))
+		if err != nil {
+			return nil, err
+		}
+
 		fields[key] = &ConfigField{
-			Required:   required,
-			Type:       fieldType,
-			Default:    defVal,
-			Validation: validation,
-			Enum:       enumValues,
-			HelpText:   helpText,
+			Required:     required,
+			RequiredWhen: requiredWhen,
+			Type:         fieldType,
+			Default:      defVal,
+			Validation:   validation,
+			Enum:         enumValues,
+			HelpText:     helpText,
 		}
 	}
 	return &ConfigSchema{Fields: fields, Extra: extra, Tables: tables}, nil
@@ -1653,6 +1705,20 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 		for _, key := range sortedKeys(dep.WhenConfig) {
 			if _, declared := configSchema.Fields[key]; !declared {
 				return nil, ve("[deps.cli][%d].when_config: key '%s' is not a declared [config] field", idx, key)
+			}
+		}
+	}
+	for idx, preset := range mcp {
+		for _, key := range sortedKeys(preset.WhenConfig) {
+			if _, declared := configSchema.Fields[key]; !declared {
+				return nil, ve("[provides.mcp][%d].when_config: key '%s' is not a declared [config] field", idx, key)
+			}
+		}
+	}
+	for _, fieldKey := range sortedFieldKeys(configSchema.Fields) {
+		for _, key := range sortedKeys(configSchema.Fields[fieldKey].RequiredWhen) {
+			if _, declared := configSchema.Fields[key]; !declared {
+				return nil, ve("[config.%s].required_when: key '%s' is not a declared [config] field", fieldKey, key)
 			}
 		}
 	}

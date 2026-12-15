@@ -32,7 +32,7 @@ var (
 	parityAllMCPAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
 	parityAllRecipes   = []string{
 		"jinna-mcp-recipe", "plan-build-flow", "playwright-ui-flow",
-		"tdd-flow", "trello-mcp-workflow",
+		"tdd-flow", "tracker-flow",
 		"vault-canonical-store", "vcs-flow", "worktree-flow",
 	}
 	// parityLegacyAllRecipes is the manifest the recipe-remove-configure golden was
@@ -201,8 +201,8 @@ func paritySetupDepsGitignore(t *testing.T, project string) {
 }
 
 func paritySetupDoctorDegraded(t *testing.T, project string) {
-	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"trello-mcp-workflow"},
-		"\n[recipes.trello-mcp-workflow.config]\n"+
+	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tracker-flow"},
+		"\n[recipes.tracker-flow.config]\n"+
 			"board_id = \"69ec097f13e2d38ecd89a557\"\n"+
 			"\n[recipes.tdd-flow]\n"+
 			"enabled = true\n"+

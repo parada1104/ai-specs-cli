@@ -27,7 +27,7 @@ func TestEmitRecipeDepChecks(t *testing.T) {
 	d := &Doctor{}
 	d.emitRecipeDepChecks([]depResult{
 		{Binary: "git", OK: true, Required: true, RecipeID: "worktree-flow"},
-		{Binary: "npx", OK: false, Required: true, RecipeID: "trello-mcp-workflow",
+		{Binary: "npx", OK: false, Required: true, RecipeID: "tracker-flow",
 			Purpose: "Run the MCP server", InstallURL: "https://example.com/install"},
 		{Binary: "missing", OK: false, Required: true, RecipeID: "r", Purpose: "do things"},
 		{Binary: "opt", OK: false, Required: false, RecipeID: "r2", Purpose: "optional thing"},
@@ -36,7 +36,7 @@ func TestEmitRecipeDepChecks(t *testing.T) {
 	})
 	assertChecks(t, d, []Check{
 		{OK, "recipe-dep", "git available for worktree-flow", ""},
-		{WARN, "recipe-dep", "npx missing/unusable for trello-mcp-workflow: Run the MCP server",
+		{WARN, "recipe-dep", "npx missing/unusable for tracker-flow: Run the MCP server",
 			"https://example.com/install"},
 		{WARN, "recipe-dep", "missing missing/unusable for r: do things", "install the required CLI"},
 		{INFO, "recipe-dep", "optional opt not found for r2: optional thing", ""},

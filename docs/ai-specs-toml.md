@@ -220,7 +220,7 @@ installed CLI; no per-recipe pin is required. A legacy `version` key is ignored
 with a WARN.
 
 ```toml
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
 ```
 
@@ -230,10 +230,17 @@ Overrides defaults from the recipe's `[config]` schema. See
 [`docs/recipe-schema.md`](recipe-schema.md) for the recipe-level `[config]` contract.
 
 ```toml
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = "trello"
 board_id = "abc123"
 default_list = "In Progress"
 ```
+
+`provider` selects the tracker: `trello` (default), `linear` or `jinna`. `board_id`
+is required when `provider = "trello"`, and `team_key` when `provider = "linear"`.
+`ai-specs sync` migrates an existing `[recipes.trello-mcp-workflow]` table to
+`[recipes.tracker-flow]` with `provider = "trello"`, keeping every other key. It
+never copies Trello boards or cards to another provider.
 
 `worktree-flow` also supports gated write modes:
 
@@ -268,8 +275,8 @@ provide it.
 
 ```toml
 [[bindings]]
-capability = "trello-card-linking"
-recipe = "trello-mcp-workflow"
+capability = "tracker"
+recipe = "tracker-flow"
 ```
 
 If exactly one enabled recipe declares a capability and no explicit binding is
@@ -295,15 +302,16 @@ command = "npx"
 args = ["-y", "@openmemory/mcp"]
 env = ["OPENMEMORY_API_KEY"]
 
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
 
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = "trello"
 board_id = "abc123"
 
 [[bindings]]
-capability = "trello-card-linking"
-recipe = "trello-mcp-workflow"
+capability = "tracker"
+recipe = "tracker-flow"
 ```
 
 ### `[brief]`
@@ -449,7 +457,7 @@ Project entries listed here take precedence over any value contributed by a reci
 for the same server name. Servers not covered by the project fall back to the
 recipe-declared description, if any.
 
-For example, if a `trello-mcp-workflow` recipe declares a default description for
+For example, if a `tracker-flow` recipe declares a default description for
 the `trello` server, and the project manifest also declares `[brief.mcp_descriptions].trello`,
 the project value wins. If the project has no `trello` entry, the recipe default is used.
 

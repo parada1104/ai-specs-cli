@@ -208,7 +208,7 @@ func TestPlaywrightBriefMCPDescriptionGating(t *testing.T) {
 func TestPlaywrightBriefLeavesOtherRecipesUnchanged(t *testing.T) {
 	resolved := map[string]any{
 		"recipes": map[string]any{
-			"trello-mcp-workflow": map[string]any{
+			"tracker-flow": map[string]any{
 				"brief_fragments": map[string]any{
 					"mcp_descriptions": []any{map[string]any{"key": "trello", "text": "Project tracking."}},
 					"useful_commands":  []any{map[string]any{"text": "Run tests: `{config.test_command}`"}},
@@ -216,7 +216,7 @@ func TestPlaywrightBriefLeavesOtherRecipesUnchanged(t *testing.T) {
 				"test_command": "./tests/run.sh",
 			},
 		},
-		"enabled":  []any{"trello-mcp-workflow"},
+		"enabled":  []any{"tracker-flow"},
 		"bindings": map[string]any{},
 	}
 	descs := collectRecipeBriefFragments(resolved, "mcp_descriptions", nil)

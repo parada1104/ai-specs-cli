@@ -87,8 +87,8 @@ const spGuardPortTrelloVaultManifest = "[project]\n" +
 	"name = 'autobind-no-explicit-bindings'\n\n" +
 	"[agents]\nenabled = ['claude']\n\n" +
 	"[brief]\nintro = \"Auto-binding test brief.\"\n\n" +
-	"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-	"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+	"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+	"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
 	"[recipes.vault-canonical-store]\nenabled = true\nversion = '1.2.0'\n" +
 	"[recipes.vault-canonical-store.config]\nvault_scope = 'nnodes/test/autobind-scope'\n"
 
@@ -102,8 +102,8 @@ func TestSpGuardPortAutoBindingWithoutExplicitBindings(t *testing.T) {
 func TestSpGuardPortResolvedConfigBindingsNonEmptyWithoutExplicitBindings(t *testing.T) {
 	e := spGuardPortNew(t)
 	e.manifest("[project]\nname = 'autobind-json-check'\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
 		"[recipes.vault-canonical-store]\nenabled = true\nversion = '1.2.0'\n" +
 		"[recipes.vault-canonical-store.config]\nvault_scope = 'nnodes/test/json-scope'\n")
 
@@ -122,8 +122,8 @@ func TestSpGuardPortResolvedConfigBindingsNonEmptyWithoutExplicitBindings(t *tes
 	if err := json.Unmarshal([]byte(ReadFile(t, out)), &resolved); err != nil {
 		t.Fatalf("resolved config is not JSON: %v", err)
 	}
-	if got := resolved.Bindings["tracker"]; got != "trello-mcp-workflow" {
-		t.Errorf("tracker binding = %q, want trello-mcp-workflow (bindings %v)", got, resolved.Bindings)
+	if got := resolved.Bindings["tracker"]; got != "tracker-flow" {
+		t.Errorf("tracker binding = %q, want tracker-flow (bindings %v)", got, resolved.Bindings)
 	}
 	if got := resolved.Bindings["canonical-store"]; got != "vault-canonical-store" {
 		t.Errorf("canonical-store binding = %q, want vault-canonical-store (bindings %v)", got, resolved.Bindings)
@@ -159,8 +159,8 @@ func TestSpGuardPortStandaloneSyncAgentSubrepoGetsBoardID(t *testing.T) {
 	e.manifest("[project]\nname = 'fix2-subrepo-rich'\nsubrepos = ['sub/a']\n\n" +
 		"[agents]\nenabled = ['claude']\n\n" +
 		"[brief]\nintro = \"Subrepo enrichment test.\"\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = 'aabbcc112233ddeeff001122'\n")
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = 'aabbcc112233ddeeff001122'\n")
 	mustMkdir(t, e.path("sub/a"))
 	WriteFile(t, e.path("AGENTS.md"), "placeholder\n")
 	e.mustRun("sync")
@@ -206,12 +206,12 @@ func TestSpGuardPortVCSBulletUsesRecipeID(t *testing.T) {
 func TestSpGuardPortTrelloSectionHasNoRecipeIDParenthetical(t *testing.T) {
 	e := spGuardPortNew(t)
 	agents := e.render("[project]\nname = 'fix7-trello'\n\n[agents]\nenabled = ['claude']\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = 'aabbcc112233445566778899'\n\n" +
-		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'trello-mcp-workflow'\n")
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = 'aabbcc112233445566778899'\n\n" +
+		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 
 	spGuardPortWantIn(t, agents, "## Trello Tracking", "aabbcc112233445566778899")
-	spGuardPortWantNotIn(t, agents, "(`trello-mcp-workflow`)", "(trello-mcp-workflow)")
+	spGuardPortWantNotIn(t, agents, "(`tracker-flow`)", "(tracker-flow)")
 }
 
 // spGuardPortTDDManifest declares the test command in [project] (C1); the retired
@@ -266,9 +266,9 @@ func TestSpGuardPortStandaloneSyncAgentForwardsBoundRecipeFields(t *testing.T) {
 	e := spGuardPortNew(t)
 	e.manifest("[project]\nname = 'fixA-no-temp-leak'\nsubrepos = ['sub/a']\n\n" +
 		"[agents]\nenabled = ['claude']\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
-		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'trello-mcp-workflow'\n")
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 	mustMkdir(t, e.path("sub/a"))
 	e.mustRun("sync")
 
@@ -297,8 +297,8 @@ func TestSpGuardPortSyncFailsLoudlyOnMissingProjectRoot(t *testing.T) {
 func TestSpGuardPortInvalidBindingExitsNonzero(t *testing.T) {
 	e := spGuardPortNew(t)
 	e.manifest("[project]\nname = 'invalid-binding-test'\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
 		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'nonexistent-recipe'\n")
 
 	r := e.run("sync")

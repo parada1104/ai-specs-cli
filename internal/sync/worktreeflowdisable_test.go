@@ -33,9 +33,9 @@ func worktreeFlowOff(manifest string) string {
 // trelloAndWorktreeManifest enables worktree-flow and the trello recipe, so a
 // disabled worktree-flow leaves the tracker hint behind.
 const trelloAndWorktreeManifest = cliServedManifest + `
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
 board_id = '69ec097f13e2d38ecd89a557'
 `
 
@@ -197,7 +197,7 @@ func TestFailedDisablingRunKeepsSnapshotAndHooks(t *testing.T) {
 	}
 }
 
-// S4: with trello-mcp-workflow still enabled, disabling worktree-flow keeps the
+// S4: with tracker-flow still enabled, disabling worktree-flow keeps the
 // snapshot for the tracker hint but leaves no [worktree_gate] table, so the
 // worktree verbs read no policy and the tracker_gate hint survives.
 func TestDisablingWorktreeFlowLeavesTrackerHintWithoutWorktreeTable(t *testing.T) {

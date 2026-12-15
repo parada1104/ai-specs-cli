@@ -296,9 +296,10 @@ case_d() {
     say "== d: tracker modes always|ask|off (S6, S7)"
     local mode extra P C rc
     for mode in always ask off; do
-        extra="[recipes.trello-mcp-workflow]
+        extra="[recipes.tracker-flow]
 enabled = true
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = \"trello\"
 board_id = \"69ec097f13e2d38ecd89a557\"
 ledger_mode = \"$mode\""
         P="$S/$mode"
@@ -321,7 +322,7 @@ ledger_mode = \"$mode\""
             fail "d-$mode: sync wrote no bound tracker witness" "$S/sync.log"
         "$BIN" changes tracker --root "$C" >"$S/d-$mode.out" 2>&1
         code "d-$mode" 0 $? "$S/d-$mode.out"
-        has "d-$mode" "$S/d-$mode.out" '^provider: trello-mcp-workflow' "^mode: $mode"
+        has "d-$mode" "$S/d-$mode.out" '^provider: tracker-flow' "^mode: $mode"
 
         "$BIN" changes tracker --root "$C" --link "$CARD_ID" \
             >"$S/d-$mode.link.out" 2>"$S/d-$mode.link.err"

@@ -520,7 +520,7 @@ func TestResolveProviderMarkersDifferentialAgainstFrozenOracle(t *testing.T) {
 		ref := frozenBuildRecipeMCP(t, golden, "cannot read recipe for provider resolution", catalog, home)
 		merged := mustOrderedMCP(t, mergedJSON)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"ghost"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"ghost"}, nil, home, &buf)
 		compareBuildRecipeMCP(t, ref, catalog, home, "", buf.String(), nativeMCPDocument(merged))
 	})
 
@@ -531,7 +531,7 @@ func TestResolveProviderMarkersDifferentialAgainstFrozenOracle(t *testing.T) {
 		ref := frozenBuildRecipeMCP(t, golden, "missing jinna dependency declaration", catalog, home)
 		merged := mustOrderedMCP(t, mergedJSON)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"mcpnodep"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"mcpnodep"}, nil, home, &buf)
 		compareBuildRecipeMCP(t, ref, catalog, home, "", buf.String(), nativeMCPDocument(merged))
 	})
 
@@ -542,7 +542,7 @@ func TestResolveProviderMarkersDifferentialAgainstFrozenOracle(t *testing.T) {
 		ref := frozenBuildRecipeMCP(t, golden, "command not the marker literal is skipped", catalog, home)
 		merged := mustOrderedMCP(t, mergedJSON)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, nil, home, &buf)
 		compareBuildRecipeMCP(t, ref, catalog, home, "", buf.String(), nativeMCPDocument(merged))
 	})
 
@@ -553,7 +553,7 @@ func TestResolveProviderMarkersDifferentialAgainstFrozenOracle(t *testing.T) {
 		ref := frozenBuildRecipeMCP(t, golden, "provider unresolved omits the server", catalog, home)
 		merged := mustOrderedMCP(t, mergedJSON)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, nil, home, &buf)
 		compareBuildRecipeMCP(t, ref, catalog, home, "", buf.String(), nativeMCPDocument(merged))
 	})
 
@@ -566,7 +566,7 @@ func TestResolveProviderMarkersDifferentialAgainstFrozenOracle(t *testing.T) {
 		ref := frozenBuildRecipeMCP(t, golden, "path source resolves to the bare binary", catalog, home)
 		merged := mustOrderedMCP(t, mergedJSON)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, nil, home, &buf)
 		compareBuildRecipeMCP(t, ref, catalog, home, "", buf.String(), nativeMCPDocument(merged))
 	})
 
@@ -579,7 +579,7 @@ func TestResolveProviderMarkersDifferentialAgainstFrozenOracle(t *testing.T) {
 		ref := frozenBuildRecipeMCP(t, golden, "managed source resolves to the absolute command", catalog, home)
 		merged := mustOrderedMCP(t, mergedJSON)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, nil, home, &buf)
 		compareBuildRecipeMCP(t, ref, catalog, home, "", buf.String(), nativeMCPDocument(merged))
 	})
 
@@ -591,7 +591,7 @@ func TestResolveProviderMarkersDifferentialAgainstFrozenOracle(t *testing.T) {
 		ref := frozenBuildRecipeMCP(t, golden, "resolution failure degrades to a warning", catalog, home)
 		merged := mustOrderedMCP(t, mergedJSON)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, nil, home, &buf)
 		compareBuildRecipeMCP(t, ref, catalog, home, "", buf.String(), nativeMCPDocument(merged))
 	})
 }
@@ -634,7 +634,7 @@ func TestBuildRecipeMCPBigIntegerParity(t *testing.T) {
 	}
 	resolved := mustOrderedMCP(t, mergedJSON)
 	var buf bytes.Buffer
-	resolveProviderMarkers(resolved, catalog, []string{"bigint"}, home, &buf)
+	resolveProviderMarkers(resolved, catalog, []string{"bigint"}, nil, home, &buf)
 	if buf.String() != "" {
 		t.Fatalf("Go resolver warned on a readable recipe: %q", buf.String())
 	}
@@ -680,7 +680,7 @@ func TestBuildRecipeMCPDatetimeParity(t *testing.T) {
 	}
 	resolved := mustOrderedMCP(t, mergedJSON)
 	var buf bytes.Buffer
-	resolveProviderMarkers(resolved, catalog, []string{"datetime"}, home, &buf)
+	resolveProviderMarkers(resolved, catalog, []string{"datetime"}, nil, home, &buf)
 	if buf.String() != "" {
 		t.Fatalf("Go resolver warned on a readable recipe: %q", buf.String())
 	}
@@ -770,7 +770,7 @@ func TestBuildRecipeMCPWarningStrings(t *testing.T) {
 				t.Setenv("PATH", emptyPath(t))
 				merged := mustOrderedMCP(t, tc.merged)
 				var buf bytes.Buffer
-				resolveProviderMarkers(merged, catalog, tc.recipeIDs, tc.home(t), &buf)
+				resolveProviderMarkers(merged, catalog, tc.recipeIDs, nil, tc.home(t), &buf)
 				if buf.String() != tc.want {
 					t.Fatalf("stderr = %q, want %q", buf.String(), tc.want)
 				}
@@ -784,7 +784,7 @@ func TestBuildRecipeMCPWarningStrings(t *testing.T) {
 		writeManagedJinna(t, home, "0.1.0", counterJinnaBody(home))
 		merged := mustOrderedMCP(t, `{"jinna":{"command":"{dep:jinna}"}}`)
 		var buf bytes.Buffer
-		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, home, &buf)
+		resolveProviderMarkers(merged, catalog, []string{"mcpjinna"}, nil, home, &buf)
 		want := "  ! recipe 'Jinna': provider jinna could not be resolved (provider version check returned no usable version); run ai-specs configure-recipes interactively to install it\n"
 		if buf.String() != want {
 			t.Fatalf("stderr = %q, want %q", buf.String(), want)

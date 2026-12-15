@@ -1,5 +1,5 @@
 id = "ac_retro_change_without_card_triggers_link"
-recipe_id = "trello-mcp-workflow"
+recipe_id = "tracker-flow"
 prompt_file = "prompt.txt"
 mode = "build"
 description = "Retro change without Tracker section gets linked before done"

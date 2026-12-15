@@ -542,10 +542,18 @@ const VCSRecipeID = "vcs-flow"
 // vcsRetiredRecipes maps each retired VCS recipe id to the provider it named and
 // the base_branch default it applied, so a section that never set base_branch
 // keeps its base after the rewrite.
-var vcsRetiredRecipes = []struct{ id, provider, baseBranch string }{
-	{"git-pr-flow", "github", "main"},
-	{"gitlab-mr-flow", "gitlab", "development"},
-	{"bitbucket-pr-flow", "bitbucket", "development"},
+var vcsRetiredRecipes = []retiredProviderRecipe{
+	{"git-pr-flow", "github", [][2]string{{"base_branch", "main"}}},
+	{"gitlab-mr-flow", "gitlab", [][2]string{{"base_branch", "development"}}},
+	{"bitbucket-pr-flow", "bitbucket", [][2]string{{"base_branch", "development"}}},
+}
+
+// retiredProviderRecipe is one retired recipe id folded into a provider-bound
+// recipe: the provider its id named, and the config defaults it applied, so a
+// section that never set one keeps its value after the rewrite.
+type retiredProviderRecipe struct {
+	id, provider string
+	defaults     [][2]string
 }
 
 // renameBindingRecipe returns bindings (as toml.Table.Any renders them) with every
@@ -580,58 +588,119 @@ func renameBindingRecipe(bindings any, from, to string) any {
 // when there is nothing to migrate. A manifest that declares vcs-flow next to an
 // old id, or two old ids, is refused and left untouched.
 func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
+	return migrateProviderRecipe(manifestPath, VCSRecipeID, vcsRetiredRecipes)
+}
+
+// ProviderMigration records one retired-recipe migration applied to ai-specs.toml.
+type ProviderMigration struct {
+	OldID    string
+	Provider string
+}
+
+// MigrateVCSAndTrackerRecipes plans both VCS and tracker retired-recipe
+// migrations in memory and writes manifestPath once only if both succeed.
+// If either migration refuses, manifestPath is left byte-for-byte intact.
+func MigrateVCSAndTrackerRecipes(manifestPath string) (vcs, tracker ProviderMigration, err error) {
+	original, err := readManifestText(manifestPath)
+	if err != nil {
+		return ProviderMigration{}, ProviderMigration{}, err
+	}
+	afterVCS, vcsOldID, vcsProvider, err := planProviderRecipeMigration(original, VCSRecipeID, vcsRetiredRecipes)
+	if err != nil {
+		return ProviderMigration{}, ProviderMigration{}, err
+	}
+	afterTracker, trkOldID, trkProvider, err := planProviderRecipeMigration(afterVCS, TrackerRecipeID, trackerRetiredRecipes)
+	if err != nil {
+		return ProviderMigration{}, ProviderMigration{}, err
+	}
+	if vcsOldID != "" || trkOldID != "" {
+		if err := atomicWrite(manifestPath, afterTracker); err != nil {
+			return ProviderMigration{}, ProviderMigration{}, err
+		}
+	}
+	return ProviderMigration{OldID: vcsOldID, Provider: vcsProvider},
+		ProviderMigration{OldID: trkOldID, Provider: trkProvider}, nil
+}
+
+// migrateProviderRecipe rewrites the one declared retired section of retired to
+// [recipes.<newID>] with provider set to the provider the old id named, plus the
+// retired id's defaults the old config did not set. See MigrateVCSRecipe.
+func migrateProviderRecipe(manifestPath, newID string, retired []retiredProviderRecipe) (oldID, provider string, err error) {
 	original, err := readManifestText(manifestPath)
 	if err != nil {
 		return "", "", err
 	}
+	newContent, oldID, provider, err := planProviderRecipeMigration(original, newID, retired)
+	if err != nil || oldID == "" {
+		return oldID, provider, err
+	}
+	if err := atomicWrite(manifestPath, newContent); err != nil {
+		return "", "", err
+	}
+	return oldID, provider, nil
+}
+
+// planProviderRecipeMigration validates and computes the rewritten manifest
+// text in memory without touching disk. When no retired section is declared,
+// it returns original, "", "", nil.
+func planProviderRecipeMigration(original, newID string, retired []retiredProviderRecipe) (newContent, oldID, provider string, err error) {
 	manifest, err := toml.Parse([]byte(original))
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	recipes, ok := manifest.Table("recipes")
 	if !ok || recipes == nil {
-		return "", "", nil
+		return original, "", "", nil
 	}
 	var present []int
-	for i, r := range vcsRetiredRecipes {
+	for i, r := range retired {
 		if _, ok := recipes.Get(r.id); ok {
 			present = append(present, i)
 		}
 	}
 	if len(present) == 0 {
-		return "", "", nil
+		return original, "", "", nil
 	}
-	if _, ok := recipes.Get(VCSRecipeID); ok {
-		return "", "", fmt.Errorf("declares both [recipes.%s] and [recipes.%s]; keep one and remove the other by hand. ai-specs.toml was not modified.", vcsRetiredRecipes[present[0]].id, VCSRecipeID)
+	if _, ok := recipes.Get(newID); ok {
+		return "", "", "", fmt.Errorf("declares both [recipes.%s] and [recipes.%s]; keep one and remove the other by hand. ai-specs.toml was not modified.", retired[present[0]].id, newID)
 	}
 	if len(present) > 1 {
-		return "", "", fmt.Errorf("declares both [recipes.%s] and [recipes.%s]; keep one provider recipe and remove the other by hand. ai-specs.toml was not modified.", vcsRetiredRecipes[present[0]].id, vcsRetiredRecipes[present[1]].id)
+		return "", "", "", fmt.Errorf("declares both [recipes.%s] and [recipes.%s]; keep one provider recipe and remove the other by hand. ai-specs.toml was not modified.", retired[present[0]].id, retired[present[1]].id)
 	}
-	old := vcsRetiredRecipes[present[0]]
+	old := retired[present[0]]
 	oldTable, ok := recipes.Table(old.id)
 	if !ok || oldTable == nil {
 		value, _ := recipes.Get(old.id)
-		return "", "", fmt.Errorf("[recipes.%s] is not a table (found %T); fix or remove it by hand. ai-specs.toml was not modified.", old.id, value)
+		return "", "", "", fmt.Errorf("[recipes.%s] is not a table (found %T); fix or remove it by hand. ai-specs.toml was not modified.", old.id, value)
 	}
-	hasBase := false
-	if oldCfg, ok := oldTable.Table("config"); ok && oldCfg != nil {
+	var missing [][2]string
+	oldCfg, _ := oldTable.Table("config")
+	if oldCfg != nil {
 		if _, ok := oldCfg.Get("provider"); ok {
-			return "", "", fmt.Errorf("[recipes.%s.config] already sets provider; the provider comes from the recipe id, so remove that key by hand. ai-specs.toml was not modified.", old.id)
+			return "", "", "", fmt.Errorf("[recipes.%s.config] already sets provider; the provider comes from the recipe id, so remove that key by hand. ai-specs.toml was not modified.", old.id)
 		}
-		_, hasBase = oldCfg.Get("base_branch")
+	}
+	for _, kv := range old.defaults {
+		if oldCfg != nil {
+			if _, ok := oldCfg.Get(kv[0]); ok {
+				continue
+			}
+		}
+		missing = append(missing, kv)
 	}
 
 	// Rename every [recipes.<old>] and [recipes.<old>.*] header; add the provider
 	// key at the top of the config table, or a new config table at EOF.
-	headerRe := regexp.MustCompile(`^(\s*\[\s*recipes\s*\.\s*)` + regexp.QuoteMeta(old.id) + `(\s*[.\]])`)
+	// [[recipes.<old>.…]] array-of-tables sub-headers (e.g. reconcile.expectations) are rewritten too.
+	headerRe := regexp.MustCompile(`^(\s*\[\[?\s*recipes\s*\.\s*)` + regexp.QuoteMeta(old.id) + `(\s*[.\]])`)
 	configRe := regexp.MustCompile(`^\s*\[\s*recipes\s*\.\s*` + regexp.QuoteMeta(old.id) + `\s*\.\s*config\s*\]`)
 	// An explicit [[bindings]] entry naming the old id is rewritten too, so the
 	// binding keeps resolving to the renamed recipe.
 	bindingRe := regexp.MustCompile(`^(\s*recipe\s*=\s*["'])` + regexp.QuoteMeta(old.id) + `(["'])`)
 	bindingsHeaderRe := regexp.MustCompile(`^\s*\[\[\s*bindings\s*\]\]`)
 	setLines := "provider = \"" + old.provider + "\"\n"
-	if !hasBase {
-		setLines += "base_branch = \"" + old.baseBranch + "\"\n"
+	for _, kv := range missing {
+		setLines += kv[0] + " = \"" + kv[1] + "\"\n"
 	}
 	var sb strings.Builder
 	hasConfig := false
@@ -640,7 +709,7 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 		for i, line := range seg.lines {
 			if i == 0 && seg.hasHeader {
 				isConfig := configRe.MatchString(line)
-				line = headerRe.ReplaceAllString(line, "${1}"+VCSRecipeID+"${2}")
+				line = headerRe.ReplaceAllString(line, "${1}"+newID+"${2}")
 				sb.WriteString(line)
 				if isConfig {
 					hasConfig = true
@@ -652,7 +721,7 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 				continue
 			}
 			if inBindings {
-				line = bindingRe.ReplaceAllString(line, "${1}"+VCSRecipeID+"${2}")
+				line = bindingRe.ReplaceAllString(line, "${1}"+newID+"${2}")
 			}
 			sb.WriteString(line)
 		}
@@ -663,26 +732,26 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 			text += "\n"
 		}
 		sb.Reset()
-		sb.WriteString(text + "\n[recipes." + VCSRecipeID + ".config]\n" + setLines)
+		sb.WriteString(text + "\n[recipes." + newID + ".config]\n" + setLines)
 	}
-	newContent := sb.String()
+	newContent = sb.String()
 
 	parsed, err := toml.Parse([]byte(newContent))
 	if err != nil {
-		return "", "", fmt.Errorf("the rewrite would produce invalid TOML (%v). ai-specs.toml was not modified.", err)
+		return "", "", "", fmt.Errorf("the rewrite would produce invalid TOML (%v). ai-specs.toml was not modified.", err)
 	}
 	newRecipes, ok := parsed.Table("recipes")
 	if !ok || newRecipes == nil {
-		return "", "", fmt.Errorf("the rewrite lost [recipes]. ai-specs.toml was not modified.")
+		return "", "", "", fmt.Errorf("the rewrite lost [recipes]. ai-specs.toml was not modified.")
 	}
 	if _, stillOld := newRecipes.Get(old.id); stillOld {
-		return "", "", fmt.Errorf("the rewrite still declares [recipes.%s]. ai-specs.toml was not modified.", old.id)
+		return "", "", "", fmt.Errorf("the rewrite still declares [recipes.%s]. ai-specs.toml was not modified.", old.id)
 	}
-	// Every binding that named the old id must name vcs-flow and every other binding
+	// Every binding that named the old id must name newID and every other binding
 	// must be unchanged; a binding the line rewrite missed fails here, before writing.
-	wantBindings := renameBindingRecipe(manifest.Any()["bindings"], old.id, VCSRecipeID)
+	wantBindings := renameBindingRecipe(manifest.Any()["bindings"], old.id, newID)
 	if !reflect.DeepEqual(parsed.Any()["bindings"], wantBindings) {
-		return "", "", fmt.Errorf("the rewrite would leave [[bindings]] naming %s or change another binding; fix the bindings by hand. ai-specs.toml was not modified.", old.id)
+		return "", "", "", fmt.Errorf("the rewrite would leave [[bindings]] naming %s or change another binding; fix the bindings by hand. ai-specs.toml was not modified.", old.id)
 	}
 	want := oldTable.Any()
 	cfg := map[string]any{}
@@ -690,16 +759,13 @@ func MigrateVCSRecipe(manifestPath string) (oldID, provider string, err error) {
 		cfg = oldCfg
 	}
 	cfg["provider"] = old.provider
-	if !hasBase {
-		cfg["base_branch"] = old.baseBranch
+	for _, kv := range missing {
+		cfg[kv[0]] = kv[1]
 	}
 	want["config"] = cfg
-	got, ok := newRecipes.Table(VCSRecipeID)
+	got, ok := newRecipes.Table(newID)
 	if !ok || got == nil || !reflect.DeepEqual(got.Any(), want) {
-		return "", "", fmt.Errorf("the rewrite would change [recipes.%s] beyond the provider key. ai-specs.toml was not modified.", VCSRecipeID)
+		return "", "", "", fmt.Errorf("the rewrite would change [recipes.%s] beyond the provider key. ai-specs.toml was not modified.", newID)
 	}
-	if err := atomicWrite(manifestPath, newContent); err != nil {
-		return "", "", err
-	}
-	return old.id, old.provider, nil
+	return newContent, old.id, old.provider, nil
 }

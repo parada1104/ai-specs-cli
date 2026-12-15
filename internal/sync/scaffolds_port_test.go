@@ -13,7 +13,7 @@ import (
 )
 
 const scafPortTrelloRecipe = `[recipe]
-id = "trello-mcp-workflow"
+id = "tracker-flow"
 name = "Trello"
 description = "D"
 version = "1.0"
@@ -68,7 +68,7 @@ func scafPortExample(t *testing.T, root string) string {
 // help; the other two sentences render here, byte for byte.
 func TestScafPortExampleHelpForKnownVars(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t,
-		envRecipeFixture{id: "trello-mcp-workflow", body: scafPortTrelloRecipe},
+		envRecipeFixture{id: "tracker-flow", body: scafPortTrelloRecipe},
 		envRecipeFixture{id: "vault-canonical-store", body: scafPortVaultRecipe},
 	)
 	rc, _, stderr := runEnvStep(t, root, home)
@@ -77,8 +77,8 @@ func TestScafPortExampleHelpForKnownVars(t *testing.T) {
 	}
 	want := envOracleExampleHeader + "\n" +
 		"CANONICAL_VAULT_PATH=  # required by vault (vault-canonical-store) " + envOracleHelpVaultPath + "\n" +
-		"TRELLO_API_KEY=  # required by trello (trello-mcp-workflow) " + envOracleHelpTrelloAPIKey + "\n" +
-		"TRELLO_TOKEN=  # required by trello (trello-mcp-workflow) " + envOracleHelpTrelloToken + "\n"
+		"TRELLO_API_KEY=  # required by trello (tracker-flow) " + envOracleHelpTrelloAPIKey + "\n" +
+		"TRELLO_TOKEN=  # required by trello (tracker-flow) " + envOracleHelpTrelloToken + "\n"
 	if got := scafPortExample(t, root); got != want {
 		t.Errorf("example bytes =\n%q\nwant\n%q", got, want)
 	}

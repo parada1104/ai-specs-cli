@@ -508,10 +508,46 @@ Init is idempotent: rerunning it detects existing `[recipes.<id>]`, existing con
 
 ---
 
-## Reference recipe: `trello-mcp-workflow`
+## Conditional config: `required_when` and `[[provides.mcp]] when_config`
 
-`catalog/recipes/trello-mcp-workflow/recipe.toml` is the most complete current
-example in this repo. It demonstrates:
+Two keys make a declaration depend on the effective config (the declared defaults
+plus the manifest's `[recipes.<id>.config]` overrides). Both are validated like
+`[[deps.cli]].when_config`: every key must be a declared `[config]` field, and every
+value must be a string.
+
+- **`[config.<field>].required_when = { <key> = "<value>" }`.** The field is required
+  when every pair matches the effective config. A required-when field is reported
+  missing exactly like `required = true`, by `ai-specs sync`'s `validate-config` hook
+  and by the merge-config check. Example: `team_key` is required when `provider = "linear"`.
+- **`[[provides.mcp]] when_config = { <key> = "<value>" }`.** The preset is in force
+  only when the condition holds. A preset that is not in force is not rendered, is not
+  counted by `ai-specs doctor`, and its env vars are neither scaffolded nor required.
+  The key is never rendered into the agent MCP config.
+
+```toml
+[config.provider]
+required = false
+type = "string"
+default = "trello"
+enum = ["trello", "linear", "jinna"]
+
+[config.team_key]
+required = false
+type = "string"
+required_when = { provider = "linear" }
+
+[[provides.mcp]]
+id = "linear"
+command = "npx"
+args = ["-y", "mcp-remote@0.18.3", "https://mcp.linear.app/mcp"]
+when_config = { provider = "linear" }
+```
+
+## Reference recipe: `tracker-flow`
+
+`catalog/recipes/tracker-flow/recipe.toml` is the most complete current
+example in this repo. It replaces `trello-mcp-workflow` and demonstrates the
+`provider` enum, `required_when` and `when_config` above. It demonstrates:
 
 - `[recipe]` metadata and version pinning
 - `[[capabilities]]` declarations

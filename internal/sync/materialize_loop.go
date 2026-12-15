@@ -190,7 +190,7 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
 
 // applyRecipeRuntimeSnapshot merges one CLI-served recipe's contribution into
 // the pending per-project snapshot: worktree-flow owns the worktree gate policy,
-// trello-mcp-workflow the tracker gate's legacy hint. The merge is additive so a
+// tracker-flow the tracker gate's legacy hint. The merge is additive so a
 // project with only one of the two recipes still gets a complete snapshot.
 func applyRecipeRuntimeSnapshot(recipeID string, mergedCfg map[string]any, snapshot *projectcache.RuntimeSnapshot) error {
 	switch recipeID {
@@ -201,7 +201,7 @@ func applyRecipeRuntimeSnapshot(recipeID string, mergedCfg map[string]any, snaps
 		}
 		resolved.TrackerGateMode = snapshot.TrackerGateMode
 		*snapshot = resolved
-	case "trello-mcp-workflow":
+	case "tracker-flow":
 		snapshot.TrackerGateMode = trackerRuntimeGateMode(mergedCfg)
 	}
 	return nil

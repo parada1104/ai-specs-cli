@@ -175,7 +175,7 @@ func GatewayProjectMounts(root, home string) (mounts []GatewayVolumeMount, hasMa
 		// nil home: provider markers ({dep:jinna}) are not resolved, so deriving
 		// mounts never runs a provider binary. A recipe that cannot be read
 		// leaves the manifest set (sync already reports that manifest).
-		if merged, berr := BuildRecipeMCP(catalogDir, materializeRecipeIDs(enabled), manifestMCP, nil, io.Discard); berr == nil {
+		if merged, berr := BuildRecipeMCPFor(catalogDir, materializeRecipeIDs(enabled), manifest, manifestMCP, nil, io.Discard); berr == nil {
 			servers = merged
 		}
 	}

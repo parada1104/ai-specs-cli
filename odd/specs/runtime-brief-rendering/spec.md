@@ -54,14 +54,14 @@ renderer MUST read `bindings`, `recipes` and `enabled` from it and emit: the pro
 bound `worktree-isolation` recipe's `integration_branch`, else `worktree-flow`'s, else
 `vcs-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
 is enabled), the vault scope (the bound `canonical-store` recipe's `vault_scope`), the
-tracker board id (the bound `tracker` recipe's `board_id`), the VCS provider bullet, and the
+tracker identifier of the bound `tracker` recipe (its `board_id` for provider `trello`, its `team_key` for provider `linear`; none for `jinna`), the VCS provider bullet, and the
 configured MCP servers. The test commands are not read from `--resolved-config`; they render
 from `[project]` (see the Useful Commands requirement and `project-test-command`).
 
 #### Scenario: board_id needle present
 
-- GIVEN `bindings.tracker` is `trello-mcp-workflow`
-- AND the resolved config has `recipes.trello-mcp-workflow.board_id = "abc123"`
+- GIVEN `bindings.tracker` is `tracker-flow`
+- AND the resolved config has `recipes.tracker-flow.provider = "trello"` and `recipes.tracker-flow.board_id = "abc123"`
 - WHEN the brief renderer renders the manifest
 - THEN the output MUST contain `abc123`
 
@@ -96,15 +96,15 @@ from `[project]` (see the Useful Commands requirement and `project-test-command`
 ### Requirement: Capability-binding lookup names the provider recipe
 
 The renderer MUST use the `bindings` map (`capability_id → recipe_id`) from `--resolved-config`
-to select which recipe's resolved config supplies the `tracker` board id, the `canonical-store`
+to select which recipe's resolved config supplies the `tracker` board id or team key, the `canonical-store`
 vault scope and the `vcs-pr-flow` label and base branch. It MUST NOT hardcode a vendor recipe id
 for those lookups. The Trello Tracking section MUST be omitted when no `tracker` is bound or the
-bound recipe has no `board_id`.
+bound recipe has no `board_id`, and the Linear Tracking section when the bound recipe has no `team_key`. Provider `jinna` renders neither section.
 
 #### Scenario: Tracker capability selects the board
 
 - GIVEN `bindings.tracker` is `other-tracker`
-- AND the resolved config has `recipes.other-tracker.board_id = "xyz"` and `recipes.trello-mcp-workflow.board_id = "abc"`
+- AND the resolved config has `recipes.other-tracker.board_id = "xyz"` and `recipes.tracker-flow.board_id = "abc"`
 - WHEN the brief is rendered
 - THEN the `## Trello Tracking` section MUST contain ``- **Board**: `xyz` ``
 - AND `abc` MUST NOT appear in it
@@ -826,6 +826,28 @@ default. The core bundled skills reach a fresh project on `ai-specs sync` withou
 - WHEN recipe materialization resolves the config
 - THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
   or any other project-specific token beyond `PROJECT_NAME`
+
+### Requirement: Tracker section follows the bound provider
+
+The brief renderer MUST choose the tracker section by the bound recipe's `provider` (an unset
+provider means `trello`). `trello` renders `## Trello Tracking` with the board when `board_id` is
+set. `linear` renders `## Linear Tracking` with the team key when `team_key` is set. `jinna`
+renders no tracking section. A section for a provider other than the bound one MUST NOT appear.
+Traces S2: "Linear integrado como provider de `tracker-flow`."
+
+#### Scenario: Linear team key renders the Linear section
+- GIVEN `bindings.tracker` is `tracker-flow`
+- AND the resolved config has `recipes.tracker-flow.provider = "linear"` and `recipes.tracker-flow.team_key = "ROB"`
+- WHEN the brief renderer renders the manifest
+- THEN the output MUST contain ``## Linear Tracking`` with ``- **Team**: `ROB` ``
+- AND the output MUST NOT contain `## Trello Tracking`
+
+#### Scenario: Jinna renders no tracking section
+- GIVEN `bindings.tracker` is `tracker-flow` and its provider is `jinna`
+- WHEN the brief renderer renders the manifest
+- THEN neither `## Trello Tracking` nor `## Linear Tracking` MUST appear
+
+Pinned: `TestSectionTrelloRendersTheBoundTrackerProvider` (`internal/sync/agentsrender_test.go`).
 
 ### Requirement: Typed [brief] key contract
 The system SHALL define the manifest `[brief]` table as a closed contract of typed keys:

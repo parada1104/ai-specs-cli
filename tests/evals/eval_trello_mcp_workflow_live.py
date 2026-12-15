@@ -40,7 +40,7 @@ LIVE_SCENARIOS: tuple[str, ...] = (
     "ac_retro_change_without_card_triggers_link",
 )
 
-RECIPE_ID = "trello-mcp-workflow"
+RECIPE_ID = "tracker-flow"
 
 
 def _glob_exists(root: Path, pattern: str) -> bool:
@@ -112,7 +112,7 @@ def _prepare_fixture(root: Path, fixture: str) -> None:
         return
     if fixture == "deficient_change":
         _seed_change(root, "missing-card-demo", with_tracker=False)
-        marker = root / ".recipe" / "trello-mcp-workflow" / "bootstrap-ready"
+        marker = root / ".recipe" / "tracker-flow" / "bootstrap-ready"
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text("ready\n")
         return
@@ -141,7 +141,8 @@ class TrelloMcpWorkflowLiveEvals(unittest.TestCase):
         root = Path(tmp.name)
         version = recipe_version(REPO_ROOT / "catalog", RECIPE_ID)
         extra = (
-            "\n[recipes.trello-mcp-workflow.config]\n"
+            "\n[recipes.tracker-flow.config]\n"
+            'provider = "trello"\n'
             'board_id = "69ec097f13e2d38ecd89a557"\n'
             'gate_mode = "always"\n'
         )

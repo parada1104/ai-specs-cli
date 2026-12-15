@@ -81,7 +81,7 @@ stdin and translates `exit 2` into that harness's native decision.
 Two layouts, decided by the recipe:
 
 - **CLI-served** (every recipe that ships a gate today: `worktree-flow`'s
-  `worktree-gate`, `trello-mcp-workflow`'s `tracker-card-gate` and
+  `worktree-gate`, `tracker-flow`'s `tracker-card-gate` and
   `plan-build-flow`'s `plan-build-gate`). Nothing is materialized. Every
   harness's wiring carries a shell **command** that resolves the CLI — the
   install that ran sync at `dist/ai-specs` first, then `ai-specs` on `PATH` —
@@ -122,7 +122,7 @@ everything in place.
 - `worktree-flow`: the snapshot's `[worktree_gate]` table carries `gate_mode`,
   `gate_scope`, `repo_topology`, `protected`, `worktrees_dir` and
   `integration_branch`; `WORKTREE_GATE_MODE` remains a one-shot process override.
-- `trello-mcp-workflow`: `[tracker_gate].gate_mode` carries the legacy hint
+- `tracker-flow`: `[tracker_gate].gate_mode` carries the legacy hint
   (default `warn`; a stamped `warn` no longer pins the posture, so the resolver
   falls through to `ask` unless `off`/`always` was stamped), and
   `TRACKER_CARD_GATE_MODE` is the one-shot env override. The ledger `ledger_mode`
@@ -222,12 +222,12 @@ block are preserved.
 | opencode | ✅ (primary agent) | not subagent/MCP tool calls |
 | cursor | ⚠️ | no pre-file-write hook; shell/MCP gates only |
 
-## Dual-hook gates (worktree-flow + trello-mcp-workflow)
+## Dual-hook gates (worktree-flow + tracker-flow)
 
 | Recipe | Path hook id | Shell hook id | Shell heuristic |
 |--------|--------------|---------------|-----------------|
 | `worktree-flow` | `worktree-gate` | `worktree-gate-shell` | shell writes into protected main |
-| `trello-mcp-workflow` | `tracker-card-gate` | `tracker-card-gate-shell` | `gh pr create` (item closure is not graded here) |
+| `tracker-flow` | `tracker-card-gate` | `tracker-card-gate-shell` | `gh pr create` (item closure is not graded here) |
 
 Both share one script per recipe with two `[[provides.hooks]]` ids so
 Cursor's file-write skip does not swallow shell coverage. Neither gate
@@ -261,8 +261,8 @@ never a markdown requirement.
 | Checkpoint | Host |
 |---|---|
 | `work-start` | `plan-build-flow` `ai-specs plan-build-gate` hook, path kind (before the SDD/proposal phase and before the first production write; no change folder required; resolves the witness-bound recipe id in process) |
-| `apply-start` | `trello-mcp-workflow` `tracker-card-gate` hook, path kind |
-| `pr-review` | `trello-mcp-workflow` `tracker-card-gate` hook, shell `gh pr create` |
+| `apply-start` | `tracker-flow` `tracker-card-gate` hook, path kind |
+| `pr-review` | `tracker-flow` `tracker-card-gate` hook, shell `gh pr create` |
 | `pre-merge` | `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge` |
 | `archive-close` | the verified worktree cleanup (`ai-specs worktree-cleanup`) at the merge boundary |
 
@@ -444,4 +444,4 @@ a worktree first.
 
 `tracker-card-gate` does **not** intercept Trello MCP and does **not**
 claim uniform full prevention across harnesses — see Residual platform
-gaps in the trello-mcp-workflow README.
+gaps in the tracker-flow README.

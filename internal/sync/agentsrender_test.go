@@ -367,18 +367,18 @@ env = { API_KEY = 'sk-super-secret-value-1234567890', HOME = '${HOME}' }
 			resolved: func(projectRoot string) map[string]any {
 				return map[string]any{
 					"bindings": map[string]any{
-						"tracker":     "trello-mcp-workflow",
+						"tracker":     "tracker-flow",
 						"vcs-pr-flow": "vcs-flow",
 						"test-runner": "tdd-flow",
 					},
 					"recipes": map[string]any{
-						"trello-mcp-workflow": map[string]any{"board_id": "69ec097f13e2d38ecd89a557"},
-						"vcs-flow":            map[string]any{"base_branch": "development", "provider": "github"},
-						"tdd-flow":            map[string]any{"test_command": "./tests/validate.sh"},
-						"worktree-flow":       map[string]any{"integration_branch": "development"},
+						"tracker-flow":  map[string]any{"board_id": "69ec097f13e2d38ecd89a557"},
+						"vcs-flow":      map[string]any{"base_branch": "development", "provider": "github"},
+						"tdd-flow":      map[string]any{"test_command": "./tests/validate.sh"},
+						"worktree-flow": map[string]any{"integration_branch": "development"},
 					},
 					"enabled": []any{
-						"vcs-flow", "tdd-flow", "worktree-flow", "trello-mcp-workflow",
+						"vcs-flow", "tdd-flow", "worktree-flow", "tracker-flow",
 					},
 					"project_root": projectRoot,
 				}
@@ -1345,6 +1345,37 @@ func TestVcsProviderLabelFollowsVcsFlowProvider(t *testing.T) {
 			got := strings.Join(sectionRuntimeFlow(brief, resolved), "\n")
 			if !strings.Contains(got, tc.want) {
 				t.Errorf("runtime flow missing %q:\n%s", tc.want, got)
+			}
+		})
+	}
+}
+
+// TestSectionTrelloRendersTheBoundTrackerProvider pins the ROB-14 tracker
+// section: trello keeps the Trello block byte-for-byte (provider unset takes the
+// trello default), linear renders its team key when set, and jinna renders
+// nothing.
+func TestSectionTrelloRendersTheBoundTrackerProvider(t *testing.T) {
+	trelloBlock := []string{"## Trello Tracking", "", "- **Board**: `69ec097f13e2d38ecd89a557`", ""}
+	linearBlock := []string{"## Linear Tracking", "", "- **Team**: `ROB`", ""}
+	cases := []struct {
+		name   string
+		recipe map[string]any
+		want   []string
+	}{
+		{"trello", map[string]any{"provider": "trello", "board_id": "69ec097f13e2d38ecd89a557"}, trelloBlock},
+		{"trello default when provider unset", map[string]any{"board_id": "69ec097f13e2d38ecd89a557"}, trelloBlock},
+		{"linear", map[string]any{"provider": "linear", "team_key": "ROB"}, linearBlock},
+		{"linear without team_key renders nothing", map[string]any{"provider": "linear"}, nil},
+		{"jinna renders nothing", map[string]any{"provider": "jinna", "board_id": "69ec097f13e2d38ecd89a557"}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resolved := map[string]any{
+				"bindings": map[string]any{"tracker": "tracker-flow"},
+				"recipes":  map[string]any{"tracker-flow": tc.recipe},
+			}
+			if got := sectionTrello(resolved); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("sectionTrello = %q, want %q", got, tc.want)
 			}
 		})
 	}

@@ -470,7 +470,9 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 	return append(lines, "")
 }
 
-// sectionTrello is _section_trello().
+// sectionTrello is _section_trello(), extended for the tracker-flow providers:
+// trello renders its Board block (provider unset takes the trello default),
+// linear renders its team key when set, and jinna renders nothing.
 func sectionTrello(resolved map[string]any) []string {
 	recipes := resolvedMap(resolved, "recipes")
 	bindings := resolvedMap(resolved, "bindings")
@@ -480,11 +482,25 @@ func sectionTrello(resolved map[string]any) []string {
 		return nil
 	}
 	trackerRecipeID, _ := trackerRaw.(string)
-	boardID := cfgField(recipes, trackerRecipeID, "board_id")
-	if !pyTruthy(boardID) {
-		return nil
+	provider := cfgField(recipes, trackerRecipeID, "provider")
+	if !pyTruthy(provider) {
+		provider = "trello"
 	}
-	return []string{"## Trello Tracking", "", "- **Board**: `" + pyStr(boardID) + "`", ""}
+	switch pyStr(provider) {
+	case "trello":
+		boardID := cfgField(recipes, trackerRecipeID, "board_id")
+		if !pyTruthy(boardID) {
+			return nil
+		}
+		return []string{"## Trello Tracking", "", "- **Board**: `" + pyStr(boardID) + "`", ""}
+	case "linear":
+		teamKey := cfgField(recipes, trackerRecipeID, "team_key")
+		if !pyTruthy(teamKey) {
+			return nil
+		}
+		return []string{"## Linear Tracking", "", "- **Team**: `" + pyStr(teamKey) + "`", ""}
+	}
+	return nil
 }
 
 // mergeSectionBullets mirrors the shared "recipe items then manifest items

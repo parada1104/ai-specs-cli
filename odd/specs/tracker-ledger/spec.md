@@ -494,7 +494,7 @@ in recipe configuration, never in ledger core.
 
 The ledger core MUST be an autonomous grader with no provider vocabulary: its item fields, lifecycle state
 machine, conflict predicate, and checkpoint verdicts MUST be provider-neutral. Tracker is a **domain port**
-of that core, not a provider. A provider recipe (Trello today; Jira/Linear later) extends the port by
+of that core, not a provider. A provider recipe (the `tracker-flow` providers `trello`, `linear` and `jinna` today; others later) extends the port by
 declaring a **declarative adapter mapping** — native state values bound to neutral properties, e.g.
 `[config.reconcile]` with `scope_field`, `max_age_seconds`, and per-event `expectations` — that the Go
 core reads from the project manifest. Recipe configuration is an adapter input only: it MUST NOT enable,

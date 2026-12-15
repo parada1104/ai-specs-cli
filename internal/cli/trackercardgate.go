@@ -4,7 +4,7 @@ package cli
 // (cli-served-recipes T6, S3/F2).
 //
 // Port of the retired catalog/recipes/trello-mcp-workflow/hooks/
-// tracker-card-gate.sh. That shell host was only an acquisition/JSON bridge to
+// tracker-card-gate.sh (now catalog/recipes/tracker-flow; the hook is served by this verb). That shell host was only an acquisition/JSON bridge to
 // the Go ledger predicate; this verb makes the same calls in process, so the
 // verdicts, the reported lines, the exit codes and the advisory posture are the
 // ones the recipe shipped.
@@ -453,7 +453,7 @@ func trackerGateGrade(home, checkpoint, root, slug string, stdin io.Reader, stdo
 	}
 	if verdict.Active && verdict.Decision == "allow" && verdict.Reason == "needs-item" {
 		fmt.Fprintf(stderr, trackerGateNeedsItem, trackerGateName, checkpoint, trackerGateIdentity(verdict),
-			trackerGateItemNoun(trackerGateProvider(root)),
+			trackerItemNoun(root, trackerGateProvider(root)),
 			trackerGateLinkCommand(root, checkpoint), trackerGateSkipCommand(root, checkpoint))
 		return
 	}
@@ -663,7 +663,7 @@ func trackerGateAskWithoutTerminal(checkpoint, root string, verdict trackerGateV
 		return
 	}
 	fmt.Fprintf(stderr, trackerGateNeedsItemAsk, trackerGateName, checkpoint, trackerGateIdentity(verdict),
-		trackerGateItemNoun(trackerGateProvider(root)),
+		trackerItemNoun(root, trackerGateProvider(root)),
 		trackerGateLinkCommand(root, checkpoint), trackerGateSkipCommand(root, checkpoint))
 }
 

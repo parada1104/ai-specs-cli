@@ -563,41 +563,45 @@
    "templates": [],
    "version": "2.0.0"
   },
-  "catalog/recipes/trello-mcp-workflow/recipe.toml": {
+  "catalog/recipes/tracker-flow/recipe.toml": {
    "author": "",
    "brief": {
     "context_sources": [
      {
-      "key": "trello-source-of-truth",
-      "text": "Trello is the source of truth for work state and dependencies."
+      "key": "tracker-source-of-truth",
+      "text": "The tracker bound by `provider` is the source of truth for work state and dependencies."
      }
     ],
     "mcp_descriptions": [
      {
       "key": "trello",
-      "text": "Project tracking via the configured Trello board."
+      "text": "Project tracking via the configured Trello board (provider = trello)."
+     },
+     {
+      "key": "linear",
+      "text": "Project tracking via the Linear team's issues through the official Linear MCP (provider = linear)."
      }
     ],
     "workflow_rules": [
      {
       "key": null,
-      "text": "Inspect the active Trello card before resuming work and keep card state in sync with actual progress."
+      "text": "Inspect the active tracker item before resuming work and keep item state in sync with actual progress."
      },
      {
       "key": null,
-      "text": "Before apply/production work on a structured change, create or link a Trello card and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first."
+      "text": "Before apply/production work on a structured change, create or link a tracker item and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first."
      },
      {
       "key": null,
-      "text": "On SDD phase transitions, move the card and update its phase label; post a progress comment at milestones."
+      "text": "On SDD phase transitions, move the tracker item and update its phase label; post a progress comment at milestones."
      },
      {
       "key": null,
-      "text": "The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim 'Trello unavailable' when the real gap is a missing recorded link. A missing card is an availability failure only when the MCP/network is genuinely down."
+      "text": "The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim the tracker is unavailable when the real gap is a missing recorded link. A missing item is an availability failure only when the MCP/network is genuinely down."
      },
      {
       "key": null,
-      "text": "Only omit a card by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare."
+      "text": "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare."
      },
      {
       "key": null,
@@ -605,16 +609,12 @@
      },
      {
       "key": null,
-      "text": "Provider tracker recipes only map native state through `[config.reconcile]`; they never enable, configure, or implement the ledger, and they never grade items."
+      "text": "Provider tracker adapters only map native state; they never enable, configure, or implement the ledger, and they never grade items. Never copy or move boards, cards or issues between providers: a project's existing tracker stays where it is."
      }
     ]
    },
    "capabilities": [
-    "tracker",
-    "trello-session-bootstrap",
-    "trello-card-linking",
-    "trello-state-sync",
-    "trello-progress-comment"
+    "tracker"
    ],
    "cli_deps": [
     {
@@ -626,13 +626,30 @@
      "release_policy": "",
      "repository": "",
      "required": true,
-     "version_check": "npx --version"
+     "version_check": "npx --version",
+     "when_config": {
+      "provider": "trello"
+     }
+    },
+    {
+     "binary": "npx",
+     "install_url": "https://nodejs.org/en/download",
+     "installer": "",
+     "min_version": "8.0.0",
+     "purpose": "Run the Linear MCP server through mcp-remote (official remote MCP, OAuth)",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "npx --version",
+     "when_config": {
+      "provider": "linear"
+     }
     }
    ],
    "commands": [
     {
-     "id": "trello-workflow",
-     "path": "commands/trello-workflow.md"
+     "id": "tracker-workflow",
+     "path": "commands/tracker-workflow.md"
     }
    ],
    "config": {
@@ -652,7 +669,7 @@
      "board_id": {
       "default": null,
       "enum": null,
-      "help_text": "Trello board ID: 24 hex chars (e.g. 69ec097f13e2d38ecd89a557). Not the 8-char shortLink in https://trello.com/b/<shortLink>/.... Tip: trello_get_active_board_info → id, or Board menu → More → Close board URL.",
+      "help_text": "Trello board ID (required for provider trello): 24 hex chars (e.g. 69ec097f13e2d38ecd89a557). Not the 8-char shortLink in https://trello.com/b/<shortLink>/.... Tip: trello_get_active_board_info → id, or Board menu → More → Close board URL.",
       "type": "string",
       "validation": {
        "regex": "^[0-9a-fA-F]{24}$"
@@ -661,21 +678,21 @@
      "default_list": {
       "default": "In Progress",
       "enum": null,
-      "help_text": "Default list where new cards land. Must match an existing list name on your Trello board.",
+      "help_text": "Trello provider: default list where new cards land. Must match an existing list name on your Trello board.",
       "type": "string",
       "validation": {}
      },
      "done_list": {
       "default": "Done",
       "enum": null,
-      "help_text": "List a card must reach when the merge lifecycle event reconciles. Must match an existing list on your Trello board.",
+      "help_text": "Trello provider: list a card must reach when the merge lifecycle event reconciles. Must match an existing list on your Trello board.",
       "type": "string",
       "validation": {}
      },
      "epic_list": {
       "default": "Epic",
       "enum": null,
-      "help_text": "List name for epic-type cards. Must match an existing list on your Trello board (create the list first if needed).",
+      "help_text": "Trello provider: list name for epic-type cards. Must match an existing list on your Trello board (create the list first if needed).",
       "type": "string",
       "validation": {}
      },
@@ -686,7 +703,7 @@
        "warn",
        "always"
       ],
-      "help_text": "Deprecated compatibility only: the Trello tracker is advisory and never blocks source changes. Legacy off (skip the Tracker checkpoints), warn (report only), or always (strictest verdict). Consulted only when ledger_mode is unset; prefer ledger_mode.",
+      "help_text": "Deprecated compatibility only: the tracker is advisory and never blocks source changes. Legacy off (skip the Tracker checkpoints), warn (report only), or always (strictest verdict). Consulted only when ledger_mode is unset; prefer ledger_mode.",
       "type": "string",
       "validation": {}
      },
@@ -702,19 +719,48 @@
       "type": "string",
       "validation": {}
      },
+     "project": {
+      "default": "",
+      "enum": null,
+      "help_text": "Optional jinna project identifier (OpenProject project) that scopes the work packages for provider jinna.",
+      "type": "string",
+      "validation": {}
+     },
+     "provider": {
+      "default": "trello",
+      "enum": [
+       "trello",
+       "linear",
+       "jinna"
+      ],
+      "help_text": "Tracker provider: trello (board and lists), linear (team issues via the official remote MCP) or jinna (OpenProject work packages through the jinna MCP of jinna-mcp-recipe). The workflow, tags and tracker ledger are the same for every provider.",
+      "type": "string",
+      "validation": {
+       "regex": "^(trello|linear|jinna)$"
+      }
+     },
      "published_list": {
       "default": null,
       "enum": null,
-      "help_text": "Optional list that means the merge was also published/released (e.g. Published). Leave it unset when the board has no such list: the merge event then reconciles against done_list. No default is invented, and an unset value is never treated as configured.",
+      "help_text": "Trello provider: optional list that means the merge was also published/released (e.g. Published). Leave it unset when the board has no such list: the merge event then reconciles against done_list. No default is invented, and an unset value is never treated as configured.",
       "type": "string",
       "validation": {}
      },
      "review_list": {
       "default": "Review",
       "enum": null,
-      "help_text": "List a card must reach when the review lifecycle event reconciles. Must match an existing list on your Trello board.",
+      "help_text": "Trello provider: list a card must reach when the review lifecycle event reconciles. Must match an existing list on your Trello board.",
       "type": "string",
       "validation": {}
+     },
+     "team_key": {
+      "default": null,
+      "enum": null,
+      "help_text": "Linear team key (required for provider linear): the uppercase prefix of the team's issue identifiers (e.g. ROB for ROB-14).",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Z][A-Z0-9_]*$"
+      }
      }
     },
     "tables": {
@@ -757,11 +803,11 @@
     }
    },
    "conflicts_with": [],
-   "description": "Automated Trello board integration for ai-specs SDD workflows",
+   "description": "Provider-neutral tracker integration for ai-specs SDD/ODD workflows (provider = trello | linear | jinna)",
    "docs": [
     {
      "source": "README.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/README.md"
+     "target": "ai-specs/recipes/tracker-flow/README.md"
     }
    ],
    "hooks": [
@@ -774,11 +820,11 @@
      "event": "on-sync"
     },
     {
-     "action": "link-trello-card",
+     "action": "link-tracker-item",
      "event": "on-sync"
     },
     {
-     "action": "sync-card-state",
+     "action": "sync-item-state",
      "event": "on-sync"
     },
     {
@@ -786,13 +832,11 @@
      "event": "on-sync"
     }
    ],
-   "id": "trello-mcp-workflow",
+   "id": "tracker-flow",
    "init": {
-    "description": "Configure Trello board and list mappings before sync",
+    "description": "Choose the tracker provider and its project mapping before sync",
     "needs_manifest": true,
-    "needs_mcp": [
-     "trello"
-    ],
+    "needs_mcp": [],
     "prompt": "init.md"
    },
    "license": "",
@@ -811,9 +855,21 @@
       "timeout": 30000
      },
      "id": "trello"
+    },
+    {
+     "config": {
+      "args": [
+       "-y",
+       "mcp-remote@0.18.3",
+       "https://mcp.linear.app/mcp"
+      ],
+      "command": "npx",
+      "timeout": 30000
+     },
+     "id": "linear"
     }
    ],
-   "name": "Trello MCP Workflow",
+   "name": "Tracker Flow",
    "runtime_hooks": [
     {
      "blocking": false,
@@ -834,55 +890,54 @@
    ],
    "skills": [
     {
-     "id": "trello-mcp-workflow",
+     "id": "tracker-flow",
      "path": "",
      "source": "bundled",
      "url": ""
     }
    ],
    "tags": [
-    "tracker",
-    "trello"
+    "tracker"
    ],
    "templates": [
     {
      "condition": "not_exists",
      "source": "templates/card-feature.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-feature.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-bug.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-bug.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-spike.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-spike.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-epic.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-epic.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-handoff.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-handoff.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-decision.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-decision.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md",
      "update_policy": "auto"
     }
    ],
-   "version": "1.4.0"
+   "version": "2.0.0"
   },
   "catalog/recipes/vault-canonical-store/recipe.toml": {
    "author": "ai-specs",

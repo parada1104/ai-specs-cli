@@ -103,7 +103,7 @@ func TestRuntimeSnapshotRefusesSymlinkedDestination(t *testing.T) {
 }
 
 // ROB-5 T4/S4: a snapshot that carries only the tracker hint (worktree-flow
-// disabled, trello-mcp-workflow enabled) writes no [worktree_gate] table, so the
+// disabled, tracker-flow enabled) writes no [worktree_gate] table, so the
 // worktree verbs read no policy from it.
 func TestRuntimeSnapshotTrackerOnlyOmitsWorktreeTable(t *testing.T) {
 	project := t.TempDir()
