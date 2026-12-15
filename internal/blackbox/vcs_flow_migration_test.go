@@ -221,6 +221,59 @@ func TestVcsFlowMigrationFailsClosedWhenRetiredSectionSetsProvider(t *testing.T)
 	}
 }
 
+// TestVcsFlowMigrationMigratesVCSAndTrackerInOneSync: a manifest that declares a legacy
+// VCS section and a legacy trello section is migrated by one sync. Each section takes its
+// new id and the provider its old id named, every other key is inherited verbatim, both
+// notices print, the result matches a hand-written manifest with the new ids, and a second
+// sync changes nothing.
+func TestVcsFlowMigrationMigratesVCSAndTrackerInOneSync(t *testing.T) {
+	const vcsSection = "[recipes.gitlab-mr-flow]\nenabled = true\n" +
+		"[recipes.gitlab-mr-flow.config]\nbase_branch = 'main'\nexpected_owner = 'parada1104'\nauto_switch_account = false\n"
+	const trkSection = "[recipes.trello-mcp-workflow]\nenabled = true\n" +
+		"[recipes.trello-mcp-workflow.config]\nboard_id = '69ec097f13e2d38ecd89a557'\ngate_mode = 'warn'\ndefault_list = 'Doing'\n" +
+		"[recipes.trello-mcp-workflow.config.reconcile]\nscope_field = 'board_id'\nmax_age_seconds = 900\n"
+	e, _ := vfmEnv(t, vfmManifestHead+vcsSection+trkSection)
+
+	r := e.sync()
+	if r.Code != 0 {
+		t.Fatalf("sync exit %d, want 0:\n%s", r.Code, r.Output())
+	}
+	for _, notice := range []string{vfmNotice("gitlab-mr-flow", "gitlab"), trkNotice()} {
+		if !vfmHasLine(r.Stdout, notice) {
+			t.Errorf("stdout missing the migration notice %q:\n%s", notice, r.Stdout)
+		}
+	}
+	got := string(vfmBytes(t, e))
+	handWritten := vfmManifestHead +
+		"[recipes.vcs-flow]\nenabled = true\n[recipes.vcs-flow.config]\nprovider = \"gitlab\"\nbase_branch = 'main'\nexpected_owner = 'parada1104'\nauto_switch_account = false\n" +
+		"[recipes.tracker-flow]\nenabled = true\n[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '69ec097f13e2d38ecd89a557'\ngate_mode = 'warn'\ndefault_list = 'Doing'\n" +
+		"[recipes.tracker-flow.config.reconcile]\nscope_field = 'board_id'\nmax_age_seconds = 900\n"
+	if want := trkSyncedAs(t, handWritten); got != want {
+		t.Errorf("combined migration syncs to different bytes than the hand-written vcs-flow + tracker-flow:\n%s\nwant:\n%s", got, want)
+	}
+	for _, kept := range []string{"[recipes.vcs-flow.config]\nprovider = \"gitlab\"\nbase_branch = 'main'\n", "[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '69ec097f13e2d38ecd89a557'\ngate_mode = 'warn'\n"} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("combined migration lost or misplaced %q:\n%s", kept, got)
+		}
+	}
+	for _, retired := range []string{"gitlab-mr-flow", "trello-mcp-workflow"} {
+		if strings.Contains(got, retired) {
+			t.Errorf("manifest still names %s:\n%s", retired, got)
+		}
+	}
+
+	r = e.sync()
+	if r.Code != 0 {
+		t.Fatalf("second sync exit %d:\n%s", r.Code, r.Output())
+	}
+	if strings.Contains(r.Stdout, "migrated [recipes.") {
+		t.Errorf("second sync repeated a migration notice:\n%s", r.Stdout)
+	}
+	if again := string(vfmBytes(t, e)); again != got {
+		t.Errorf("second sync changed the manifest:\n%s", again)
+	}
+}
+
 // A manifest that names no retired VCS recipe must keep sync's own diagnostic:
 // the migration step never relabels an unrelated parse failure as its own.
 func TestVcsFlowMigrationLeavesUnrelatedManifestErrorsToSync(t *testing.T) {
