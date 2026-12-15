@@ -164,7 +164,7 @@ func runBranchConfigWizard(recipeID string, loaded *schema.Recipe, branchKeys []
 			break
 		}
 		if !progressed {
-			break
+			return nil, false, fmt.Errorf("cyclic branch key dependencies in recipe %s", recipeID)
 		}
 	}
 	return values, true, nil

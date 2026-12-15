@@ -373,3 +373,61 @@ func TestRecipeAddTreeDependentBranchCancelOnBoardWritesNothing(t *testing.T) {
 		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)
 	}
 }
+
+const recipeTreeCyclicBranchFixture = `[recipe]
+id = "tree-cycle"
+name = "tree cycle recipe"
+description = "fixture recipe tree with cyclic required_when"
+version = "1.0.0"
+
+[[deps.cli]]
+binary = "cyc"
+purpose = "cycle CLI"
+
+[config.a]
+required = false
+type = "string"
+required_when = { b = "1" }
+
+[config.b]
+required = false
+type = "string"
+required_when = { a = "1" }
+
+[config.c]
+required = false
+type = "string"
+
+[[provides.mcp]]
+id = "cyc-mcp"
+command = "cyc-mcp"
+env = { CYC_TOKEN = "$CYC_TOKEN" }
+`
+
+func TestRecipeAddTreeCyclicBranchDependenciesFailBeforeGateAndWrites(t *testing.T) {
+	p := &scriptedWizardPrompts{t: t}
+	p.confirmQ = []scriptedConfirm{{answer: true, ok: true}}
+	run := runRecipeTreeFixture(t, "tree-cycle", recipeTreeCyclicBranchFixture, true, p, wizardDepGateOutcome{Proceed: true})
+
+	if run.code != 0 {
+		t.Fatalf("exit = %d, stderr = %q", run.code, run.stderr)
+	}
+	if !strings.Contains(run.stdout, "  ! could not open the configuration wizard\n") {
+		t.Errorf("stdout = %q, want wizardFailed line", run.stdout)
+	}
+	wantTranscriptOrder(t, run.transcript, "confirm: Configure now?")
+	if len(run.gated) != 0 {
+		t.Errorf("cyclic branch dependencies must not reach depGate: %v", run.gated)
+	}
+	if len(run.envScopes) != 0 {
+		t.Errorf("cyclic branch dependencies must not reach envOffer: %v", run.envScopes)
+	}
+	for _, key := range []string{"a", "b", "c"} {
+		if strings.Contains(run.manifest, "\n"+key+" = ") {
+			t.Errorf("cyclic branch dependencies must not write %s:\n%s", key, run.manifest)
+		}
+	}
+	if run.opened != run.closed {
+		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)
+	}
+}
