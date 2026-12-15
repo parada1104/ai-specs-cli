@@ -62,7 +62,11 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 	rest := map[string]*schema.ConfigField{}
 	for key, field := range loaded.ConfigSchema.Fields {
 		if !isBranch[key] && loaded.FieldAppliesFor(key, effective) {
-			rest[key] = field
+			// required_when resolves over the answered provider: linear's team_key
+			// is asked as required and refuses an empty answer.
+			scoped := *field
+			scoped.Required = loaded.FieldRequiredFor(key, effective)
+			rest[key] = &scoped
 		}
 	}
 	prompts, closeKeys, rc = seams.openWizard(stdin, stdout)

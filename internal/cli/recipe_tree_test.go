@@ -139,7 +139,7 @@ func TestRecipeAddTreeGitlabWalksProviderCliFieldsMcpEnv(t *testing.T) {
 	wantTranscriptOrder(t, run.transcript,
 		"confirm: Configure now?",
 		"select: tree.provider (optional, string) | choices=[github gitlab]",
-		"text: tree.board (optional, string)",
+		"text: tree.board (required, string)",
 		`answer: "B-1" ok=true`,
 		"text: tree.scope (optional, string)",
 		`answer: "repo" ok=true`,

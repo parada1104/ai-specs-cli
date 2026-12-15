@@ -532,15 +532,18 @@ branch key (a key named by a `[[deps.cli]].when_config`, a
 2. The CLI deps of that provider: a missing one is offered as
    `Install <binary> now?` (for example `gh` for GitHub); declining the gate
    prints `Skipped <id> (missing CLI deps)` and writes nothing.
-3. The remaining fields of that provider only (`board_id` is asked for
-   `trello`, `team_key` for `linear`).
+3. The remaining fields of that provider only (`board_id` and the list fields
+   are asked for `trello`, `team_key` for `linear`, `project` for `jinna`). A
+   field the provider requires is asked as `required` and refuses an empty answer.
 4. When the provider has an MCP with env vars: `Configure the <id> MCP now?`,
    and on yes the env offer above. An MCP without env vars is reported as
    `✓ MCP <id> needs no environment variables; the next sync renders it`.
 
 Off a terminal (CI, pipes) `recipe add` prompts nothing and prints the same
 `Next steps:` block as before; use `ai-specs recipe configure <id> --set k=v`
-for explicit values.
+for explicit values. `recipe add` writes the default provider's initial values
+(`board_id = ""` for trello); after switching the provider, `sync` ignores the
+fields that belong to another provider, so the leftover `board_id` needs no edit.
 
 Layout (app secrets stay separate from harness secrets):
 

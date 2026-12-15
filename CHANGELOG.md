@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`recipe add tracker-flow` with linear or jinna** (ROB-15). `sync` no longer fails with `field 'board_id' value '' does not match required pattern` when the provider is linear or jinna: `validate-config` skips the fields of another provider, so the `board_id = ""` that `recipe add` writes for the trello default no longer blocks (also after `recipe configure --set provider=linear --set team_key=ROB`). The tree now asks only the chosen provider's fields (trello's list fields and jinna's `project` declare the new `[config.<field>].when_config`), and asks `team_key` as required for linear, refusing an empty answer.
+
 ### Changed
 - **`recipe add` walks provider recipes as a tree** (ROB-15). On a terminal, a recipe with a branch key (`provider` in `vcs-flow` and `tracker-flow`) asks the provider first, then gates and offers to install that provider's CLI (e.g. `gh`), then asks only that provider's fields, then `Configure the <id> MCP now?` and its env vars when the provider has an MCP. The branch keys are derived from the recipe's `when_config` / `required_when`, so any recipe declaring them gets the same flow. Non-interactive runs are unchanged.
 - **`tracker-flow` replaces `trello-mcp-workflow`** (ROB-14). One provider-neutral recipe, `tracker-flow`, with `provider = trello | linear | jinna` (default `trello`) keeps one tracker contract and one ledger. Trello keeps every config key, so a migrated table is valid verbatim. The shared skill is provider-neutral; each provider has its adapter in `skills/tracker-flow/adapters/`.

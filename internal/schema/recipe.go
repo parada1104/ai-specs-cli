@@ -156,11 +156,14 @@ type ConfigField struct {
 	// RequiredWhen makes the field required when every key equals its value over
 	// the effective config (see Recipe.FieldRequiredFor).
 	RequiredWhen map[string]string
-	Type         string
-	Default      any
-	Validation   map[string]any
-	Enum         []string
-	HelpText     string
+	// WhenConfig scopes the field to a branch without making it required there
+	// (see Recipe.FieldAppliesFor): trello's list fields, jinna's project.
+	WhenConfig map[string]string
+	Type       string
+	Default    any
+	Validation map[string]any
+	Enum       []string
+	HelpText   string
 }
 
 type ConfigTable struct {
@@ -1230,14 +1233,16 @@ func (r *Recipe) BranchKeys() []string {
 	if r.ConfigSchema != nil {
 		for _, field := range r.ConfigSchema.Fields {
 			add(field.RequiredWhen)
+			add(field.WhenConfig)
 		}
 	}
 	return sortedKeys(seen)
 }
 
 // FieldAppliesFor reports whether a declared config field belongs to the branch
-// the effective config selects: a field without required_when always applies; a
-// field with one applies only while it holds (board_id is trello-only).
+// the effective config selects: a field applies only while its required_when and
+// its when_config hold (board_id and done_list are trello-only); a field with
+// neither always applies.
 func (r *Recipe) FieldAppliesFor(key string, values map[string]any) bool {
 	if r.ConfigSchema == nil {
 		return false
@@ -1246,7 +1251,7 @@ func (r *Recipe) FieldAppliesFor(key string, values map[string]any) bool {
 	if !ok {
 		return false
 	}
-	return len(field.RequiredWhen) == 0 || r.WhenConfigHolds(field.RequiredWhen, values)
+	return r.WhenConfigHolds(field.RequiredWhen, values) && r.WhenConfigHolds(field.WhenConfig, values)
 }
 
 // WhenConfigHolds is the one when_config / required_when rule: every key of when
@@ -1316,7 +1321,7 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 		defVal := getOrNil(sub, "default")
 
 		allowedFieldKeys := map[string]bool{
-			"required": true, "required_when": true, "type": true, "default": true,
+			"required": true, "required_when": true, "when_config": true, "type": true, "default": true,
 			"validation": true, "enum": true, "help_text": true,
 		}
 		for _, fk := range keys(sub) {
@@ -1377,9 +1382,15 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 			return nil, err
 		}
 
+		whenConfig, err := parseWhenConfig(getOrNil(sub, "when_config"), fmt.Sprintf("[config.%s].when_config", key))
+		if err != nil {
+			return nil, err
+		}
+
 		fields[key] = &ConfigField{
 			Required:     required,
 			RequiredWhen: requiredWhen,
+			WhenConfig:   whenConfig,
 			Type:         fieldType,
 			Default:      defVal,
 			Validation:   validation,
@@ -1757,6 +1768,11 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 		for _, key := range sortedKeys(configSchema.Fields[fieldKey].RequiredWhen) {
 			if _, declared := configSchema.Fields[key]; !declared {
 				return nil, ve("[config.%s].required_when: key '%s' is not a declared [config] field", fieldKey, key)
+			}
+		}
+		for _, key := range sortedKeys(configSchema.Fields[fieldKey].WhenConfig) {
+			if _, declared := configSchema.Fields[key]; !declared {
+				return nil, ve("[config.%s].when_config: key '%s' is not a declared [config] field", fieldKey, key)
 			}
 		}
 	}

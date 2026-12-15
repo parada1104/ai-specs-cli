@@ -70,36 +70,42 @@ help_text = "Linear team key (required for provider linear): the uppercase prefi
 
 [config.project]
 required = false
+when_config = { provider = "jinna" }
 type = "string"
 default = ""
 help_text = "Optional jinna project identifier (OpenProject project) that scopes the work packages for provider jinna."
 
 [config.default_list]
 required = false
+when_config = { provider = "trello" }
 type = "string"
 default = "In Progress"
 help_text = "Trello provider: default list where new cards land. Must match an existing list name on your Trello board."
 
 [config.epic_list]
 required = false
+when_config = { provider = "trello" }
 type = "string"
 default = "Epic"
 help_text = "Trello provider: list name for epic-type cards. Must match an existing list on your Trello board (create the list first if needed)."
 
 [config.review_list]
 required = false
+when_config = { provider = "trello" }
 type = "string"
 default = "Review"
 help_text = "Trello provider: list a card must reach when the review lifecycle event reconciles. Must match an existing list on your Trello board."
 
 [config.done_list]
 required = false
+when_config = { provider = "trello" }
 type = "string"
 default = "Done"
 help_text = "Trello provider: list a card must reach when the merge lifecycle event reconciles. Must match an existing list on your Trello board."
 
 [config.published_list]
 required = false
+when_config = { provider = "trello" }
 type = "string"
 help_text = "Trello provider: optional list that means the merge was also published/released (e.g. Published). Leave it unset when the board has no such list: the merge event then reconciles against done_list. No default is invented, and an unset value is never treated as configured."
 
