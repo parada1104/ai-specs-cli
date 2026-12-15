@@ -13,10 +13,11 @@ Bug fix on top of dc0f5da (ROB-15 tree wizard). Branch `fix/rob-15-recipe-add-pr
 
 ## Tasks
 
-- T1 [S1,S2,S3,S6] fix board_id placeholder / provider-scoped validation; blackbox tests recipe add -> sync for linear and jinna — inline — commit: pending
-- T2 [S4,S5,S6] wizard asks only provider fields; team_key required for linear — inline — commit: pending
+- T1 [S1,S2,S3,S6] fix board_id placeholder / provider-scoped validation; blackbox tests recipe add -> sync for linear and jinna — inline — commit: 92d63817
+- T2 [S4,S5,S6] wizard asks only provider fields; team_key required for linear — inline — commit: 9497d8da
 - T3 [S6] full suite, CHANGELOG, PR to development (gh account parada1104, then restore rparada1104) — inline — PR: pending
 
 ## Log
 
 - L1: "Arregla el bug de ROB-15 (wizard de recipes) en ai-specs-cli. Crea tu propio worktree desde origin/development (rama fix/rob-15-recipe-add-provider) y no escribas en development. [...] Reglas: test primero (rojo luego verde); los tests deben recorrer `recipe add` y después `sync` con linear y con jinna (y no solo revisión estática); suite completa; commits claros. Abre PR a development de parada1104/ai-specs-cli (cuenta gh parada1104, vuelve a dejar rparada1104 activa después) y tú eres dueño del PR hasta que esté listo. NO mergees. Avísame al terminar con SHA, número de PR y pruebas corridas." (full brief: /tmp/aispecs-rob15-fix.md)
+- L2: RED observed: non-TTY add→configure→sync failed with the exact board_id pattern error (linear, jinna); TTY linear tree asked default_list and accepted empty team_key. GREEN after 92d63817 + 9497d8da. Full suite `./tests/run.sh`: all 3 phases passed. bin/SHA256SUMS regenerated with go1.24.13 and verified.
