@@ -107,7 +107,9 @@ func hooksConfigFieldOrder(path string) ([]string, error) {
 
 // hooksValidateConfig mirrors the validate-config branch, field by field in
 // declaration order: a required field missing from the merged config raises; an
-// absent field is skipped; a present value is stringified with Python str()
+// absent field, or one that belongs to another branch (board_id under provider
+// linear: recipe add leaves trello's board_id = "" behind), is skipped; a
+// present value is stringified with Python str()
 // parity; an 8-character alphanumeric board_id raises the shortLink error; and
 // a configured field.validation.regex must re.fullmatch the value.
 func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[string]any) error {
@@ -116,7 +118,7 @@ func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[strin
 	}
 	for _, key := range order {
 		field, isField := recipe.ConfigSchema.Fields[key]
-		if !isField {
+		if !isField || !recipe.FieldAppliesFor(key, merged) {
 			continue
 		}
 		if recipe.FieldRequiredFor(key, merged) {
