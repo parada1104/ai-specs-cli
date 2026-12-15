@@ -476,9 +476,15 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// own read failure) died with the driver: the native gate has neither
 		// a vendor tree to refuse over nor a second read to fail.
 		configureNow := hasConfig
-		// A recipe whose CLI deps follow its config (vcs-flow's provider) takes the
-		// wizard-first arm, so the gate probes the answered provider, not the default.
-		if hasConfig && (recipeID == "jinna-mcp-recipe" || recipeDepsDependOnConfig(loaded)) {
+		// A recipe with branch keys (vcs-flow's and tracker-flow's provider) walks
+		// the ROB-15 tree: provider -> CLI gate -> that provider's fields -> MCP -> env.
+		tree := hasConfig && len(loaded.BranchKeys()) > 0
+		if tree {
+			runRecipeAddTree(tomlPath, target, recipeID, loaded, seams, stdin, stdout, stderr)
+			configureNow = false
+		} else if hasConfig && (recipeID == "jinna-mcp-recipe" || recipeDepsDependOnConfig(loaded)) {
+			// A recipe whose CLI deps follow its config takes the wizard-first arm,
+			// so the gate probes the answered value, not the default.
 			prompts, closeKeys, rc = seams.openWizard(stdin, stdout)
 			if rc != 0 || prompts == nil || closeKeys == nil {
 				fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
@@ -573,7 +579,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// sync.OfferHarnessEnv (U4d-2), scoped to THIS recipe id since U7-3
 		// (S5 — recipe-add.py:273's `recipe_ids=[recipe_id]`), its failure
 		// wording this one frozen line and leaving the append standing.
-		if hasMcpEnv {
+		if hasMcpEnv && !tree {
 			if err := seams.envOffer(target, []string{recipeID}); err != nil {
 				fmt.Fprintln(stdout, "  ! could not configure environment variables")
 			}

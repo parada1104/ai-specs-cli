@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **`recipe add` walks provider recipes as a tree** (ROB-15). On a terminal, a recipe with a branch key (`provider` in `vcs-flow` and `tracker-flow`) asks the provider first, then gates and offers to install that provider's CLI (e.g. `gh`), then asks only that provider's fields, then `Configure the <id> MCP now?` and its env vars when the provider has an MCP. The branch keys are derived from the recipe's `when_config` / `required_when`, so any recipe declaring them gets the same flow. Non-interactive runs are unchanged.
 - **`tracker-flow` replaces `trello-mcp-workflow`** (ROB-14). One provider-neutral recipe, `tracker-flow`, with `provider = trello | linear | jinna` (default `trello`) keeps one tracker contract and one ledger. Trello keeps every config key, so a migrated table is valid verbatim. The shared skill is provider-neutral; each provider has its adapter in `skills/tracker-flow/adapters/`.
 - **Linear provider** (ROB-14). `provider = "linear"` uses the official Linear remote MCP through `npx -y mcp-remote@0.18.3 https://mcp.linear.app/mcp` (OAuth on first use, no API key in `ai-specs.env`), with `team_key` (required). Linear reports reconcile `unconfigured` until a mapping ships.
 - **jinna provider** (ROB-14, `#30`). `provider = "jinna"` tracks OpenProject work packages through the `jinna` MCP of the separately enabled `jinna-mcp-recipe`. tracker-flow ships no jinna MCP. `jinna-mcp-recipe` stays a standalone recipe.

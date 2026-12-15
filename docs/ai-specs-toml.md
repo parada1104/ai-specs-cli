@@ -523,6 +523,25 @@ ai-specs configure-recipes
 # or accept the offer after `ai-specs init` / hub "Configure recipes"
 ```
 
+On a terminal, `ai-specs recipe add <id>` walks a recipe whose config has a
+branch key (a key named by a `[[deps.cli]].when_config`, a
+`[[provides.mcp]].when_config` or a field's `required_when`, such as the
+`provider` of `vcs-flow` and `tracker-flow`) as a tree:
+
+1. `Configure now?`, then the branch key (`provider`).
+2. The CLI deps of that provider: a missing one is offered as
+   `Install <binary> now?` (for example `gh` for GitHub); declining the gate
+   prints `Skipped <id> (missing CLI deps)` and writes nothing.
+3. The remaining fields of that provider only (`board_id` is asked for
+   `trello`, `team_key` for `linear`).
+4. When the provider has an MCP with env vars: `Configure the <id> MCP now?`,
+   and on yes the env offer above. An MCP without env vars is reported as
+   `✓ MCP <id> needs no environment variables; the next sync renders it`.
+
+Off a terminal (CI, pipes) `recipe add` prompts nothing and prints the same
+`Next steps:` block as before; use `ai-specs recipe configure <id> --set k=v`
+for explicit values.
+
 Layout (app secrets stay separate from harness secrets):
 
 | Path | Role |
