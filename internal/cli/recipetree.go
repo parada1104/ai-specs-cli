@@ -22,8 +22,11 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 		existing = wizardExistingConfig(data, recipeID)
 	}
 
-	branch := map[string]*schema.ConfigField{}
-	for _, key := range loaded.BranchKeys() {
+	branchKeys := loaded.BranchKeys()
+	branch := make(map[string]*schema.ConfigField, len(branchKeys))
+	isBranch := make(map[string]bool, len(branchKeys))
+	for _, key := range branchKeys {
+		isBranch[key] = true
 		if field, ok := loaded.ConfigSchema.Fields[key]; ok {
 			branch[key] = field
 		}
@@ -33,7 +36,7 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 		fmt.Fprintln(stdout, wizardFailed)
 		return
 	}
-	values, ok, err := runConfigWizard(recipeID, &schema.ConfigSchema{Fields: branch}, existing, prompts)
+	values, ok, err := runBranchConfigWizard(recipeID, loaded, branchKeys, branch, existing, prompts)
 	closeKeys()
 	if err != nil {
 		fmt.Fprintln(stdout, wizardFailed)
@@ -58,7 +61,7 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 
 	rest := map[string]*schema.ConfigField{}
 	for key, field := range loaded.ConfigSchema.Fields {
-		if _, isBranch := branch[key]; !isBranch && loaded.FieldAppliesFor(key, effective) {
+		if !isBranch[key] && loaded.FieldAppliesFor(key, effective) {
 			rest[key] = field
 		}
 	}
@@ -112,4 +115,57 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 	if err := seams.envOffer(target, []string{recipeID}); err != nil {
 		fmt.Fprintln(stdout, "  ! could not configure environment variables")
 	}
+}
+
+// branchDepsResolved reports whether every config key in field.RequiredWhen
+// has already been resolved in the branch-key pass.
+func branchDepsResolved(field *schema.ConfigField, resolved map[string]bool) bool {
+	for dep := range field.RequiredWhen {
+		if !resolved[dep] {
+			return false
+		}
+	}
+	return true
+}
+
+// runBranchConfigWizard resolves loaded.BranchKeys() in dependency order:
+// a branch key is prompted only once its required_when dependencies are
+// resolved and FieldAppliesFor holds over the updated effective config.
+func runBranchConfigWizard(recipeID string, loaded *schema.Recipe, branchKeys []string, branch map[string]*schema.ConfigField, existing map[string]any, prompts wizardPrompts) (map[string]any, bool, error) {
+	values := map[string]any{}
+	effective := mergeRecipeConfig(existing, values)
+	resolved := make(map[string]bool, len(branchKeys))
+	for _, key := range branchKeys {
+		if _, ok := branch[key]; !ok {
+			resolved[key] = true
+		}
+	}
+	for len(resolved) < len(branchKeys) {
+		progressed := false
+		for _, key := range branchKeys {
+			if resolved[key] {
+				continue
+			}
+			field := branch[key]
+			if !branchDepsResolved(field, resolved) {
+				continue
+			}
+			resolved[key] = true
+			progressed = true
+			if !loaded.FieldAppliesFor(key, effective) {
+				break
+			}
+			stepValues, ok, err := runConfigWizard(recipeID, &schema.ConfigSchema{Fields: map[string]*schema.ConfigField{key: field}}, existing, prompts)
+			if err != nil || !ok {
+				return nil, ok, err
+			}
+			values = mergeRecipeConfig(values, stepValues)
+			effective = mergeRecipeConfig(existing, values)
+			break
+		}
+		if !progressed {
+			break
+		}
+	}
+	return values, true, nil
 }

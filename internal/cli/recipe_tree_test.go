@@ -68,21 +68,27 @@ type recipeTreeRun struct {
 	envScopes      [][]string
 	manifest       string
 	opened         int
+	closed         int
 }
 
 func runRecipeTree(t *testing.T, tty bool, p *scriptedWizardPrompts, gate wizardDepGateOutcome) recipeTreeRun {
 	t.Helper()
+	return runRecipeTreeFixture(t, "tree", recipeTreeFixture, tty, p, gate)
+}
+
+func runRecipeTreeFixture(t *testing.T, recipeID, recipeBody string, tty bool, p *scriptedWizardPrompts, gate wizardDepGateOutcome) recipeTreeRun {
+	t.Helper()
 	home := t.TempDir()
-	skillsWriteFile(t, filepath.Join(home, "catalog", "recipes", "tree", "recipe.toml"), recipeTreeFixture)
+	skillsWriteFile(t, filepath.Join(home, "catalog", "recipes", recipeID, "recipe.toml"), recipeBody)
 	project := t.TempDir()
 	manifest := filepath.Join(project, "ai-specs", "ai-specs.toml")
-	skillsWriteFile(t, manifest, "[project]\nname = \"tree\"\n")
+	skillsWriteFile(t, manifest, "[project]\nname = \""+recipeID+"\"\n")
 
 	var run recipeTreeRun
 	seams := recipeTailSeams{
 		openWizard: func(io.Reader, io.Writer) (wizardPrompts, func(), int) {
 			run.opened++
-			return p, func() {}, 0
+			return p, func() { run.closed++ }, 0
 		},
 		depGate: func(loaded *schema.Recipe, cfg map[string]any) wizardDepGateOutcome {
 			run.gated = append(run.gated, cfg)
@@ -94,7 +100,7 @@ func runRecipeTree(t *testing.T, tty bool, p *scriptedWizardPrompts, gate wizard
 		},
 	}
 	var stdout, stderr bytes.Buffer
-	run.code = runRecipeAddFlow([]string{"recipe", "add", "tree", project}, home,
+	run.code = runRecipeAddFlow([]string{"recipe", "add", recipeID, project}, home,
 		strings.NewReader(""), &stdout, &stderr, "", tty, seams)
 	run.stdout, run.stderr = stdout.String(), stderr.String()
 	run.transcript = p.transcript
@@ -238,5 +244,132 @@ func TestRecipeAddTreeOffTerminalPromptsNothing(t *testing.T) {
 	}
 	if !strings.Contains(run.stdout, "Next steps:\n  - Configure required values: ai-specs configure-recipes\n") {
 		t.Errorf("stdout = %q, want the frozen Next steps block", run.stdout)
+	}
+}
+
+const recipeTreeDependentBranchFixture = `[recipe]
+id = "tree-dep"
+name = "tree dep recipe"
+description = "fixture recipe tree with dependent branch key"
+version = "1.0.0"
+
+[config.provider]
+required = false
+type = "string"
+default = "trello"
+enum = ["linear", "trello"]
+
+[config.board]
+required = false
+type = "string"
+required_when = { provider = "trello" }
+
+[config.scope]
+required = false
+type = "string"
+
+[[provides.mcp]]
+id = "trello"
+command = "trello-mcp"
+env = { TRELLO_KEY = "$TRELLO_KEY" }
+when_config = { board = "B-1" }
+
+[[provides.mcp]]
+id = "linear"
+command = "linear-mcp"
+when_config = { provider = "linear" }
+`
+
+func TestRecipeAddTreeDependentBranchLinearSkipsBoardAndTrelloMcp(t *testing.T) {
+	p := &scriptedWizardPrompts{t: t}
+	p.confirmQ = []scriptedConfirm{{answer: true, ok: true}}
+	p.selectQ = []scriptedSelect{{answer: "linear", ok: true}}
+	p.textQ = []scriptedTextAnswer{{answers: []string{"team"}}}
+	run := runRecipeTreeFixture(t, "tree-dep", recipeTreeDependentBranchFixture, true, p, wizardDepGateOutcome{Proceed: true})
+
+	if run.code != 0 {
+		t.Fatalf("exit = %d, stderr = %q", run.code, run.stderr)
+	}
+	wantTranscriptOrder(t, run.transcript,
+		"confirm: Configure now?",
+		"select: tree-dep.provider (optional, string) | choices=[linear trello]",
+		"text: tree-dep.scope (optional, string)",
+		`answer: "team" ok=true`,
+	)
+	if len(run.envScopes) != 0 {
+		t.Errorf("linear branch must not open env offer for trello MCP: %v", run.envScopes)
+	}
+	if want := "  ✓ MCP linear needs no environment variables; the next sync renders it\n"; !strings.Contains(run.stdout, want) {
+		t.Errorf("stdout = %q, want %q", run.stdout, want)
+	}
+	for _, want := range []string{`provider = "linear"`, `scope = "team"`} {
+		if !strings.Contains(run.manifest, want) {
+			t.Errorf("manifest lacks %s:\n%s", want, run.manifest)
+		}
+	}
+	if !strings.Contains(run.manifest, `board = ""`) {
+		t.Errorf("linear branch must leave board untouched:\n%s", run.manifest)
+	}
+	if run.opened != run.closed {
+		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)
+	}
+}
+
+func TestRecipeAddTreeDependentBranchTrelloAsksProviderThenBoardThenTrelloMcp(t *testing.T) {
+	p := &scriptedWizardPrompts{t: t}
+	p.confirmQ = []scriptedConfirm{{answer: true, ok: true}, {answer: true, ok: true}}
+	p.selectQ = []scriptedSelect{{answer: "trello", ok: true}}
+	p.textQ = []scriptedTextAnswer{{answers: []string{"B-1"}}, {answers: []string{"team"}}}
+	run := runRecipeTreeFixture(t, "tree-dep", recipeTreeDependentBranchFixture, true, p, wizardDepGateOutcome{Proceed: true})
+
+	if run.code != 0 {
+		t.Fatalf("exit = %d, stderr = %q", run.code, run.stderr)
+	}
+	wantTranscriptOrder(t, run.transcript,
+		"confirm: Configure now?",
+		"select: tree-dep.provider (optional, string) | choices=[linear trello]",
+		"text: tree-dep.board (optional, string)",
+		`answer: "B-1" ok=true`,
+		"text: tree-dep.scope (optional, string)",
+		`answer: "team" ok=true`,
+		"confirm: Configure the trello MCP now? | def=true",
+	)
+	if len(run.envScopes) != 1 || len(run.envScopes[0]) != 1 || run.envScopes[0][0] != "tree-dep" {
+		t.Errorf("env offer scopes = %v, want [[tree-dep]]", run.envScopes)
+	}
+	for _, want := range []string{`provider = "trello"`, `board = "B-1"`, `scope = "team"`} {
+		if !strings.Contains(run.manifest, want) {
+			t.Errorf("manifest lacks %s:\n%s", want, run.manifest)
+		}
+	}
+	if run.opened != run.closed {
+		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)
+	}
+}
+
+func TestRecipeAddTreeDependentBranchCancelOnBoardWritesNothing(t *testing.T) {
+	p := &scriptedWizardPrompts{t: t}
+	p.confirmQ = []scriptedConfirm{{answer: true, ok: true}}
+	p.selectQ = []scriptedSelect{{answer: "trello", ok: true}}
+	p.textQ = []scriptedTextAnswer{{answers: nil}}
+	run := runRecipeTreeFixture(t, "tree-dep", recipeTreeDependentBranchFixture, true, p, wizardDepGateOutcome{Proceed: true})
+
+	if run.code != 0 {
+		t.Fatalf("exit = %d, stderr = %q", run.code, run.stderr)
+	}
+	wantTranscriptOrder(t, run.transcript,
+		"confirm: Configure now?",
+		"select: tree-dep.provider (optional, string) | choices=[linear trello]",
+		"text: tree-dep.board (optional, string)",
+		`answer: "" ok=false`,
+	)
+	if len(run.envScopes) != 0 {
+		t.Errorf("cancelled branch prompt must not reach env offer: %v", run.envScopes)
+	}
+	if !strings.Contains(run.manifest, `board = ""`) || strings.Contains(run.manifest, "\nscope = ") {
+		t.Errorf("cancelled branch prompt must not write wizard values:\n%s", run.manifest)
+	}
+	if run.opened != run.closed {
+		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)
 	}
 }
