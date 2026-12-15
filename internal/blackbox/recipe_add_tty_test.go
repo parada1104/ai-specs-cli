@@ -234,15 +234,12 @@ func recipeAddTTYAfter(output, marker string) string {
 	return output[i:]
 }
 
-// recipeAddTTYVcsFlowAnswers answers vcs-flow's wizard in its sorted key order
-// (auto_switch_account, base_branch, expected_owner, provider), taking the
-// defaults for the first three and the given provider keys for the last.
+// recipeAddTTYVcsFlowAnswers answers the head of vcs-flow's ROB-15 tree: the
+// provider (its branch key) comes first, right after "Configure now?", and the
+// CLI gate follows it before any other field.
 func recipeAddTTYVcsFlowAnswers(providerKeys string) []PTYStage {
 	return []PTYStage{
 		{Marker: "Configure now?", Payload: "\r"},
-		{Marker: "vcs-flow.auto_switch_account", Payload: "\r"},
-		{Marker: "vcs-flow.base_branch", Payload: "\r"},
-		{Marker: "vcs-flow.expected_owner", Payload: "\r"},
 		{Marker: "vcs-flow.provider", Payload: providerKeys},
 	}
 }

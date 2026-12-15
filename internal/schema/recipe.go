@@ -1211,6 +1211,44 @@ func (r *Recipe) FieldRequiredFor(key string, values map[string]any) bool {
 	return field.Required || (len(field.RequiredWhen) > 0 && r.WhenConfigHolds(field.RequiredWhen, values))
 }
 
+// BranchKeys returns, sorted, every config key a [[deps.cli]].when_config, a
+// [[provides.mcp]].when_config or a field's required_when depends on: the keys
+// (vcs-flow's and tracker-flow's provider) the recipe add tree asks first.
+func (r *Recipe) BranchKeys() []string {
+	seen := map[string]string{}
+	add := func(when map[string]string) {
+		for key := range when {
+			seen[key] = ""
+		}
+	}
+	for _, dep := range r.CliDeps {
+		add(dep.WhenConfig)
+	}
+	for _, preset := range r.MCP {
+		add(preset.WhenConfig)
+	}
+	if r.ConfigSchema != nil {
+		for _, field := range r.ConfigSchema.Fields {
+			add(field.RequiredWhen)
+		}
+	}
+	return sortedKeys(seen)
+}
+
+// FieldAppliesFor reports whether a declared config field belongs to the branch
+// the effective config selects: a field without required_when always applies; a
+// field with one applies only while it holds (board_id is trello-only).
+func (r *Recipe) FieldAppliesFor(key string, values map[string]any) bool {
+	if r.ConfigSchema == nil {
+		return false
+	}
+	field, ok := r.ConfigSchema.Fields[key]
+	if !ok {
+		return false
+	}
+	return len(field.RequiredWhen) == 0 || r.WhenConfigHolds(field.RequiredWhen, values)
+}
+
 // WhenConfigHolds is the one when_config / required_when rule: every key of when
 // equals its value over the effective config, where a key missing from values
 // takes the config field's default. An empty when holds unconditionally.

@@ -33,6 +33,9 @@ ai-specs sync [path]                  # materialize skills, docs, brief fragment
 ```
 
 `recipe add` alone does **not** fully materialize assets — **sync** does.
+On a terminal, a recipe with a `provider` (vcs-flow, tracker-flow) is asked as
+a tree: provider -> install its CLI -> its fields -> its MCP -> env vars. Off a
+terminal it prompts nothing; set values with `ai-specs recipe configure <id> --set k=v`.
 `recipe init` is read-only guidance; it does not replace configure + sync.
 
 ## Commands
