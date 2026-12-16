@@ -328,7 +328,7 @@ func TestRecipeAddTreeDependentBranchTrelloAsksProviderThenBoardThenTrelloMcp(t 
 	wantTranscriptOrder(t, run.transcript,
 		"confirm: Configure now?",
 		"select: tree-dep.provider (optional, string) | choices=[linear trello]",
-		"text: tree-dep.board (optional, string)",
+		"text: tree-dep.board (required, string)",
 		`answer: "B-1" ok=true`,
 		"text: tree-dep.scope (optional, string)",
 		`answer: "team" ok=true`,
@@ -360,7 +360,7 @@ func TestRecipeAddTreeDependentBranchCancelOnBoardWritesNothing(t *testing.T) {
 	wantTranscriptOrder(t, run.transcript,
 		"confirm: Configure now?",
 		"select: tree-dep.provider (optional, string) | choices=[linear trello]",
-		"text: tree-dep.board (optional, string)",
+		"text: tree-dep.board (required, string)",
 		`answer: "" ok=false`,
 	)
 	if len(run.envScopes) != 0 {
@@ -368,6 +368,66 @@ func TestRecipeAddTreeDependentBranchCancelOnBoardWritesNothing(t *testing.T) {
 	}
 	if !strings.Contains(run.manifest, `board = ""`) || strings.Contains(run.manifest, "\nscope = ") {
 		t.Errorf("cancelled branch prompt must not write wizard values:\n%s", run.manifest)
+	}
+	if run.opened != run.closed {
+		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)
+	}
+}
+
+// A branch key gated by when_config (not required_when) waits for the key its
+// when_config names: board is asked only after provider, and only under trello.
+var recipeTreeWhenConfigBranchFixture = strings.Replace(recipeTreeDependentBranchFixture,
+	`required_when = { provider = "trello" }`, `when_config = { provider = "trello" }`, 1)
+
+func TestRecipeAddTreeWhenConfigBranchLinearSkipsBoard(t *testing.T) {
+	p := &scriptedWizardPrompts{t: t}
+	p.confirmQ = []scriptedConfirm{{answer: true, ok: true}}
+	p.selectQ = []scriptedSelect{{answer: "linear", ok: true}}
+	p.textQ = []scriptedTextAnswer{{answers: []string{"team"}}}
+	run := runRecipeTreeFixture(t, "tree-dep", recipeTreeWhenConfigBranchFixture, true, p, wizardDepGateOutcome{Proceed: true})
+
+	if run.code != 0 {
+		t.Fatalf("exit = %d, stderr = %q", run.code, run.stderr)
+	}
+	wantTranscriptOrder(t, run.transcript,
+		"confirm: Configure now?",
+		"select: tree-dep.provider (optional, string) | choices=[linear trello]",
+		"text: tree-dep.scope (optional, string)",
+		`answer: "team" ok=true`,
+	)
+	for _, want := range []string{`provider = "linear"`, `scope = "team"`, `board = ""`} {
+		if !strings.Contains(run.manifest, want) {
+			t.Errorf("manifest lacks %s:\n%s", want, run.manifest)
+		}
+	}
+	if run.opened != run.closed {
+		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)
+	}
+}
+
+func TestRecipeAddTreeWhenConfigBranchTrelloAsksProviderThenBoard(t *testing.T) {
+	p := &scriptedWizardPrompts{t: t}
+	p.confirmQ = []scriptedConfirm{{answer: true, ok: true}, {answer: true, ok: true}}
+	p.selectQ = []scriptedSelect{{answer: "trello", ok: true}}
+	p.textQ = []scriptedTextAnswer{{answers: []string{"B-1"}}, {answers: []string{"team"}}}
+	run := runRecipeTreeFixture(t, "tree-dep", recipeTreeWhenConfigBranchFixture, true, p, wizardDepGateOutcome{Proceed: true})
+
+	if run.code != 0 {
+		t.Fatalf("exit = %d, stderr = %q", run.code, run.stderr)
+	}
+	wantTranscriptOrder(t, run.transcript,
+		"confirm: Configure now?",
+		"select: tree-dep.provider (optional, string) | choices=[linear trello]",
+		"text: tree-dep.board (optional, string)",
+		`answer: "B-1" ok=true`,
+		"text: tree-dep.scope (optional, string)",
+		`answer: "team" ok=true`,
+		"confirm: Configure the trello MCP now? | def=true",
+	)
+	for _, want := range []string{`provider = "trello"`, `board = "B-1"`, `scope = "team"`} {
+		if !strings.Contains(run.manifest, want) {
+			t.Errorf("manifest lacks %s:\n%s", want, run.manifest)
+		}
 	}
 	if run.opened != run.closed {
 		t.Errorf("opened=%d != closed=%d", run.opened, run.closed)

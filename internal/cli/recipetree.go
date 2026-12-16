@@ -121,20 +121,23 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 	}
 }
 
-// branchDepsResolved reports whether every config key in field.RequiredWhen
-// has already been resolved in the branch-key pass.
+// branchDepsResolved reports whether every config key in field.RequiredWhen and
+// field.WhenConfig has already been resolved in the branch-key pass.
 func branchDepsResolved(field *schema.ConfigField, resolved map[string]bool) bool {
-	for dep := range field.RequiredWhen {
-		if !resolved[dep] {
-			return false
+	for _, when := range []map[string]string{field.RequiredWhen, field.WhenConfig} {
+		for dep := range when {
+			if !resolved[dep] {
+				return false
+			}
 		}
 	}
 	return true
 }
 
 // runBranchConfigWizard resolves loaded.BranchKeys() in dependency order:
-// a branch key is prompted only once its required_when dependencies are
-// resolved and FieldAppliesFor holds over the updated effective config.
+// a branch key is prompted only once its required_when and when_config
+// dependencies are resolved and FieldAppliesFor holds over the updated effective
+// config, with Required resolved over that config (FieldRequiredFor).
 func runBranchConfigWizard(recipeID string, loaded *schema.Recipe, branchKeys []string, branch map[string]*schema.ConfigField, existing map[string]any, prompts wizardPrompts) (map[string]any, bool, error) {
 	values := map[string]any{}
 	effective := mergeRecipeConfig(existing, values)
@@ -159,7 +162,9 @@ func runBranchConfigWizard(recipeID string, loaded *schema.Recipe, branchKeys []
 			if !loaded.FieldAppliesFor(key, effective) {
 				break
 			}
-			stepValues, ok, err := runConfigWizard(recipeID, &schema.ConfigSchema{Fields: map[string]*schema.ConfigField{key: field}}, existing, prompts)
+			scoped := *field
+			scoped.Required = loaded.FieldRequiredFor(key, effective)
+			stepValues, ok, err := runConfigWizard(recipeID, &schema.ConfigSchema{Fields: map[string]*schema.ConfigField{key: &scoped}}, existing, prompts)
 			if err != nil || !ok {
 				return nil, ok, err
 			}
