@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1126,10 +1127,112 @@ func mcpTranslateOpencode(servers *mcpObj) *mcpObj {
 }
 
 func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
+	var out *mcpObj
 	if agent == "opencode" {
-		return mcpTranslateOpencode(servers)
+		out = mcpTranslateOpencode(servers)
+	} else {
+		out = mcpTranslateGeneric(servers)
 	}
-	return mcpTranslateGeneric(servers)
+	for _, name := range out.keys {
+		src, srcOK := servers.vals[name].(*mcpObj)
+		dst, dstOK := out.vals[name].(*mcpObj)
+		if srcOK && dstOK {
+			mcpApplyOAuth(agent, src, dst)
+		}
+	}
+	return out
+}
+
+// mcpApplyOAuth renders a preset's recipe-neutral `oauth` block (client_id,
+// client_secret, scope, redirect_uri; credentials as `$VAR` references) into
+// each runtime's own pre-registered OAuth client keys and env-reference
+// syntax. Runtimes without such a config (codex) get no block. An HTTP entry
+// carrying oauth also gets its url references in the runtime's syntax.
+func mcpApplyOAuth(agent string, src, dst *mcpObj) {
+	raw, ok := src.get("oauth")
+	if !ok {
+		return
+	}
+	dst.del("oauth")
+	neutral, ok := raw.(*mcpObj)
+	if !ok {
+		return
+	}
+	str := func(k string) string {
+		v, _ := neutral.get(k)
+		s, _ := v.(string)
+		return s
+	}
+	ref := func(s, open, close string) string {
+		if name, isRef := mcpEnvVarRefName(s); isRef {
+			return open + name + close
+		}
+		return s
+	}
+	clientID, secret, scope, redirect := str("client_id"), str("client_secret"), str("scope"), str("redirect_uri")
+	var port int
+	var path string
+	if u, err := neturl.Parse(redirect); err == nil && redirect != "" {
+		port, _ = strconv.Atoi(u.Port())
+		path = u.Path
+	}
+	block := newMCPObj()
+	setIf := func(k string, v any) {
+		switch x := v.(type) {
+		case string:
+			if x == "" {
+				return
+			}
+		case int:
+			if x == 0 {
+				return
+			}
+		}
+		block.set(k, v)
+	}
+	switch agent {
+	case "claude":
+		// Claude Code reads the client secret only from `claude mcp add --client-secret`.
+		setIf("clientId", ref(clientID, "${", "}"))
+		setIf("callbackPort", port)
+		dst.set("oauth", block)
+	case "cursor":
+		if u, isStr := dst.vals["url"].(string); isStr {
+			dst.set("url", mcpOpencodeBracedVarRe.ReplaceAllString(u, "$${env:${1}}"))
+		}
+		setIf("CLIENT_ID", ref(clientID, "${env:", "}"))
+		setIf("CLIENT_SECRET", ref(secret, "${env:", "}"))
+		if scopes := strings.Fields(scope); len(scopes) > 0 {
+			list := make([]any, len(scopes))
+			for i, s := range scopes {
+				list[i] = s
+			}
+			block.set("scopes", list)
+		}
+		dst.set("auth", block)
+	case "opencode":
+		if u, isStr := dst.vals["url"].(string); isStr {
+			dst.set("url", mcpEnvRefsForOpencode(u))
+		}
+		setIf("clientId", ref(clientID, "{env:", "}"))
+		setIf("clientSecret", ref(secret, "{env:", "}"))
+		setIf("scope", scope)
+		setIf("callbackPort", port)
+		setIf("redirectUri", redirect)
+		dst.set("oauth", block)
+	case "pi", "omp":
+		setIf("clientId", ref(clientID, "${", "}"))
+		setIf("clientSecret", ref(secret, "${", "}"))
+		setIf("scope", scope)
+		setIf("redirectUri", redirect)
+		if agent == "pi" {
+			dst.set("auth", "oauth")
+		} else {
+			setIf("callbackPort", port)
+			setIf("callbackPath", path)
+		}
+		dst.set("oauth", block)
+	}
 }
 
 func mcpIsHTTPType(t any) bool {
@@ -1164,7 +1267,7 @@ func mcpSlimConfigForWrite(cfg *mcpObj) *mcpObj {
 		slim := newMCPObj()
 		slim.set("type", mcpType)
 		slim.set("url", url)
-		for _, k := range []string{"timeout", "enabled", "headers"} {
+		for _, k := range []string{"timeout", "enabled", "headers", "auth", "oauth"} {
 			if v, ok := cfg.get(k); ok && v != nil {
 				slim.set(k, v)
 			}
