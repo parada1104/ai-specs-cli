@@ -1127,6 +1127,22 @@ func mcpTranslateOpencode(servers *mcpObj) *mcpObj {
 }
 
 func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
+	if agent == "codex" {
+		// Codex does not expand environment references in url, so an OAuth
+		// entry (its url names the instance through one) could not connect.
+		// shortcut: Codex's own oauth client keys are not rendered, add them
+		// once url references can be resolved at sync time.
+		kept := newMCPObj()
+		for _, name := range servers.keys {
+			if cfg, ok := servers.vals[name].(*mcpObj); ok {
+				if _, client := mcpOAuthClient(cfg); client {
+					continue
+				}
+			}
+			kept.set(name, servers.vals[name])
+		}
+		servers = kept
+	}
 	var out *mcpObj
 	if agent == "opencode" {
 		out = mcpTranslateOpencode(servers)
@@ -1146,15 +1162,16 @@ func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
 // mcpApplyOAuth renders a preset's recipe-neutral `oauth` block (client_id,
 // client_secret, scope, redirect_uri; credentials as `$VAR` references) into
 // each runtime's own pre-registered OAuth client keys and env-reference
-// syntax. Runtimes without such a config (codex) get no block. An HTTP entry
-// carrying oauth also gets its url references in the runtime's syntax.
+// syntax. An oauth naming no neutral key, or rendering to no key for this
+// runtime, is discarded; a literal client_secret is never written. Codex
+// entries carrying oauth are omitted earlier, in mcpTranslateServers. An HTTP
+// entry carrying oauth also gets its url references in the runtime's syntax.
 func mcpApplyOAuth(agent string, src, dst *mcpObj) {
-	raw, ok := src.get("oauth")
-	if !ok {
+	if !src.has("oauth") {
 		return
 	}
 	dst.del("oauth")
-	neutral, ok := raw.(*mcpObj)
+	neutral, ok := mcpOAuthClient(src)
 	if !ok {
 		return
 	}
@@ -1170,13 +1187,16 @@ func mcpApplyOAuth(agent string, src, dst *mcpObj) {
 		return s
 	}
 	clientID, secret, scope, redirect := str("client_id"), str("client_secret"), str("scope"), str("redirect_uri")
+	if mcpOAuthSecretLiteral(neutral) {
+		secret = ""
+	}
 	var port int
 	var path string
 	if u, err := neturl.Parse(redirect); err == nil && redirect != "" {
 		port, _ = strconv.Atoi(u.Port())
 		path = u.Path
 	}
-	block := newMCPObj()
+	block, key := newMCPObj(), "oauth"
 	setIf := func(k string, v any) {
 		switch x := v.(type) {
 		case string:
@@ -1195,8 +1215,8 @@ func mcpApplyOAuth(agent string, src, dst *mcpObj) {
 		// Claude Code reads the client secret only from `claude mcp add --client-secret`.
 		setIf("clientId", ref(clientID, "${", "}"))
 		setIf("callbackPort", port)
-		dst.set("oauth", block)
 	case "cursor":
+		key = "auth"
 		if u, isStr := dst.vals["url"].(string); isStr {
 			dst.set("url", mcpOpencodeBracedVarRe.ReplaceAllString(u, "$${env:${1}}"))
 		}
@@ -1209,7 +1229,6 @@ func mcpApplyOAuth(agent string, src, dst *mcpObj) {
 			}
 			block.set("scopes", list)
 		}
-		dst.set("auth", block)
 	case "opencode":
 		if u, isStr := dst.vals["url"].(string); isStr {
 			dst.set("url", mcpEnvRefsForOpencode(u))
@@ -1219,20 +1238,76 @@ func mcpApplyOAuth(agent string, src, dst *mcpObj) {
 		setIf("scope", scope)
 		setIf("callbackPort", port)
 		setIf("redirectUri", redirect)
-		dst.set("oauth", block)
 	case "pi", "omp":
 		setIf("clientId", ref(clientID, "${", "}"))
 		setIf("clientSecret", ref(secret, "${", "}"))
 		setIf("scope", scope)
 		setIf("redirectUri", redirect)
-		if agent == "pi" {
-			dst.set("auth", "oauth")
-		} else {
+		if agent == "omp" {
 			setIf("callbackPort", port)
 			setIf("callbackPath", path)
 		}
-		dst.set("oauth", block)
 	}
+	if block.len() == 0 {
+		return
+	}
+	if agent == "pi" {
+		dst.set("auth", "oauth")
+	}
+	dst.set(key, block)
+}
+
+// mcpOAuthNotices explains, per server, an oauth block that sync does not
+// write to target as declared. It never echoes a configured value.
+func mcpOAuthNotices(agent string, servers *mcpObj, target string) []string {
+	var out []string
+	for _, name := range servers.keys {
+		cfg, ok := servers.vals[name].(*mcpObj)
+		if !ok || !cfg.has("oauth") {
+			continue
+		}
+		neutral, client := mcpOAuthClient(cfg)
+		switch {
+		case !client:
+			out = append(out, fmt.Sprintf("server %q: oauth names none of %s; block not written to %s",
+				name, strings.Join(mcpOAuthNeutralKeys, ", "), target))
+		case agent == "codex":
+			out = append(out, fmt.Sprintf("server %q uses OAuth; not written to %s: Codex does not expand environment references in url",
+				name, target))
+		case agent != "claude" && mcpOAuthSecretLiteral(neutral):
+			// Claude Code never gets the secret written, so it has nothing to drop.
+			out = append(out, fmt.Sprintf("server %q: oauth client_secret is not a $VAR reference; not written to %s",
+				name, target))
+		}
+	}
+	return out
+}
+
+// mcpOAuthNeutralKeys are the recipe-neutral oauth keys sync knows how to render.
+var mcpOAuthNeutralKeys = []string{"client_id", "client_secret", "scope", "redirect_uri"}
+
+// mcpOAuthClient returns cfg's neutral oauth block when it names at least one
+// recognized key with a non-empty string value; any other oauth is discarded.
+func mcpOAuthClient(cfg *mcpObj) (*mcpObj, bool) {
+	raw, _ := cfg.get("oauth")
+	neutral, ok := raw.(*mcpObj)
+	if !ok {
+		return nil, false
+	}
+	for _, k := range mcpOAuthNeutralKeys {
+		if s, _ := neutral.vals[k].(string); s != "" {
+			return neutral, true
+		}
+	}
+	return nil, false
+}
+
+// mcpOAuthSecretLiteral reports a client_secret that is not a `$VAR` reference:
+// a literal secret is never copied into a runtime config.
+func mcpOAuthSecretLiteral(neutral *mcpObj) bool {
+	s, _ := neutral.vals["client_secret"].(string)
+	_, isRef := mcpEnvVarRefName(s)
+	return s != "" && !isRef
 }
 
 func mcpIsHTTPType(t any) bool {
@@ -2046,6 +2121,9 @@ func RenderMCPFile(tomlPath, agent, targetPath, mcpKey string, opts RenderMCPOpt
 		return 0
 	}
 
+	for _, notice := range mcpOAuthNotices(agent, servers, targetPath) {
+		fmt.Fprintf(stderr, "    ! %s\n", notice)
+	}
 	translated := mcpTranslateServers(agent, servers)
 	slimmed := newMCPObj()
 	for _, name := range translated.keys {

@@ -129,13 +129,18 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	// A server whose preset carries an OAuth block bypasses the gateway: a
 	// per-user interactive login cannot run there, and an unauthenticated
 	// registration would be wrong. It renders directly in each runtime, as in
-	// unmanaged mode, so it stays out of the gateway's desired set.
+	// unmanaged mode, so it stays out of the gateway's desired set. An oauth
+	// naming no recognized key is discarded, as the direct render does.
 	direct, gatewayed := newMCPObj(), newMCPObj()
 	for _, name := range merged.keys {
 		if cfg, isObj := merged.vals[name].(*mcpObj); isObj && cfg.has("oauth") {
-			direct.set(name, cfg)
-			warnf(stderr, "mcp-gateway: server '%s' uses OAuth; rendered directly in each runtime, not through the gateway", name)
-			continue
+			if _, client := mcpOAuthClient(cfg); client {
+				direct.set(name, cfg)
+				warnf(stderr, "mcp-gateway: server '%s' uses OAuth; rendered directly in each runtime, not through the gateway", name)
+				continue
+			}
+			warnf(stderr, "mcp-gateway: server '%s': oauth names none of %s; registered through the gateway without it",
+				name, strings.Join(mcpOAuthNeutralKeys, ", "))
 		}
 		gatewayed.set(name, merged.vals[name])
 	}

@@ -55,6 +55,8 @@ Each runtime's MCP file gets one `jinna` entry with an HTTP URL and its OAuth se
 
 Every runtime uses the one redirect URI, `http://localhost:8787/callback`.
 
+Codex gets no `jinna` entry: Codex does not expand environment variables in `url`, so `${OPENPROJECT_BASE_URL}/mcp` would be an invalid URL there. `ai-specs sync` leaves it out of `.codex/config.toml` and prints a warning. To use the server from Codex, add it by hand with your instance's literal URL.
+
 ## Behavior and limits
 
 - The recipe is not a proxy: it never proxies, automatically switches, or replays failed writes; a failed write is reported to the user. There is one endpoint: no endpoint switching, no write replay and no automatic retries.
