@@ -120,7 +120,8 @@ runtime's own keys and reference syntax:
 
 `callbackPort` and `callbackPath` come from `redirect_uri`. Codex gets no entry for a
 server with `oauth`: Codex does not expand environment references in `url`, so `sync`
-leaves the server out of `.codex/config.toml` and warns.
+leaves the server out of `.codex/config.toml` and warns. When no other server remains,
+`sync` writes no `.codex/config.toml` and `ai-specs doctor` does not require one.
 An HTTP entry is written without `env`: its `env` table only declares the variables
 listed in `ai-specs.env.example`.
 

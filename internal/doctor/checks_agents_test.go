@@ -562,6 +562,50 @@ func TestCheckEnabledAgentsOpenProjectNativeMcpCounts(t *testing.T) {
 	}
 }
 
+// Sync leaves OAuth servers out of Codex, so with jinna as the only MCP no
+// .codex/config.toml is written and doctor must not require one.
+func TestCheckEnabledAgentsCodexSkipsOAuthOnlyMcp(t *testing.T) {
+	const oauth = "oauth = { client_id = \"$OPENPROJECT_OAUTH_CLIENT_ID\", scope = \"mcp\" }\n"
+	cases := map[string]struct {
+		manifestMCP string
+		wantCodex   bool
+	}{
+		"oauth only":         {"", false},
+		"plus a non-oauth":   {"[mcp.other]\ncommand = \"npx\"\n", true},
+		"plus another oauth": {"[mcp.other]\ntype = \"http\"\nurl = \"http://x/mcp\"\n[mcp.other.oauth]\nscope = \"mcp\"\n", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newDepFixture(t)
+			writeManifest(t, f.root, "[agents]\nenabled = [\"claude\", \"codex\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n"+tc.manifestMCP)
+			writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", openProjectMcpPreset+oauth))
+			d := New(f.root, f.home)
+			d.checkEnabledAgents()
+			var codex, claude []Check
+			for _, c := range d.Checks {
+				switch c.Name {
+				case "mcp-codex":
+					codex = append(codex, c)
+				case "mcp-claude":
+					claude = append(claude, c)
+				case "mcp":
+					t.Errorf("unexpected mcp WARN: %+v", c)
+				}
+			}
+			wantMissing := Check{ERROR, "mcp-codex", ".codex/config.toml missing", "ai-specs sync"}
+			if tc.wantCodex && (len(codex) != 1 || codex[0] != wantMissing) {
+				t.Errorf("mcp-codex = %+v, want %+v", codex, wantMissing)
+			}
+			if !tc.wantCodex && len(codex) != 0 {
+				t.Errorf("mcp-codex = %+v, want none", codex)
+			}
+			if len(claude) != 1 || claude[0] != (Check{ERROR, "mcp-claude", ".mcp.json missing", "ai-specs sync"}) {
+				t.Errorf("mcp-claude = %+v", claude)
+			}
+		})
+	}
+}
+
 func TestCheckRecipeCLIDepsNativeOpenProjectHasNoCLIDep(t *testing.T) {
 	f := newDepFixture(t)
 	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n")

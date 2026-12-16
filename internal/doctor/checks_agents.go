@@ -32,6 +32,9 @@ func (d *Doctor) checkEnabledAgents() {
 	}
 
 	mcpCount := mcpServerCount(data) + d.recipeMcpCount(data)
+	// Sync leaves OAuth servers out of Codex (sync.CodexOmitsMCPOAuth), so its
+	// config file exists only when another server remains.
+	codexCount := mcpCount - mcpServerOAuthCount(data) - d.recipeMcpOAuthCount(data)
 	if mcpCount == 0 {
 		d.add(WARN, "mcp", "no [mcp.*] entries declared",
 			"add MCP servers to ai-specs.toml if needed")
@@ -57,8 +60,32 @@ func (d *Doctor) checkEnabledAgents() {
 				"supported: "+strings.Join(sortedPlatformAgents(), ", "))
 			continue
 		}
-		d.checkAgentOutputs(agent, plat, mcpCount)
+		if agent == "codex" {
+			d.checkAgentOutputs(agent, plat, codexCount)
+		} else {
+			d.checkAgentOutputs(agent, plat, mcpCount)
+		}
 	}
+}
+
+// mcpServerOAuthCount counts the [mcp.*] entries sync omits from Codex.
+func mcpServerOAuthCount(data *toml.Table) int {
+	if data == nil {
+		return 0
+	}
+	mcp, _ := data.Table("mcp")
+	if mcp == nil {
+		return 0
+	}
+	count := 0
+	for _, name := range mcp.Keys() {
+		if entry, ok := mcp.Table(name); ok {
+			if oauth, _ := entry.Get("oauth"); sync.CodexOmitsMCPOAuth(oauth) {
+				count++
+			}
+		}
+	}
+	return count
 }
 
 // mcpServerCount is doctor._mcp_server_count: len of the [mcp] table, or 0 for
@@ -79,6 +106,17 @@ func mcpServerCount(data *toml.Table) int {
 // "{dep:jinna}" marker counts only when that provider resolves (sync omits it
 // otherwise, so no per-agent file exists).
 func (d *Doctor) recipeMcpCount(data *toml.Table) int {
+	return d.countRecipePresets(data, func(*schema.McpPreset) bool { return true })
+}
+
+// recipeMcpOAuthCount counts the rendered recipe presets sync omits from Codex.
+func (d *Doctor) recipeMcpOAuthCount(data *toml.Table) int {
+	return d.countRecipePresets(data, func(p *schema.McpPreset) bool {
+		return sync.CodexOmitsMCPOAuth(p.Config["oauth"])
+	})
+}
+
+func (d *Doctor) countRecipePresets(data *toml.Table, match func(*schema.McpPreset) bool) int {
 	if data == nil {
 		return 0
 	}
@@ -100,7 +138,7 @@ func (d *Doctor) recipeMcpCount(data *toml.Table) int {
 		}
 		if recipe, err := readCatalogRecipe(d.Home, id); err == nil {
 			for _, preset := range recipe.McpPresetsFor(recipeConfigValues(entry)) {
-				if d.presetRenders(recipe, preset) {
+				if d.presetRenders(recipe, preset) && match(preset) {
 					count++
 				}
 			}

@@ -1291,15 +1291,27 @@ var mcpOAuthNeutralKeys = []string{"client_id", "client_secret", "scope", "redir
 func mcpOAuthClient(cfg *mcpObj) (*mcpObj, bool) {
 	raw, _ := cfg.get("oauth")
 	neutral, ok := raw.(*mcpObj)
-	if !ok {
+	if !ok || !mcpOAuthNamesClient(func(k string) any { return neutral.vals[k] }) {
 		return nil, false
 	}
+	return neutral, true
+}
+
+func mcpOAuthNamesClient(get func(string) any) bool {
 	for _, k := range mcpOAuthNeutralKeys {
-		if s, _ := neutral.vals[k].(string); s != "" {
-			return neutral, true
+		if s, _ := get(k).(string); s != "" {
+			return true
 		}
 	}
-	return nil, false
+	return false
+}
+
+// CodexOmitsMCPOAuth reports whether sync leaves a server with this raw oauth
+// value (*toml.Table or plain map) out of Codex: mcpOAuthClient's rule, shared
+// so doctor counts only the servers Codex receives.
+func CodexOmitsMCPOAuth(oauth any) bool {
+	m, ok := toml.PlainValue(oauth).(map[string]any)
+	return ok && mcpOAuthNamesClient(func(k string) any { return m[k] })
 }
 
 // mcpOAuthSecretLiteral reports a client_secret that is not a `$VAR` reference:

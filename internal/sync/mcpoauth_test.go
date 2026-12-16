@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -239,6 +240,14 @@ func TestMCPOAuthClientRecognizesNeutralKeys(t *testing.T) {
 		}
 		if _, got := mcpOAuthClient(parsed.(*mcpObj)); got != want {
 			t.Errorf("%s: got %v want %v", doc, got, want)
+		}
+		// doctor's Codex count must apply the same rule to the raw oauth value.
+		var plain map[string]any
+		if err := json.Unmarshal([]byte(doc), &plain); err != nil {
+			t.Fatal(err)
+		}
+		if got := CodexOmitsMCPOAuth(plain["oauth"]); got != want {
+			t.Errorf("CodexOmitsMCPOAuth %s: got %v want %v", doc, got, want)
 		}
 	}
 }
