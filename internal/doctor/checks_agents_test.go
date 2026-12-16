@@ -542,15 +542,19 @@ func TestCheckEnabledAgentsResolvedProviderMcpCounts(t *testing.T) {
 	}
 }
 
-func TestCheckEnabledAgentsJinnaRemoteModeCountsWithoutLocalBinary(t *testing.T) {
+// The native OpenProject recipe renders one HTTP preset with no CLI dependency:
+// it counts as an MCP server and never warns about a jinna binary.
+const openProjectMcpPreset = "\n[[provides.mcp]]\nid = \"jinna\"\ntype = \"http\"\nurl = \"${OPENPROJECT_BASE_URL}/mcp\"\n"
+
+func TestCheckEnabledAgentsOpenProjectNativeMcpCounts(t *testing.T) {
 	f := newDepFixture(t)
-	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n[recipes.jinna-mcp-recipe.config]\nmode = \"remote\"\n")
-	writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", "\n"+providerDep()+jinnaMcpPreset))
+	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n")
+	writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", openProjectMcpPreset))
 	d := New(f.root, f.home)
 	d.checkEnabledAgents()
 	for _, c := range d.Checks {
 		if c.Name == "mcp" {
-			t.Errorf("unexpected mcp check in remote mode: %+v", c)
+			t.Errorf("unexpected mcp check for the native HTTP preset: %+v", c)
 		}
 	}
 	if last := d.Checks[len(d.Checks)-1]; last.Name != "mcp-claude" {
@@ -558,13 +562,31 @@ func TestCheckEnabledAgentsJinnaRemoteModeCountsWithoutLocalBinary(t *testing.T)
 	}
 }
 
-func TestCheckRecipeCLIDepsSkipsJinnaInRemoteMode(t *testing.T) {
+func TestCheckRecipeCLIDepsNativeOpenProjectHasNoCLIDep(t *testing.T) {
 	f := newDepFixture(t)
-	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n[recipes.jinna-mcp-recipe.config]\nmode = \"remote\"\n")
-	writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", "\n"+providerDep()+jinnaMcpPreset))
+	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n")
+	writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", openProjectMcpPreset))
 	d := New(f.root, f.home)
 	d.checkRecipeCLIDeps()
 	if len(d.Checks) != 0 {
-		t.Fatalf("remote mode must not warn about missing jinna CLI binary, got checks = %+v", d.Checks)
+		t.Fatalf("the native recipe must not check a jinna CLI binary, got checks = %+v", d.Checks)
+	}
+}
+
+// A stale mode key in a pre-native manifest is ignored: the one HTTP preset
+// still counts as the recipe's MCP server.
+func TestCheckEnabledAgentsStaleModeKeyStillCountsNativeMcp(t *testing.T) {
+	f := newDepFixture(t)
+	writeManifest(t, f.root, "[agents]\nenabled = [\"claude\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n[recipes.jinna-mcp-recipe.config]\nmode = \"remote\"\n")
+	writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", openProjectMcpPreset))
+	d := New(f.root, f.home)
+	d.checkEnabledAgents()
+	for _, c := range d.Checks {
+		if c.Name == "mcp" {
+			t.Errorf("stale mode must not drop the native preset: %+v", c)
+		}
+	}
+	if last := d.Checks[len(d.Checks)-1]; last.Name != "mcp-claude" {
+		t.Errorf("last = %+v, want mcp-claude", last)
 	}
 }

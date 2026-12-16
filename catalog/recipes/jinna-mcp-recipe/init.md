@@ -1,28 +1,24 @@
-# OpenProject provider setup
+# OpenProject MCP setup
 
-This recipe configures the local Go provider for OpenProject.
+This recipe connects AI Specs to OpenProject's native streamable MCP endpoint over HTTP, with OAuth. No local CLI is installed.
 
-## Components
+## What gets configured
 
-- **Provider binary:** `jinna`, the executable from `parada1104/jinna-provider`.
-- **OpenProject:** the remote Self-Hosted service addressed by `OPENPROJECT_BASE_URL`.
-- **Python client:** historical reference material only; it is not required.
-- **Local MCP:** `jinna mcp`, a stdio server that calls OpenProject APIv3.
+- **OpenProject:** the Self-Hosted instance addressed by `OPENPROJECT_BASE_URL`; the MCP endpoint is `${OPENPROJECT_BASE_URL}/mcp`.
+- **MCP server:** `jinna`, one HTTP entry per runtime with its OAuth settings (no command, no token).
 
-## Setup flow
+## Steps
 
 1. Run `ai-specs recipe add jinna-mcp-recipe <project>` if the recipe is not enabled.
-2. Run `ai-specs configure-recipes <project>` in an interactive terminal.
-3. The dependency gate checks `jinna` and `jinna version`.
-4. If no compatible provider is available, the gate shows an explicit GitHub Release installation plan. Accepting it downloads the supported platform archive, verifies `SHA256SUMS`, and installs it into the managed user cache. Declining leaves the recipe incomplete and prints the manual release URL.
-5. Configure the OpenProject environment values through the existing environment flow:
+2. Ask the person to confirm that OpenProject has its MCP server enabled (Administration > AI > MCP; OpenProject 17.2+ Enterprise add-on or 18.0+ Community).
+3. Ask the person to create a confidential OAuth application in their OpenProject (Administration > Authentication > OAuth applications) with scope `mcp` and redirect URI `http://localhost:8787/callback`.
+4. Configure the three environment values in `ai-specs.env` through the existing environment flow:
    - `OPENPROJECT_BASE_URL`
-   - `OPENPROJECT_API_TOKEN`
-   - optional `OPENPROJECT_AUTH` (`basic` or `bearer`)
-6. Run `ai-specs sync <project>` to materialize the runtime MCP configuration.
+   - `OPENPROJECT_OAUTH_CLIENT_ID`
+   - `OPENPROJECT_OAUTH_CLIENT_SECRET`
+5. Run `ai-specs sync`, then `ai-specs doctor`.
+6. For Claude Code, register the secret once: `claude mcp add --transport http --scope local --client-id "$OPENPROJECT_OAUTH_CLIENT_ID" --client-secret --callback-port 8787 jinna "$OPENPROJECT_BASE_URL/mcp"`. The first use opens the browser login.
 
-`ai-specs recipe init` is read-only. It prints this guidance and never downloads or installs the provider. `ai-specs doctor` also remains non-mutating.
+## Notes
 
-## MCP boundary
-
-The recipe configures local `jinna mcp`. It does not enable or automatically select OpenProject's official remote `/mcp` endpoint, and it never retries a failed write through another MCP transport.
+The recipe configures only the native `jinna` HTTP server. It never proxies, automatically switches, or replays failed writes. Sync and doctor do not contact OpenProject.

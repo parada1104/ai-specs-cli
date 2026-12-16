@@ -29,9 +29,9 @@ exit 3
 )
 
 var entrypointParityEnv = map[string]string{
-	"OPENPROJECT_BASE_URL":  "https://openproject.example.com",
-	"OPENPROJECT_API_TOKEN": "dummy-token",
-	"OPENPROJECT_AUTH":      "basic",
+	"OPENPROJECT_BASE_URL":            "https://openproject.example.com",
+	"OPENPROJECT_OAUTH_CLIENT_ID":     "dummy-client-id",
+	"OPENPROJECT_OAUTH_CLIENT_SECRET": "dummy-client-secret",
 }
 
 // recipe-list prints `[status]  id  version  name`.
@@ -272,7 +272,9 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 			t.Errorf("resolved skill is not a file: %s (err=%v)", skill, err)
 		}
 
-		// configure grounding agrees with the materialized MCP environment surface.
+		// configure grounding agrees with the declared environment the user must set.
+		// The native HTTP entry writes no env block; its declarations reach
+		// ai-specs.env.example only.
 		inspect := run.inspect(t, "inspect_after_sync")
 		var mcp struct {
 			MCPServers map[string]struct {
@@ -286,20 +288,16 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 		if !ok {
 			t.Fatal(".mcp.json has no jinna server")
 		}
-		var mcpEnv, want []string
-		for key := range jinna.Env {
-			mcpEnv = append(mcpEnv, key)
+		if len(jinna.Env) != 0 {
+			t.Errorf("the HTTP entry must not write an env block, got %v", jinna.Env)
 		}
+		var want []string
 		for key := range entrypointParityEnv {
 			want = append(want, key)
 		}
-		slices.Sort(mcpEnv)
 		slices.Sort(want)
-		if !slices.Equal(mcpEnv, inspect.Grounding.MCP.EnvVars) {
-			t.Errorf(".mcp.json env %v != grounding env_vars %v", mcpEnv, inspect.Grounding.MCP.EnvVars)
-		}
-		if !slices.Equal(mcpEnv, want) {
-			t.Errorf(".mcp.json env %v != %v", mcpEnv, want)
+		if !slices.Equal(inspect.Grounding.MCP.EnvVars, want) {
+			t.Errorf("grounding env_vars %v != declared %v", inspect.Grounding.MCP.EnvVars, want)
 		}
 
 		// inspect is read-only: manifest state is identical before and after sync.
@@ -325,14 +323,9 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 		if data, err := os.ReadFile(run.log); err == nil {
 			logged = string(data)
 		}
-		invocations := strings.Fields(logged)
-		if len(invocations) == 0 {
-			t.Fatal("the fake jinna version check never ran")
-		}
-		for _, inv := range invocations {
-			if inv != "version" {
-				t.Errorf("unexpected jinna invocation %q in %v", inv, invocations)
-			}
+		// The native recipe installs and runs no jinna CLI at all.
+		if invocations := strings.Fields(logged); len(invocations) != 0 {
+			t.Errorf("the native recipe must never run the jinna CLI, got %v", invocations)
 		}
 	})
 

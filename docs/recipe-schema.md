@@ -98,6 +98,27 @@ or `recipe add`, and still listed in `ai-specs.env.example` as
 a variable required by any enabled preset stays required. `env_optional` must be
 a list of non-empty strings.
 
+An HTTP preset (`type = "http"`, with a `url`) may declare `oauth`, a neutral
+table for a pre-registered OAuth client: `client_id`, `client_secret`, `scope` and
+`redirect_uri`, each a `$VAR` reference to an environment variable. The recipe never
+holds the secret value. `ai-specs sync` renders the block in each runtime's own keys
+and reference syntax:
+
+- claude (`.mcp.json`): `oauth.clientId` and `oauth.callbackPort`. Claude Code reads the
+  client secret only from `claude mcp add --client-secret`, so the secret is not written.
+- cursor (`.cursor/mcp.json`): `auth` with `CLIENT_ID` and `CLIENT_SECRET` as `${env:VAR}`,
+  and `scopes` split from `scope`.
+- opencode (`opencode.json`): `oauth` with `clientId`, `clientSecret`, `scope`,
+  `callbackPort` and `redirectUri`, the references as `{env:VAR}`.
+- pi (`.pi/mcp.json`): `auth = "oauth"` and `oauth` with `clientId`, `clientSecret`,
+  `scope` and `redirectUri`, the references as `${VAR}`.
+- omp (`.omp/mcp.json`): `oauth` with `clientId`, `clientSecret`, `scope`, `redirectUri`,
+  `callbackPort` and `callbackPath`, the references as `${VAR}`.
+
+`callbackPort` and `callbackPath` come from `redirect_uri`. Codex gets no OAuth block.
+An HTTP entry is written without `env`: its `env` table only declares the variables
+listed in `ai-specs.env.example`.
+
 ### `templates`
 
 Array of tables:

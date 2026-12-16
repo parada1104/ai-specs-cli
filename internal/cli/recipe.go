@@ -482,7 +482,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		if tree {
 			runRecipeAddTree(tomlPath, target, recipeID, loaded, seams, stdin, stdout, stderr)
 			configureNow = false
-		} else if hasConfig && (recipeID == "jinna-mcp-recipe" || recipeDepsDependOnConfig(loaded)) {
+		} else if hasConfig && recipeDepsDependOnConfig(loaded) {
 			// A recipe whose CLI deps follow its config takes the wizard-first arm,
 			// so the gate probes the answered value, not the default.
 			prompts, closeKeys, rc = seams.openWizard(stdin, stdout)
@@ -500,7 +500,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 					fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
 				case wok:
 					writeConfig := true
-					if len(loaded.CliDeps) > 0 && !jinnaRemoteOnlyMode(recipeID, values, existing) {
+					if len(loaded.CliDeps) > 0 {
 						outcome := seams.depGate(loaded, mergeRecipeConfig(existing, values))
 						switch {
 						case outcome.Err != nil:
@@ -3002,11 +3002,9 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 			fmt.Fprintf(stderr, "skip %s: %v\n", rid, rerr)
 			continue
 		}
-		// For jinna-mcp-recipe, prompt for mode first so remote-only setups
-		// do not get blocked by a missing local `jinna` binary before reaching
-		// the mode prompt. A recipe whose CLI deps follow its config (vcs-flow)
-		// is configured first too, so the gate probes the answered provider.
-		if (rid == "jinna-mcp-recipe" || recipeDepsDependOnConfig(loaded)) && loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0 {
+		// A recipe whose CLI deps follow its config (vcs-flow) is configured
+		// first, so the gate probes the answered provider.
+		if recipeDepsDependOnConfig(loaded) && loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0 {
 			prompts, closeKeys, rc := seams.openWizard(stdin, stdout)
 			if rc != 0 || prompts == nil || closeKeys == nil {
 				continue
@@ -3020,7 +3018,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 			if !wok {
 				continue
 			}
-			if len(loaded.CliDeps) > 0 && !jinnaRemoteOnlyMode(rid, values, existingByID[rid]) {
+			if len(loaded.CliDeps) > 0 {
 				outcome := seams.depGate(loaded, mergeRecipeConfig(existingByID[rid], values))
 				switch {
 				case outcome.Err != nil:
@@ -3101,22 +3099,6 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		fmt.Fprintf(stdout, "Harness env offer skipped: %v\n", serr)
 	}
 	return 0
-}
-
-// jinnaRemoteOnlyMode reports whether the selected or existing config for
-// jinna-mcp-recipe chooses mode = "remote", which uses the official /mcp HTTP
-// endpoint only and does not require the local `jinna` binary.
-func jinnaRemoteOnlyMode(recipeID string, values, existing map[string]any) bool {
-	if recipeID != "jinna-mcp-recipe" {
-		return false
-	}
-	if v, ok := values["mode"].(string); ok && strings.TrimSpace(v) != "" {
-		return strings.TrimSpace(v) == "remote"
-	}
-	if v, ok := existing["mode"].(string); ok && strings.TrimSpace(v) != "" {
-		return strings.TrimSpace(v) == "remote"
-	}
-	return false
 }
 
 // configureRecipesEnabledIDs is config_wizard._enabled_recipe_ids over the

@@ -1,35 +1,17 @@
 [recipe]
 id = "jinna-mcp-recipe"
 name = "OpenProject Provider MCP"
-description = "Install and configure the local Go provider for OpenProject"
-version = "1.0.0"
+description = "Connect to OpenProject's native streamable MCP endpoint over HTTP with OAuth"
+version = "2.0.0"
 author = "ai-specs"
 license = "MIT"
 tags = ["mcp", "openproject", "provider"]
 
-[[deps.cli]]
-binary = "jinna"
-purpose = "Run the local OpenProject provider MCP server"
-required = true
-install_url = "https://github.com/parada1104/jinna-provider/releases"
-version_check = "jinna version"
-min_version = "0.1.0"
-installer = "github-release"
-repository = "parada1104/jinna-provider"
-release_policy = "latest-stable"
-
 [init]
 prompt = "init.md"
-description = "Install the OpenProject provider and configure its local MCP server"
+description = "Configure OpenProject's native MCP endpoint and its OAuth client credentials"
 needs_manifest = true
 needs_mcp = ["jinna"]
-
-[config.mode]
-required = false
-type = "string"
-default = "local"
-enum = ["local", "remote", "both"]
-help_text = "MCP transport mode: local (local jinna mcp stdio server, default), remote (official OpenProject /mcp HTTP endpoint as jinna-remote), or both (register both jinna and jinna-remote explicitly with no fallback)."
 
 [provides]
 skills = [{ id = "jinna-mcp-recipe", source = "bundled" }]
@@ -37,33 +19,28 @@ skills = [{ id = "jinna-mcp-recipe", source = "bundled" }]
 [provides.brief]
 
 [[provides.brief.workflow_rules]]
-key = "jinna-provider-installation"
-text = "For local `jinna mcp` (`mode = \"local\"` or `\"both\"`), use the local OpenProject provider binary `jinna` (installing via the verified GitHub Release flow if unavailable); `mode = \"remote\"` uses only the official OpenProject `/mcp` HTTP endpoint (`jinna-remote`) and does not require the local binary."
+key = "openproject-native-mcp"
+text = "OpenProject serves its own streamable HTTP MCP endpoint at `${OPENPROJECT_BASE_URL}/mcp` (OpenProject 17.2+ Enterprise add-on, Community from 18.0; an administrator enables it under Administration > AI > MCP). No local executable is required."
 
 [[provides.brief.workflow_rules]]
-key = "openproject-remote-service"
-text = "OpenProject is a remote Self-Hosted service configured through OPENPROJECT_BASE_URL and OPENPROJECT_API_TOKEN; it is not a local executable dependency."
+key = "openproject-oauth-client"
+text = "Each person authenticates with an OAuth application they create in their OpenProject (Administration > Authentication > OAuth applications, confidential, scope `mcp`, redirect URI `http://localhost:8787/callback`). Its client ID and secret are the only credentials, set in ai-specs.env as OPENPROJECT_OAUTH_CLIENT_ID and OPENPROJECT_OAUTH_CLIENT_SECRET; OPENPROJECT_BASE_URL names the instance."
 
 [[provides.brief.workflow_rules]]
-key = "jinna-mcp-no-fallback"
-text = "Use local `jinna mcp` (`jinna`) or the official OpenProject remote `/mcp` endpoint (`jinna-remote`) explicitly per configured `mode`. Do not proxy, switch, or replay writes between them automatically."
+key = "jinna-mcp-no-replay"
+text = "Do not proxy, switch, or replay failed OpenProject writes; a write goes once through the OpenProject MCP endpoint and a failure is reported."
 
 [[provides.brief.mcp_descriptions]]
 key = "jinna"
-text = "Local OpenProject provider MCP server (`mode = \"local\"` or `\"both\"`) using the direct APIv3 client."
-
-[[provides.brief.mcp_descriptions]]
-key = "jinna-remote"
-text = "Official OpenProject remote `/mcp` HTTP endpoint (`mode = \"remote\"` or `\"both\"`)."
+text = "OpenProject's native streamable HTTP MCP endpoint (`${OPENPROJECT_BASE_URL}/mcp`), authenticated with OAuth."
 
 [[provides.mcp]]
 id = "jinna"
-command = "{dep:jinna}"
-args = ["mcp"]
+type = "http"
+url = "${OPENPROJECT_BASE_URL}/mcp"
 timeout = 30000
-env = { OPENPROJECT_BASE_URL = "$OPENPROJECT_BASE_URL", OPENPROJECT_API_TOKEN = "$OPENPROJECT_API_TOKEN", OPENPROJECT_AUTH = "$OPENPROJECT_AUTH" }
-env_allowed = { OPENPROJECT_AUTH = ["basic", "bearer"] }
-env_optional = ["OPENPROJECT_AUTH"]
+env = { OPENPROJECT_BASE_URL = "$OPENPROJECT_BASE_URL", OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID", OPENPROJECT_OAUTH_CLIENT_SECRET = "$OPENPROJECT_OAUTH_CLIENT_SECRET" }
+oauth = { client_id = "$OPENPROJECT_OAUTH_CLIENT_ID", client_secret = "$OPENPROJECT_OAUTH_CLIENT_SECRET", scope = "mcp", redirect_uri = "http://localhost:8787/callback" }
 
 [[provides.docs]]
 source = "README.md"
