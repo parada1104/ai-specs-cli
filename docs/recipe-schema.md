@@ -524,9 +524,10 @@ value must be a string.
   `when_config = { provider = "trello" }`.
 
 A field whose `required_when` or `when_config` does not hold for the effective config
-belongs to another branch: the `recipe add` tree does not ask it, and the
-`validate-config` hook skips its value (a stale `board_id = ""` under `provider = "linear"`
-is not matched against trello's pattern).
+belongs to another branch: the `recipe add` tree does not ask it, neither the
+`validate-config` hook nor the merge-config check requires it (even with
+`required = true`), and the hook skips its value (a stale `board_id = ""` under
+`provider = "linear"` is not matched against trello's pattern).
 - **`[[provides.mcp]] when_config = { <key> = "<value>" }`.** The preset is in force
   only when the condition holds. A preset that is not in force is not rendered, is not
   counted by `ai-specs doctor`, and its env vars are neither scaffolded nor required.

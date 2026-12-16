@@ -485,6 +485,9 @@ func TestNativeMergeConfigPlanMatrix(t *testing.T) {
 		"[config.reconcile]\nscope_field = \"board_id\"\nmax_age_seconds = 900\n"
 	const shape = "[config.shape]\nrequired = false\ntype = \"string\"\nenum = [\"ok\"]\n"
 	const ratio = "[config.ratio]\nrequired = false\ntype = \"float\"\nenum = [\"0.5\"]\n"
+	const requiredWhenConfig = "" +
+		"[config.provider]\nrequired = false\ntype = \"string\"\nenum = [\"linear\", \"trello\"]\n\n" +
+		"[config.board]\nrequired = true\ntype = \"string\"\nwhen_config = { provider = \"trello\" }\n"
 
 	cases := []struct {
 		name         string
@@ -514,6 +517,20 @@ func TestNativeMergeConfigPlanMatrix(t *testing.T) {
 			manifest:     mergeConfigPlanManifest("gate_mode = \"rust\"\n"),
 			wantWarnings: []string{},
 			wantError:    "recipe 'Alpha': missing required config field 'board_id'",
+		},
+		{
+			name:         "a required field whose when_config does not hold is not required",
+			recipe:       mergeConfigPlanRecipe(requiredWhenConfig),
+			manifest:     mergeConfigPlanManifest("provider = \"linear\"\n"),
+			wantConfig:   `{"provider": "linear"}`,
+			wantWarnings: []string{},
+		},
+		{
+			name:         "a required field whose when_config holds stays required",
+			recipe:       mergeConfigPlanRecipe(requiredWhenConfig),
+			manifest:     mergeConfigPlanManifest("provider = \"trello\"\n"),
+			wantWarnings: []string{},
+			wantError:    "recipe 'Alpha': missing required config field 'board'",
 		},
 		{
 			name:         "gate_impl rejection keeps its special message",

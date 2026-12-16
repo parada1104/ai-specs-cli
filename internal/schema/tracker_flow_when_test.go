@@ -173,3 +173,20 @@ func TestFieldRequiredForFollowsRequiredWhen(t *testing.T) {
 		})
 	}
 }
+
+// A `required = true` field whose when_config does not hold belongs to another
+// branch, so it is not required there (merge-config and validate-config agree).
+func TestFieldRequiredForFollowsWhenConfig(t *testing.T) {
+	recipe, err := validateRecipeSrc(t, "[config.provider]\nrequired = false\ntype = \"string\"\n"+
+		"enum = [\"linear\", \"trello\"]\n\n"+
+		"[config.board]\nrequired = true\ntype = \"string\"\nwhen_config = { provider = \"trello\" }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !recipe.FieldRequiredFor("board", map[string]any{"provider": "trello"}) {
+		t.Errorf("FieldRequiredFor(board, provider=trello) = false, want true")
+	}
+	if recipe.FieldRequiredFor("board", map[string]any{"provider": "linear"}) {
+		t.Errorf("FieldRequiredFor(board, provider=linear) = true, want false")
+	}
+}

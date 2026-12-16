@@ -1203,14 +1203,13 @@ func (r *Recipe) McpPresetsFor(values map[string]any) []*McpPreset {
 
 // FieldRequiredFor reports whether a config field is required over the given
 // effective config: its `required` flag, or its non-empty required_when holding.
+// A field of another branch (FieldAppliesFor false) is never required, so
+// merge-config, the validate-config hook and the wizard share one rule.
 func (r *Recipe) FieldRequiredFor(key string, values map[string]any) bool {
-	if r.ConfigSchema == nil {
+	if !r.FieldAppliesFor(key, values) {
 		return false
 	}
-	field, ok := r.ConfigSchema.Fields[key]
-	if !ok {
-		return false
-	}
+	field := r.ConfigSchema.Fields[key]
 	return field.Required || (len(field.RequiredWhen) > 0 && r.WhenConfigHolds(field.RequiredWhen, values))
 }
 
