@@ -508,9 +508,9 @@ Init is idempotent: rerunning it detects existing `[recipes.<id>]`, existing con
 
 ---
 
-## Conditional config: `required_when` and `[[provides.mcp]] when_config`
+## Conditional config: `required_when`, `when_config` and `[[provides.mcp]] when_config`
 
-Two keys make a declaration depend on the effective config (the declared defaults
+Three keys make a declaration depend on the effective config (the declared defaults
 plus the manifest's `[recipes.<id>.config]` overrides). Both are validated like
 `[[deps.cli]].when_config`: every key must be a declared `[config]` field, and every
 value must be a string.
@@ -519,6 +519,15 @@ value must be a string.
   when every pair matches the effective config. A required-when field is reported
   missing exactly like `required = true`, by `ai-specs sync`'s `validate-config` hook
   and by the merge-config check. Example: `team_key` is required when `provider = "linear"`.
+- **`[config.<field>].when_config = { <key> = "<value>" }`.** The field belongs to that
+  branch without being required there. Example: trello's `done_list` declares
+  `when_config = { provider = "trello" }`.
+
+A field whose `required_when` or `when_config` does not hold for the effective config
+belongs to another branch: the `recipe add` tree does not ask it, neither the
+`validate-config` hook nor the merge-config check requires it (even with
+`required = true`), and the hook skips its value (a stale `board_id = ""` under
+`provider = "linear"` is not matched against trello's pattern).
 - **`[[provides.mcp]] when_config = { <key> = "<value>" }`.** The preset is in force
   only when the condition holds. A preset that is not in force is not rendered, is not
   counted by `ai-specs doctor`, and its env vars are neither scaffolded nor required.
