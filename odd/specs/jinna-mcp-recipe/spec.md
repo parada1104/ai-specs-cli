@@ -196,6 +196,13 @@ reference MUST NOT be written to any runtime config, and the warning MUST NOT ec
 - **Then** the file MUST NOT carry a `jinna` entry
 - **And** `sync` MUST warn that the server was not written because Codex does not expand environment references in url.
 
+#### Scenario: Doctor does not require a Codex config with only OAuth servers
+
+- **Given** Codex enabled and the `jinna` preset as the only MCP server, so `sync` writes no `.codex/config.toml`
+- **When** `ai-specs doctor` runs
+- **Then** it MUST NOT report `ERROR mcp-codex .codex/config.toml missing` and MUST exit 0 for that check
+- **And** with another MCP server without `oauth`, a missing `.codex/config.toml` MUST still be an error.
+
 #### Scenario: Unrecognized or literal OAuth values are not written
 
 - **Given** an `oauth` table holding only runtime-specific keys such as `clientId`, or a literal `client_secret`
@@ -204,5 +211,6 @@ reference MUST NOT be written to any runtime config, and the warning MUST NOT ec
 - **And** `sync` MUST warn without echoing the secret.
 
 Pinned: `TestMCPRenderOAuthPerRuntime`, `TestMCPRenderOAuthCodexOmitsEntry`,
-`TestMCPRenderOAuthWithoutNeutralKeysDiscarded`, `TestMCPRenderOAuthLiteralSecretNotWritten` and
-`TestMCPOAuthClientRecognizesNeutralKeys` (`internal/sync/mcpoauth_test.go`).
+`TestMCPRenderOAuthWithoutNeutralKeysDiscarded`, `TestMCPRenderOAuthLiteralSecretNotWritten`,
+`TestMCPOAuthClientRecognizesNeutralKeys` (`internal/sync/mcpoauth_test.go`) and
+`TestCheckEnabledAgentsCodexSkipsOAuthOnlyMcp` (`internal/doctor/checks_agents_test.go`).
