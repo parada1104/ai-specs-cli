@@ -44,7 +44,9 @@ MCP namespace.
 
 The recipe README, init prompt, and bundled skill MUST document the OpenProject version and edition
 that ship the MCP server, how an administrator enables it, how a user creates the OAuth application,
-the redirect URI, the environment setup, the Claude Code client-secret step, and troubleshooting.
+the redirect URI, the environment setup, the Claude Code registration step (`claude mcp add-json` with
+the client secret, and `claude mcp logout jinna` for a login made with a wrong client ID), the manual
+Pi entry, and troubleshooting.
 
 #### Scenario: Existing runtime settings survive materialization
 
@@ -170,38 +172,51 @@ pre-registered OAuth client keys and environment-reference syntax:
 
 | Runtime | Rendered keys |
 |---|---|
-| claude (`.mcp.json`) | `oauth.clientId` (`${VAR}`), `oauth.callbackPort`; Claude Code reads the secret only from `claude mcp add --client-secret` |
 | cursor (`.cursor/mcp.json`) | `auth.CLIENT_ID`, `auth.CLIENT_SECRET` (`${env:VAR}`), `auth.scopes`; url references as `${env:VAR}` |
 | opencode (`opencode.json`) | `oauth.clientId`, `oauth.clientSecret` (`{env:VAR}`), `oauth.scope`, `oauth.callbackPort`, `oauth.redirectUri`; url references as `{env:VAR}` |
-| pi (`.pi/mcp.json`) | `auth = "oauth"`, `oauth.clientId`, `oauth.clientSecret` (`${VAR}`), `oauth.scope`, `oauth.redirectUri` |
 | omp (`.omp/mcp.json`) | `oauth.clientId`, `oauth.clientSecret` (`${VAR}`), `oauth.scope`, `oauth.redirectUri`, `oauth.callbackPort`, `oauth.callbackPath` |
-| codex (`.codex/config.toml`) | no entry: Codex does not expand environment references in `url`, so the server is omitted with a warning |
+| claude (`.mcp.json`) | no entry: Claude Code does not expand environment references in `oauth`; the server is omitted with a warning |
+| pi (`.pi/mcp.json`) | no entry: Pi does not expand environment references in `url` or `oauth`; the server is omitted with a warning |
+| codex (`.codex/config.toml`) | no entry: Codex does not expand environment references in `url`; the server is omitted with a warning |
+
+For claude, pi and codex, `sync` MUST omit the server from that target and print one warning per server
+and target, with these texts (`<path>` is the target file):
+
+- codex: `server "jinna" uses OAuth; not written to <path>: Codex does not expand environment references in url`
+- claude: `server "jinna" uses OAuth; not written to <path>: Claude Code does not expand environment references in oauth; register it with `claude mcp add-json``
+- pi: `server "jinna" uses OAuth; not written to <path>: Pi does not expand environment references in url or oauth; add it by hand`
+
+Cursor, OpenCode and Oh My Pi still render the entry.
+
+`ai-specs doctor` MUST NOT require `.mcp.json`, `.pi/mcp.json` or `.codex/config.toml` when the only MCP
+servers that `sync` would write to that file are OAuth servers. It MUST count MCP servers once per id, using
+the merged `oauth`, so that a partial `[mcp.jinna]` without `oauth` plus the recipe preset is one OAuth server.
 
 An HTTP entry without `oauth` MUST render exactly as before. An `oauth` table naming none of the four
 neutral keys MUST be discarded, as before this support, and `sync` MUST warn; it MUST NOT write an empty
 block, and the managed gateway MUST NOT treat it as OAuth. A `client_secret` that is not an environment
 reference MUST NOT be written to any runtime config, and the warning MUST NOT echo it.
 
-#### Scenario: One preset, five runtime shapes
+#### Scenario: One preset, three runtime shapes
 
 - **Given** the `jinna` preset above
-- **When** `sync` renders claude, cursor, opencode, pi and omp
+- **When** `sync` renders cursor, opencode and omp
 - **Then** each config MUST carry its runtime's keys from the table with references, never values
-- **And** every runtime MUST use the redirect URI `http://localhost:8787/callback`.
+- **And** every rendering runtime MUST use the redirect URI `http://localhost:8787/callback`.
 
-#### Scenario: Codex omits the OAuth server
+#### Scenario: OAuth server is omitted from Codex, Claude Code and Pi
 
-- **Given** the `jinna` preset above and Codex enabled
-- **When** `sync` renders `.codex/config.toml`
-- **Then** the file MUST NOT carry a `jinna` entry
-- **And** `sync` MUST warn that the server was not written because Codex does not expand environment references in url.
+- **Given** the `jinna` preset above and Codex, Claude Code and Pi enabled
+- **When** `sync` renders `.codex/config.toml`, `.mcp.json` and `.pi/mcp.json`
+- **Then** none of those files MUST carry a `jinna` entry
+- **And** `sync` MUST warn once for each target with the warning text given above.
 
-#### Scenario: Doctor does not require a Codex config with only OAuth servers
+#### Scenario: Doctor does not require a config file with only OAuth servers
 
-- **Given** Codex enabled and the `jinna` preset as the only MCP server, so `sync` writes no `.codex/config.toml`
+- **Given** Codex, Claude Code or Pi enabled and the `jinna` preset as the only MCP server for that runtime, so `sync` writes no `.codex/config.toml`, `.mcp.json` or `.pi/mcp.json`
 - **When** `ai-specs doctor` runs
-- **Then** it MUST NOT report `ERROR mcp-codex .codex/config.toml missing` and MUST exit 0 for that check
-- **And** with another MCP server without `oauth`, a missing `.codex/config.toml` MUST still be an error.
+- **Then** it MUST NOT report `ERROR mcp-codex`, `ERROR mcp-claude` or `ERROR mcp-pi` for the missing file and MUST exit 0 for those checks
+- **And** with another MCP server without `oauth` for that runtime, a missing file MUST still be an error.
 
 #### Scenario: Unrecognized or literal OAuth values are not written
 
@@ -210,7 +225,9 @@ reference MUST NOT be written to any runtime config, and the warning MUST NOT ec
 - **Then** no empty `oauth` or `auth` block and no literal secret MUST be written
 - **And** `sync` MUST warn without echoing the secret.
 
-Pinned: `TestMCPRenderOAuthPerRuntime`, `TestMCPRenderOAuthCodexOmitsEntry`,
+Pinned: `TestMCPRenderOAuthPerRuntime`, `TestMCPRenderOAuthOmittedRuntimes`,
 `TestMCPRenderOAuthWithoutNeutralKeysDiscarded`, `TestMCPRenderOAuthLiteralSecretNotWritten`,
-`TestMCPOAuthClientRecognizesNeutralKeys` (`internal/sync/mcpoauth_test.go`) and
-`TestCheckEnabledAgentsCodexSkipsOAuthOnlyMcp` (`internal/doctor/checks_agents_test.go`).
+`TestMCPOAuthClientRecognizesNeutralKeys` (`internal/sync/mcpoauth_test.go`),
+`TestCheckEnabledAgentsOmittedRuntimesSkipOAuthOnlyMcp` (`internal/doctor/checks_agents_test.go`), and
+`TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime`, `TestJinnaOpenProjectMcpNeedsNoJinnaCLI`
+(`internal/blackbox/jinna_openproject_mcp_test.go`).

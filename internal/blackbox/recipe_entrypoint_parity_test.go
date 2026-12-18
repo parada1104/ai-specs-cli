@@ -281,12 +281,14 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 				Env map[string]string `json:"env"`
 			} `json:"mcpServers"`
 		}
-		if err := json.Unmarshal([]byte(ReadFile(t, filepath.Join(run.consumer, ".mcp.json"))), &mcp); err != nil {
-			t.Fatalf("invalid .mcp.json: %v", err)
+		// Claude Code gets no OAuth entry (registered with `claude mcp add-json`).
+		jinnaOPWantNoEntry(t, filepath.Join(run.consumer, ".mcp.json"))
+		if err := json.Unmarshal([]byte(ReadFile(t, filepath.Join(run.consumer, ".cursor", "mcp.json"))), &mcp); err != nil {
+			t.Fatalf("invalid .cursor/mcp.json: %v", err)
 		}
 		jinna, ok := mcp.MCPServers["jinna"]
 		if !ok {
-			t.Fatal(".mcp.json has no jinna server")
+			t.Fatal(".cursor/mcp.json has no jinna server")
 		}
 		if len(jinna.Env) != 0 {
 			t.Errorf("the HTTP entry must not write an env block, got %v", jinna.Env)

@@ -1127,11 +1127,10 @@ func mcpTranslateOpencode(servers *mcpObj) *mcpObj {
 }
 
 func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
-	if agent == "codex" {
-		// Codex does not expand environment references in url, so an OAuth
-		// entry (its url names the instance through one) could not connect.
-		// shortcut: Codex's own oauth client keys are not rendered, add them
-		// once url references can be resolved at sync time.
+	if OmitsMCPOAuth(agent) {
+		// shortcut: the entry needs a literal url and client id these runtimes
+		// cannot read from the environment, so the user adds it by hand
+		// (recipe README); render it once sync can resolve the references.
 		kept := newMCPObj()
 		for _, name := range servers.keys {
 			if cfg, ok := servers.vals[name].(*mcpObj); ok {
@@ -1163,8 +1162,9 @@ func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
 // client_secret, scope, redirect_uri; credentials as `$VAR` references) into
 // each runtime's own pre-registered OAuth client keys and env-reference
 // syntax. An oauth naming no neutral key, or rendering to no key for this
-// runtime, is discarded; a literal client_secret is never written. Codex
-// entries carrying oauth are omitted earlier, in mcpTranslateServers. An HTTP
+// runtime, is discarded; a literal client_secret is never written. Entries
+// with oauth for the runtimes OmitsMCPOAuth names (codex, claude, pi) are
+// omitted earlier, in mcpTranslateServers. An HTTP
 // entry carrying oauth also gets its url references in the runtime's syntax.
 func mcpApplyOAuth(agent string, src, dst *mcpObj) {
 	if !src.has("oauth") {
@@ -1211,10 +1211,6 @@ func mcpApplyOAuth(agent string, src, dst *mcpObj) {
 		block.set(k, v)
 	}
 	switch agent {
-	case "claude":
-		// Claude Code reads the client secret only from `claude mcp add --client-secret`.
-		setIf("clientId", ref(clientID, "${", "}"))
-		setIf("callbackPort", port)
 	case "cursor":
 		key = "auth"
 		if u, isStr := dst.vals["url"].(string); isStr {
@@ -1238,21 +1234,16 @@ func mcpApplyOAuth(agent string, src, dst *mcpObj) {
 		setIf("scope", scope)
 		setIf("callbackPort", port)
 		setIf("redirectUri", redirect)
-	case "pi", "omp":
+	case "omp":
 		setIf("clientId", ref(clientID, "${", "}"))
 		setIf("clientSecret", ref(secret, "${", "}"))
 		setIf("scope", scope)
 		setIf("redirectUri", redirect)
-		if agent == "omp" {
-			setIf("callbackPort", port)
-			setIf("callbackPath", path)
-		}
+		setIf("callbackPort", port)
+		setIf("callbackPath", path)
 	}
 	if block.len() == 0 {
 		return
-	}
-	if agent == "pi" {
-		dst.set("auth", "oauth")
 	}
 	dst.set(key, block)
 }
@@ -1271,16 +1262,30 @@ func mcpOAuthNotices(agent string, servers *mcpObj, target string) []string {
 		case !client:
 			out = append(out, fmt.Sprintf("server %q: oauth names none of %s; block not written to %s",
 				name, strings.Join(mcpOAuthNeutralKeys, ", "), target))
-		case agent == "codex":
-			out = append(out, fmt.Sprintf("server %q uses OAuth; not written to %s: Codex does not expand environment references in url",
-				name, target))
-		case agent != "claude" && mcpOAuthSecretLiteral(neutral):
-			// Claude Code never gets the secret written, so it has nothing to drop.
+		case OmitsMCPOAuth(agent):
+			out = append(out, fmt.Sprintf("server %q uses OAuth; not written to %s: %s",
+				name, target, mcpOAuthOmittedBecause[agent]))
+		case mcpOAuthSecretLiteral(neutral):
 			out = append(out, fmt.Sprintf("server %q: oauth client_secret is not a $VAR reference; not written to %s",
 				name, target))
 		}
 	}
 	return out
+}
+
+// mcpOAuthOmittedBecause names the runtimes sync leaves OAuth servers out of,
+// and why: their generated entry could not log in.
+var mcpOAuthOmittedBecause = map[string]string{
+	"codex":  "Codex does not expand environment references in url",
+	"claude": "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`",
+	"pi":     "Pi does not expand environment references in url or oauth; add it by hand",
+}
+
+// OmitsMCPOAuth reports whether sync leaves servers with an OAuth client out
+// of agent's MCP config; doctor uses it so it does not require that file.
+func OmitsMCPOAuth(agent string) bool {
+	_, ok := mcpOAuthOmittedBecause[agent]
+	return ok
 }
 
 // mcpOAuthNeutralKeys are the recipe-neutral oauth keys sync knows how to render.
@@ -1306,10 +1311,10 @@ func mcpOAuthNamesClient(get func(string) any) bool {
 	return false
 }
 
-// CodexOmitsMCPOAuth reports whether sync leaves a server with this raw oauth
-// value (*toml.Table or plain map) out of Codex: mcpOAuthClient's rule, shared
-// so doctor counts only the servers Codex receives.
-func CodexOmitsMCPOAuth(oauth any) bool {
+// HasMCPOAuthClient reports whether a raw oauth value (*toml.Table or plain
+// map) names an OAuth client, so sync omits its server where OmitsMCPOAuth:
+// mcpOAuthClient's rule, shared so doctor counts only the servers written.
+func HasMCPOAuthClient(oauth any) bool {
 	m, ok := toml.PlainValue(oauth).(map[string]any)
 	return ok && mcpOAuthNamesClient(func(k string) any { return m[k] })
 }

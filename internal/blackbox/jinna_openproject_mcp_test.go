@@ -50,16 +50,44 @@ func jinnaOPWantEntry(t *testing.T, f *jinnaPortFx, rel string, want string) {
 	}
 }
 
+// jinnaOPWantNoEntry requires that rel, when sync wrote it at all, carries no
+// jinna server.
+func jinnaOPWantNoEntry(t *testing.T, path string) {
+	t.Helper()
+	text, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(text), "jinna") || strings.Contains(string(text), "OPENPROJECT") {
+		t.Errorf("%s carries the jinna entry:\n%s", path, text)
+	}
+}
+
+// jinnaOPOmitWarnings are the sync warnings for the runtimes that get no jinna entry.
+var jinnaOPOmitWarnings = map[string]string{
+	".mcp.json":    "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`",
+	".pi/mcp.json": "Pi does not expand environment references in url or oauth; add it by hand",
+}
+
 func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 	f := jinnaPortNew(t, "claude", "cursor", "opencode", "pi", "omp")
 	f.wantExit(f.recipeAdd(jinnaPortRecipeID), 0)
-	f.wantExit(f.sync(jinnaPortPathOpts{}), 0)
+	res := f.sync(jinnaPortPathOpts{})
+	f.wantExit(res, 0)
 
-	t.Run(".mcp.json", func(t *testing.T) {
-		jinnaOPWantEntry(t, f, ".mcp.json",
-			`{"type":"http","url":"${OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
-				`"oauth":{"clientId":"${OPENPROJECT_OAUTH_CLIENT_ID}","callbackPort":8787}}`)
-	})
+	for rel, reason := range jinnaOPOmitWarnings {
+		t.Run(rel+" omits jinna", func(t *testing.T) {
+			jinnaOPWantNoEntry(t, filepath.Join(f.project, rel))
+			out := res.Stdout + res.Stderr
+			want := rel + ": " + reason
+			if n := strings.Count(out, want); n != 1 || !strings.Contains(out, `! server "jinna" uses OAuth; not written to `) {
+				t.Errorf("sync output has %d of %q:\n%s\n%s", n, want, res.Stdout, res.Stderr)
+			}
+		})
+	}
 	t.Run(".cursor/mcp.json", func(t *testing.T) {
 		jinnaOPWantEntry(t, f, filepath.Join(".cursor", "mcp.json"),
 			`{"type":"http","url":"${env:OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
@@ -70,12 +98,6 @@ func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 			`{"type":"remote","url":"{env:OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
 				`"oauth":{"clientId":"{env:OPENPROJECT_OAUTH_CLIENT_ID}","clientSecret":"{env:OPENPROJECT_OAUTH_CLIENT_SECRET}",`+
 				`"scope":"mcp","callbackPort":8787,"redirectUri":"http://localhost:8787/callback"}}`)
-	})
-	t.Run(".pi/mcp.json", func(t *testing.T) {
-		jinnaOPWantEntry(t, f, filepath.Join(".pi", "mcp.json"),
-			`{"type":"http","url":"${OPENPROJECT_BASE_URL}/mcp","timeout":30000,"auth":"oauth",`+
-				`"oauth":{"clientId":"${OPENPROJECT_OAUTH_CLIENT_ID}","clientSecret":"${OPENPROJECT_OAUTH_CLIENT_SECRET}",`+
-				`"scope":"mcp","redirectUri":"http://localhost:8787/callback"}}`)
 	})
 	t.Run(".omp/mcp.json", func(t *testing.T) {
 		jinnaOPWantEntry(t, f, filepath.Join(".omp", "mcp.json"),
@@ -103,8 +125,10 @@ func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 	})
 }
 
+// With only Claude Code and Pi enabled no runtime gets the jinna entry, and
+// doctor requires neither config file.
 func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
-	f := jinnaPortNew(t, "claude")
+	f := jinnaPortNew(t, "claude", "pi")
 	f.wantExit(f.recipeAdd(jinnaPortRecipeID), 0)
 	res := f.sync(jinnaPortPathOpts{})
 	f.wantExit(res, 0)
@@ -114,12 +138,17 @@ func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 	if _, err := os.Stat(f.cacheBin()); err == nil {
 		t.Errorf("no managed jinna provider may be installed, found %s", f.cacheBin())
 	}
-	jinnaOPWantEntry(t, f, ".mcp.json",
-		`{"type":"http","url":"${OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
-			`"oauth":{"clientId":"${OPENPROJECT_OAUTH_CLIENT_ID}","callbackPort":8787}}`)
+	for rel := range jinnaOPOmitWarnings {
+		jinnaOPWantNoEntry(t, filepath.Join(f.project, rel))
+	}
 
 	doctor := f.doctor(jinnaPortPathOpts{})
 	f.wantExit(doctor, 0)
+	for _, check := range []string{"mcp-claude", "mcp-pi"} {
+		if strings.Contains(doctor.Stdout, check) {
+			t.Errorf("doctor must not check %s:\n%s", check, doctor.Stdout)
+		}
+	}
 	for _, row := range jinnaPortDepRows(doctor.Stdout) {
 		if strings.Contains(row.body, "jinna") {
 			t.Errorf("doctor must not check a jinna CLI dependency: %s %s", row.sev, row.body)
@@ -132,15 +161,16 @@ func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 func TestJinnaOpenProjectMcpIgnoresStaleModeKey(t *testing.T) {
 	for _, mode := range []string{"local", "remote", "both"} {
 		t.Run(mode, func(t *testing.T) {
-			f := jinnaPortNew(t, "claude")
+			f := jinnaPortNew(t, "opencode")
 			f.enable(jinnaPortRecipeID)
 			f.appendManifest("\n[recipes." + jinnaPortRecipeID + ".config]\nmode = '" + mode + "'\n")
 			res := f.sync(jinnaPortPathOpts{})
 			f.wantExit(res, 0)
-			jinnaOPWantEntry(t, f, ".mcp.json",
-				`{"type":"http","url":"${OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
-					`"oauth":{"clientId":"${OPENPROJECT_OAUTH_CLIENT_ID}","callbackPort":8787}}`)
-			if _, ok := f.mcpServers(".mcp.json")["jinna-remote"]; ok {
+			jinnaOPWantEntry(t, f, "opencode.json",
+				`{"type":"remote","url":"{env:OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
+					`"oauth":{"clientId":"{env:OPENPROJECT_OAUTH_CLIENT_ID}","clientSecret":"{env:OPENPROJECT_OAUTH_CLIENT_SECRET}",`+
+					`"scope":"mcp","callbackPort":8787,"redirectUri":"http://localhost:8787/callback"}}`)
+			if strings.Contains(ReadFile(t, filepath.Join(f.project, "opencode.json")), "jinna-remote") {
 				t.Errorf("the stale mode key must not register jinna-remote")
 			}
 		})

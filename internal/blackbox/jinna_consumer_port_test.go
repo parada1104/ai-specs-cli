@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -89,20 +88,10 @@ func TestJinnaConsumerPortStandaloneLifecycleMaterializesOpenProjectHTTPMcp(t *t
 		t.Errorf("the Jinna recipe skill was not materialized: %s", skill)
 	}
 
-	want := map[string]any{
-		".mcp.json": map[string]any{
-			"type": "http", "url": "${OPENPROJECT_BASE_URL}/mcp", "timeout": float64(30000),
-			"oauth": map[string]any{"clientId": "${OPENPROJECT_OAUTH_CLIENT_ID}", "callbackPort": float64(8787)},
-		},
-	}
-	for rel, wantServer := range want {
-		t.Run(rel, func(t *testing.T) {
-			server := jinnaConsumerServer(t, filepath.Join(consumer, rel), "mcpServers")
-			if !reflect.DeepEqual(server, wantServer) {
-				t.Errorf("server = %v, want %v", server, wantServer)
-			}
-		})
-	}
+	t.Run(".mcp.json", func(t *testing.T) {
+		// Claude Code registers jinna with `claude mcp add-json`; sync writes no entry.
+		jinnaOPWantNoEntry(t, filepath.Join(consumer, ".mcp.json"))
+	})
 	t.Run("cursor", func(t *testing.T) {
 		server := jinnaConsumerServer(t, filepath.Join(consumer, ".cursor", "mcp.json"), "mcpServers")
 		if server["url"] != "${env:OPENPROJECT_BASE_URL}/mcp" || server["command"] != nil || server["env"] != nil {

@@ -201,15 +201,24 @@ auth_env = 'GW_KEY'
 		if err != nil {
 			t.Fatalf("unmanaged materialize failed: %v\nstderr: %s", err, ustderr)
 		}
-		for _, agent := range []string{"claude", "cursor", "opencode", "pi", "omp"} {
+		for _, agent := range []string{"cursor", "opencode", "omp"} {
 			got := openProjectAgentJinna(t, res.RecipeMCPDocument, agent)
 			want := openProjectAgentJinna(t, unmanaged.RecipeMCPDocument, agent)
 			if got != want {
 				t.Errorf("%s: managed bypass rendered\n%s\nwant unmanaged\n%s", agent, got, want)
 			}
 		}
-		if !strings.Contains(openProjectAgentJinna(t, res.RecipeMCPDocument, "claude"), `"callbackPort": 8787`) {
-			t.Errorf("claude must receive its oauth block")
+		if !strings.Contains(openProjectAgentJinna(t, res.RecipeMCPDocument, "opencode"), `"callbackPort": 8787`) {
+			t.Errorf("opencode must receive its oauth block")
+		}
+		parsed, err := mcpParseJSONOrdered([]byte(res.RecipeMCPDocument))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, agent := range []string{"claude", "codex", "pi"} {
+			if mcpTranslateServers(agent, parsed.(*mcpObj)).has("jinna") {
+				t.Errorf("%s must not receive the OAuth entry", agent)
+			}
 		}
 	})
 

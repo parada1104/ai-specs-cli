@@ -24,7 +24,7 @@ metadata:
 
 - Never assume OpenProject or a `jinna` binary is installed locally. Do not look for one.
 - Environment values are references only: `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET`. Never write real values into the manifest, generated runtime files, MCP arguments, documentation, or logs.
-- Claude Code reads the secret only from `claude mcp add --client-secret`; the other runtimes read `${...}`/`{env:...}` references that `ai-specs sync` renders.
+- Claude Code, Codex and Pi get no `jinna` entry from `ai-specs sync` (one warning each). Claude Code is registered once with `claude mcp add-json --client-secret` (the command is in the README); Pi and Codex need the entry added by hand with a literal URL and client ID. Cursor, OpenCode and Oh My Pi read the `${...}`/`{env:...}` references that `ai-specs sync` renders.
 - The `jinna` server's tool calls go once through the OpenProject endpoint. Do not automatically proxy, switch, or replay writes. There is one endpoint: no endpoint switching, no write replay and no automatic retries.
 - A `mode` key left in `[recipes.jinna-mcp-recipe.config]` is ignored.
 
@@ -32,4 +32,4 @@ metadata:
 
 `ai-specs sync` and `ai-specs doctor` are local materialization checks; they do not contact OpenProject. The MCP timeout (30 seconds) bounds the HTTP session. It is not the remote OpenProject API SLA: a slow self-hosted instance can still exceed it.
 
-When the server is unavailable or login fails, report the exact runtime error and the missing setting (base URL, client ID, client secret, or the OAuth application's scope or redirect URI). Do not work around it through another endpoint.
+When the server is unavailable or login fails, report the exact runtime error and the missing setting (base URL, client ID, client secret, or the OAuth application's scope or redirect URI). A Claude Code login made with a wrong client ID stays stored: have the person run `claude mcp logout jinna`, then register again. Do not work around it through another endpoint.

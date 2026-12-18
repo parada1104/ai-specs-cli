@@ -42,15 +42,6 @@ func renderOAuthForWrite(t *testing.T, agent string) string {
 
 func TestMCPRenderOAuthPerRuntime(t *testing.T) {
 	cases := map[string]string{
-		"claude": `{
-  "type": "http",
-  "url": "${OPENPROJECT_BASE_URL}/mcp",
-  "timeout": 30000,
-  "oauth": {
-    "clientId": "${OPENPROJECT_OAUTH_CLIENT_ID}",
-    "callbackPort": 8787
-  }
-}`,
 		"cursor": `{
   "type": "http",
   "url": "${env:OPENPROJECT_BASE_URL}/mcp",
@@ -72,18 +63,6 @@ func TestMCPRenderOAuthPerRuntime(t *testing.T) {
     "clientSecret": "{env:OPENPROJECT_OAUTH_CLIENT_SECRET}",
     "scope": "mcp",
     "callbackPort": 8787,
-    "redirectUri": "http://localhost:8787/callback"
-  }
-}`,
-		"pi": `{
-  "type": "http",
-  "url": "${OPENPROJECT_BASE_URL}/mcp",
-  "timeout": 30000,
-  "auth": "oauth",
-  "oauth": {
-    "clientId": "${OPENPROJECT_OAUTH_CLIENT_ID}",
-    "clientSecret": "${OPENPROJECT_OAUTH_CLIENT_SECRET}",
-    "scope": "mcp",
     "redirectUri": "http://localhost:8787/callback"
   }
 }`,
@@ -157,22 +136,41 @@ func renderFileWithRecipe(t *testing.T, agent, target, key, doc string) (string,
 	return string(written), strings.ReplaceAll(errBuf.String(), path, "<target>")
 }
 
-// Codex does not expand environment references in url, so an OAuth entry
-// could not connect there: it is omitted, with a warning naming the target.
-func TestMCPRenderOAuthCodexOmitsEntry(t *testing.T) {
-	if got := renderServersForWrite(t, "codex", oauthServers, "jinna"); got != "" {
-		t.Fatalf("codex kept the OAuth entry:\n%s", got)
+// Codex, Claude Code and Pi cannot use a generated OAuth entry (Codex and Pi
+// do not expand environment references in url, Claude Code and Pi none in
+// oauth), so it is omitted there, with a warning naming the target; the
+// other servers stay.
+func TestMCPRenderOAuthOmittedRuntimes(t *testing.T) {
+	cases := []struct{ agent, target, key, reason, other string }{
+		{"codex", ".codex/config.toml", "mcp_servers", "Codex does not expand environment references in url", "[mcp_servers.alpha]"},
+		{"claude", ".mcp.json", "mcpServers", "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`", `"alpha"`},
+		{"pi", ".pi/mcp.json", "mcpServers", "Pi does not expand environment references in url or oauth; add it by hand", `"alpha"`},
 	}
-	written, stderr := renderFileWithRecipe(t, "codex", ".codex/config.toml", "mcp_servers", oauthServers)
-	if strings.Contains(written, "jinna") || strings.Contains(written, "OPENPROJECT") {
-		t.Fatalf("codex config carries the OAuth entry:\n%s", written)
+	for _, tc := range cases {
+		t.Run(tc.agent, func(t *testing.T) {
+			if got := renderServersForWrite(t, tc.agent, oauthServers, "jinna"); got != "" {
+				t.Fatalf("%s kept the OAuth entry:\n%s", tc.agent, got)
+			}
+			written, stderr := renderFileWithRecipe(t, tc.agent, tc.target, tc.key, oauthServers)
+			if strings.Contains(written, "jinna") || strings.Contains(written, "OPENPROJECT") {
+				t.Fatalf("%s config carries the OAuth entry:\n%s", tc.agent, written)
+			}
+			if !strings.Contains(written, tc.other) {
+				t.Fatalf("%s config lost the other servers:\n%s", tc.agent, written)
+			}
+			want := `    ! server "jinna" uses OAuth; not written to <target>: ` + tc.reason + "\n"
+			if strings.Count(stderr, want) != 1 || strings.Count(stderr, "jinna") != 1 {
+				t.Fatalf("stderr %q lacks exactly one %q", stderr, want)
+			}
+			if !OmitsMCPOAuth(tc.agent) {
+				t.Errorf("OmitsMCPOAuth(%q) = false", tc.agent)
+			}
+		})
 	}
-	if !strings.Contains(written, "[mcp_servers.alpha]") {
-		t.Fatalf("codex config lost the other servers:\n%s", written)
-	}
-	want := `    ! server "jinna" uses OAuth; not written to <target>: Codex does not expand environment references in url` + "\n"
-	if strings.Count(stderr, want) != 1 {
-		t.Fatalf("stderr %q lacks exactly one %q", stderr, want)
+	for _, agent := range []string{"cursor", "opencode", "omp"} {
+		if OmitsMCPOAuth(agent) || renderServersForWrite(t, agent, oauthServers, "jinna") == "" {
+			t.Errorf("%s must keep the OAuth entry", agent)
+		}
 	}
 }
 
@@ -203,7 +201,7 @@ func TestMCPRenderOAuthWithoutNeutralKeysDiscarded(t *testing.T) {
 // the block renders, and the warning does not echo the value.
 func TestMCPRenderOAuthLiteralSecretNotWritten(t *testing.T) {
 	doc := strings.Replace(oauthServers, `"$OPENPROJECT_OAUTH_CLIENT_SECRET"`, `"s3cr3t-literal"`, 1)
-	for _, agent := range []string{"claude", "cursor", "opencode", "pi", "omp"} {
+	for _, agent := range []string{"cursor", "opencode", "omp"} {
 		got := renderServersForWrite(t, agent, doc, "jinna")
 		if strings.Contains(got, "s3cr3t-literal") || !strings.Contains(got, "OPENPROJECT_OAUTH_CLIENT_ID") {
 			t.Errorf("%s:\n%s", agent, got)
@@ -217,9 +215,9 @@ func TestMCPRenderOAuthLiteralSecretNotWritten(t *testing.T) {
 	if strings.Count(stderr, want) != 1 {
 		t.Fatalf("stderr %q lacks exactly one %q", stderr, want)
 	}
-	// Claude never writes the secret, so it has nothing to warn about.
-	if _, stderr := renderFileWithRecipe(t, "claude", ".mcp.json", "mcpServers", doc); strings.Contains(stderr, "client_secret") {
-		t.Fatalf("claude warned: %q", stderr)
+	// An omitted runtime warns about the omission only, never the secret.
+	if _, stderr := renderFileWithRecipe(t, "pi", ".pi/mcp.json", "mcpServers", doc); strings.Contains(stderr, "client_secret") || strings.Contains(stderr, "s3cr3t-literal") {
+		t.Fatalf("pi warned about the secret: %q", stderr)
 	}
 }
 
@@ -241,13 +239,13 @@ func TestMCPOAuthClientRecognizesNeutralKeys(t *testing.T) {
 		if _, got := mcpOAuthClient(parsed.(*mcpObj)); got != want {
 			t.Errorf("%s: got %v want %v", doc, got, want)
 		}
-		// doctor's Codex count must apply the same rule to the raw oauth value.
+		// doctor's count of omitted servers must apply the same rule to the raw oauth value.
 		var plain map[string]any
 		if err := json.Unmarshal([]byte(doc), &plain); err != nil {
 			t.Fatal(err)
 		}
-		if got := CodexOmitsMCPOAuth(plain["oauth"]); got != want {
-			t.Errorf("CodexOmitsMCPOAuth %s: got %v want %v", doc, got, want)
+		if got := HasMCPOAuthClient(plain["oauth"]); got != want {
+			t.Errorf("HasMCPOAuthClient %s: got %v want %v", doc, got, want)
 		}
 	}
 }
