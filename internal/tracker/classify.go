@@ -68,13 +68,26 @@ func classifyEvent(event []byte) ([]byte, bool) {
 			toolInput = typed
 		}
 	}
+	toolCall, _ := obj["toolCall"].(map[string]any)
+	toolCallArgs, _ := toolCall["args"].(map[string]any)
 	toolName, _ := obj["tool_name"].(string)
+	if toolName == "" {
+		toolName, _ = toolCall["name"].(string)
+	}
 	cwd, _ := obj["cwd"].(string)
+	if cwd == "" {
+		if ws, ok := obj["workspacePaths"].([]any); ok && len(ws) > 0 {
+			cwd, _ = ws[0].(string)
+		}
+	}
 
 	// Python `or` chain: a truthy non-string file_path blocks notebook_path.
 	filePath := toolInput["file_path"]
 	if !pyTruthy(filePath) {
 		filePath = toolInput["notebook_path"]
+	}
+	if !pyTruthy(filePath) && toolCallArgs != nil {
+		filePath = toolCallArgs["Path"]
 	}
 	if !pyTruthy(filePath) {
 		filePath = ""
@@ -92,19 +105,17 @@ func classifyEvent(event []byte) ([]byte, bool) {
 	command := ""
 	found := false
 	for _, lookup := range []struct {
-		fromToolInput bool
-		key           string
+		source map[string]any
+		key    string
 	}{
-		{true, "command"}, {true, "script"}, {true, "cmd"},
-		{false, "command"}, {false, "script"},
+		{toolInput, "command"}, {toolInput, "script"}, {toolInput, "cmd"},
+		{obj, "command"}, {obj, "script"},
+		{toolCallArgs, "CommandLine"},
 	} {
-		var value any
-		if lookup.fromToolInput {
-			value = toolInput[lookup.key]
-		} else {
-			value = obj[lookup.key]
+		if lookup.source == nil {
+			continue
 		}
-		if text, isString := value.(string); isString && pyStrip(text) != "" {
+		if text, isString := lookup.source[lookup.key].(string); isString && pyStrip(text) != "" {
 			command, found = text, true
 			break
 		}

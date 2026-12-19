@@ -14,6 +14,7 @@ lives in each `SKILL.md` frontmatter (`metadata.scope`, `metadata.auto_invoke`).
 | Gemini   | No (needs `GEMINI.md`)    | Yes (`.gemini/skills/<name>/SKILL.md`) | `GEMINI.md` symlink + `.gemini/skills` symlink + `.gemini/settings.json` |
 | Pi       | Yes                       | Yes (`.pi/skills/<name>/SKILL.md`)     | `.pi/skills` symlink → resolved-skills + `.pi/mcp.json` + `.pi/extensions` runtime hooks |
 | Oh My Pi | Yes                       | Yes (`.omp/skills/<name>/SKILL.md`)    | `.omp/AGENTS.md` symlink + `.omp/skills` symlink + `.omp/commands` + `.omp/mcp.json` + `.omp/extensions` runtime hooks |
+| Antigravity | Yes                    | Yes (`.agents/plugins/ai-specs/skills/<name>/SKILL.md`) | `.agents/plugins/ai-specs/` bundle (`plugin.json` + `skills` symlink + `mcp_config.json` + `hooks.json`) |
 
 ## Harness CLI literacy (always-on)
 
@@ -22,7 +23,7 @@ Bundled skills `harness-lifecycle`, `harness-recipes`, `harness-skills-deps`, an
 how to operate the public `ai-specs` CLI (init/sync, recipes, skills/deps, doctor,
 and `migrate` between the OpenSpec and ODD layouts).
 
-On agents with native skill auto-invoke (Claude, Cursor, Gemini), intent-matched
+On agents with native skill auto-invoke (Claude, Cursor, Gemini, Antigravity), intent-matched
 triggers load those skills. On agents without auto-invoke (OpenCode, Codex,
 Copilot, and typically pi/omp), the generated `AGENTS.md` `## Useful Commands`
 section includes a fixed pointer to the same harness skill ids (resolved via

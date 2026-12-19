@@ -118,7 +118,7 @@ runbook.
 ### Agents
 
 The `[agents].enabled` list controls which tools receive config. Supported:
-`claude`, `cursor`, `opencode`, `codex`, `copilot`, `gemini`, `pi`, `omp`. Each gets MCP
+`claude`, `cursor`, `opencode`, `codex`, `copilot`, `gemini`, `pi`, `omp`, `antigravity`. Each gets MCP
 configs, skills, and commands in its native format.
 
 ### MCP servers

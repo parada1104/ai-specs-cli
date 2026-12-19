@@ -329,10 +329,18 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		if data, err := os.ReadFile(filepath.Join(home, "VERSION")); err == nil {
 			version = strings.TrimRight(string(data), "\r\n")
 		}
-		if _, hookMode := worktreeGateHookRequest(args[1:]); hookMode {
-			return runWorktreeGateHook(home, stdin, stdout, stderr, version)
+		format, rest, fmtErr := extractHookFormat(args[1:])
+		if fmtErr != nil {
+			fmt.Fprintf(stderr, "worktree-gate: %v\n", fmtErr)
+			return 2
 		}
-		return runner.Run(args[1:], stdin, stdout, stderr, version)
+		if _, hookMode := worktreeGateHookRequest(rest); hookMode || (format == "antigravity" && isWorktreeGateDirectAntigravity(rest)) {
+			return runWorktreeGateHookWithFormat(home, stdin, stdout, stderr, version, format)
+		}
+		if format != "" {
+			rest = append(rest, "--format", format)
+		}
+		return runner.Run(rest, stdin, stdout, stderr, version)
 	case routeWorktreeCleanup:
 		return runWorktreeCleanup(home, args[1:], stdout, stderr)
 	case routeTrackerCardGate:

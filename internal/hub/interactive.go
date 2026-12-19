@@ -506,7 +506,7 @@ func bundledSkillNames() []string {
 // ── agents submenu ───────────────────────────────────────────────────────────
 
 // supportedAgents is hub.py's supported list, in order.
-var supportedAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
+var supportedAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp", "antigravity"}
 
 // agentsSubmenu is hub.py's _run_agents_submenu.
 func (s *interactive) agentsSubmenu() (int, bool) {

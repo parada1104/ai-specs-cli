@@ -79,6 +79,7 @@ Flags:
   --gemini         Gemini CLI   (GEMINI.md, .gemini/skills, .gemini/settings.json)
   --pi             Pi (pi.dev)  (.pi/skills, .pi/mcp.json)
   --omp            Oh My Pi     (.omp/skills, .omp/mcp.json, .omp/commands)
+  --antigravity    Antigravity  (.agents/plugins/ai-specs/)
   -v, --verbose    Print full per-step detail instead of compact summaries
 
 If no selector is given, defaults to --all.
@@ -945,6 +946,13 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 		fmt.Fprintf(out, "  ! %s not in [agents].enabled — syncing anyway\n", agent)
 	}
 
+	// Antigravity plugin manifest: emit plugin.json and track in lock.
+	if agent == "antigravity" {
+		if rc := a.syncAntigravityPluginJSON(out, errW); rc != 0 {
+			return rc
+		}
+	}
+
 	// Instructions: a RELATIVE symlink to the target AGENTS.md.
 	links := map[string]bool{}
 	if instr, _ := platformGet(agent, "instructions_path"); instr != "" {
@@ -1014,6 +1022,46 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 			return 1
 		}
 		fmt.Fprintf(out, "    ✓ runtime hooks %s\n", hooksTarget)
+	}
+	return 0
+}
+
+// syncAntigravityPluginJSON emits .agents/plugins/ai-specs/plugin.json and
+// records it in ai-specs/.ai-specs.lock so retiring "antigravity" cleanly
+// removes it without touching user files under .agents/.
+func (a *agentRun) syncAntigravityPluginJSON(out, errW io.Writer) int {
+	pluginPath := filepath.Join(a.targetPath, filepath.FromSlash(AntigravityPluginJSONRel))
+	if err := agentWriteGuard(a.sourceRoot, pluginPath, true); err != nil {
+		fmt.Fprintf(errW, "    ✗ %s\n", err)
+		return 1
+	}
+	if err := mkdirPMirror(filepath.Dir(pluginPath)); err != nil {
+		printChildErr(errW, "mkdir", err)
+		return 1
+	}
+	const content = "{\"name\": \"ai-specs\"}\n"
+	existing, readErr := os.ReadFile(pluginPath)
+	if readErr != nil || string(existing) != content {
+		if err := os.WriteFile(pluginPath, []byte(content), 0o644); err != nil {
+			fmt.Fprintf(errW, "    ✗ write %s: %v\n", pluginPath, err)
+			return 1
+		}
+		fmt.Fprintf(out, "    ✓ plugin manifest %s\n", AntigravityPluginJSONRel)
+	}
+	rel, err := filepath.Rel(a.sourceRoot, pluginPath)
+	if err != nil {
+		fmt.Fprintln(errW, err)
+		return 1
+	}
+	rel = filepath.ToSlash(rel)
+	hash := lock.Sha256Bytes([]byte(content))
+	lockPath := filepath.Join(a.sourceRoot, bundledLockRel)
+	kind := AgentPluginKind
+	if err := applyLockRecord(lockPath, func(lk *lock.Lock) {
+		lock.SetManagedOverride(lk, rel, hash, nil, nil, &kind, nil)
+	}); err != nil {
+		fmt.Fprintln(errW, err)
+		return 1
 	}
 	return 0
 }
@@ -1339,6 +1387,15 @@ var agentPlatformMatrix = map[string]platformInfo{
 		native:             "true",
 		commandsDir:        ".omp/commands",
 		runtimeHooksTarget: ".omp/extensions",
+	},
+	"antigravity": {
+		instructionsPath:   "",
+		skillsDir:          ".agents/plugins/ai-specs/skills",
+		mcpConfigPath:      ".agents/plugins/ai-specs/mcp_config.json",
+		mcpKey:             "mcpServers",
+		native:             "true",
+		commandsDir:        "",
+		runtimeHooksTarget: ".agents/plugins/ai-specs/hooks.json",
 	},
 }
 

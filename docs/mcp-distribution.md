@@ -16,6 +16,7 @@ preserves every other top-level key the file already contains.
 | Pi       | `.pi/mcp.json`           | `mcpServers`   | JSON   | Pi resolves project servers from `.pi/mcp.json` only; the root `.mcp.json` is Claude Code's file and pi ignores it |
 | Oh My Pi | `.omp/mcp.json`          | `mcpServers`   | JSON   | dedicated file, same reason as pi |
 | Copilot  | (no MCP support)         | —              | —      | reads AGENTS.md only |
+| Antigravity | `.agents/plugins/ai-specs/mcp_config.json` | `mcpServers` | JSON | isolated plugin bundle; stdio uses `command`/`args`/`env`, Streamable HTTP uses `url` only (no legacy SSE, no unsupported keys). Servers with `oauth` or unresolved env references in `url` are skipped with a non-fatal warning |
 
 ## Timeout units note (verified against Pi source)
 

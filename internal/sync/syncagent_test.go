@@ -285,7 +285,7 @@ const platformShGoldenFile = "platform_sh_golden.json"
 // platformShGoldenNames is the hard-coded identity inventory of the frozen
 // platform.sh bundle: the agent case blocks in source order.
 var platformShGoldenNames = []string{
-	"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp",
+	"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp", "antigravity",
 }
 
 // platformShGoldenCase is one frozen agent case block, verbatim.
@@ -373,7 +373,7 @@ func TestAgentPlatformMatchesPlatformSh(t *testing.T) {
 // TestAgentPlatformCoversEightAgents pins the agent set (selection order
 // comes from the manifest/flags, not from the table).
 func TestAgentPlatformCoversEightAgents(t *testing.T) {
-	want := []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
+	want := []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp", "antigravity"}
 	if len(agentPlatformMatrix) != len(want) {
 		t.Fatalf("matrix has %d agents, want %d", len(agentPlatformMatrix), len(want))
 	}

@@ -181,7 +181,9 @@ Pass `ai-specs sync --ignore-cli-version` to bypass enforcement in emergencies.
 
 ### `[agents]`
 
-Controls which agent-specific derived files are generated.
+Controls which agent-specific derived files are generated. Supported values:
+`claude`, `cursor`, `opencode`, `codex`, `copilot`, `gemini`, `pi`, `omp`,
+`antigravity`.
 
 ```toml
 [agents]
