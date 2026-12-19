@@ -192,12 +192,13 @@ func TestVcsFlowDocsReadmeHasProviderAndSharedConfigTable(t *testing.T) {
 	requireContains(t, readme, "| `auto_switch_account`")
 }
 
-func TestVcsFlowDocsReadmeNamesEachProviderCLI(t *testing.T) {
+func TestVcsFlowDocsReadmeNamesEachProviderTransport(t *testing.T) {
 	_, readme := catalogReadme(t, "vcs-flow")
 	requireContains(t, readme, "`gh`")
 	requireContains(t, readme, "`glab`")
 	requireContains(t, readme, "`jq`")
-	requireContains(t, readme, "@pilatos/bitbucket-cli")
+	requireContains(t, readme, "https://mcp.atlassian.com/v2/mcp")
+	catalogRequireAbsent(t, readme, "@pilatos/bitbucket-cli")
 }
 
 func TestVcsFlowDocsReadmeDocumentsVcsPrFlowCapability(t *testing.T) {
@@ -249,14 +250,16 @@ func TestVcsFlowDocsCatalogSectionHasProviderConfig(t *testing.T) {
 	section := catalogSection(t, catalogDoc(t), "vcs-flow")
 	requireContains(t, section, "`provider`")
 	requireContains(t, section, "base_branch")
-	requireContains(t, section, "@pilatos/bitbucket-cli")
+	requireContains(t, section, "https://mcp.atlassian.com/v2/mcp")
 	catalogRequireAbsent(t, section, "PHP bb-cli")
+	catalogRequireAbsent(t, section, "@pilatos/bitbucket-cli")
 }
 
-func TestVcsFlowDocsCatalogSectionLinksReadmeAndMentionsNoMCP(t *testing.T) {
+func TestVcsFlowDocsCatalogSectionLinksReadmeAndMentionsBitbucketMCP(t *testing.T) {
 	section := catalogSection(t, catalogDoc(t), "vcs-flow")
 	requireContains(t, section, "README.md")
-	requireContains(t, section, "Installs no MCP server")
+	requireContains(t, section, "https://mcp.atlassian.com/v2/mcp")
+	catalogRequireAbsent(t, section, "Installs no MCP server")
 }
 
 func TestVcsFlowDocsCapabilitiesMentionsRecipe(t *testing.T) {

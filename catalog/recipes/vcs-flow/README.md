@@ -43,21 +43,23 @@ and this doc.
 
 | Key                   | Required | Type    | Default  | Description |
 | --------------------- | -------- | ------- | -------- | ----------- |
-| `provider`            | no       | enum    | `github` | `github` (gh), `gitlab` (glab + jq) or `bitbucket` (`@pilatos/bitbucket-cli`, bb). |
+| `provider`            | no       | enum    | `github` | `github` (gh), `gitlab` (glab + jq) or `bitbucket` (Atlassian Remote MCP v2 over HTTP with OAuth 2.1). |
 | `base_branch`         | no       | string  | `main`   | Base branch the PR/MR targets. |
 | `expected_owner`      | no       | string  | `""`     | Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) the remote should belong to; activates the auth and owner checks when set. |
 | `auto_switch_account` | no       | boolean | `false`  | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block on a mismatch instead. |
 
 ## Prerequisites
 
-Only the CLI of the selected `provider` is required:
+Only the CLI or MCP of the selected `provider` is required:
 
 - `github`: **`gh`** ≥ 2.0.0 installed and authenticated (`gh auth status`).
 - `gitlab`: **`glab`** installed and authenticated (`glab auth status`), and **`jq`**.
-- `bitbucket`: **`bb`** from `@pilatos/bitbucket-cli` — install with
-  `npm i -g @pilatos/bitbucket-cli`. `bb --version` prints a bare semver.
+- `bitbucket`: Atlassian's official Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`),
+  provisioned automatically as the `bitbucket` HTTP MCP server with OAuth 2.1
+  Dynamic Client Registration (no API keys, passwords, `client_secret`, or CLI
+  required; browser login on first use).
 
-`ai-specs doctor` checks only the CLI of the configured provider.
+`ai-specs doctor` checks only the CLI of the configured provider (`bitbucket` requires no CLI).
 
 ## Long-lived branches
 

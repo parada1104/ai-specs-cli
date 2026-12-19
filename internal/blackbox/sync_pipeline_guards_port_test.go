@@ -188,7 +188,7 @@ func TestSpGuardPortVCSBulletUsesRecipeID(t *testing.T) {
 		{"gitlab", "vcs-flow", "1.0.0", "provider = 'gitlab'\nbase_branch = 'main'",
 			[]string{"VCS/PR provider: GitLab (`glab` CLI)", "base branch: `main`"}, []string{"(`gh` CLI)"}},
 		{"bitbucket", "vcs-flow", "1.0.0", "provider = 'bitbucket'\nbase_branch = 'develop'",
-			[]string{"VCS/PR provider: Bitbucket (`bb` CLI)", "base branch: `develop`"}, []string{"(`gh` CLI)"}},
+			[]string{"VCS/PR provider: Bitbucket (Atlassian Remote MCP v2)", "base branch: `develop`"}, []string{"(`gh` CLI)", "(`bb` CLI)"}},
 		// S6: a retired id is migrated before the bullet renders, so its label follows the id.
 		{"retired gitlab id migrates first", "gitlab-mr-flow", "1.2.0", "base_branch = 'main'",
 			[]string{"VCS/PR provider: GitLab (`glab` CLI)", "base branch: `main`"}, []string{"(`gh` CLI)"}},
@@ -389,7 +389,7 @@ func TestSpGuardPortDefaultedBaseBranchPropagatesIntoBrief(t *testing.T) {
 		"[recipes.bitbucket-pr-flow]\nenabled = true\nversion = '1.3.0'\n" +
 		"[[bindings]]\ncapability = 'vcs-pr-flow'\nrecipe = 'bitbucket-pr-flow'\n")
 
-	spGuardPortWantIn(t, agents, "VCS/PR provider: Bitbucket (`bb` CLI)", "base branch: `development`")
+	spGuardPortWantIn(t, agents, "VCS/PR provider: Bitbucket (Atlassian Remote MCP v2)", "base branch: `development`")
 }
 
 func TestSpGuardPortOrdinarySyncNeverMaterializesTheGateLauncher(t *testing.T) {

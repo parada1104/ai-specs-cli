@@ -198,9 +198,12 @@ func TestLedgerDocContractNoClosedDriftRegressions(t *testing.T) {
 		}
 	}
 
-	// 2. No `bb auth status` anywhere in Bitbucket adapter.
-	if strings.Contains(bbAdapter, "bb auth status") {
-		t.Error("adapters/bitbucket.md must use `bb auth show`, not `bb auth status`")
+	// 2. Bitbucket adapter uses Atlassian Remote MCP v2 (no `bb auth status` or `bb auth show`).
+	if strings.Contains(bbAdapter, "bb auth status") || strings.Contains(bbAdapter, "bb auth show") {
+		t.Error("adapters/bitbucket.md must use Atlassian Remote MCP v2 (`listBitbucketWorkspaces`), not `bb auth`")
+	}
+	if !strings.Contains(bbAdapter, "listBitbucketWorkspaces") {
+		t.Error("adapters/bitbucket.md must document listBitbucketWorkspaces preflight")
 	}
 
 	// 3. No `--remove-source-branch` in runnable `glab mr merge` lines.
