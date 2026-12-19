@@ -106,17 +106,26 @@ Trigger: a new structured change or feature request.
 3. If no item exists, create one from a bundled template in the provider's initial
    state (the adapter names the state or list). Template type: `feature`, `bug`,
    `spike`, `epic` or `handoff`. Then post the same linking comment.
-4. Record the link through the CLI before apply/production work:
+4. Record the link through the CLI before apply/production work (optionally capturing
+   the initial provider state and opaque provider metadata):
 
    ```bash
-   ai-specs changes tracker --root "$PWD" --link <item-id> --url <url>
+   ai-specs changes tracker --root "$PWD" --link <item-id> --url <url> [--state <state>] [--provider-json '<json>']
    ```
 
 5. Only omit an item by recording the decline with
-   `ai-specs changes tracker --root "$PWD" --skip`. In openspec mode only, the
-   legacy `openspec/changes/<slug>/tracker.none` file with a one-line reason is also
-   read. Log the exemption. This is rare: declining item creation without a recorded
-   decline is not a free pass.
+   `ai-specs changes tracker --root "$PWD" --skip`. Log the exemption. This is rare:
+   declining item creation without a recorded decline is not a free pass. No grader
+   reads a `tracker.none` file.
+
+6. Lifecycle maintenance commands:
+
+   ```bash
+   ai-specs changes tracker --root "$PWD" --coverage
+   ai-specs changes tracker --root "$PWD" --branch <branch> --close [--merged-sha <sha>]
+   ai-specs changes tracker --root "$PWD" --branch <branch> --abandon --reason '<reason>'
+   ai-specs changes tracker --root "$PWD" --compact [--dry-run]
+   ```
 
 A `## Tracker` section in `proposal.md` (fallback `tasks.md`) may restate the link
 for humans. It is **artifact sugar only**: presentation, never authority, and never read as evidence; the ledger row is the link, no host grades that
@@ -211,8 +220,10 @@ verified Go predicate. The tracker host only supplies the mode and the hooks.
 - **Tracker item closure is not a host checkpoint.** `ai-specs worktree-cleanup` records it
   after the merge. `--checkpoint archive-close` and `--stage pre-archive` are usage
   errors that name that replacement.
-- **Ledger state** stays in `<git-common-dir>/ai-specs/ledgers/tracker.json`. Nothing
-  is written into the repository tree.
+- **Ledger state** stays in `<git-common-dir>/ai-specs/ledger/state.json` (v2 unified store;
+  `ledgers/tracker.json` is a read-only legacy predecessor only). Closed rows and targets
+  archive to `<git-common-dir>/ai-specs/ledger/archive/YYYY-MM.json` via
+  `ai-specs changes tracker --compact`. Nothing is written into the repository tree.
 
 Provider adapters only map native state (see Remote reconciliation). They never
 enable, configure or implement the ledger, and they never grade items.
@@ -288,7 +299,7 @@ record), or **leave pending**. Hard rules:
 
 ## Item contract (provider-neutral)
 
-- Trello (or any tracker) tracks state, priority, dependencies and PM visibility.
+- The configured tracker tracks state, priority, dependencies and PM visibility.
   The canonical store holds durable decisions and handoffs. Operational memory holds
   session continuity. SDD artifacts hold specs, design and tasks. Do not mix them: an
   item links to its decision or spec records; it does not duplicate them.

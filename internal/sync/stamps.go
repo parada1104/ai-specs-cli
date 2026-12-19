@@ -23,6 +23,14 @@ import (
 // survive while an absent default does not. Repeated ids dedupe on the first
 // occurrence so first-seen enabled order is stable.
 func PlanReconcileStamps(catalogDir string, recipeIDs []string) []shared.ReconcileStampEntry {
+	return PlanReconcileStampsForManifest(catalogDir, recipeIDs, nil)
+}
+
+// PlanReconcileStampsForManifest selects a recipe's provider-scoped reconcile
+// mapping from [config.reconcile_providers.<provider>] when declared and
+// matching the manifest's configured provider (falling back to the recipe's
+// default provider field), or otherwise uses [config.reconcile].
+func PlanReconcileStampsForManifest(catalogDir string, recipeIDs []string, manifest *toml.Table) []shared.ReconcileStampEntry {
 	out := []shared.ReconcileStampEntry{}
 	seen := make(map[string]bool, len(recipeIDs))
 	for _, rid := range recipeIDs {
@@ -34,17 +42,59 @@ func PlanReconcileStamps(catalogDir string, recipeIDs []string) []shared.Reconci
 		if err != nil {
 			continue
 		}
-		declared, ok := recipe.ConfigSchema.Tables["reconcile"]
-		if !ok || declared == nil {
+		reconcileMap := resolveProviderReconcile(recipe, rid, manifest)
+		if reconcileMap == nil {
 			continue
 		}
 		source := shared.ReconcileStampSource{
-			Reconcile: plainReconcileValues(declared.Values),
+			Reconcile: reconcileMap,
 			Fields:    declaredFieldDefaults(recipe),
 		}
 		out = append(out, shared.ReconcileStampEntry{ID: rid, Stamp: shared.BuildReconcileStamp(source)})
 	}
 	return out
+}
+
+func resolveProviderReconcile(recipe *schema.Recipe, recipeID string, manifest *toml.Table) map[string]any {
+	if recipe == nil || recipe.ConfigSchema == nil {
+		return nil
+	}
+	if manifest != nil {
+		if rawProviders, ok := recipe.ConfigSchema.Extra["reconcile_providers"]; ok {
+			if providersMap, ok := rawProviders.(map[string]any); ok {
+				provider := recipeProviderFromManifest(manifest, recipeID, recipe)
+				if provider != "" {
+					if rawChosen, exists := providersMap[provider]; exists {
+						if chosen, ok := toml.PlainValue(rawChosen).(map[string]any); ok {
+							return chosen
+						}
+					}
+				}
+			}
+		}
+	}
+	declared, ok := recipe.ConfigSchema.Tables["reconcile"]
+	if !ok || declared == nil {
+		return nil
+	}
+	return plainReconcileValues(declared.Values)
+}
+
+func recipeProviderFromManifest(manifest *toml.Table, recipeID string, recipe *schema.Recipe) string {
+	_, _, cfg := config.RecipeConfigState(manifest, recipeID)
+	if cfg != nil {
+		if p, ok := cfg.String("provider"); ok && p != "" {
+			return p
+		}
+	}
+	if recipe != nil && recipe.ConfigSchema != nil {
+		if field, ok := recipe.ConfigSchema.Fields["provider"]; ok && field != nil {
+			if p, ok := field.Default.(string); ok && p != "" {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 // splitReconcileStamp is the S8 ownership split of one planned stamp: a key

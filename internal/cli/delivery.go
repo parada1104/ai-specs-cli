@@ -13,28 +13,35 @@ import (
 	"time"
 
 	"ai-specs.dev/ai-specs/internal/deliveryledger"
+	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/planledger"
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/runner"
 	"ai-specs.dev/worktree-gate/shared"
 )
 
 const deliveryUsage = `Usage: ai-specs delivery <subcommand> [args]
 Subcommands:
   record --root <repo-root> --branch <branch> [--pr-url <url>] [--provider github|gitlab|bitbucket]
-         [--base <branch>] [--approved-sha <sha>] [--merged-sha <sha>]
+         [--base <branch>] [--approved-sha <sha>] [--merged-sha <sha>] [--tracker-item <id>]
                              Record the delivery/PR evidence of one branch (only the given fields change)
   show --root <repo-root> --branch <branch> [--json]
                              Print the delivery/PR record of one branch
+  sync --root <repo-root> [--branch <branch>] [--provider github|gitlab|bitbucket] [--json]
+                             Query gh/glab/bb (read-only) and record PR/MR metadata in state.json
 Run 'ai-specs delivery record --help' for full options.
 Run 'ai-specs delivery show --help' for full options.
+Run 'ai-specs delivery sync --help' for full options.
 `
 
 const deliveryRecordUsage = `Usage: ai-specs delivery record --root <repo-root> --branch <branch> [--pr-url <url>]
        [--provider github|gitlab|bitbucket] [--base <branch>] [--approved-sha <sha>] [--merged-sha <sha>]
+       [--tracker-item <id>]
 
 Upsert the delivery/PR record of one branch in the checkout's ledger file. Only the
 options you give change; the rest of the record and the other ledger sections stay as
-they are, and updated_at is refreshed.
+they are, and updated_at is refreshed. When --tracker-item is omitted and the branch
+has a single open tracker item in state.json, its item_id is linked automatically.
 
 --approved-sha is the head the pull request was approved at; --merged-sha is the commit
 that landed the branch in the base. Cleanup removes a branch only when merged_sha is in
@@ -49,6 +56,7 @@ Options:
   --base <branch>        The branch the pull request merges into.
   --approved-sha <sha>   Full commit id the pull request was approved at.
   --merged-sha <sha>     Full commit id that landed the branch in the base.
+  --tracker-item <id>    Tracker item id linked to this delivery.
   --help, -h             Show this help
 
 Every rejected argument exits 2 and leaves the ledger unchanged.
@@ -62,15 +70,31 @@ with --json. Exits 1 with a message when the branch has no record.
 Options:
   --root <path>       Resolved repository root. Required.
   --branch <branch>   The branch whose record to print. Required.
-  --json              Print one JSON object with the record's seven keys.
+  --json              Print one JSON object with the record's keys.
+  --help, -h          Show this help
+`
+
+const deliverySyncUsage = `Usage: ai-specs delivery sync --root <repo-root> [--branch <branch>] [--provider github|gitlab|bitbucket] [--json]
+
+Query the configured VCS CLI (gh, glab, or bb) read-only and upsert pr_url,
+provider, base_branch, approved_head_sha, merged_sha, and tracker_item_id into
+state.json -> .delivery.
+
+Options:
+  --root <path>       Resolved repository root. Required.
+  --branch <branch>   Branch to inspect (defaults to the current branch).
+  --provider <name>   github, gitlab, or bitbucket (auto-detected if omitted).
+  --json              Print the recorded delivery object as JSON.
   --help, -h          Show this help
 `
 
 // deliveryValueFlags are the options each verb takes a value for.
 var deliveryRecordFlags = map[string]bool{"root": true, "branch": true, "pr-url": true,
-	"provider": true, "base": true, "approved-sha": true, "merged-sha": true}
+	"provider": true, "base": true, "approved-sha": true, "merged-sha": true, "tracker-item": true}
 
 var deliveryShowFlags = map[string]bool{"root": true, "branch": true}
+
+var deliverySyncFlags = map[string]bool{"root": true, "branch": true, "provider": true}
 
 // deliveryRequest is one parsed invocation: the options it supplied, by name.
 type deliveryRequest struct {
@@ -90,8 +114,11 @@ func deliveryUsageError(verb, message string, stderr io.Writer) (deliveryRequest
 func parseDeliveryRequest(verb string, args []string, valueFlags map[string]bool, jsonOK bool, stdout, stderr io.Writer) (deliveryRequest, int, bool) {
 	req := deliveryRequest{set: map[string]string{}}
 	usage := deliveryRecordUsage
-	if verb == "show" {
+	switch verb {
+	case "show":
 		usage = deliveryShowUsage
+	case "sync":
+		usage = deliverySyncUsage
 	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -127,7 +154,7 @@ func parseDeliveryRequest(verb string, args []string, valueFlags map[string]bool
 	if req.set["root"] == "" {
 		return deliveryUsageError(verb, "ERROR: missing required option: --root", stderr)
 	}
-	if req.set["branch"] == "" {
+	if verb != "sync" && req.set["branch"] == "" {
 		return deliveryUsageError(verb, "ERROR: missing required option: --branch", stderr)
 	}
 	return req, 0, false
@@ -167,10 +194,11 @@ func runDeliveryRecord(args []string, stdout, stderr io.Writer) int {
 	update := ledger.DeliveryUpdate{
 		PRURL: req.set["pr-url"], Provider: req.set["provider"], BaseBranch: req.set["base"],
 		ApprovedHeadSHA: req.set["approved-sha"], MergedSHA: req.set["merged-sha"],
+		TrackerItemID: req.set["tracker-item"],
 	}
 	hint := "Run 'ai-specs delivery record --help' for usage."
 	if update == (ledger.DeliveryUpdate{}) {
-		fmt.Fprintln(stderr, "ERROR: delivery record needs at least one of --pr-url, --provider, --base, --approved-sha, --merged-sha")
+		fmt.Fprintln(stderr, "ERROR: delivery record needs at least one of --pr-url, --provider, --base, --approved-sha, --merged-sha, --tracker-item")
 		fmt.Fprintln(stderr, hint)
 		return 2
 	}
@@ -240,9 +268,84 @@ func runDeliveryShow(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s\n", encoded)
 		return 0
 	}
-	fmt.Fprintf(stdout, "branch: %s\npr_url: %s\nprovider: %s\nbase_branch: %s\napproved_head_sha: %s\nmerged_sha: %s\nupdated_at: %s\n",
+	printDeliveryRecord(stdout, record)
+	return 0
+}
+
+func printDeliveryRecord(stdout io.Writer, record ledger.DeliveryRecord) {
+	fmt.Fprintf(stdout, "branch: %s\npr_url: %s\nprovider: %s\nbase_branch: %s\napproved_head_sha: %s\nmerged_sha: %s\n",
 		record.Branch, deliveryValue(record.PRURL), deliveryValue(record.Provider), deliveryValue(record.BaseBranch),
-		deliveryValue(record.ApprovedHeadSHA), deliveryValue(record.MergedSHA), deliveryValue(record.UpdatedAt))
+		deliveryValue(record.ApprovedHeadSHA), deliveryValue(record.MergedSHA))
+	if record.TrackerItemID != "" {
+		fmt.Fprintf(stdout, "tracker_item_id: %s\n", record.TrackerItemID)
+	}
+	fmt.Fprintf(stdout, "updated_at: %s\n", deliveryValue(record.UpdatedAt))
+}
+
+// runDeliverySync queries gh/glab/bb read-only and upserts the branch's delivery record.
+func runDeliverySync(args []string, stdout, stderr io.Writer) int {
+	req, status, stop := parseDeliveryRequest("sync", args, deliverySyncFlags, true, stdout, stderr)
+	if stop {
+		return status
+	}
+	hint := "Run 'ai-specs delivery sync --help' for usage."
+	if p := req.set["provider"]; p != "" && !containsProvider(p) {
+		fmt.Fprintf(stderr, "ERROR: --provider must be one of %s\n%s\n", strings.Join(deliveryledger.Providers, ", "), hint)
+		return 2
+	}
+	root := req.set["root"]
+	if refusal := shared.EnclosingLedgerRefusal("delivery sync", root); refusal != "" {
+		fmt.Fprintln(stderr, refusal)
+		return 2
+	}
+	branch := req.set["branch"]
+	if branch == "" {
+		branch = strings.TrimSpace(planbuild.Branch(root))
+	}
+	if branch == "" {
+		fmt.Fprintf(stderr, "delivery sync: cannot determine current branch for --root %s\n", root)
+		return 1
+	}
+	probed, ok := runner.InspectDelivery(root, req.set["provider"], branch)
+	if !ok {
+		provider := runner.DetectVCSProvider(root, req.set["provider"])
+		fmt.Fprintf(stderr, "delivery sync: no %s PR/MR metadata found for branch %s\n", provider, branch)
+		return 1
+	}
+	update := ledger.DeliveryUpdate{
+		PRURL:      probed.PRURL,
+		Provider:   probed.Provider,
+		BaseBranch: probed.BaseBranch,
+	}
+	if ledger.ValidDeliverySHA(probed.ApprovedHeadSHA) {
+		update.ApprovedHeadSHA = probed.ApprovedHeadSHA
+	}
+	if ledger.ValidDeliverySHA(probed.MergedSHA) {
+		update.MergedSHA = probed.MergedSHA
+	}
+	if update == (ledger.DeliveryUpdate{}) {
+		fmt.Fprintf(stderr, "delivery sync: no usable delivery fields returned for branch %s\n", branch)
+		return 1
+	}
+	record, err := recordDelivery(root, branch, update, time.Now())
+	switch {
+	case errors.Is(err, errNoCheckout):
+		fmt.Fprintf(stderr, "delivery sync: cannot name this checkout: --root %s is not a Git repository or a worktree of one\n", root)
+		return 1
+	case err != nil:
+		fmt.Fprintf(stderr, "delivery sync: cannot write the ledger %s: %s\n", deliveryStorePath(root), err)
+		return 1
+	}
+	if req.asJSON {
+		encoded, err := json.Marshal(record)
+		if err != nil {
+			fmt.Fprintf(stderr, "delivery sync: cannot encode the record: %s\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "%s\n", encoded)
+		return 0
+	}
+	printDeliveryRecord(stdout, record)
 	return 0
 }
 

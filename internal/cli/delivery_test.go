@@ -123,7 +123,7 @@ func TestDeliveryRecordRejectsInputWithoutWriting(t *testing.T) {
 		{"missing branch", []string{"--provider", "github"},
 			"ERROR: missing required option: --branch\n" + hint},
 		{"no field", []string{"--branch", "feat/x"},
-			"ERROR: delivery record needs at least one of --pr-url, --provider, --base, --approved-sha, --merged-sha\n" + hint},
+			"ERROR: delivery record needs at least one of --pr-url, --provider, --base, --approved-sha, --merged-sha, --tracker-item\n" + hint},
 		{"unknown provider", []string{"--branch", "feat/x", "--provider", "codeberg"},
 			"ERROR: --provider must be one of github, gitlab, bitbucket\n" + hint},
 		{"short sha", []string{"--branch", "feat/x", "--approved-sha", deliveryShaA[:39]},

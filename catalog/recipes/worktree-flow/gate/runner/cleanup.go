@@ -2,7 +2,6 @@ package runner
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -669,47 +668,10 @@ type ghPRRecord struct {
 	} `json:"mergeCommit"`
 }
 
-// ghMergeCommitsCleanup reads the provider merge commits recorded for a branch.
-// Acquisition is read-only and fails closed: a missing, failing, or malformed
-// `gh` yields no evidence, and the caller then preserves the candidate.
-//
-// Each record is bound to the candidate's current tip: a merge commit is
-// accepted only for the pull request whose recorded head is exactly sha. A
-// branch can be reused after a merged pull request — the old merge commit stays
-// reachable from base while the reused tip carries unmerged work — so an
-// unbound or mismatched head proves nothing about sha and is discarded.
-//
-// The owning repository is passed explicitly and pinned as the command dir.
-// Under monorepo-submodules the process cwd is the superproject while a pass is
-// bound to a submodule, and the provider resolves `pr list` from cwd: without
-// this the evidence describes the wrong repository.
+// ghMergeCommitsCleanup reads host merge commits recorded for a branch via
+// the shared ghMergeProbe implementation.
 func ghMergeCommitsCleanup(repoRoot, branch, sha string) []string {
-	cmd := exec.Command("gh", "pr", "list", "--head", branch, "--state", "all", "--json", "headRefOid,mergeCommit")
-	cmd.Dir = repoRoot
-	output, err := cmd.Output()
-	if err != nil {
-		return nil
-	}
-	var prs []ghPRRecord
-	if err := json.Unmarshal(output, &prs); err != nil {
-		return nil
-	}
-	// Scan EVERY pull request for this head. Returning on the first entry that
-	// lacks a merge commit misses the case of a branch closed unmerged once and
-	// later reused for a pull request that did merge.
-	var oids []string
-	for _, pr := range prs {
-		if pr.MergeCommit == nil || pr.MergeCommit.OID == "" {
-			continue
-		}
-		// Fail closed: a head the provider did not report, or one that is not the
-		// candidate's current tip, cannot bind this merge commit to sha.
-		if pr.HeadRefOID == "" || pr.HeadRefOID != sha {
-			continue
-		}
-		oids = append(oids, pr.MergeCommit.OID)
-	}
-	return oids
+	return ghMergeProbe{}.mergeCommits(repoRoot, branch, sha)
 }
 
 // mergeCommitInCandidates proves one provider merge commit is reachable from any
@@ -729,6 +691,18 @@ func mergeCommitInCandidates(repoRoot, oid string, candidates []string) bool {
 // being removed. A missing record, a moved tip, or a merged_sha outside base proves
 // nothing, and an unreadable ledger proves nothing. It reads the ledger and local git
 // only: no provider CLI and no network.
+func deliveryProviderHintCleanup(repoRoot, branch string) string {
+	common := RealPath(gitCommon(repoRoot))
+	if common == "" || branch == "" {
+		return ""
+	}
+	record, ok, err := ledger.ReadDelivery(ledger.LedgerAt(common), branch)
+	if err != nil || !ok {
+		return ""
+	}
+	return record.Provider
+}
+
 func deliveryMergedCleanup(repoRoot, branch, sha string, candidates []string) bool {
 	common := RealPath(gitCommon(repoRoot))
 	if common == "" || branch == "" || sha == "" {
@@ -774,7 +748,7 @@ func mergeEvidenceWorktreeObservation(repoRoot, branch, sha string, candidates [
 	// Every returned commit is already bound to this candidate's tip, so the
 	// first reported commit is recorded even when it is not in base; the port
 	// then evaluates the observed evidence rather than a pre-digested boolean.
-	for _, oid := range ghMergeCommitsCleanup(repoRoot, branch, sha) {
+	for _, oid := range vcsMergeCommitsCleanup(repoRoot, deliveryProviderHintCleanup(repoRoot, branch), branch, sha) {
 		if mergeCommitInCandidates(repoRoot, oid, candidates) {
 			obs.PRMergeCommit, obs.MergeCommitInBase = oid, true
 			return obs
@@ -986,6 +960,13 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		}
 		formatCleanupStatus(out, "removed %s", local.branch)
 	}
+	// Reconcile open ledger rows whose local branch is already gone (for example,
+	// deleted outside worktree-cleanup after merge). Close only when delivery or
+	// VCS evidence bound to delivery.approved_head_sha proves merge into base;
+	// otherwise report the row as stale with the explicit reconciliation commands.
+	if common := RealPath(gitCommon(repoRoot)); common != "" {
+		reconcileStaleLedgerRowsCleanup(repoRoot, common, base, cfg, candidatesFor, out, &failures)
+	}
 	if len(failures) > 0 {
 		msgs := make([]string, 0, len(failures))
 		for _, err := range failures {
@@ -994,6 +975,76 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		return fmt.Errorf("%s", strings.Join(msgs, "; "))
 	}
 	return nil
+}
+
+func cleanupShellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+func reconcileStaleLedgerRowsCleanup(repoRoot, common, base string, cfg cleanupConfig, candidatesFor func(string) []string, out io.Writer, failures *[]error) {
+	loc := ledger.LedgerAt(common)
+	file, _, err := loc.Load()
+	if err != nil {
+		return
+	}
+	liveLocal := map[string]bool{}
+	for _, local := range localBranchRecordsCleanup(repoRoot) {
+		liveLocal[local.branch] = true
+	}
+	for _, wt := range worktreeRecords(repoRoot) {
+		if wt.branch != "" {
+			liveLocal[wt.branch] = true
+		}
+	}
+	deliveryByBranch := map[string]ledger.DeliveryRecord{}
+	for _, rec := range file.Delivery.Items {
+		deliveryByBranch[rec.Branch] = rec
+	}
+	seen := map[string]bool{}
+	for _, item := range file.Worktree.Items {
+		if item.Status != ledger.StatusOpen || item.Identity.CommonDir != common {
+			continue
+		}
+		branch := item.Identity.Branch
+		if branch == "" || branch == base || isProtectedBranch(cfg.protected, branch) || liveLocal[branch] || seen[branch] {
+			continue
+		}
+		seen[branch] = true
+		candidates := candidatesFor(branch)
+		proofSHA, proofChoice := "", ""
+		if rec, ok := deliveryByBranch[branch]; ok {
+			if rec.MergedSHA != "" && mergeCommitInCandidates(repoRoot, rec.MergedSHA, candidates) {
+				proofSHA, proofChoice = rec.MergedSHA, "delivery"
+			} else if rec.ApprovedHeadSHA != "" {
+				for _, oid := range vcsMergeCommitsCleanup(repoRoot, rec.Provider, branch, rec.ApprovedHeadSHA) {
+					if mergeCommitInCandidates(repoRoot, oid, candidates) {
+						proofSHA, proofChoice = oid, "vcs"
+						break
+					}
+				}
+			}
+		}
+		if proofSHA != "" {
+			if cfg.dryRun {
+				formatCleanupStatus(out, "would close stale ledger item for %s", branch)
+				continue
+			}
+			outcome, reports, err := ledger.CloseBranchItemWithProof(loc, common, branch, ledger.CheckpointArchiveClose, proofChoice, "merged_sha="+proofSHA, time.Now())
+			reports.Note(out, "worktree-cleanup")
+			if err != nil {
+				cerr := fmt.Errorf("worktree-cleanup: ledger close for stale %q failed: %w", branch, err)
+				formatCleanupStatus(out, "failed %s (%v)", branch, cerr)
+				*failures = append(*failures, cerr)
+				continue
+			}
+			if outcome.Applied {
+				formatCleanupStatus(out, "closed ledger item for %s", branch)
+			}
+			continue
+		}
+		formatCleanupStatus(out, "stale %s (unproven merge; reconcile with: ai-specs changes tracker --root %s --branch %s --close --merged-sha <sha> or --abandon --reason '<reason>')",
+			branch, cleanupShellQuote(repoRoot), cleanupShellQuote(branch))
+	}
 }
 
 // syncBaseCleanup is intentionally separate from candidate deletion. It is

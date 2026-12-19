@@ -110,9 +110,52 @@ type = "string"
 help_text = "Trello provider: optional list that means the merge was also published/released (e.g. Published). Leave it unset when the board has no such list: the merge event then reconciles against done_list. No default is invented, and an unset value is never treated as configured."
 
 [config.board_isolation]
+when_config = { provider = "trello" }
 forbidden_tools = ["trello_get_my_cards", "trello_list_boards"]
 restricted_tools = ["trello_set_active_board"]
 card_validation_required = true
+
+[config.default_state]
+required = false
+when_config = { provider = "linear" }
+type = "string"
+default = "In Progress"
+help_text = "Linear provider: default workflow state when an issue is actively being worked on."
+
+[config.review_state]
+required = false
+when_config = { provider = "linear" }
+type = "string"
+default = "In Review"
+help_text = "Linear provider: workflow state an issue must reach when the review lifecycle event reconciles."
+
+[config.done_state]
+required = false
+when_config = { provider = "linear" }
+type = "string"
+default = "Done"
+help_text = "Linear provider: workflow state an issue must reach when the merge lifecycle event reconciles."
+
+[config.default_status]
+required = false
+when_config = { provider = "jinna" }
+type = "string"
+default = "In progress"
+help_text = "Jinna provider: default OpenProject status when a work package is actively being worked on."
+
+[config.review_status]
+required = false
+when_config = { provider = "jinna" }
+type = "string"
+default = "In review"
+help_text = "Jinna provider: OpenProject status a work package must reach when the review lifecycle event reconciles."
+
+[config.done_status]
+required = false
+when_config = { provider = "jinna" }
+type = "string"
+default = "Closed"
+help_text = "Jinna provider: OpenProject status a work package must reach when the merge lifecycle event reconciles."
 
 
 [config.gate_mode]
@@ -164,6 +207,64 @@ property = "list"
 config_field = "done_list"
 config_field_when_set = "published_list"
 
+[config.reconcile_providers.trello]
+scope_field = "board_id"
+max_age_seconds = 900
+
+[[config.reconcile_providers.trello.expectations]]
+event = "delivery"
+property = "list"
+config_field = "default_list"
+
+[[config.reconcile_providers.trello.expectations]]
+event = "review"
+property = "list"
+config_field = "review_list"
+
+[[config.reconcile_providers.trello.expectations]]
+event = "merge"
+property = "list"
+config_field = "done_list"
+config_field_when_set = "published_list"
+
+[config.reconcile_providers.linear]
+scope_field = "team_key"
+max_age_seconds = 900
+
+[[config.reconcile_providers.linear.expectations]]
+event = "delivery"
+property = "state"
+config_field = "default_state"
+
+[[config.reconcile_providers.linear.expectations]]
+event = "review"
+property = "state"
+config_field = "review_state"
+
+[[config.reconcile_providers.linear.expectations]]
+event = "merge"
+property = "state"
+config_field = "done_state"
+
+[config.reconcile_providers.jinna]
+scope_field = "project"
+max_age_seconds = 900
+
+[[config.reconcile_providers.jinna.expectations]]
+event = "delivery"
+property = "status"
+config_field = "default_status"
+
+[[config.reconcile_providers.jinna.expectations]]
+event = "review"
+property = "status"
+config_field = "review_status"
+
+[[config.reconcile_providers.jinna.expectations]]
+event = "merge"
+property = "status"
+config_field = "done_status"
+
 [init]
 prompt = "init.md"
 description = "Choose the tracker provider and its project mapping before sync"
@@ -179,7 +280,7 @@ workflow_rules = [
     "Before apply/production work on a structured change, create or link a tracker item and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first.",
     "On SDD phase transitions, move the tracker item and update its phase label; post a progress comment at milestones.",
     "The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim the tracker is unavailable when the real gap is a missing recorded link. A missing item is an availability failure only when the MCP/network is genuinely down.",
-    "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare.",
+    "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip`; this is logged and rare.",
     "Tracker lifecycle checkpoints are Plan Build-independent: grade them with the tracker gate verb `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge [slug]`; no openspec/ tree is required. Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge — no host grades an archive-close checkpoint.",
     "Provider tracker adapters only map native state; they never enable, configure, or implement the ledger, and they never grade items. Never copy or move boards, cards or issues between providers: a project's existing tracker stays where it is.",
 ]

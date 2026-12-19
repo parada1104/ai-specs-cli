@@ -49,18 +49,19 @@ type ledgerIdentJSON struct {
 // with status in the position it always had, because hosts and parity pin these
 // bytes.
 type ledgerItemJSON struct {
-	ID         string              `json:"id"`
-	Identity   ledger.ItemIdentity `json:"identity"`
-	Status     string              `json:"status"`
-	ItemID     string              `json:"item_id"`
-	ProviderID string              `json:"provider_id"`
-	NativeType string              `json:"native_type"`
-	URL        string              `json:"url"`
-	State      string              `json:"state"`
-	Provider   json.RawMessage     `json:"provider"`
-	Exemption  string              `json:"exemption"`
-	Conflict   json.RawMessage     `json:"conflict"`
-	Decisions  []ledger.Decision   `json:"decisions"`
+	ID              string              `json:"id"`
+	Identity        ledger.ItemIdentity `json:"identity"`
+	Status          string              `json:"status"`
+	ItemID          string              `json:"item_id"`
+	ProviderID      string              `json:"provider_id"`
+	TrackerProvider string              `json:"tracker_provider,omitempty"`
+	NativeType      string              `json:"native_type"`
+	URL             string              `json:"url"`
+	State           string              `json:"state"`
+	Provider        json.RawMessage     `json:"provider"`
+	Exemption       string              `json:"exemption"`
+	Conflict        json.RawMessage     `json:"conflict"`
+	Decisions       []ledger.Decision   `json:"decisions"`
 }
 
 // itemWithStatus is the joined item as the host sees it.
@@ -69,18 +70,19 @@ func itemWithStatus(item *ledger.Item, status string) *ledgerItemJSON {
 		return nil
 	}
 	return &ledgerItemJSON{
-		ID:         item.ID,
-		Identity:   item.Identity,
-		Status:     status,
-		ItemID:     item.ItemID,
-		ProviderID: item.ProviderID,
-		NativeType: item.NativeType,
-		URL:        item.URL,
-		State:      item.State,
-		Provider:   item.Provider,
-		Exemption:  item.Exemption,
-		Conflict:   item.Conflict,
-		Decisions:  item.Decisions,
+		ID:              item.ID,
+		Identity:        item.Identity,
+		Status:          status,
+		ItemID:          item.ItemID,
+		ProviderID:      item.ProviderID,
+		TrackerProvider: item.TrackerProvider,
+		NativeType:      item.NativeType,
+		URL:             item.URL,
+		State:           item.State,
+		Provider:        item.Provider,
+		Exemption:       item.Exemption,
+		Conflict:        item.Conflict,
+		Decisions:       item.Decisions,
 	}
 }
 
@@ -441,6 +443,10 @@ func applyLedgerWrite(loc ledger.StoreLocation, ident ledger.Identity, binding l
 	if err := json.Unmarshal([]byte(raw), &req); err != nil {
 		return ledger.WriteOutcome{}, fmt.Errorf("invalid --write JSON: %w", err)
 	}
+	trackerProvider := req.TrackerProvider
+	if trackerProvider == "" {
+		trackerProvider = binding.Provider
+	}
 	return ledger.ApplyWrite(loc, ledger.ApplyWriteRequest{
 		Identity: ledger.ItemIdentity{
 			CommonDir: ident.CommonDir,
@@ -449,6 +455,7 @@ func applyLedgerWrite(loc ledger.StoreLocation, ident ledger.Identity, binding l
 		},
 		Checkpoint:      checkpoint,
 		ProviderID:      binding.RecipeID,
+		TrackerProvider: trackerProvider,
 		Collision:       ident.Collision,
 		PreferOddChange: ident.Change != "" && ledger.OddBranchChange(dir, ident.Branch) == ident.Change,
 		Request:         req,

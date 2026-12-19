@@ -84,8 +84,11 @@ func TestChangesTrackerCloseRefusesDeletedUnmergedBranch(t *testing.T) {
 	gitTest(t, repo, "branch", "-D", "feat/probe")
 	before := readLedgerBytes(t, common)
 	code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--close", "--branch", "feat/probe")
-	if code != 2 || stdout != "" || stderr != "changes tracker: branch is not proven merged; refusing close\n" {
-		t.Fatalf("close = (%d, %q, %q), want unproven merge refusal", code, stdout, stderr)
+	if code != 2 || stdout != "" ||
+		!strings.Contains(stderr, "changes tracker: branch is not proven merged; refusing close") ||
+		!strings.Contains(stderr, "--close --merged-sha <sha>") ||
+		!strings.Contains(stderr, "--abandon --reason '<motivo>'") {
+		t.Fatalf("close = (%d, %q, %q), want unproven merge refusal with reconciliation commands", code, stdout, stderr)
 	}
 	if after := readLedgerBytes(t, common); string(before) != string(after) {
 		t.Fatal("refused close must leave the store byte-identical")

@@ -921,3 +921,34 @@ working from a cold CLI install with no project cache.
 - GIVEN a hermetic environment with no network, MCP, or `gh`
 - WHEN `ai-specs tracker evidence` runs for a change
 - THEN the acquisition completes without any external call
+
+### Requirement: Universal close proofs and stale-row reconciliation (`item:248` S1)
+
+All ledger close paths (`ai-specs worktree-cleanup` and `ai-specs changes tracker --close`)
+MUST reuse `runner`'s unified merge-proof pipeline (`ProveBranchMerged`, `ProveCommitInBase`)
+and retire both the open lifecycle row and `worktree.targets` via `CloseBranchItem` /
+`CloseBranchItemWithProof`. For deleted local branches, `--close` closes automatically when
+`delivery.merged_sha` is an ancestor of the resolved base; otherwise it exits `2` and prints
+both `--close --merged-sha <sha>` and `--abandon --reason '<motivo>'`. `--abandon` closes
+orphaned rows explicitly with `choice: "abandon"` and the required reason without claiming a
+merge. Branch reuse after a squash merge (tip diverging from `delivery.approved_head_sha`)
+MUST preserve both the branch and the open row.
+
+### Requirement: No auto-open, workstream exclusion, and `--link` snapshots (`item:248` S2)
+
+No host (`pr_create`, `--observe-pr`, `pre-push`) may auto-open ledger rows; every tracker
+gate host remains strictly advisory (exit `0`). Workstreams and the declared integration
+branch are excluded from row creation. `ai-specs changes tracker --link` accepts optional
+`--state <state>` and `--provider-json <json>` (validated as a JSON object) and persists
+`tracker_provider` alongside the canonical `native_type` (`card | issue | work-package`).
+
+### Requirement: Monthly compaction and health observability (`item:248` S5)
+
+`ai-specs changes tracker --root <root> --compact [--dry-run] [--json]` archives closed
+`worktree` rows, their matching `tracker` rows, and closed `targets` into
+`<git-common-dir>/ai-specs/ledger/archive/YYYY-MM.json` under `state.json.lock` with atomic
+idempotent writes, preserving all open rows, `opt_outs`, `plan`, and `delivery`.
+`ai-specs changes tracker --coverage`, `ai-specs changes status`, and `ai-specs doctor`
+report advisory ceiling breaches (suggesting `--compact`), stale open rows whose local
+branch is gone, open rows with empty `state` or missing `tracker_provider`, and empty
+`delivery` state when stale rows exist.

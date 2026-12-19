@@ -56,9 +56,10 @@ Options:
 
 This verb is the pre-push hook's entry point, and the hook is optional: a project
 that does not use ODD installs none and loses nothing. When the managed hook
-invokes it, stdin carries the pushed refs and the verb also opens a local tracker
-lifecycle for the checked-out feature branch when one is still owed; it never
-fabricates a provider item and it records intent, not proof of publication.
+invokes it, stdin carries the pushed refs and the verb runs a read-only advisory
+tracker grade for change branches (skipping workstreams and the integration
+branch); it never auto-opens a ledger row, fabricates a provider item, or records
+an opt-out.
 `
 
 // runChangesFinish promotes, verifies, archives and grades one change.
@@ -307,14 +308,15 @@ func runChangesPrepush(home string, args []string, stdin io.Reader, stdout, stde
 	return 0
 }
 
-// prepushObserveTracker opens a local tracker lifecycle when the hook's stdin
-// shows the checked-out branch being pushed to a branch ref. The ref lines are
-// the hook's own evidence: a deletion, a tag, another branch, or a push whose
-// local object is not HEAD writes nothing. A --dry-run sends the same lines, so
-// this observes an intended update, never proof of publication (ledger-profunda).
+// prepushObserveTracker runs a read-only advisory tracker grade when the hook's
+// stdin shows the checked-out change branch being pushed to a branch ref. It
+// skips workstreams and the declared integration branch and never opens a ledger row.
 func prepushObserveTracker(home, root string, stdin io.Reader, stderr io.Writer) {
 	branch := planbuild.Branch(root)
 	if branch == "" || stdin == nil {
+		return
+	}
+	if trackerGateIsIntegration(root) || trackerGateWorkstream(root) {
 		return
 	}
 	head, ok := coverageGit(root, "rev-parse", "--verify", "HEAD")
@@ -335,7 +337,7 @@ func prepushObserveTracker(home, root string, stdin io.Reader, stderr io.Writer)
 		if localRef != "HEAD" && localRef != "@" && localRef != "refs/heads/"+branch {
 			continue
 		}
-		trackerGateEnsureLocalRow(home, "pr-review", root, stderr)
+		trackerGateGrade(home, "pr-review", root, "", strings.NewReader(""), io.Discard, stderr)
 		return
 	}
 }

@@ -318,7 +318,7 @@ func TestDocGTTrackerLedgerWitnessKeepsItVisible(t *testing.T) {
 	home := IsolatedHome(t, false)
 	root := docGTProject(t, home, docGTTrello("false"))
 	docGTGitInit(t, root)
-	docGTWitness(t, root, map[string]any{"v": 1, "capability": "tracker", "state": "bound"})
+	docGTWitness(t, root, map[string]any{"v": 1, "capability": "tracker", "state": "bound", "recipe_id": "tracker-flow"})
 	docGTLedgerStub(t, home, docGTVerdict(t, "OK", "", ""))
 
 	result := RunWith(t, root, Options{Home: home}, "doctor")

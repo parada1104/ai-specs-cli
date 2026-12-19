@@ -146,17 +146,18 @@ type ScopedOptOut struct {
 // Item is one tracker row. It carries no status and no close decision: the lifecycle
 // is the worktree section's state, and the two are joined by ID (L8/L14).
 type Item struct {
-	ID         string          `json:"id"`
-	Identity   ItemIdentity    `json:"identity"`
-	ItemID     string          `json:"item_id"`
-	ProviderID string          `json:"provider_id"`
-	NativeType string          `json:"native_type"`
-	URL        string          `json:"url"`
-	State      string          `json:"state"`
-	Provider   json.RawMessage `json:"provider"`
-	Exemption  string          `json:"exemption"`
-	Conflict   json.RawMessage `json:"conflict"`
-	Decisions  []Decision      `json:"decisions"`
+	ID              string          `json:"id"`
+	Identity        ItemIdentity    `json:"identity"`
+	ItemID          string          `json:"item_id"`
+	ProviderID      string          `json:"provider_id"`
+	TrackerProvider string          `json:"tracker_provider,omitempty"`
+	NativeType      string          `json:"native_type"`
+	URL             string          `json:"url"`
+	State           string          `json:"state"`
+	Provider        json.RawMessage `json:"provider"`
+	Exemption       string          `json:"exemption"`
+	Conflict        json.RawMessage `json:"conflict"`
+	Decisions       []Decision      `json:"decisions"`
 }
 
 // Key is the item's identity key.
@@ -202,14 +203,15 @@ func writeAtomic(path string, data []byte) error {
 
 // WriteRequest is the --write payload (DW2).
 type WriteRequest struct {
-	Kind       string          `json:"kind"`
-	ItemID     string          `json:"item_id"`
-	URL        string          `json:"url"`
-	NativeType string          `json:"native_type"`
-	State      string          `json:"state"`
-	Provider   json.RawMessage `json:"provider"`
-	Reason     string          `json:"reason"`
-	Change     string          `json:"change"`
+	Kind            string          `json:"kind"`
+	ItemID          string          `json:"item_id"`
+	URL             string          `json:"url"`
+	NativeType      string          `json:"native_type"`
+	TrackerProvider string          `json:"tracker_provider,omitempty"`
+	State           string          `json:"state"`
+	Provider        json.RawMessage `json:"provider"`
+	Reason          string          `json:"reason"`
+	Change          string          `json:"change"`
 }
 
 // Normalize trims the scalar fields a host may pad and defaults the opaque provider
@@ -219,6 +221,7 @@ func (r WriteRequest) Normalize() WriteRequest {
 	r.ItemID = strings.TrimSpace(r.ItemID)
 	r.URL = strings.TrimSpace(r.URL)
 	r.NativeType = strings.TrimSpace(r.NativeType)
+	r.TrackerProvider = strings.TrimSpace(r.TrackerProvider)
 	r.State = strings.TrimSpace(r.State)
 	r.Reason = strings.TrimSpace(r.Reason)
 	r.Change = strings.TrimSpace(r.Change)
@@ -259,10 +262,11 @@ type WriteOutcome struct {
 
 // ApplyWriteRequest is one write against one identity at one checkpoint.
 type ApplyWriteRequest struct {
-	Identity   ItemIdentity
-	Checkpoint string
-	ProviderID string
-	Collision  string
+	Identity        ItemIdentity
+	Checkpoint      string
+	ProviderID      string
+	TrackerProvider string
+	Collision       string
 	// PreferOddChange applies only when a new branch binding has unambiguous ODD evidence.
 	PreferOddChange bool
 	Request         WriteRequest
@@ -322,72 +326,6 @@ func ApplyWrite(loc StoreLocation, req ApplyWriteRequest, now time.Time) (WriteO
 	return out, nil
 }
 
-// EnsureAutomaticOpen records a local lifecycle when a product-write hook fires.
-// It never invents a provider item or overrides an existing row or opt-out. A
-// covering opt-out suppresses this checkpoint only; opt-outs for other
-// checkpoints are inherited as item decisions so their history keeps working.
-func EnsureAutomaticOpen(loc StoreLocation, ident Identity, binding Binding, checkpoint string, now time.Time) (bool, error) {
-	if !ident.Available() || ident.CommonDir == "" || ident.Branch == "" || !binding.Active() {
-		return false, fmt.Errorf("ledger: active binding and identity required")
-	}
-	created := false
-	err := withStoreLock(loc.Path, func() error {
-		file, _, err := loc.Load()
-		if err != nil {
-			return err
-		}
-		view := file.View()
-		if len(view.OpenItemsForBranch(ident.CommonDir, ident.Branch)) != 0 {
-			return nil
-		}
-		matching := legacyOptOuts(view, ident)
-		for _, opt := range matching {
-			if optOutCovers(opt.Scope, opt.Checkpoint, checkpoint) {
-				return nil
-			}
-		}
-		itemIdent := ItemIdentity{CommonDir: ident.CommonDir, Branch: ident.Branch, Change: ident.Change}
-		item, openCreated, err := view.OpenIfAbsent(itemIdent, binding.RecipeID, now)
-		if err != nil || !openCreated {
-			return err
-		}
-		for at := range view.Tracker.Items {
-			if view.Tracker.Items[at].ID != item.ID {
-				continue
-			}
-			for _, opt := range matching {
-				view.Tracker.Items[at].Decisions = append(view.Tracker.Items[at].Decisions, Decision{
-					At: opt.At, Checkpoint: opt.Checkpoint, Scope: opt.Scope,
-					Kind: DecisionOptOut, Choice: opt.Choice,
-				})
-			}
-			break
-		}
-		created = true
-		view.Worktree.recordInferredTarget(ident.CommonDir, ident.Branch, rfc3339Stamp(now))
-		file.Worktree, file.Tracker = view.Worktree, view.Tracker
-		_, err = loc.Save(file, SectionWorktree, SectionTracker)
-		return err
-	})
-	return created && err == nil, err
-}
-
-// legacyOptOuts are the scoped opt-outs that belong to the row's own identity:
-// its exact key or the branch-level key, never another change's slug.
-func legacyOptOuts(view View, ident Identity) []ScopedOptOut {
-	keys := map[string]bool{
-		IdentityKey(ident.CommonDir, ident.Branch, ident.Change): true,
-		IdentityKey(ident.CommonDir, ident.Branch, ""):           true,
-	}
-	var matching []ScopedOptOut
-	for _, opt := range view.Tracker.OptOuts {
-		if keys[opt.Key] {
-			matching = append(matching, opt)
-		}
-	}
-	return matching
-}
-
 // applyWriteToView is the design lifecycle: refuse → verb → save. It mutates the
 // in-memory sections and reports whether the caller must persist them.
 func applyWriteToView(view *View, ident ItemIdentity, req ApplyWriteRequest, write WriteRequest, now time.Time) (bool, string, error) {
@@ -404,8 +342,12 @@ func applyWriteToView(view *View, ident ItemIdentity, req ApplyWriteRequest, wri
 		if !errors.Is(err, ErrNoPrimary) {
 			return false, "", err
 		}
-		if _, _, err := view.OpenIfAbsent(ident, providerID, now); err != nil {
+		opened, _, err := view.OpenIfAbsent(ident, providerID, now)
+		if err != nil {
 			return false, "", err
+		}
+		if req.TrackerProvider != "" {
+			setTrackerProvider(&view.Tracker, opened.ID, strings.TrimSpace(req.TrackerProvider))
 		}
 		return true, "", nil
 
@@ -502,7 +444,11 @@ func applyBranchBindToView(view *View, ident ItemIdentity, req ApplyWriteRequest
 // applyLinkToView writes the link fields onto the selected open item and appends the
 // link decision, or reports unchanged when the payload is already its link state.
 func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRequest, stamp string) (bool, string, error) {
-	if sameLink(item, write) {
+	resolvedProvider := write.TrackerProvider
+	if resolvedProvider == "" {
+		resolvedProvider = strings.TrimSpace(req.TrackerProvider)
+	}
+	if sameLink(item, write, resolvedProvider) {
 		return false, WriteReasonUnchanged, nil
 	}
 	at, ok := view.Tracker.itemAt(item.ID)
@@ -513,6 +459,9 @@ func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRe
 	row.ItemID = write.ItemID
 	row.URL = write.URL
 	row.NativeType = write.NativeType
+	if resolvedProvider != "" {
+		row.TrackerProvider = resolvedProvider
+	}
 	row.State = write.State
 	row.Provider = json.RawMessage(canonicalProvider(write.Provider))
 	row.Decisions = append(row.Decisions, Decision{At: stamp, Checkpoint: req.Checkpoint, Kind: DecisionLink})
@@ -523,15 +472,31 @@ func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRe
 // branch, ignoring any stored change slug: cleanup knows only those two fields. No
 // open row is an idempotent no-op; more than one is a collision that fails closed.
 func CloseBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time) (WriteOutcome, StoreReport, error) {
-	return closeBranchItem(loc, commonDir, branch, checkpoint, now, true)
+	return closeBranchItem(loc, commonDir, branch, checkpoint, "", "", now, true)
+}
+
+// CloseBranchItemWithProof closes the single open item and retires its targets,
+// recording an optional decision choice and note (for example a merged_sha proof).
+func CloseBranchItemWithProof(loc StoreLocation, commonDir, branch, checkpoint, choice, note string, now time.Time) (WriteOutcome, StoreReport, error) {
+	return closeBranchItem(loc, commonDir, branch, checkpoint, choice, note, now, true)
+}
+
+// AbandonBranchItem explicitly closes an orphaned or discarded open item and retires
+// its targets with choice "abandon" and a required audit reason, without claiming a merge.
+func AbandonBranchItem(loc StoreLocation, commonDir, branch, checkpoint, reason string, now time.Time) (WriteOutcome, StoreReport, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return WriteOutcome{}, StoreReport{}, fmt.Errorf("%w: abandon requires a reason", ErrInvalidWrite)
+	}
+	return closeBranchItem(loc, commonDir, branch, checkpoint, "abandon", reason, now, true)
 }
 
 // CloseBranchTrackerItem closes only the tracker lifecycle and leaves targets intact.
 func CloseBranchTrackerItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time) (WriteOutcome, StoreReport, error) {
-	return closeBranchItem(loc, commonDir, branch, checkpoint, now, false)
+	return closeBranchItem(loc, commonDir, branch, checkpoint, "", "", now, false)
 }
 
-func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time, retireTargets bool) (WriteOutcome, StoreReport, error) {
+func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint, choice, note string, now time.Time, retireTargets bool) (WriteOutcome, StoreReport, error) {
 	var report StoreReport
 	if !ValidCheckpoint(checkpoint) {
 		return WriteOutcome{}, report, fmt.Errorf("%w: checkpoint %q", ErrInvalidWrite, checkpoint)
@@ -568,7 +533,7 @@ func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, no
 			}
 			return nil
 		case 1:
-			if err := file.Worktree.closeItem(matching[0].ID, rfc3339Stamp(now), checkpoint); err != nil {
+			if err := file.Worktree.closeItemWithDecision(matching[0].ID, rfc3339Stamp(now), checkpoint, choice, note); err != nil {
 				return err
 			}
 			saveReport, err := loc.Save(file, SectionWorktree)
@@ -635,6 +600,13 @@ func (s *Store) AppendDecision(id string, d Decision) error {
 	return nil
 }
 
+// setTrackerProvider records the concrete tracker provider on the item with id.
+func setTrackerProvider(s *Store, id, provider string) {
+	if at, ok := s.itemAt(id); ok {
+		s.Items[at].TrackerProvider = provider
+	}
+}
+
 // setExemption records the tracker.none reason on the item with id.
 func setExemption(s *Store, id, reason string) {
 	if at, ok := s.itemAt(id); ok {
@@ -643,7 +615,10 @@ func setExemption(s *Store, id, reason string) {
 }
 
 // sameLink reports whether the payload is already exactly the item's link state.
-func sameLink(item Item, req WriteRequest) bool {
+func sameLink(item Item, req WriteRequest, trackerProvider string) bool {
+	if trackerProvider != "" && item.TrackerProvider != trackerProvider {
+		return false
+	}
 	return item.ItemID == req.ItemID &&
 		item.URL == req.URL &&
 		item.NativeType == req.NativeType &&

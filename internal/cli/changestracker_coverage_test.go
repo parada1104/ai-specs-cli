@@ -118,7 +118,9 @@ func TestChangesTrackerCoverageClassifiesEveryStateAndFlagsStaleRows(t *testing.
 		"missing: feat/missing — from the matching branch worktree, run ai-specs changes tracker --root <worktree> --link <item-id> or --skip",
 		"no-obligation: feat/plan-only",
 		"skip: feat/skipped",
-		"stale: feat/gone — verify merge independently before any close: ai-specs changes tracker --root " + trackerGateQuote(root) + " --branch 'feat/gone' --close",
+		"stale: feat/gone — verify merge independently before any close: ai-specs changes tracker --root " + trackerGateQuote(root) + " --branch 'feat/gone' --close --merged-sha <sha> (or --abandon --reason '<reason>')",
+		"empty-state: 2 open row(s) with empty state (feat/gone, feat/linked)",
+		"missing-provider: 2 open row(s) without tracker_provider (feat/gone, feat/linked)",
 		"coverage: link=1 skip=1 no-obligation=1 missing=1 unknown=0",
 	}, "\n") + "\n"
 	if code != 0 || stdout != want || stderr != "" {
@@ -162,7 +164,7 @@ func TestChangesTrackerCoverageBranchTagCollision(t *testing.T) {
 	gitTest(t, repo, "tag", "feat/linked", "main")
 	before := readLedgerBytes(t, common)
 	code, out, stderr := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--coverage")
-	want := "link: feat/linked\ncoverage: link=1 skip=0 no-obligation=0 missing=0 unknown=0\n"
+	want := "link: feat/linked\nempty-state: 1 open row(s) with empty state (feat/linked)\nmissing-provider: 1 open row(s) without tracker_provider (feat/linked)\ncoverage: link=1 skip=0 no-obligation=0 missing=0 unknown=0\n"
 	if code != 0 || out != want || stderr != "" || string(before) != string(readLedgerBytes(t, common)) {
 		t.Fatalf("coverage=(%d,%q,%q), want linked branch and unchanged ledger", code, out, stderr)
 	}
@@ -183,7 +185,7 @@ func TestChangesTrackerCoverageWarnsTheAdvisoryCeiling(t *testing.T) {
 	home := t.TempDir()
 
 	code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--coverage")
-	want := "ceiling: exceeded — apply the documented retention policy; rows are never deleted automatically\n" +
+	want := "ceiling: exceeded — run ai-specs changes tracker --compact to archive closed rows and targets\n" +
 		"coverage: link=0 skip=0 no-obligation=0 missing=0 unknown=0\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("coverage = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")

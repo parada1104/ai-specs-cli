@@ -15,10 +15,10 @@ func TestBitbucketPortAdapterInstallsPilatosPackageAndRejectsOtherBinaries(t *te
 	rcpProsePortWantNotIn(t, adapter, "brew install bb-cli", "PHP bb-cli", "not PHP")
 }
 
-func TestBitbucketPortAdapterAuthIsBbAuthStatus(t *testing.T) {
+func TestBitbucketPortAdapterAuthIsBbAuthShow(t *testing.T) {
 	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, "bb auth status")
-	rcpProsePortWantNotIn(t, adapter, "bb auth show", "bb auth save")
+	rcpProsePortWantIn(t, adapter, "bb auth show")
+	rcpProsePortWantNotIn(t, adapter, "bb auth status", "bb auth save")
 }
 
 func TestBitbucketPortAdapterCreatesPrWithPilatosFlags(t *testing.T) {

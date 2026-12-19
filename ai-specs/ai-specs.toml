@@ -28,13 +28,12 @@ enabled = ["claude", "cursor", "opencode", "pi", "omp"]
 # plus the gentle-ai stack (SDD, memory).
 #
 # Recipes follow the capability model (see docs/capabilities.md):
-#   foundational (consume capabilities): worktree-flow, git-pr-flow,
+#   foundational (consume capabilities): worktree-flow, vcs-flow,
 #     session-context, tdd-flow, plan-build-flow
-#   specific (provide a capability): trello-mcp-workflow (tracker),
+#   specific (provide a capability): tracker-flow (tracker),
 #     vault-canonical-store (canonical-store)
 # Each capability has exactly one provider here, so sync auto-binds them; no
-# explicit [[bindings]] are needed until a second provider is added (e.g. a
-# jira recipe alongside trello — then bind `tracker` to one of them).
+# explicit [[bindings]] are needed until a second provider is added.
 
 # --- Foundational ---
 
@@ -121,7 +120,7 @@ asset_sums = "bin/SHA256SUMS"
 # Example (uncomment to override auto-bind):
 # [[bindings]]
 # capability = "tracker"
-# recipe = "trello-mcp-workflow"
+# recipe = "tracker-flow"
 
 # -----------------------------------------------------------------------------
 # MCP servers — distributed by sync-agent to each platform's native format.
@@ -129,7 +128,7 @@ asset_sums = "bin/SHA256SUMS"
 # (e.g. $TRELLO_API_KEY).
 #
 # All current servers come from recipe presets ([[provides.mcp]]):
-#   trello          ← trello-mcp-workflow
+#   trello          ← tracker-flow
 #   vault-canonical ← vault-canonical-store (path via $CANONICAL_VAULT_PATH in .envrc)
 # Declare [mcp.<name>] here only for ad-hoc servers without a recipe preset:
 #
@@ -157,8 +156,8 @@ runtime_flow = [
 ]
 # The worktree requirement for protected-branch writes is contributed by the
 # worktree-flow recipe (config-aware via `gate_mode`), not hard-coded here.
-# "Trello is the source of truth..." is now contributed by trello-mcp-workflow recipe
-# (key: trello-source-of-truth). Project-specific entries remain here.
+# The tracker source-of-truth line is contributed by the tracker-flow recipe
+# (key: tracker-source-of-truth). Project-specific entries remain here.
 context_sources = [
   "Specs and changes are tracked in the project's designated spec store (configurable per project).",
   "Vault is the canonical note-taker for decisions, handoffs, and structured project context.",
@@ -173,7 +172,7 @@ conflict_policy = [
   "Skills define reusable procedures. Engram provides searchable operational context, not final authority.",
   "Proposed agent plans are lowest authority until accepted and recorded in Trello, Vault, docs, or code.",
 ]
-# Most workflow rules are now contributed by worktree-flow, git-pr-flow, tdd-flow, and
+# Most workflow rules are now contributed by worktree-flow, vcs-flow, tdd-flow, and
 # session-context recipes. Only project-specific rules remain here.
 # worktree-flow already contributes: "Do not merge or push to `development` without a PR
 # and explicit human instruction." — the version below adds the explicit-human-instruction

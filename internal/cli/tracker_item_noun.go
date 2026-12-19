@@ -3,26 +3,57 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
 // trackerItemNoun names the bound tracker's item. tracker-flow names it by the
-// provider its config binds (trello card, linear issue, jinna work package); any
-// other recipe id keeps the id-keyed trackerGateItemNoun mapping (ROB-14 C2).
+// provider its config binds (trello card, linear issue, jinna work-package); any
+// other recipe id uses the shared id-keyed mapping.
 func trackerItemNoun(root, recipeID string) string {
-	if recipeID != "tracker-flow" {
-		return trackerGateItemNoun(recipeID)
+	if recipeID == "tracker-flow" {
+		return trackerProviderNoun(trackerFlowProviderAt(root))
 	}
-	switch trackerFlowProviderAt(root) {
-	case "trello":
+	return trackerProviderNoun(recipeID)
+}
+
+// trackerProviderNoun maps a provider or recipe id to its canonical native_type
+// ("card" | "issue" | "work-package" | "item").
+func trackerProviderNoun(provider string) string {
+	p := strings.ToLower(strings.TrimSpace(provider))
+	switch {
+	case strings.Contains(p, "trello"):
 		return "card"
-	case "linear":
+	case strings.Contains(p, "linear"), strings.Contains(p, "jira"):
 		return "issue"
-	case "jinna":
-		return "work package"
+	case strings.Contains(p, "jinna"), strings.Contains(p, "openproject"):
+		return "work-package"
 	}
 	return "item"
+}
+
+// trackerItemProvider resolves the concrete provider name ("trello" | "linear" |
+// "jinna") for the bound tracker recipe, or "" when unknown.
+func trackerItemProvider(root, recipeID string) string {
+	if recipeID == "tracker-flow" {
+		switch p := strings.ToLower(strings.TrimSpace(trackerFlowProviderAt(root))); p {
+		case "trello", "linear", "jinna":
+			return p
+		default:
+			return ""
+		}
+	}
+	p := strings.ToLower(strings.TrimSpace(recipeID))
+	switch {
+	case strings.Contains(p, "trello"):
+		return "trello"
+	case strings.Contains(p, "linear"):
+		return "linear"
+	case strings.Contains(p, "jinna"):
+		return "jinna"
+	}
+	return ""
 }
 
 // trackerFlowProviderAt reads recipes.tracker-flow.config.provider from the

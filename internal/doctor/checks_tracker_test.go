@@ -201,3 +201,34 @@ func TestThisRepositoryDeclaresItsTrackerInTheManifest(t *testing.T) {
 		t.Fatal("this repository's manifest declares no tracker: the ledger would go dormant once openspec/config.yaml leaves")
 	}
 }
+
+func TestTrackerLedgerCoverageHealthChecks(t *testing.T) {
+	root := t.TempDir()
+	writeOpenspecTrackingConfig(t, root)
+	home := t.TempDir()
+	gate := filepath.Join(home, "dist", "ai-specs")
+	if err := os.MkdirAll(filepath.Dir(gate), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutableFile(t, gate, "#!/bin/sh\n"+
+		"if [ \"$1\" = worktree-gate ]; then\n"+
+		"  printf '%s' '{\"reason\":\"ok\",\"doctor\":{\"severity\":\"OK\",\"message\":\"tracker-ledger ok\"}}'\n"+
+		"  exit 0\n"+
+		"fi\n"+
+		"if [ \"$1\" = changes ] && [ \"$2\" = tracker ]; then\n"+
+		"  printf '%s' '{\"units\":[],\"stale\":[{\"branch\":\"feat/gone\",\"state\":\"stale\"}],\"ceiling\":true,\"empty_state\":[\"feat/open\"],\"missing_provider\":[\"feat/open\"],\"delivery_count\":0,\"counts\":{}}'\n"+
+		"  exit 0\n"+
+		"fi\n"+
+		"exit 2\n")
+
+	d := New(root, home)
+	d.checkTrackerLedger()
+	assertChecks(t, d, []Check{
+		{OK, "tracker-ledger", "tracker-ledger ok", ""},
+		{WARN, "tracker-ledger", "tracker ledger exceeds advisory ceiling (MaxItems=32 or MaxStoreBytes=64KB)", "run ai-specs changes tracker --compact"},
+		{WARN, "tracker-ledger", "1 stale open ledger row(s) whose local branch is gone: feat/gone", "run ai-specs changes tracker --root . --coverage"},
+		{INFO, "tracker-ledger", "delivery section is empty while stale open ledger row(s) exist", "run ai-specs delivery sync after creating PR/MRs"},
+		{INFO, "tracker-ledger", "1 open tracker row(s) have empty state: feat/open", "re-link with ai-specs changes tracker --link <id> --state <state>"},
+		{INFO, "tracker-ledger", "1 open tracker row(s) are missing tracker_provider: feat/open", "re-link with ai-specs changes tracker --link <id> after ai-specs sync"},
+	})
+}

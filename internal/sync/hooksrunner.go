@@ -134,7 +134,7 @@ func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[strin
 			continue
 		}
 		valueStr := hooksPyStr(value)
-		if key == "board_id" && hooksIsShortLink(valueStr) {
+		if key == "board_id" && hooksProviderIsTrello(merged) && hooksIsShortLink(valueStr) {
 			return fmt.Errorf(
 				"recipe '%s': hook 'validate-config' failed: field 'board_id' value '%s' looks like a Trello shortLink; the real board ID is 24 hex characters (e.g., '69ec0a2099ea20956e371d62')",
 				recipe.Name, valueStr,

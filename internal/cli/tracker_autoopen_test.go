@@ -37,16 +37,16 @@ func TestTrackerHookAutomaticallyOpensOneLocalRow(t *testing.T) {
 	gitTest(t, repo, "commit", "-qm", "product work")
 	home := t.TempDir()
 	writeTrackerSnapshot(t, repo, home, "warn")
+	before := readLedgerBytes(t, common)
 	input := `{"tool_name":"Bash","cwd":"` + repo + `","tool_input":{"command":"gh pr create --fill"}}`
 	code, out, errout := runTrackerGate(t, home, repo, repo, input)
 	store := trackerLoadStore(t, common)
-	if code != 0 || out != "" || !strings.Contains(errout, "needs-item") || len(store.Items) != 1 || store.Items[0].Identity.Branch != "feat/auto" || store.Items[0].ItemID != "" {
-		t.Fatalf("hook=(%d,%q,%q) items=%+v; want one local row and a needs-item advisory", code, out, errout, store.Items)
+	if code != 0 || out != "" || !strings.Contains(errout, "needs-item") || len(store.Items) != 0 || !bytes.Equal(before, readLedgerBytes(t, common)) {
+		t.Fatalf("hook=(%d,%q,%q) items=%+v; want zero auto-opened rows and a needs-item advisory", code, out, errout, store.Items)
 	}
-	before := readLedgerBytes(t, common)
 	code, out, _ = runTrackerGate(t, home, repo, repo, input)
 	if code != 0 || out != "" || !bytes.Equal(before, readLedgerBytes(t, common)) {
-		t.Fatal("repeated hook must not rewrite or duplicate the row")
+		t.Fatal("repeated hook must not write the ledger")
 	}
 }
 
@@ -95,12 +95,13 @@ func TestTrackerAutoOpenPreservesLegacyCheckpointOptOut(t *testing.T) {
 	})
 	home := t.TempDir()
 	writeTrackerSnapshot(t, repo, home, "warn")
+	before := readLedgerBytes(t, common)
 	input := `{"tool_name":"Bash","cwd":"` + repo + `","tool_input":{"command":"gh pr create --fill"}}`
-	code, out, _ := runTrackerGate(t, home, repo, repo, input)
-	if code != 0 || out != "" || worktreeRowStatus(t, common, "feat/legacy") != ledger.StatusOpen {
-		t.Fatal("PR needs a local row despite opt-out limited to apply-start")
+	code, out, errout := runTrackerGate(t, home, repo, repo, input)
+	if code != 0 || out != "" || !strings.Contains(errout, "needs-item") || !bytes.Equal(before, readLedgerBytes(t, common)) {
+		t.Fatalf("PR hook must stay read-only and advisory: (%d,%q,%q)", code, out, errout)
 	}
-	code, out, errout := runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--checkpoint", "apply-start")
+	code, out, errout = runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--checkpoint", "apply-start")
 	if code != 0 || errout != "" || !strings.Contains(out, "allow (opt-out)") {
 		t.Fatalf("historical apply-start opt-out lost: (%d,%q,%q)", code, out, errout)
 	}
@@ -135,12 +136,11 @@ func TestTrackerPRExplicitOtherHeadDoesNotOpenCurrentBranch(t *testing.T) {
 func TestTrackerPRHeadFlagAttribution(t *testing.T) {
 	for _, tc := range []struct {
 		command string
-		opens   bool
 	}{
-		{"gh pr create -H feat/other --fill", false},
-		{"gh pr create --head feat/probe --head feat/other --fill", false},
-		{"gh pr create --head feat/other --head feat/probe --fill", true},
-		{"gh pr create --title '--head=feat/other'", true},
+		{"gh pr create -H feat/other --fill"},
+		{"gh pr create --head feat/probe --head feat/other --fill"},
+		{"gh pr create --head feat/other --head feat/probe --fill"},
+		{"gh pr create --title '--head=feat/other'"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			repo, common, _ := verifierRepo(t)
@@ -153,11 +153,8 @@ func TestTrackerPRHeadFlagAttribution(t *testing.T) {
 			}
 			code, stdout, _ := runTrackerGate(t, home, repo, repo, string(input))
 			changed := !bytes.Equal(before, readLedgerBytes(t, common))
-			if code != 0 || stdout != "" || changed != tc.opens {
-				t.Fatalf("hook=(%d,%q), ledger changed=%t, want %t", code, stdout, changed, tc.opens)
-			}
-			if tc.opens && worktreeRowStatus(t, common, "feat/probe") != ledger.StatusOpen {
-				t.Fatal("expected open row on the checkout")
+			if code != 0 || stdout != "" || changed {
+				t.Fatalf("hook=(%d,%q), ledger changed=%t, want false (decision e6970: no auto-open)", code, stdout, changed)
 			}
 		})
 	}
@@ -194,8 +191,8 @@ func TestTrackerPrePushAutomaticallyOpensRow(t *testing.T) {
 	t.Setenv("TRACKER_LEDGER_MODE", "warn")
 	gitTest(t, repo, "push", "-q", "origin", "HEAD:refs/heads/feat/push-auto")
 	store := trackerLoadStore(t, common)
-	if len(store.Items) != 1 || store.Items[0].Identity.Branch != "feat/push-auto" || store.Items[0].ItemID != "" {
-		t.Fatalf("items=%+v, want one local row after git push", store.Items)
+	if len(store.Items) != 0 {
+		t.Fatalf("items=%+v, want zero auto-opened rows after git push (decision e6970)", store.Items)
 	}
 }
 
@@ -255,10 +252,15 @@ func TestTrackerAutoOpenThenMergedCleanupClosesRow(t *testing.T) {
 	gitTest(t, wt, "commit", "-qm", "product work")
 	home := t.TempDir()
 	writeTrackerSnapshot(t, repo, home, "warn")
+	before := readLedgerBytes(t, common)
 	input := `{"tool_name":"Bash","cwd":"` + wt + `","tool_input":{"command":"gh pr create --fill"}}`
 	code, out, errout := runTrackerGate(t, home, repo, wt, input)
-	if code != 0 || out != "" || !strings.Contains(errout, "needs-item") || worktreeRowStatus(t, common, "feat/auto-flow") != ledger.StatusOpen {
-		t.Fatalf("PR event=(%d,%q,%q), expected local open row", code, out, errout)
+	if code != 0 || out != "" || !strings.Contains(errout, "needs-item") || !bytes.Equal(before, readLedgerBytes(t, common)) {
+		t.Fatalf("PR event=(%d,%q,%q), expected read-only advisory without auto-open", code, out, errout)
+	}
+	code, out, errout = runChangesTrackerCLI(t, home, "tracker", "--root", wt, "--link", "ROB-50")
+	if code != 0 || errout != "" || worktreeRowStatus(t, common, "feat/auto-flow") != ledger.StatusOpen {
+		t.Fatalf("explicit link=(%d,%q,%q), expected open row", code, out, errout)
 	}
 	gitTest(t, repo, "merge", "-q", "--ff-only", "feat/auto-flow")
 	t.Chdir(repo)

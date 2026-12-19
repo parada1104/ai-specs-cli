@@ -32,6 +32,7 @@ import (
 type WitnessPayload struct {
 	Candidates []string `json:"candidates"`
 	Capability string   `json:"capability"`
+	Provider   string   `json:"provider,omitempty"`
 	RecipeID   string   `json:"recipe_id"`
 	State      string   `json:"state"`
 	V          int      `json:"v"`
@@ -44,6 +45,41 @@ type WitnessPayload struct {
 type WitnessOutcome struct {
 	Path    string
 	Warning string
+}
+
+// ReadTrackerBinding reads the tracker binding witness for gitCommonDir through
+// the single authoritative ledger.ReadBinding parser.
+func ReadTrackerBinding(gitCommonDir string) ledger.Binding {
+	if gitCommonDir == "" {
+		return ledger.Binding{State: ledger.WitnessUnbound, Reason: ledger.ReasonWitnessMissing}
+	}
+	return ledger.ReadBinding(ledger.WitnessPath(gitCommonDir))
+}
+
+// TrackerProvider reads config.provider from recipeID's config table in
+// projectRoot's manifest. Returns fallback when unset, unreadable, or not present.
+func TrackerProvider(projectRoot, recipeID, fallback string) string {
+	manifest := readManifest(projectRoot)
+	if manifest == nil {
+		return fallback
+	}
+	recipes, ok := manifest.Table("recipes")
+	if !ok || recipes == nil {
+		return fallback
+	}
+	entry, ok := recipes.Table(recipeID)
+	if !ok || entry == nil {
+		return fallback
+	}
+	cfg, ok := entry.Table("config")
+	if !ok || cfg == nil {
+		return fallback
+	}
+	provider, ok := cfg.String("provider")
+	if !ok || strings.TrimSpace(provider) == "" {
+		return fallback
+	}
+	return strings.TrimSpace(provider)
 }
 
 // WitnessWrittenAt is the instant format the Python writer produces with

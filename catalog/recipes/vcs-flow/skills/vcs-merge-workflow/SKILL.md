@@ -131,10 +131,12 @@ git push -u $REMOTE <branch-name>
 ```
 
 5. Create the PR/MR against `base_branch` with the adapter's create command. Then
-   record the PR/MR in the delivery ledger:
+   sync the PR/MR into the delivery ledger (or record manually):
 
 ```bash
-ai-specs delivery record --root <main-repo-root> --branch <branch-name> --pr-url <pr-url> --provider <provider> --base <base_branch>
+ai-specs delivery sync --root <main-repo-root> --branch <branch-name> --provider <provider>
+# Or record manually:
+# ai-specs delivery record --root <main-repo-root> --branch <branch-name> --pr-url <pr-url> --provider <provider> --base <base_branch>
 ```
 
 6. STOP. Do not merge. Report the PR/MR URL and wait for explicit user approval.
@@ -170,15 +172,15 @@ ai-specs tracker-card-gate --root <planning-root> --checkpoint pre-merge <slug>
    hosting provider to delete the source branch unless the adapter says otherwise
    for a feature head.
 
-9. After the PR/MR is merged, record the merge commit in the delivery ledger (the adapter
-   gives the lookup), then run the complete cleanup sequence from the main
-   repository worktree. Do not switch the base checkout first: the cleanup
-   command must release every feature worktree before touching its branches,
-   and must delete and verify the remote branch before deleting the local one.
-   The base sync is deliberately LAST:
+9. After the PR/MR is merged, sync the merge commit into the delivery ledger (or
+   record it explicitly with `ai-specs delivery record --merged-sha <sha>`), then run
+   the complete cleanup sequence from the main repository worktree. Do not switch the
+   base checkout first: the cleanup command must release every feature worktree before
+   touching its branches, and must delete and verify the remote branch before deleting
+   the local one. The base sync is deliberately LAST:
 
 ```bash
-ai-specs delivery record --root <main-repo-root> --branch <branch-name> --merged-sha <merge-commit-sha>
+ai-specs delivery sync --root <main-repo-root> --branch <branch-name> --provider <provider>
 cd <main-repo-root>
 ai-specs worktree-cleanup
 ```
@@ -222,9 +224,11 @@ Manual deletion is not a substitute for the verified cleanup command.
 ## Delivery ledger
 
 The delivery section of the change ledger keeps the evidence this flow produced:
-`pr_url`, `provider`, `base_branch`, `approved_head_sha` and `merged_sha`, keyed
-by branch. Record each fact as it becomes known with `ai-specs delivery record`
-(only the flags you pass are changed). Inspect it with
+`pr_url`, `provider`, `base_branch`, `approved_head_sha`, `merged_sha`, and optional
+`tracker_item_id`, keyed by branch. Sync it automatically from `gh`, `glab`, or `bb`
+(read-only) with `ai-specs delivery sync --root <main-repo-root> --branch <branch-name>`,
+or record individual facts with `ai-specs delivery record` (only the flags you pass are
+changed). Inspect it with
 `ai-specs delivery show --root <main-repo-root> --branch <branch-name> --json`.
 SHAs must be full 40- or 64-character hex; a rejected record leaves the ledger unchanged.
 

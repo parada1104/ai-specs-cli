@@ -1350,13 +1350,13 @@ func TestVcsProviderLabelFollowsVcsFlowProvider(t *testing.T) {
 	}
 }
 
-// TestSectionTrelloRendersTheBoundTrackerProvider pins the ROB-14 tracker
-// section: trello keeps the Trello block byte-for-byte (provider unset takes the
-// trello default), linear renders its team key when set, and jinna renders
-// nothing.
-func TestSectionTrelloRendersTheBoundTrackerProvider(t *testing.T) {
+// TestSectionTrackerRendersTheBoundTrackerProvider pins the tracker section
+// for all three tracker-flow providers: trello (including unset default),
+// linear, and jinna.
+func TestSectionTrackerRendersTheBoundTrackerProvider(t *testing.T) {
 	trelloBlock := []string{"## Trello Tracking", "", "- **Board**: `69ec097f13e2d38ecd89a557`", ""}
 	linearBlock := []string{"## Linear Tracking", "", "- **Team**: `ROB`", ""}
+	jinnaBlock := []string{"## Jinna Tracking", "", "- **Project**: `jinna-core`", ""}
 	cases := []struct {
 		name   string
 		recipe map[string]any
@@ -1366,7 +1366,8 @@ func TestSectionTrelloRendersTheBoundTrackerProvider(t *testing.T) {
 		{"trello default when provider unset", map[string]any{"board_id": "69ec097f13e2d38ecd89a557"}, trelloBlock},
 		{"linear", map[string]any{"provider": "linear", "team_key": "ROB"}, linearBlock},
 		{"linear without team_key renders nothing", map[string]any{"provider": "linear"}, nil},
-		{"jinna renders nothing", map[string]any{"provider": "jinna", "board_id": "69ec097f13e2d38ecd89a557"}, nil},
+		{"jinna with project", map[string]any{"provider": "jinna", "project": "jinna-core"}, jinnaBlock},
+		{"jinna without project renders nothing", map[string]any{"provider": "jinna", "board_id": "69ec097f13e2d38ecd89a557"}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1374,8 +1375,8 @@ func TestSectionTrelloRendersTheBoundTrackerProvider(t *testing.T) {
 				"bindings": map[string]any{"tracker": "tracker-flow"},
 				"recipes":  map[string]any{"tracker-flow": tc.recipe},
 			}
-			if got := sectionTrello(resolved); !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("sectionTrello = %q, want %q", got, tc.want)
+			if got := sectionTracker(resolved); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("sectionTracker = %q, want %q", got, tc.want)
 			}
 		})
 	}

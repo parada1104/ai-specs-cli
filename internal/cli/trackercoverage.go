@@ -17,6 +17,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/runner"
 )
 
 // Coverage states, one per local branch.
@@ -37,10 +38,13 @@ type trackerCoverageUnit struct {
 
 // trackerCoverageReport is the reconciliation's one machine shape.
 type trackerCoverageReport struct {
-	Units   []trackerCoverageUnit `json:"units"`
-	Stale   []trackerCoverageUnit `json:"stale"`
-	Ceiling bool                  `json:"ceiling"`
-	Counts  map[string]int        `json:"counts"`
+	Units           []trackerCoverageUnit `json:"units"`
+	Stale           []trackerCoverageUnit `json:"stale"`
+	Ceiling         bool                  `json:"ceiling"`
+	EmptyState      []string              `json:"empty_state,omitempty"`
+	MissingProvider []string              `json:"missing_provider,omitempty"`
+	DeliveryCount   int                   `json:"delivery_count"`
+	Counts          map[string]int        `json:"counts"`
 }
 
 // runChangesTrackerCoverage reconciles and prints; it never mutates the store.
@@ -70,7 +74,13 @@ func runChangesTrackerCoverage(request changesTrackerArgs, root string, stdout, 
 		fmt.Fprintf(stdout, "stale: %s — verify merge independently before any close: %s\n", unit.Branch, unit.Action)
 	}
 	if report.Ceiling {
-		fmt.Fprintln(stdout, "ceiling: exceeded — apply the documented retention policy; rows are never deleted automatically")
+		fmt.Fprintln(stdout, "ceiling: exceeded — run ai-specs changes tracker --compact to archive closed rows and targets")
+	}
+	if len(report.EmptyState) > 0 {
+		fmt.Fprintf(stdout, "empty-state: %d open row(s) with empty state (%s)\n", len(report.EmptyState), strings.Join(report.EmptyState, ", "))
+	}
+	if len(report.MissingProvider) > 0 {
+		fmt.Fprintf(stdout, "missing-provider: %d open row(s) without tracker_provider (%s)\n", len(report.MissingProvider), strings.Join(report.MissingProvider, ", "))
 	}
 	fmt.Fprintf(stdout, "coverage: link=%d skip=%d no-obligation=%d missing=%d unknown=%d\n",
 		report.Counts[coverageLink], report.Counts[coverageSkip],
@@ -90,8 +100,9 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 	}
 	view := file.View()
 	report := trackerCoverageReport{
-		Ceiling: view.Tracker.OverCeiling(),
-		Counts:  map[string]int{coverageLink: 0, coverageSkip: 0, coverageNoObligation: 0, coverageMissing: 0, coverageUnknown: 0},
+		Ceiling:       view.Tracker.OverCeiling(),
+		DeliveryCount: len(file.Delivery.Items),
+		Counts:        map[string]int{coverageLink: 0, coverageSkip: 0, coverageNoObligation: 0, coverageMissing: 0, coverageUnknown: 0},
 	}
 	out, ok := coverageGit(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/heads")
 	if !ok {
@@ -111,19 +122,55 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 		report.Units = append(report.Units, unit)
 	}
 	sort.Slice(report.Units, func(i, j int) bool { return report.Units[i].Branch < report.Units[j].Branch })
+	deliveryByBranch := map[string]ledger.DeliveryRecord{}
+	for _, rec := range file.Delivery.Items {
+		deliveryByBranch[rec.Branch] = rec
+	}
 	seen := map[string]bool{}
+	openIDs := map[string]string{}
 	for _, item := range view.Worktree.Items {
+		if item.Status != ledger.StatusOpen || item.Identity.CommonDir != ident.CommonDir {
+			continue
+		}
 		branch := item.Identity.Branch
-		if item.Status != ledger.StatusOpen || item.Identity.CommonDir != ident.CommonDir || present[branch] || seen[branch] {
+		openIDs[item.ID] = branch
+		if present[branch] || seen[branch] {
 			continue
 		}
 		seen[branch] = true
+		target := integration
+		if override, ok := view.Worktree.TargetFor(ident.CommonDir, branch); ok {
+			target = override.Target
+		}
+		proven := false
+		if rec, ok := deliveryByBranch[branch]; ok && rec.MergedSHA != "" && target != "" {
+			proven = runner.ProveCommitInBase(root, rec.MergedSHA, target).Merged
+		}
+		qRoot, qBranch := trackerGateQuote(root), trackerGateQuote(branch)
+		action := fmt.Sprintf("ai-specs changes tracker --root %s --branch %s --close", qRoot, qBranch)
+		if !proven {
+			action = fmt.Sprintf("ai-specs changes tracker --root %s --branch %s --close --merged-sha <sha> (or --abandon --reason '<reason>')", qRoot, qBranch)
+		}
 		report.Stale = append(report.Stale, trackerCoverageUnit{
 			Branch: branch, State: "stale",
-			Action: fmt.Sprintf("ai-specs changes tracker --root %s --branch %s --close", trackerGateQuote(root), trackerGateQuote(branch)),
+			Action: action,
 		})
 	}
 	sort.Slice(report.Stale, func(i, j int) bool { return report.Stale[i].Branch < report.Stale[j].Branch })
+	for _, item := range view.Tracker.Items {
+		branch, isOpen := openIDs[item.ID]
+		if !isOpen {
+			continue
+		}
+		if strings.TrimSpace(item.State) == "" {
+			report.EmptyState = append(report.EmptyState, branch)
+		}
+		if strings.TrimSpace(item.TrackerProvider) == "" {
+			report.MissingProvider = append(report.MissingProvider, branch)
+		}
+	}
+	sort.Strings(report.EmptyState)
+	sort.Strings(report.MissingProvider)
 	return report, nil
 }
 

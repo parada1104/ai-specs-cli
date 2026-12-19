@@ -41,7 +41,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/gates"
@@ -87,10 +86,10 @@ const trackerCardGateUsage = `Usage: ai-specs tracker-card-gate
 
 Grade the pre-merge Tracker ledger checkpoint. With no arguments it is a
 pre-tool-use hook: it reads one hook event on stdin and grades a product path
-write at apply-start and ` + "`gh pr create`" + ` at pr-review. At a classified PR
-creation event, the hook separately opens a local lifecycle row when one is needed;
-it never creates a provider item or records an opt-out. Every verdict is advisory —
-a block or ask is reported on stderr and the exit code stays 0.
+write at apply-start and ` + "`gh pr create`" + ` at pr-review. Grading is
+strictly read-only and never opens a ledger row, creates a provider item, or
+records an opt-out. Every verdict is advisory — a block or ask is reported on
+stderr and the exit code stays 0.
 
 Options:
   --root <path>       Repository to grade. Required for the direct host mode.
@@ -285,10 +284,10 @@ func runTrackerCardGateHook(home string, stdin io.Reader, stdout, stderr io.Writ
 			return 0
 		}
 		for _, line := range lines[1:] {
-			action, detail, _ := strings.Cut(line, "\t")
+			action, _, _ := strings.Cut(line, "\t")
 			if action == "pr_create" {
-				if !trackerGateWorkstream(repoRoot) && trackerPRHeadMatches(detail, planbuild.Branch(repoRoot)) {
-					trackerGateEnsureLocalRow(home, "pr-review", repoRoot, stderr)
+				if trackerGateIsIntegration(repoRoot) || trackerGateWorkstream(repoRoot) {
+					continue
 				}
 				trackerGateGrade(home, "pr-review", repoRoot, "", stdin, stdout, stderr)
 			}
@@ -347,49 +346,11 @@ func trackerGateResolveRepo(cwd, hint string) (string, bool) {
 
 // --- The ledger bridge -------------------------------------------------------
 
-// trackerGateEnsureLocalRow records only local lifecycle evidence at a hook event.
-// The grader remains read-only; no card, opt-out, or provider state is inferred.
-func trackerGateEnsureLocalRow(home, checkpoint, root string, stderr io.Writer) {
-	if refusal := shared.EnclosingLedgerRefusal("tracker-card-gate", root); refusal != "" {
-		fmt.Fprintln(stderr, refusal)
-		return
-	}
-	var notes bytes.Buffer
-	out, _, _ := trackerGateLedger(home, checkpoint, root, &notes)
-	var verdict trackerGateVerdict
-	if json.Unmarshal([]byte(out), &verdict) != nil || !verdict.Active || verdict.Reason != ledger.ReasonNeedsItem || verdict.Item != nil {
-		return
-	}
-	ident := ledger.DeriveIdentity(ledger.IdentityOptions{Dir: root})
+// trackerGateIsIntegration reports whether root's checked-out branch is the declared
+// integration branch. Integration branches owe the tracker ledger nothing.
+func trackerGateIsIntegration(root string) bool {
 	integration := gates.IntegrationBranch(root)
-	if integration == "" || ident.Branch == integration {
-		return
-	}
-	if !ident.Available() || ident.CommonDir == "" {
-		return
-	}
-	binding := ledger.ReadBinding(ledger.WitnessPath(ident.CommonDir))
-	created, err := ledger.EnsureAutomaticOpen(ledger.LedgerAt(ident.CommonDir), ident, binding, checkpoint, time.Now())
-	if created {
-		_, _ = io.Copy(stderr, &notes)
-	}
-	if err != nil {
-		fmt.Fprintf(stderr, "%s: automatic lifecycle open failed: %s (Tracker advisory).\n", trackerGateName, err)
-	}
-}
-
-// trackerPRHeadMatches reports whether the PR's explicit --head, if any, names
-// the checked-out branch. An explicit other head means this checkout owes no
-// local row at this event (ledger-profunda).
-func trackerPRHeadMatches(head, branch string) bool {
-	head = strings.TrimSpace(head)
-	if head == "" {
-		return true
-	}
-	if at := strings.LastIndex(head, ":"); at >= 0 {
-		head = head[at+1:]
-	}
-	return head == branch
+	return integration != "" && integration == planbuild.Branch(root)
 }
 
 // trackerGateGrade runs the checkpoint through the Go predicate and reports the
@@ -721,18 +682,10 @@ func trackerGateProvider(root string) string {
 	return ledger.ReadBinding(ledger.WitnessPath(common)).RecipeID
 }
 
-// trackerGateItemNoun names the provider's item, so every line speaks the noun the
-// bound provider uses instead of assuming a Trello card.
+// trackerGateItemNoun names the provider's item, reusing trackerProviderNoun so
+// trello, linear, jinna, jira, openproject, and tracker-flow share one mapping.
 func trackerGateItemNoun(provider string) string {
-	switch {
-	case strings.Contains(provider, "trello"):
-		return "card"
-	case strings.Contains(provider, "jira"):
-		return "issue"
-	case strings.Contains(provider, "openproject"):
-		return "work package"
-	}
-	return "item"
+	return trackerProviderNoun(provider)
 }
 
 // trackerGateLinkCommand is the command that records a provider item once. The
