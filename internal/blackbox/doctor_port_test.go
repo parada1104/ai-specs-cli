@@ -379,6 +379,15 @@ func TestDocPortSyncedAgentsAreHealthy(t *testing.T) {
 		f := docPortNew(t, "opencode")
 		f.must("sync-agent")
 		WriteFile(t, f.path(".opencode/commands/user-extra.md"), "# user\n")
+		// Resync must preserve user-extra.md with a notice and doctor must stay green.
+		synced := f.run("sync")
+		docPortWantExit(t, synced, 0)
+		if !strings.Contains(synced.Stderr, "! preserved non-managed file .opencode/commands/user-extra.md") {
+			t.Errorf("sync stderr missing preservation notice:\n%s", synced.Stderr)
+		}
+		if got := ReadFile(t, f.path(".opencode/commands/user-extra.md")); got != "# user\n" {
+			t.Errorf("user-extra.md changed: %q", got)
+		}
 		res := f.doctor()
 		docPortWantExit(t, res, 0)
 		docPortWantRow(t, res.Stdout, "OK", ".opencode/commands", "in sync")

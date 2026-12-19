@@ -314,7 +314,7 @@ func applyRecipeArtifactPrune(root, home, lockPath string, doomed, stale []strin
 	if err := retireUnrecordedGateLaunchers(root, home, lockPath, out); err != nil {
 		return err
 	}
-	if err := retireVaultMCPScript(root, lockPath, out); err != nil {
+	if err := retireVaultMCPScript(root, home, lockPath, out); err != nil {
 		return err
 	}
 	if err := retireRecipeREADMEDocs(root, home, lockPath, out); err != nil {
@@ -390,6 +390,8 @@ var unrecordedRetiredGateLaunchers = []struct {
 }{
 	{shared.HookScriptRelPath("worktree-flow", worktreeGateLauncherScript), "worktree-gate launcher"},
 	{shared.HookScriptRelPath("trello-mcp-workflow", trackerCardGateScript), "tracker-card-gate launcher"},
+	{shared.HookScriptRelPath("tracker-flow", trackerCardGateScript), "tracker-card-gate launcher"},
+	{shared.HookScriptRelPath("plan-build-flow", planBuildGateScript), "plan-build-gate launcher"},
 }
 
 // retireUnrecordedGateLaunchers removes pre-lock legacy copies of retired gate

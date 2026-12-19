@@ -223,3 +223,105 @@ func TestB1RemovesRecipesDirWhenCompletelyEmpty(t *testing.T) {
 		t.Fatalf("empty ai-specs/recipes/ was not removed (err=%v)", err)
 	}
 }
+
+func TestB1R1OpencodePreservesUnrecognizedRegularFile(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spinePlan(t, spineProject(t, "[project]\nname = 'b1-oc'\n[brief]\nrender = false\n[agents]\nenabled = ['opencode']\n")).Root
+	userExtra := filepath.Join(project, ".opencode/commands/user-extra.md")
+	spineWrite(t, userExtra, "# my opencode command\n", 0o644)
+	rc, _, errW := runB1Sync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d, stderr=%s", rc, errW)
+	}
+	if got, err := os.ReadFile(userExtra); err != nil || string(got) != "# my opencode command\n" {
+		t.Fatalf("user-extra.md changed or removed: %q (err=%v)", got, err)
+	}
+	want := "! preserved non-managed file .opencode/commands/user-extra.md (move it to ai-specs/commands/ to manage it)"
+	if !strings.Contains(errW, want) {
+		t.Fatalf("stderr missing %q:\n%s", want, errW)
+	}
+}
+
+func TestB1R1BacksUpDivergentUnrecordedLegacyCommand(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spinePlan(t, spineProject(t, "[project]\nname = 'b1-backup'\n[brief]\nrender = false\n[agents]\nenabled = ['claude']\n[recipes.worktree-flow]\nenabled = true\n")).Root
+	const editedBody = "# locally edited worktree-new command\n"
+	edited := filepath.Join(project, ".claude/commands/worktree-new.md")
+	spineWrite(t, edited, editedBody, 0o644)
+
+	// Untouched canonical bundled command must be removed cleanly without backup.
+	canonPath := filepath.Join(home, "bundled-commands", "rules-audit.md")
+	canonBody, err := os.ReadFile(canonPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unmodified := filepath.Join(project, ".claude/commands/rules-audit.md")
+	spineWrite(t, unmodified, string(canonBody), 0o644)
+
+	rc, out, errW := runB1Sync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out, errW)
+	}
+	if info, lerr := os.Lstat(filepath.Join(project, ".claude/commands")); lerr != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf(".claude/commands must be migrated to a symlink (err=%v)", lerr)
+	}
+	if !strings.Contains(errW, "removed user-modified legacy command .claude/commands/worktree-new.md") ||
+		!strings.Contains(errW, "your copy is saved at ") {
+		t.Fatalf("stderr missing backup notice for worktree-new.md:\n%s", errW)
+	}
+	if strings.Contains(errW, "rules-audit.md") {
+		t.Fatalf("canonical rules-audit.md must not emit backup notice:\n%s", errW)
+	}
+	assertLauncherBackup(t, project, home, ".claude/commands/worktree-new.md", editedBody, true)
+	assertLauncherBackup(t, project, home, ".claude/commands/rules-audit.md", string(canonBody), false)
+}
+
+func TestB1R1SuppressesStaleWarningOnlyForMigratedAgents(t *testing.T) {
+	home, _ := spineEnv(t)
+	// claude is enabled (migrated in this sync), cursor is disabled (not migrated).
+	project := spinePlan(t, spineProject(t, "[project]\nname = 'b1-warn'\n[brief]\nrender = false\n[agents]\nenabled = ['claude']\n")).Root
+	spineWrite(t, filepath.Join(project, ".claude/commands/tdd.md"), "# legacy tdd\n", 0o644)
+	spineWrite(t, filepath.Join(project, ".cursor/commands/tdd.md"), "# legacy tdd\n", 0o644)
+
+	rc, out, errW := runB1Sync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out, errW)
+	}
+	if strings.Contains(errW, "warning: .claude/commands/tdd.md looks like a stale ai-specs command") {
+		t.Fatalf("contradictory stale warning emitted for migrated .claude/commands:\n%s", errW)
+	}
+	if !strings.Contains(errW, "warning: .cursor/commands/tdd.md looks like a stale ai-specs command") {
+		t.Fatalf("expected stale warning for disabled .cursor/commands:\n%s", errW)
+	}
+}
+
+func TestB1R1BacksUpVaultMCPScriptAndRetiredGateLaunchers(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spinePlan(t, spineProject(t, "[project]\nname = 'b1-vault-gates'\n[brief]\nrender = false\n[agents]\nenabled = ['claude']\n")).Root
+	const vaultBody = "#!/usr/bin/env bash\necho custom vault\n"
+	const trackerBody = "#!/bin/sh\necho custom tracker gate\n"
+	const planBody = "#!/bin/sh\necho custom plan-build gate\n"
+
+	vaultPath := filepath.Join(project, vaultMCPScriptPath)
+	trackerPath := filepath.Join(project, "ai-specs/recipes/tracker-flow/hooks/tracker-card-gate.sh")
+	planPath := filepath.Join(project, "ai-specs/recipes/plan-build-flow/hooks/plan-build-gate.sh")
+	spineWrite(t, vaultPath, vaultBody, 0o755)
+	spineWrite(t, trackerPath, trackerBody, 0o755)
+	spineWrite(t, planPath, planBody, 0o755)
+
+	rc, out, errW := runB1Sync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out, errW)
+	}
+	for _, p := range []string{vaultPath, trackerPath, planPath} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Fatalf("retired script survived: %s (err=%v)", p, err)
+		}
+	}
+	if !strings.Contains(errW, "your copy is saved at ") {
+		t.Fatalf("stderr missing backup path notice:\n%s", errW)
+	}
+	assertLauncherBackup(t, project, home, vaultMCPScriptPath, vaultBody, true)
+	assertLauncherBackup(t, project, home, "ai-specs/recipes/tracker-flow/hooks/tracker-card-gate.sh", trackerBody, true)
+	assertLauncherBackup(t, project, home, "ai-specs/recipes/plan-build-flow/hooks/plan-build-gate.sh", planBody, true)
+}

@@ -1225,7 +1225,7 @@ func mcpOwnershipEqual(record map[string]any, recorded bool, managed map[string]
 // project's merged-commands cache (or ai-specs/commands for subrepo mirrors).
 func (a *agentRun) syncCommandsSymlink(cmdDir string, out, errW io.Writer) (int, bool) {
 	dest := filepath.Join(a.targetPath, cmdDir)
-	if rc := migrateLegacyCommandsDir(a.sourceRoot, a.r.home, dest, true, out, errW); rc != 0 {
+	if rc := migrateLegacyCommandsDir(a.sourceRoot, a.r.home, dest, true, nil, out, errW); rc != 0 {
 		return rc, false
 	}
 	return makeSkillsSymlink(a.sourceRoot, a.commandsSource, dest, out, errW)
@@ -1242,7 +1242,12 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 		fmt.Fprintf(errW, "    ✗ %s\n", err)
 		return 1
 	}
-	if rc := migrateLegacyCommandsDir(a.sourceRoot, a.r.home, dest, false, out, errW); rc != 0 {
+	liveSources := globMDFilesSh(a.commandsSource)
+	liveNames := map[string]bool{}
+	for _, src := range liveSources {
+		liveNames[filepath.Base(src)] = true
+	}
+	if rc := migrateLegacyCommandsDir(a.sourceRoot, a.r.home, dest, false, liveNames, out, errW); rc != 0 {
 		return rc
 	}
 	if err := mkdirPMirror(dest); err != nil {
@@ -1261,7 +1266,7 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 		rel, kind, recipe, hash string
 	}
 	var updates []copiedEntry
-	for _, src := range globMDFilesSh(a.commandsSource) {
+	for _, src := range liveSources {
 		name := filepath.Base(src)
 		targetFile := filepath.Join(dest, name)
 		if err := agentWriteGuard(a.sourceRoot, targetFile, false); err != nil {
@@ -1335,6 +1340,7 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 					recipePtr = &r
 				}
 				k := u.kind
+				delete(lk.Managed, u.rel)
 				lock.SetManagedOverride(lk, u.rel, u.hash, recipePtr, nil, &k, nil)
 			}
 		}); err != nil {

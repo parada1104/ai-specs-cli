@@ -1,6 +1,9 @@
 package sync
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -197,6 +200,13 @@ func inspectLegacyCommandsDir(root, home, dir string, lk *lock.Lock, known, bund
 				continue
 			}
 		}
+		// In copy mode (opencode), unrecognized regular files are preserved in
+		// place (matching doctor) with a `! preserved non-managed file` notice
+		// from syncCommandsCopy; non-regular entries and unrecognized symlinks
+		// above are still refused.
+		if isCopy {
+			continue
+		}
 		unrecognized = append(unrecognized, name)
 	}
 	sort.Strings(removable)
@@ -253,12 +263,69 @@ func preflightLegacyCommandsDir(root, home, path string, isCopy bool, errW io.Wr
 	return 0
 }
 
+// isCanonicalCommandCopy reports whether filePath matches any canonical source
+// for command filename name (normalized CRLF/LF SHA-256).
+func isCanonicalCommandCopy(root, home, name, filePath string) bool {
+	fileHash, err := lock.Sha256OfFile(filePath)
+	if err != nil {
+		return false
+	}
+	homeResolved := projectcache.AISpecsHome(home)
+	candidates := []string{
+		filepath.Join(root, "ai-specs", "commands", name),
+		filepath.Join(projectcache.MergedCommandsDir(root, home), name),
+		filepath.Join(projectcache.CommandsDir(root, home), name),
+		filepath.Join(projectcache.BundledCommandsRoot(root, home), name),
+		filepath.Join(homeResolved, "bundled-commands", name),
+	}
+	for _, candidate := range candidates {
+		if isRegularFilePath(candidate) {
+			if candHash, cerr := lock.Sha256OfFile(candidate); cerr == nil && candHash == fileHash {
+				return true
+			}
+		}
+	}
+	if afs, aerr := assets.FS("bundled-commands"); aerr == nil {
+		if data, rerr := fs.ReadFile(afs, name); rerr == nil {
+			norm := bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+			sum := sha256.Sum256(norm)
+			if hex.EncodeToString(sum[:]) == fileHash {
+				return true
+			}
+		}
+	}
+	catalog := filepath.Join(homeResolved, "catalog", "recipes")
+	if entries, rerr := os.ReadDir(catalog); rerr == nil {
+		for _, entry := range entries {
+			recipeDir := filepath.Join(catalog, entry.Name())
+			recipe, lerr := schema.LoadRecipeToml(filepath.Join(recipeDir, "recipe.toml"))
+			if lerr != nil {
+				continue
+			}
+			for _, cmd := range recipe.Commands {
+				if cmd.ID+".md" != name {
+					continue
+				}
+				src := filepath.Join(recipeDir, cmd.Path)
+				if isRegularFilePath(src) {
+					if candHash, cerr := lock.Sha256OfFile(src); cerr == nil && candHash == fileHash {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
 // migrateLegacyCommandsDir removes known/retired/bundled/catalog commands from
 // an existing real agent commands directory, drops their lock records, and (when
 // removeDir is true) removes the now-empty real directory so it can be replaced
-// with a symlink. It re-verifies no unrecognized files exist immediately before
-// deleting anything.
-func migrateLegacyCommandsDir(root, home, dir string, removeDir bool, out, errW io.Writer) int {
+// with a symlink. Divergent unrecorded regular files matching known/bundled
+// names are backed up to the immutable project cache before removal. In copy
+// mode (removeDir == false), entries in liveCommands are skipped so
+// syncCommandsCopy overwrites them in place without a redundant delete.
+func migrateLegacyCommandsDir(root, home, dir string, removeDir bool, liveCommands map[string]bool, out, errW io.Writer) int {
 	info, err := os.Lstat(dir)
 	if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
 		return 0
@@ -297,18 +364,39 @@ func migrateLegacyCommandsDir(root, home, dir string, removeDir bool, out, errW 
 		return 1
 	}
 	lockChanged := false
+	removedCount := 0
 	for _, name := range removable {
+		// In copy mode, skip live managed copies that syncCommandsCopy will
+		// overwrite directly right after this migration.
+		if !removeDir && liveCommands[name] {
+			continue
+		}
 		full := filepath.Join(dir, name)
 		if err := agentWriteGuard(root, full, false); err != nil {
 			fmt.Fprintf(errW, "    ✗ %s\n", err)
 			return 1
 		}
+		relFile := filepath.ToSlash(filepath.Join(relDir, name))
+		rec := lk.Managed[relFile]
+		if rec == nil && (known[name] || bundled[name]) {
+			if fi, lerr := os.Lstat(full); lerr == nil && fi.Mode().IsRegular() && !isCanonicalCommandCopy(root, home, name, full) {
+				backup, berr := backupRetiredLauncher(root, home, relFile, full)
+				if berr != nil {
+					fmt.Fprintf(errW, "    ✗ kept user-modified legacy command %s: cannot back it up before removal: %v\n", relFile, berr)
+					return 1
+				}
+				if backup != "" {
+					fmt.Fprintf(errW, "    ! removed user-modified legacy command %s\n", relFile)
+					fmt.Fprintf(errW, "      your copy is saved at %s\n", backup)
+				}
+			}
+		}
 		if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
 			printChildErr(errW, "rm", err)
 			return 1
 		}
-		relFile := filepath.ToSlash(filepath.Join(relDir, name))
-		if lk.Managed[relFile] != nil && isCommandCopyManagedRecord(lk.Managed[relFile]) {
+		removedCount++
+		if rec != nil && isCommandCopyManagedRecord(rec) {
 			delete(lk.Managed, relFile)
 			lockChanged = true
 		}
@@ -324,8 +412,8 @@ func migrateLegacyCommandsDir(root, home, dir string, removeDir bool, out, errW 
 			printChildErr(errW, "rm", err)
 			return 1
 		}
-		if len(removable) > 0 {
-			fmt.Fprintf(out, "    ✓ migrated legacy %s/ (%d managed/retired file(s) removed)\n", relDir, len(removable))
+		if removedCount > 0 {
+			fmt.Fprintf(out, "    ✓ migrated legacy %s/ (%d managed/retired file(s) removed)\n", relDir, removedCount)
 		}
 	}
 	return 0
@@ -353,7 +441,7 @@ func (c *commandRemoval) stat() (os.FileInfo, string, error) {
 	return info, hash, err
 }
 
-func planCommandPrune(root, home string, paths []string, live map[string]string) (func(io.Writer) (map[string]bool, error), error) {
+func planCommandPrune(root, home string, paths, enabledAgents []string, live map[string]string) (func(io.Writer) (map[string]bool, error), error) {
 	home = projectcache.AISpecsHome(home)
 	cache := projectcache.CacheRoot(root, home)
 	commands := projectcache.CommandsDir(root, home)
@@ -385,11 +473,17 @@ func planCommandPrune(root, home string, paths []string, live map[string]string)
 		return nil, err
 	}
 	known := StaleRecipeCommandNames(root, home)
+	enabledSet := materializeStringSet(enabledAgents)
 	dirs := map[string]bool{}
+	migratedDirs := map[string]bool{}
 	for _, target := range paths {
-		for _, platform := range agentPlatformMatrix {
+		for agent, platform := range agentPlatformMatrix {
 			if platform.commandsDir != "" {
-				dirs[filepath.Join(target, platform.commandsDir)] = true
+				dir := filepath.Join(target, platform.commandsDir)
+				dirs[dir] = true
+				if enabledSet[agent] {
+					migratedDirs[dir] = true
+				}
 			}
 		}
 	}
@@ -452,6 +546,9 @@ func planCommandPrune(root, home string, paths []string, live map[string]string)
 		}
 		warned := map[string]bool{}
 		for _, dir := range slices.Sorted(maps.Keys(dirs)) {
+			if migratedDirs[dir] {
+				continue
+			}
 			if info, err := os.Lstat(dir); err != nil || info.Mode()&os.ModeSymlink != 0 {
 				continue
 			}

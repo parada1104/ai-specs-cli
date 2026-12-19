@@ -386,7 +386,7 @@ func (r *runner) run(opts options) int {
 			fmt.Fprintf(r.stderr, "ERROR: cannot prune recipe artifacts: %v\n", err)
 			return 1
 		}
-		applyCommandPrune, err = planCommandPrune(root, r.home, paths, commands)
+		applyCommandPrune, err = planCommandPrune(root, r.home, paths, fanoutAgents, commands)
 		if err != nil {
 			fmt.Fprintf(r.stderr, "ERROR: cannot prune recipe commands: %v\n", err)
 			return 1
