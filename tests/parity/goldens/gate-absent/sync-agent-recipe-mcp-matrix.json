@@ -15,8 +15,8 @@
     "recipe-mcp/list.json"
    ],
    "rc": 0,
-   "stderr": "info: no [mcp.*] entries \u2014 skipping claude\n",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         2 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n\u2713 sync-agent complete\n",
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         2 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n✓ sync-agent complete\n",
+   "stderr": "info: no [mcp.*] entries — skipping claude\n",
    "tree": [
     [
      "AGENTS.md",
@@ -39,7 +39,7 @@
      [
       "file",
       "0o600",
-      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
+      "6b69ad05aad4953fa3d0e4d3a3a0b25bdbbb230530523b547774b0d9ecdd5c12"
      ]
     ],
     [
@@ -125,9 +125,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
@@ -200,8 +200,8 @@
     "recipe-mcp/str.json"
    ],
    "rc": 0,
-   "stderr": "info: no [mcp.*] entries \u2014 skipping claude\n",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         3 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n\u2713 sync-agent complete\n",
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         3 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n✓ sync-agent complete\n",
+   "stderr": "info: no [mcp.*] entries — skipping claude\n",
    "tree": [
     [
      "AGENTS.md",
@@ -224,7 +224,7 @@
      [
       "file",
       "0o600",
-      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
+      "6b69ad05aad4953fa3d0e4d3a3a0b25bdbbb230530523b547774b0d9ecdd5c12"
      ]
     ],
     [
@@ -310,9 +310,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
@@ -385,8 +385,8 @@
     "recipe-mcp/obj.json"
    ],
    "rc": 0,
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         1 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n✓ sync-agent complete\n",
    "stderr": "",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         1 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n\u2713 sync-agent complete\n",
    "tree": [
     [
      "AGENTS.md",
@@ -409,7 +409,7 @@
      [
       "file",
       "0o600",
-      "6f976b2893992b7547d79ce23f38914f7ae3fc6e7267266c7126cd05c4a4ad0b"
+      "f56ef10f7e8e84a4495905c47e88b4400b7bd817a528557645e3598a0e0fcc50"
      ]
     ],
     [
@@ -495,9 +495,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
@@ -578,8 +578,8 @@
     "recipe-mcp/bad.json"
    ],
    "rc": 0,
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n✓ sync-agent complete\n",
    "stderr": "",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n\n\u2713 sync-agent complete\n",
    "tree": [
     [
      "AGENTS.md",
@@ -602,7 +602,7 @@
      [
       "file",
       "0o600",
-      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
+      "6b69ad05aad4953fa3d0e4d3a3a0b25bdbbb230530523b547774b0d9ecdd5c12"
      ]
     ],
     [
@@ -688,9 +688,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
@@ -771,8 +771,8 @@
     "recipe-mcp/missing.json"
    ],
    "rc": 0,
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
    "stderr": "",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n\n\u2713 sync-agent complete\n",
    "tree": [
     [
      "AGENTS.md",
@@ -795,7 +795,7 @@
      [
       "file",
       "0o600",
-      "51540f402b5a5da5ef4e51f7a9d5459b532919fbb7a44293654d0b55bc5aa9fd"
+      "6b69ad05aad4953fa3d0e4d3a3a0b25bdbbb230530523b547774b0d9ecdd5c12"
      ]
     ],
     [
@@ -881,9 +881,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [

@@ -8,8 +8,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:. subrepo:sub-a subrepo:sub-b\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes\n  (no [recipes.*] enabled — skipping)\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing subrepo:sub-a → <TEMP>/sub-a\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing subrepo:sub-b → <TEMP>/sub-b\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -22,25 +22,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -120,7 +104,7 @@
      [
       "file",
       "0o600",
-      "d3cf38e27b53a356ababcf685784800bffd9e22d738ed2cafbb2e0dbb92daebe"
+      "c13ef15ed6edbbd7df4a9a1f4fe2beed0f7a71a7a99bdc08beb80570559a5898"
      ]
     ],
     [
@@ -174,25 +158,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     "sub-a/.claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     "sub-a/.claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
@@ -344,7 +312,7 @@
      [
       "file",
       "0o644",
-      "7f8e8bb6093a8059d4e9b718ace2c0f2c52550a4157174abd1eef4ae9a2e1d2e"
+      "17575964ec9b6532dce1076953d8040bdbcd7854cdf3edd512672be74c941bcb"
      ]
     ],
     [
@@ -470,25 +438,9 @@
     [
      "sub-b/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     "sub-b/.claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     "sub-b/.claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/sub-b/ai-specs/commands"
      ]
     ],
     [
@@ -640,7 +592,7 @@
      [
       "file",
       "0o644",
-      "7f8e8bb6093a8059d4e9b718ace2c0f2c52550a4157174abd1eef4ae9a2e1d2e"
+      "17575964ec9b6532dce1076953d8040bdbcd7854cdf3edd512672be74c941bcb"
      ]
     ],
     [
@@ -755,8 +707,8 @@
     "--all"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "\nai-specs sync-agent\n  source root: <TEMP>\n  planning:    <TEMP>\n  targets:     <TEMP> <TEMP>/sub-a <TEMP>/sub-b\n  mode:        public root fan-out (declared-only)\n\n  syncing <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing <TEMP>/sub-a\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing <TEMP>/sub-b\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -769,25 +721,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -867,7 +803,7 @@
      [
       "file",
       "0o600",
-      "d3cf38e27b53a356ababcf685784800bffd9e22d738ed2cafbb2e0dbb92daebe"
+      "c13ef15ed6edbbd7df4a9a1f4fe2beed0f7a71a7a99bdc08beb80570559a5898"
      ]
     ],
     [
@@ -921,25 +857,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     "sub-a/.claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     "sub-a/.claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
@@ -1091,7 +1011,7 @@
      [
       "file",
       "0o644",
-      "7f8e8bb6093a8059d4e9b718ace2c0f2c52550a4157174abd1eef4ae9a2e1d2e"
+      "17575964ec9b6532dce1076953d8040bdbcd7854cdf3edd512672be74c941bcb"
      ]
     ],
     [
@@ -1217,25 +1137,9 @@
     [
      "sub-b/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     "sub-b/.claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     "sub-b/.claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/sub-b/ai-specs/commands"
      ]
     ],
     [
@@ -1387,7 +1291,7 @@
      [
       "file",
       "0o644",
-      "7f8e8bb6093a8059d4e9b718ace2c0f2c52550a4157174abd1eef4ae9a2e1d2e"
+      "17575964ec9b6532dce1076953d8040bdbcd7854cdf3edd512672be74c941bcb"
      ]
     ],
     [

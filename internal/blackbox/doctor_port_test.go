@@ -376,15 +376,15 @@ func TestDocPortSyncedAgentsAreHealthy(t *testing.T) {
 	// TestCheckAgentCommands/user-commands-are-not-stale pins is that a user file
 	// is not stale; assert that on the rendered row.
 	t.Run("an extra user command is not stale", func(t *testing.T) {
-		f := docPortNew(t, "cursor")
+		f := docPortNew(t, "opencode")
 		f.must("sync-agent")
-		WriteFile(t, f.path(".cursor/commands/stale.md"), "# stale\n")
+		WriteFile(t, f.path(".opencode/commands/user-extra.md"), "# user\n")
 		res := f.doctor()
 		docPortWantExit(t, res, 0)
-		docPortWantRow(t, res.Stdout, "OK", ".cursor/commands", "in sync")
-		for _, row := range docPortNamed(res.Stdout, ".cursor/commands") {
-			if row.sev != "OK" || strings.Contains(strings.ToLower(row.body), "stale") {
-				t.Errorf(".cursor/commands row = %+v, want OK and not stale", row)
+		docPortWantRow(t, res.Stdout, "OK", ".opencode/commands", "in sync")
+		for _, row := range docPortNamed(res.Stdout, ".opencode/commands") {
+			if row.sev != "OK" {
+				t.Errorf(".opencode/commands row = %+v, want OK", row)
 			}
 		}
 	})
@@ -546,8 +546,8 @@ func TestDocPortCacheManagedCommands(t *testing.T) {
 			t.Fatal("no .cursor/commands row")
 		}
 		for _, row := range rows {
-			if strings.Contains(strings.ToLower(row.body), "stale") {
-				t.Errorf("cache-managed commands must not be flagged as stale: %+v", row)
+			if row.sev != "OK" || !strings.Contains(row.body, "symlink valid") {
+				t.Errorf("cache-managed commands must report OK symlink valid: %+v", row)
 			}
 		}
 	})

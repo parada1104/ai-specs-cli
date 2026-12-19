@@ -817,15 +817,18 @@ func TestSyncOneAgentClaudeFullFanout(t *testing.T) {
 	if got, _ := os.Readlink(filepath.Join(run.targetPath, ".claude", "skills")); got != projectcache.ResolvePath(run.skillsSource) {
 		t.Errorf("skills link = %q, want %q", got, projectcache.ResolvePath(run.skillsSource))
 	}
-	// Managed command copied; D3' count line emitted.
+	// Commands link is ABSOLUTE into merged-commands cache (realpath'd).
+	if got, _ := os.Readlink(filepath.Join(run.targetPath, ".claude", "commands")); got != projectcache.ResolvePath(run.commandsSource) {
+		t.Errorf("commands link = %q, want %q", got, projectcache.ResolvePath(run.commandsSource))
+	}
 	data, err := os.ReadFile(filepath.Join(run.targetPath, ".claude", "commands", "demo.md"))
 	if err != nil || string(data) != "# demo command\n" {
-		t.Errorf("managed command not copied: %q %v", data, err)
+		t.Errorf("managed command not reachable via symlink: %q %v", data, err)
 	}
 	for _, line := range []string{
 		"    ✓ symlink created " + run.targetPath + "/CLAUDE.md → AGENTS.md\n",
 		"    ℹ mcp skipped (no [mcp.*] in manifest)\n",
-		"    ✓ commands     .claude/commands/ (1 file(s))\n",
+		"    ✓ symlink created " + run.targetPath + "/.claude/commands → " + projectcache.ResolvePath(run.commandsSource) + "\n",
 	} {
 		if !strings.Contains(out.String(), line) {
 			t.Errorf("stdout missing %q in:\n%s", line, out.String())
@@ -880,25 +883,21 @@ func TestSyncOneAgentCommandsPreserveNonManagedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer
-	if rc := run.syncOneAgent("claude", &out, &errOut); rc != 0 {
-		t.Fatalf("rc = %d", rc)
+	if rc := run.syncOneAgent("claude", &out, &errOut); rc != 1 {
+		t.Fatalf("rc = %d, want 1", rc)
 	}
-	want := "    ! preserved non-managed file .claude/commands/user-own.md (move it to ai-specs/commands/ to manage it)\n"
-	if !strings.Contains(errOut.String(), want) {
-		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	if !strings.Contains(errOut.String(), "user-own.md") || !strings.Contains(errOut.String(), "ai-specs/commands/") {
+		t.Errorf("stderr = %q, want actionable refusal naming user-own.md", errOut.String())
 	}
 	data, err := os.ReadFile(filepath.Join(cmdDir, "user-own.md"))
 	if err != nil || string(data) != "# mine\n" {
 		t.Errorf("user file not preserved: %q %v", data, err)
 	}
-	if !strings.Contains(out.String(), "    ✓ commands     .claude/commands/ (1 file(s))\n") {
-		t.Errorf("stdout = %q", out.String())
-	}
 }
 
 func TestSyncOneAgentCommandsNeverWriteThroughSymlink(t *testing.T) {
 	run := newAgentRun(t, t.TempDir())
-	cmdDir := filepath.Join(run.targetPath, ".claude", "commands")
+	cmdDir := filepath.Join(run.targetPath, ".opencode", "commands")
 	if err := os.MkdirAll(cmdDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -910,18 +909,11 @@ func TestSyncOneAgentCommandsNeverWriteThroughSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errOut bytes.Buffer
-	if rc := run.syncOneAgent("claude", &out, &errOut); rc != 0 {
-		t.Fatalf("rc = %d", rc)
+	if rc := run.syncOneAgent("opencode", &out, &errOut); rc != 1 {
+		t.Fatalf("rc = %d, want refusal on unrecognized symlink", rc)
 	}
-	info, err := os.Lstat(filepath.Join(cmdDir, "demo.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		t.Errorf("managed name still occupied by a symlink")
-	}
-	if data, err := os.ReadFile(filepath.Join(cmdDir, "demo.md")); err != nil || string(data) != "# demo command\n" {
-		t.Errorf("managed file not materialized: %q %v", data, err)
+	if got, _ := os.ReadFile(outside); string(got) != "victim\n" {
+		t.Errorf("wrote through symlink: %q", got)
 	}
 }
 
@@ -1211,7 +1203,7 @@ func TestRemoveTreeUnreadableDirSilentSuccess(t *testing.T) {
 // rc 1 — the cp binary names the DEST when open-for-write fails.
 func TestSyncCommandsCpAbortShape(t *testing.T) {
 	run := newAgentRun(t, t.TempDir())
-	cmdDir := filepath.Join(run.targetPath, ".claude", "commands")
+	cmdDir := filepath.Join(run.targetPath, ".opencode", "commands")
 	if err := os.MkdirAll(cmdDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1220,7 +1212,7 @@ func TestSyncCommandsCpAbortShape(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(cmdDir, 0o755) })
 	var out, errOut bytes.Buffer
-	if rc := run.syncOneAgent("claude", &out, &errOut); rc != 1 {
+	if rc := run.syncOneAgent("opencode", &out, &errOut); rc != 1 {
 		t.Fatalf("rc = %d, want 1", rc)
 	}
 	want := "cp: " + filepath.Join(cmdDir, "demo.md") + ": Permission denied\n"
@@ -1629,7 +1621,7 @@ func TestPreflightAgentPathsRefusesSymlinkedAgentParent(t *testing.T) {
 	mustSymlink(t, outside, filepath.Join(project, ".claude"))
 
 	var errOut bytes.Buffer
-	if rc := preflightAgentPaths(project, project, []string{"claude", "pi"}, &errOut); rc != 1 {
+	if rc := preflightAgentPaths(project, project, "", []string{"claude", "pi"}, &errOut); rc != 1 {
 		t.Fatalf("rc = %d, want 1; stderr=%q", rc, errOut.String())
 	}
 	if want := symlinkedAncestorLine(filepath.Join(project, ".claude")); errOut.String() != want {

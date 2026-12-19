@@ -238,9 +238,9 @@ func TestSyncPrunesRetiredGateLauncher(t *testing.T) {
 	}
 }
 
-// The lock drops a managed record that has no sha256, so a launcher recorded
-// without a baseline is unrecorded: sync cannot prove it wrote it and leaves
-// the user's bytes alone (never removed, never backed up).
+// v1.0.0 B1: a pre-lock legacy worktree-gate.sh launcher with no sha256
+// baseline is backed up to the immutable cache before removal so user edits are
+// never lost while the retired script leaves the repo.
 func TestSyncKeepsUnrecordedRetiredGateLauncher(t *testing.T) {
 	home, _ := spineEnv(t)
 	project := spineProject(t, cliServedManifest)
@@ -255,13 +255,17 @@ func TestSyncKeepsUnrecordedRetiredGateLauncher(t *testing.T) {
 	if err := lock.WriteLock(lockPath, lk); err != nil {
 		t.Fatal(err)
 	}
-	if rc, stdout, stderr := runCLIServedSync(t, home, project); rc != 0 {
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc != 0 {
 		t.Fatalf("sync rc=%d\n%s\n%s", rc, stdout, stderr)
 	}
-	if got := readFileString(t, launcher); got != "# locally edited\n" {
-		t.Fatalf("unrecorded launcher changed: %q", got)
+	if _, err := os.Lstat(launcher); !os.IsNotExist(err) {
+		t.Fatalf("retired unrecorded launcher must be removed: %v", err)
 	}
-	assertLauncherBackup(t, project, home, cliServedLauncher, "# locally edited\n", false)
+	if want := "removed user-modified worktree-gate launcher " + cliServedLauncher; !strings.Contains(stderr, want) {
+		t.Fatalf("stderr lacks %q: %q", want, stderr)
+	}
+	assertLauncherBackup(t, project, home, cliServedLauncher, "# locally edited\n", true)
 }
 
 // assertLauncherBackup checks the cache-only immutable backup of the launcher's

@@ -13,8 +13,8 @@
     "--all"
    ],
    "rc": 0,
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude pi\n  enabled:     claude pi\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
    "stderr": "",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/sub-a\n  agents:      claude pi\n  enabled:     claude pi\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n\n\u2713 sync-agent complete\n",
    "tree": [
     [
      "AGENTS.md",
@@ -37,7 +37,7 @@
      [
       "file",
       "0o600",
-      "a560601ace0aa0d98fca52be9e3492cf295d9fef641b974d015e85825eead4e8"
+      "3dfe328ecb8f601c2768e530b5342e1d14526b7d22ca299c4b6f0a6a01667106"
      ]
     ],
     [
@@ -99,9 +99,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
