@@ -440,10 +440,17 @@ ERROR).
 
 ### Requirement: Doctor counts MCP servers contributed by recipes
 
-The MCP readiness check SHALL count the servers an enabled recipe contributes,
+The MCP readiness check SHALL count the servers an enabled recipe contributes (only the `[[provides.mcp]]` presets in force for its effective config, see recipe-schema),
 not only the project manifest's `[mcp.*]` entries. A project whose only MCP
 servers come from recipes SHALL NOT report `no [mcp.*] entries declared`, and
 the per-agent MCP configuration check SHALL run in that case.
+
+#### Scenario: Presets not in force are not counted
+
+- **GIVEN** `tracker-flow` is enabled with `provider = "jinna"` and the manifest declares no `[mcp.*]` table
+- **WHEN** `doctor` runs
+- **THEN** no MCP server contributed by a `tracker-flow` preset is counted
+- **AND** the `no [mcp.*] entries declared` warning still appears
 
 #### Scenario: A recipe-only project is not reported as having no MCP
 
@@ -458,3 +465,21 @@ the per-agent MCP configuration check SHALL run in that case.
 - **GIVEN** a project with no `[mcp.*]` table and no recipe MCP
 - **WHEN** `doctor` runs
 - **THEN** the `no [mcp.*] entries declared` warning still appears
+
+### Requirement: Brief key diagnostics
+`ai-specs doctor` SHALL add one `WARN` check named `brief-keys` per diagnostic of the
+`[brief]` key contract (defined by runtime-brief-rendering), with the guidance
+`rename or remove the key; see the [brief] contract in docs/ai-specs-toml.md`. The checks MUST
+NOT change the doctor exit code, and a `[brief]` that satisfies the contract MUST add no check.
+
+#### Scenario: Unknown key and custom section
+- **GIVEN** a manifest whose `[brief]` contains `language = "es"` and a `[brief.glossary]` table
+- **WHEN** a user runs `ai-specs doctor`
+- **THEN** the report MUST contain a `WARN brief-keys` line for `[brief].language: unknown key (ignored); …`
+- **AND** a `WARN brief-keys` line for `[brief].glossary: custom brief sections are not supported (ignored); …`
+- **AND** the exit code MUST be unaffected by those lines
+
+#### Scenario: Valid brief adds nothing
+- **GIVEN** a manifest whose `[brief]` uses only contract keys
+- **WHEN** a user runs `ai-specs doctor`
+- **THEN** the report MUST contain no `brief-keys` line

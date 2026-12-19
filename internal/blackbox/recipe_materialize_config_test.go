@@ -297,7 +297,7 @@ func TestMaterializeConfigMergeConfigCarriesDeclaredReconcileTable(t *testing.T)
 	// A declared [config.reconcile] table passes through the merge unflagged.
 	e := materializeConfigProject(t, "[recipes.reconcile-recipe]\nenabled = true\n"+
 		"[recipes.reconcile-recipe.config]\n"+
-		"board_id = '69ec097f13e2d38ecd89a557'\n"+
+		"board_id = '7WKHD7dO'\n"+
 		"[recipes.reconcile-recipe.config.reconcile]\n"+
 		"scope_field = 'board_id'\n"+
 		"max_age_seconds = 900\n"+
@@ -474,12 +474,13 @@ func materializeConfigDeferredHook(t *testing.T, action string) {
 	materializeConfigWantContains(t, "stdout", r.Stdout, "deferred")
 }
 
-func TestMaterializeConfigExecuteHooksDeferredLinkTrelloCard(t *testing.T) {
-	materializeConfigDeferredHook(t, "link-trello-card")
+// C1 renamed the tracker hook actions (provider-neutral); the deferred line names the new action.
+func TestMaterializeConfigExecuteHooksDeferredLinkTrackerItem(t *testing.T) {
+	materializeConfigDeferredHook(t, "link-tracker-item")
 }
 
-func TestMaterializeConfigExecuteHooksDeferredSyncCardState(t *testing.T) {
-	materializeConfigDeferredHook(t, "sync-card-state")
+func TestMaterializeConfigExecuteHooksDeferredSyncItemState(t *testing.T) {
+	materializeConfigDeferredHook(t, "sync-item-state")
 }
 
 func TestMaterializeConfigExecuteHooksDeferredCommentVerification(t *testing.T) {

@@ -2,8 +2,8 @@
 
 Provides the **`canonical-store`** capability: durable decisions and handoffs in
 a configured vault MCP (e.g. Obsidian over a filesystem MCP server). This is the
-concrete (tier-2) provider that foundational recipes such as `session-context`
-consume when they need a canonical store.
+concrete (tier-2) provider that foundational recipes consume when they need a
+canonical store.
 
 ## What it provides
 

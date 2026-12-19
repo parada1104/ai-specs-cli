@@ -31,7 +31,13 @@ func (d *Doctor) checkEnabledAgents() {
 		}
 	}
 
-	mcpCount := mcpServerCount(data) + d.recipeMcpCount(data)
+	servers := d.mcpServerOAuth(data)
+	mcpCount, oauthCount := len(servers), 0
+	for _, oauth := range servers {
+		if sync.HasMCPOAuthClient(oauth) {
+			oauthCount++
+		}
+	}
 	if mcpCount == 0 {
 		d.add(WARN, "mcp", "no [mcp.*] entries declared",
 			"add MCP servers to ai-specs.toml if needed")
@@ -57,21 +63,48 @@ func (d *Doctor) checkEnabledAgents() {
 				"supported: "+strings.Join(sortedPlatformAgents(), ", "))
 			continue
 		}
-		d.checkAgentOutputs(agent, plat, mcpCount)
+		if sync.OmitsMCPOAuth(agent) {
+			// Sync leaves OAuth servers out of this runtime, so its config
+			// file exists only when another server remains.
+			d.checkAgentOutputs(agent, plat, mcpCount-oauthCount)
+		} else {
+			d.checkAgentOutputs(agent, plat, mcpCount)
+		}
 	}
 }
 
-// mcpServerCount is doctor._mcp_server_count: len of the [mcp] table, or 0 for
-// an absent / non-table value.
-func mcpServerCount(data *toml.Table) int {
+// mcpServerOAuth maps each MCP server sync renders, by id, to its effective
+// oauth value (nil when none). A [mcp.<id>] entry and a recipe preset of the
+// same id are one server; the preset's oauth fills an entry that sets none,
+// as sync.BuildRecipeMCPFor merges them (the manifest wins per key).
+func (d *Doctor) mcpServerOAuth(data *toml.Table) map[string]any {
+	out := manifestMCPOAuth(data)
+	d.forEachRecipePreset(data, func(p *schema.McpPreset) {
+		if oauth := out[p.ID]; oauth == nil {
+			out[p.ID] = p.Config["oauth"]
+		}
+	})
+	return out
+}
+
+// manifestMCPOAuth maps each [mcp.*] entry to its own oauth value: every key
+// of the [mcp] table, none for an absent / non-table value.
+func manifestMCPOAuth(data *toml.Table) map[string]any {
+	out := map[string]any{}
 	if data == nil {
-		return 0
+		return out
 	}
 	mcp, ok := data.Table("mcp")
 	if !ok || mcp == nil {
-		return 0
+		return out
 	}
-	return len(mcp.Keys())
+	for _, name := range mcp.Keys() {
+		out[name] = nil
+		if entry, ok := mcp.Table(name); ok {
+			out[name], _ = entry.Get("oauth")
+		}
+	}
+	return out
 }
 
 // recipeMcpCount counts the [[provides.mcp]] presets of enabled recipes read
@@ -79,14 +112,21 @@ func mcpServerCount(data *toml.Table) int {
 // "{dep:jinna}" marker counts only when that provider resolves (sync omits it
 // otherwise, so no per-agent file exists).
 func (d *Doctor) recipeMcpCount(data *toml.Table) int {
+	count := 0
+	d.forEachRecipePreset(data, func(*schema.McpPreset) { count++ })
+	return count
+}
+
+// forEachRecipePreset calls fn for each [[provides.mcp]] preset of an enabled
+// recipe that sync would render.
+func (d *Doctor) forEachRecipePreset(data *toml.Table, fn func(*schema.McpPreset)) {
 	if data == nil {
-		return 0
+		return
 	}
 	recipes, ok := data.Table("recipes")
 	if !ok || recipes == nil {
-		return 0
+		return
 	}
-	count := 0
 	for _, id := range recipes.Keys() {
 		entry, ok := recipes.Table(id)
 		if !ok {
@@ -95,15 +135,45 @@ func (d *Doctor) recipeMcpCount(data *toml.Table) int {
 		if enabled, isBool := entry.Bool("enabled"); !isBool || !enabled {
 			continue
 		}
+		if id == "playwright-ui-flow" && !playwrightMCPFlag(entry) {
+			continue
+		}
 		if recipe, err := readCatalogRecipe(d.Home, id); err == nil {
-			for _, preset := range recipe.MCP {
+			for _, preset := range recipe.McpPresetsFor(recipeConfigValues(entry)) {
 				if d.presetRenders(recipe, preset) {
-					count++
+					fn(preset)
 				}
 			}
 		}
 	}
-	return count
+}
+
+// playwrightMCPFlag mirrors sync's playwrightMCPOn (internal/sync/playwrightmcp.go):
+// the playwright-ui-flow preset counts only when its config mcp is true.
+func playwrightMCPFlag(entry *toml.Table) bool {
+	cfg, _ := entry.Table("config")
+	if cfg == nil {
+		return false
+	}
+	v, ok := cfg.Get("mcp")
+	return ok && fmt.Sprint(v) == "true"
+}
+
+// recipeConfigValues reads a manifest recipe entry's [config] table as the
+// effective-config overlay schema.Recipe.McpPresetsFor takes; a missing table
+// yields nil, so every field takes its default (as sync's recipeConfigFor does).
+func recipeConfigValues(entry *toml.Table) map[string]any {
+	cfg, ok := entry.Table("config")
+	if !ok || cfg == nil {
+		return nil
+	}
+	values := map[string]any{}
+	for _, key := range cfg.Keys() {
+		if v, ok := cfg.Get(key); ok {
+			values[key] = v
+		}
+	}
+	return values
 }
 
 // presetRenders mirrors sync's provider-marker rule: an unresolved or

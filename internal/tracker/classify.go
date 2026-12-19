@@ -1,7 +1,8 @@
 package tracker
 
 // Event half of the python classifier embedded in
-// catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh: it turns one
+// the retired catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh
+// (now served by the tracker-flow recipe): it turns one
 // hook event (the JSON the hook gets on stdin) into the path/shell protocol the
 // bash hook reads. Port of the reference's module-level main plus
 // command_word/nonflag_args/detect_shell_actions; classifySegments supplies the
@@ -41,7 +42,8 @@ var wrapperArgFlags = map[string]bool{
 	"-P": true, "--max-procs": true, "-d": true, "--delimiter": true,
 }
 
-// shellAction is one (action, detail) pair; only pr_create/"" is reachable.
+// shellAction is one (action, detail) pair; pr_create carries the explicit PR
+// head when the command names one.
 type shellAction struct{ action, detail string }
 
 // ClassifyEvent is the CLI seam for classifyEvent.
@@ -145,11 +147,110 @@ func detectShellActions(cmd string) []shellAction {
 		}
 		body := seg[idx:]
 		rest := nonflagArgs(body)
-		if command == "gh" && len(rest) >= 2 && rest[0] == "pr" && rest[1] == "create" {
-			actions = append(actions, shellAction{action: "pr_create"})
+		switch {
+		case command == "gh" && len(rest) >= 2 && rest[0] == "pr" && rest[1] == "create":
+			actions = append(actions, shellAction{action: "pr_create", detail: prHead(body)})
+		case command == "glab" && len(rest) >= 2 && rest[0] == "mr" && rest[1] == "create":
+			actions = append(actions, shellAction{action: "pr_create", detail: mrHead(body)})
+		case command == "bb" && len(rest) >= 2 && (rest[0] == "pr" || rest[0] == "pull-request") && rest[1] == "create":
+			actions = append(actions, shellAction{action: "pr_create", detail: bbHead(body)})
 		}
 	}
 	return actions
+}
+
+// prHead follows gh's value-taking flags and its last-head-wins semantics.
+func prHead(body []string) string {
+	head := ""
+	for i := 0; i < len(body); i++ {
+		token := body[i]
+		if token == "--" {
+			break
+		}
+		if strings.HasPrefix(token, "--head=") {
+			head = strings.TrimPrefix(token, "--head=")
+			continue
+		}
+		if strings.HasPrefix(token, "-H") && token != "-H" {
+			head = strings.TrimPrefix(strings.TrimPrefix(token, "-H"), "=")
+			continue
+		}
+		switch token {
+		case "--head", "-H":
+			if i+1 < len(body) {
+				i++
+				head = body[i]
+			}
+		case "--assignee", "-a", "--attach", "--base", "-B", "--body", "-b", "--body-file", "-F",
+			"--label", "-l", "--milestone", "-m", "--project", "-p", "--recover", "--reviewer", "-r",
+			"--template", "-T", "--title", "-t", "--repo", "-R":
+			if i+1 < len(body) {
+				i++
+			}
+		}
+	}
+	return head
+}
+
+// mrHead follows glab mr create's --source-branch / -s options.
+func mrHead(body []string) string {
+	head := ""
+	for i := 0; i < len(body); i++ {
+		token := body[i]
+		if token == "--" {
+			break
+		}
+		if strings.HasPrefix(token, "--source-branch=") {
+			head = strings.TrimPrefix(token, "--source-branch=")
+			continue
+		}
+		if strings.HasPrefix(token, "-s") && token != "-s" {
+			head = strings.TrimPrefix(strings.TrimPrefix(token, "-s"), "=")
+			continue
+		}
+		switch token {
+		case "--source-branch", "-s":
+			if i+1 < len(body) {
+				i++
+				head = body[i]
+			}
+		case "--assignee", "-a", "--description", "-d", "--label", "-l",
+			"--milestone", "-m", "--reviewer", "--target-branch", "-b",
+			"--title", "-t", "--repo", "-R":
+			if i+1 < len(body) {
+				i++
+			}
+		}
+	}
+	return head
+}
+
+// bbHead follows @pilatos/bitbucket-cli's `bb pr create --source <branch>`
+// (also --source=<branch>); the destination and other flags are not heads.
+func bbHead(body []string) string {
+	head := ""
+	for i := 0; i < len(body); i++ {
+		token := body[i]
+		if token == "--" {
+			break
+		}
+		if strings.HasPrefix(token, "--source=") {
+			head = strings.TrimPrefix(token, "--source=")
+			continue
+		}
+		switch token {
+		case "--source":
+			if i+1 < len(body) {
+				i++
+				head = body[i]
+			}
+		case "--destination", "--title", "--body":
+			if i+1 < len(body) {
+				i++
+			}
+		}
+	}
+	return head
 }
 
 // shellCaseContext ports re.search(r"(?:^|[;|&()\n])\s*case(?:\s|$)", cmd).

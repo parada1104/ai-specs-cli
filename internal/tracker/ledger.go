@@ -2,9 +2,9 @@ package tracker
 
 // Native port of the two lib/_internal/ledger_bridge.py verbs the tracker
 // checkpoint host uses (GO-20 U2e, U-C): `change_slug` and `evidence_payload`,
-// plus the acquisition helpers they need (`change_dir`, `valid_slug`,
-// `tracker_none_reason`). Acquisition only: it reads the planning tree and never
-// grades. `recipe_id` and `_git_common_dir` stay in internal/doctor.
+// plus the acquisition helpers they need (`change_dir`, `valid_slug`).
+// Acquisition only: it reads the planning tree and never grades. `recipe_id`
+// and `_git_common_dir` stay in internal/doctor.
 
 import (
 	"errors"
@@ -20,9 +20,6 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
 )
-
-const trackerNone = "tracker.none"
-const trackerNoneReasonFallback = "tracker.none"
 
 var (
 	isoDateRE     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -150,29 +147,6 @@ func changeDir(root, slug string) (string, bool) {
 	return active, true
 }
 
-// trackerNoneReason mirrors ledger_bridge.tracker_none_reason: the persisted
-// exemption reason, present=false when the file is absent, and an error for an
-// undecodable file. It never creates or deletes tracker.none.
-func trackerNoneReason(root, slug string) (string, bool, error) {
-	folder, ok := changeDir(root, slug)
-	if !ok || !isDir(folder) {
-		return "", false, nil
-	}
-	raw, err := os.ReadFile(filepath.Join(folder, trackerNone))
-	if err != nil {
-		return "", false, nil
-	}
-	if !utf8.Valid(raw) {
-		return "", false, fmt.Errorf("%s: invalid UTF-8", filepath.Join(folder, trackerNone))
-	}
-	for _, line := range splitLines(string(raw)) {
-		if stripped := strings.TrimSpace(line); stripped != "" {
-			return stripped, true, nil
-		}
-	}
-	return trackerNoneReasonFallback, true, nil
-}
-
 // Evidence is the --evidence JSON object the ledger grades. The field order and
 // JSON bytes match Python's json.dumps for the same values.
 type Evidence struct {
@@ -261,14 +235,6 @@ func ResolveChangeDocument(root, slug string) (ChangeDocument, error) {
 		if !validSlug(slug) {
 			return doc, fmt.Errorf("invalid change slug %q", slug)
 		}
-		if _, present, err := trackerNoneReason(root, slug); err != nil {
-			return doc, err
-		} else if present {
-			// tracker.none is the recorded exemption: no card is expected, so no
-			// document is named as missing one.
-			doc.Slug = slug
-			return doc, nil
-		}
 		if folder, ok := changeDir(root, slug); ok && isDir(folder) {
 			doc.Slug = slug
 			return resolveDocuments(doc, []string{
@@ -336,9 +302,11 @@ func trackerFields(root, slug string) (map[string]string, string, error) {
 	return doc.Fields, doc.Slug, nil
 }
 
-// EvidencePayload mirrors ledger_bridge.evidence_payload: local and remote stay
-// empty, code is the change's card_id (blank under tracker.none) and git is that
-// same id only when a pr: is recorded. Parse and decode errors propagate.
+// EvidencePayload extracts local evidence from a change's ## Tracker section:
+// local and remote stay empty, code is the first present neutral or legacy id
+// (item_id, issue_id, work_package_id, card_id), and git is that same id only
+// when a pr: is recorded. tracker.none is not treated as an exemption here;
+// exemptions live in the ledger via `ai-specs changes tracker --skip`.
 //
 // It is the read-only `ai-specs tracker evidence` acquisition, not a gate input:
 // the change-to-item link is the ledger row `ai-specs changes tracker --link`
@@ -346,7 +314,7 @@ func trackerFields(root, slug string) (map[string]string, string, error) {
 //
 // An explicitly empty slug means NO scope and yields empty evidence, exactly as
 // before the ODD port (R1-003): discovery belongs to ResolveChangeDocument, so an
-// unscoped caller never inherits an inferred change's card.
+// unscoped caller never inherits an inferred change's item.
 func EvidencePayload(root, slug string) (Evidence, error) {
 	empty := Evidence{}
 	if slug == "" {
@@ -356,13 +324,19 @@ func EvidencePayload(root, slug string) (Evidence, error) {
 	if err != nil {
 		return empty, err
 	}
-	card := strings.TrimSpace(fields["card_id"])
-	if card == "" {
+	itemID := ""
+	for _, key := range []string{"item_id", "issue_id", "work_package_id", "card_id"} {
+		if v := strings.TrimSpace(fields[key]); v != "" {
+			itemID = v
+			break
+		}
+	}
+	if itemID == "" {
 		return empty, nil
 	}
 	git := ""
 	if strings.TrimSpace(fields["pr"]) != "" {
-		git = card
+		git = itemID
 	}
-	return Evidence{Code: card, Git: git}, nil
+	return Evidence{Code: itemID, Git: git}, nil
 }

@@ -13,13 +13,14 @@ import (
 )
 
 // A refused write reports the tier and the rules the refusal names, because both
-// come from the same verdict: R1 on the canonical tree and R2 on the same declared
-// path fire together, and Rules() is what `--explain` prints.
+// come from the same verdict: R1 on the canonical tree and R2 on a committed
+// high-risk path without a Risk trailer fire together, and Rules() is what `--explain` prints.
 func TestWriteVerdictDrivesBothTheRefusalAndTheExplain(t *testing.T) {
 	root := writeRepo(t, map[string]string{
 		"ai-specs/ai-specs.toml": "[recipes.plan-build-flow.config]\nmode = \"odd\"\n" +
-			"high_risk_paths = [\"odd/specs/**\"]\n",
+			"high_risk_paths = [\"docs/**\"]\n",
 	})
+	commitPath(t, root, "docs/deploy.md", "# deploy\n")
 	verdict := WriteFactsFor(root, planbuild.ModeOdd, "thing", "odd/specs/cap/spec.md").Verdict()
 
 	if verdict.Allowed() {
@@ -208,5 +209,84 @@ func TestWriteVerdictAllowsACommittedPureMoveButRefusesAHandWrite(t *testing.T) 
 	refused := WriteFactsFor(root, planbuild.ModeOdd, "thing", "odd/specs/cap/spec.md").Verdict()
 	if got, want := refused.Rules(), "R1"; got != want {
 		t.Fatalf("Rules() = %q, want %q for a hand write to the canonical tree", got, want)
+	}
+}
+
+// In odd mode, R2 requires a `Risk: item N (<reason>)` commit trailer in
+// Base..HEAD, so blocking the first edit on a branch with no commits yet (or a
+// pending write to a high-risk path before it is committed) creates an impossible
+// deadlock.
+func TestWriteVerdictOddModeAllowsPendingHighRiskEditWithoutDeadlock(t *testing.T) {
+	root := writeRepo(t, map[string]string{
+		"ai-specs/ai-specs.toml": "[recipes.plan-build-flow.config]\nmode = \"odd\"\n" +
+			"high_risk_paths = [\"docs/**\"]\n",
+	})
+
+	// 0 commits in Base..HEAD: first edit to a high-risk path must be allowed.
+	verdict := WriteFactsFor(root, planbuild.ModeOdd, "thing", "docs/deploy.md").Verdict()
+	if !verdict.Allowed() {
+		t.Fatalf("Verdict on fresh branch = %+v, want allowed without R2 deadlock", verdict)
+	}
+
+	// 1 planning commit in Base..HEAD (no Risk: trailer yet): pending edit to a
+	// high-risk path must still be allowed so the author can write and commit it.
+	commitPath(t, root, "odd/tasks/thing.md", "docs: plan")
+	verdict = WriteFactsFor(root, planbuild.ModeOdd, "thing", "docs/deploy.md").Verdict()
+	if !verdict.Allowed() {
+		t.Fatalf("Verdict with prior plan commit = %+v, want allowed for pending high-risk target", verdict)
+	}
+
+	// Once a high-risk path is committed without a Risk: trailer, R2 blocks
+	// writes (including follow-up edits to the same path) until a commit in
+	// Base..HEAD carries `Risk: item N (...)`.
+	commitPath(t, root, "docs/deploy.md", "docs: deploy runbook")
+	refused := WriteFactsFor(root, planbuild.ModeOdd, "thing", "src/app.go").Verdict()
+	if got, want := refused.Rules(), "R2"; got != want {
+		t.Fatalf("Rules() after committed high-risk without Risk trailer = %q, want %q", got, want)
+	}
+	refusedSamePath := WriteFactsFor(root, planbuild.ModeOdd, "thing", "docs/deploy.md").Verdict()
+	if got, want := refusedSamePath.Rules(), "R2"; got != want {
+		t.Fatalf("Rules() editing committed high-risk path without Risk trailer = %q, want %q", got, want)
+	}
+
+	// Adding a commit with a valid Risk: trailer resolves R2.
+	writeFile(t, filepath.Join(root, "src", "app.go"), "package src\n")
+	gitRun(t, root, "add", "-A")
+	gitRun(t, root, "commit", "-q", "-m", "feat: add app", "-m", "Risk: item 5 (deployment runbook)")
+	if verdict := WriteFactsFor(root, planbuild.ModeOdd, "thing", "src/app.go").Verdict(); !verdict.Allowed() {
+		t.Fatalf("Verdict with Risk trailer = %+v, want allowed", verdict)
+	}
+}
+
+// An uncommitted edit to a tracked high-risk file on a branch that already has a
+// prior non-high-risk commit must not trigger R2 before the high-risk edit itself
+// is committed.
+func TestWriteVerdictOddModeAllowsUncommittedEditToTrackedHighRiskFile(t *testing.T) {
+	root := writeRepo(t, map[string]string{
+		"ai-specs/ai-specs.toml": "[recipes.plan-build-flow.config]\nmode = \"odd\"\n" +
+			"high_risk_paths = [\"docs/**\"]\n",
+		"docs/deploy.md": "# initial deploy\n",
+	})
+
+	// Prior non-high-risk commit makes Base..HEAD non-empty.
+	commitPath(t, root, "odd/tasks/thing.md", "docs: plan")
+
+	// First edit modifies the tracked high-risk file in the working tree (uncommitted).
+	writeFile(t, filepath.Join(root, "docs", "deploy.md"), "# draft deploy\n")
+
+	// A follow-up edit before committing docs/deploy.md must still be allowed.
+	if verdict := WriteFactsFor(root, planbuild.ModeOdd, "thing", "docs/deploy.md").Verdict(); !verdict.Allowed() {
+		t.Fatalf("uncommitted high-risk working-tree edit must not block follow-up edit: %+v", verdict)
+	}
+	if verdict := WriteFactsFor(root, planbuild.ModeOdd, "thing", "src/app.go").Verdict(); !verdict.Allowed() {
+		t.Fatalf("uncommitted high-risk working-tree edit must not block sibling edit before commit: %+v", verdict)
+	}
+
+	// Committing docs/deploy.md without a Risk: trailer now triggers R2.
+	gitRun(t, root, "add", "docs/deploy.md")
+	gitRun(t, root, "commit", "-q", "-m", "docs: update deploy")
+	refused := WriteFactsFor(root, planbuild.ModeOdd, "thing", "src/app.go").Verdict()
+	if got, want := refused.Rules(), "R2"; got != want {
+		t.Fatalf("Rules() after committing tracked high-risk file without Risk = %q, want %q", got, want)
 	}
 }

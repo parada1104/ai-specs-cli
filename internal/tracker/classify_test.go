@@ -9,6 +9,22 @@ import (
 	"testing"
 )
 
+func TestClassifyPRHeadOptions(t *testing.T) {
+	cases := []struct{ command, head string }{
+		{"gh pr create -H feat/other", "feat/other"},
+		{"gh pr create --head feat/first --head feat/last", "feat/last"},
+		{"gh pr create --title '--head=feat/other'", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.command, func(t *testing.T) {
+			got := detectShellActions(tc.command)
+			if len(got) != 1 || got[0].detail != tc.head {
+				t.Fatalf("actions=%+v, want PR head %q", got, tc.head)
+			}
+		})
+	}
+}
+
 func TestClassifyEventMatchesPythonReference(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -19,6 +35,8 @@ func TestClassifyEventMatchesPythonReference(t *testing.T) {
 		// --- shell mode detection ---
 		{"plain gh pr create", `{"tool_input":{"command":"gh pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
 		{"gh pr create with flags", `{"tool_input":{"command":"gh pr create --title x"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"gh pr create explicit head", `{"tool_input":{"command":"gh pr create --head feat/other --fill"}}`, true, "shell\tBash\t\npr_create\tfeat/other\n"},
+		{"gh pr create explicit head equals", `{"tool_input":{"command":"gh pr create --head=owner:feat/other"}}`, true, "shell\tBash\t\npr_create\towner:feat/other\n"},
 		{"gh pr merge is not an action", `{"tool_input":{"command":"gh pr merge"}}`, true, ""},
 		{"gh pr create with sudo", `{"tool_input":{"command":"sudo gh pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
 		{"sudo -u root gh pr create", `{"tool_input":{"command":"sudo -u root gh pr create"}}`, true, ""},
@@ -99,6 +117,25 @@ func TestClassifyEventMatchesPythonReference(t *testing.T) {
 		{"empty event", ``, true, ""},
 		{"NaN unrelated field", `{"x":NaN,"tool_input":{"file_path":"a.md"}}`, true, "path\t\t\na.md\n"},
 		{"NaN unrelated shell", `{"x":NaN,"tool_input":{"command":"gh pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		// --- GitLab glab mr create ---
+		{"plain glab mr create", `{"tool_input":{"command":"glab mr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"glab mr create with flags", `{"tool_input":{"command":"glab mr create --target-branch main --title x --yes"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"glab mr create explicit source-branch", `{"tool_input":{"command":"glab mr create --source-branch feat/gl --target-branch main --yes"}}`, true, "shell\tBash\t\npr_create\tfeat/gl\n"},
+		{"glab mr create explicit source-branch equals", `{"tool_input":{"command":"glab mr create --source-branch=feat/gl-eq"}}`, true, "shell\tBash\t\npr_create\tfeat/gl-eq\n"},
+		{"glab mr create short -s", `{"tool_input":{"command":"glab mr create -s feat/short"}}`, true, "shell\tBash\t\npr_create\tfeat/short\n"},
+		{"glab mr merge is not an action", `{"tool_input":{"command":"glab mr merge 42 --yes"}}`, true, ""},
+		{"glab create mr is not an action", `{"tool_input":{"command":"glab create mr"}}`, true, ""},
+		{"env FOO=1 glab mr create", `{"tool_input":{"command":"env FOO=1 glab mr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		// --- Bitbucket bb pr create ---
+		{"plain bb pr create", `{"tool_input":{"command":"bb pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"bb pr create positional and flags", `{"tool_input":{"command":"bb pr create feat/bb main --title x --description y"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"bb pull-request create", `{"tool_input":{"command":"bb pull-request create --title x"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"bb pr create explicit --source", `{"tool_input":{"command":"bb pr create --source feat/bb-src --destination development --title x"}}`, true, "shell\tBash\t\npr_create\tfeat/bb-src\n"},
+		{"bb pr create --source equals", `{"tool_input":{"command":"bb pr create --source=feat/bb-eq --destination main"}}`, true, "shell\tBash\t\npr_create\tfeat/bb-eq\n"},
+		{"bb pr create destination is not the head", `{"tool_input":{"command":"bb pr create --destination feat/not-head --title x"}}`, true, "shell\tBash\t\npr_create\t\n"},
+		{"bb pr merge is not an action", `{"tool_input":{"command":"bb pr merge 12"}}`, true, ""},
+		{"bb pr show is not an action", `{"tool_input":{"command":"bb pr show 12"}}`, true, ""},
+		{"sudo bb pr create", `{"tool_input":{"command":"sudo bb pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
 		{"NaN command", `{"tool_input":{"command":NaN}}`, true, ""},
 		{"emoji path is printable", `{"tool_input":{"file_path":"\ud83d\ude00.md"}}`, true, "path\t\t\n\U0001F600.md\n"},
 		// The python prints the first protocol line, then raises on the path, so

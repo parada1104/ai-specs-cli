@@ -1,12 +1,11 @@
-// Ported from tests/test_playwright_ui_flow_recipes.py: the playwright-ui-flow
-// and playwright-mcp recipes observed through recipe add, sync, the catalog
-// declaration and the docs tables. Shares recipeFixture with
-// session_context_recipe_test.go.
+// Ported from tests/test_playwright_ui_flow_recipes.py: the single playwright-ui-flow
+// recipe (ROB-8 merged playwright-mcp into it behind mcp = true), observed through
+// recipe add, sync, the catalog declaration and the docs tables. Shares recipeFixture
+// with session_context_recipe_test.go.
 package blackbox
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,9 +16,17 @@ import (
 )
 
 const (
-	pwBaseID = "playwright-ui-flow"
-	pwMCPID  = "playwright-mcp"
+	pwBaseID        = "playwright-ui-flow"
+	pwManifestHead  = "[project]\nname = 'fixture'\n\n[agents]\nenabled = ['claude']\n\n"
+	pwMigrationNote = "  ✓ migrated [recipes.playwright-mcp] to [recipes.playwright-ui-flow] (mcp = true) in ai-specs/ai-specs.toml"
+	pwRemovedNote   = "  ✓ removed retired [recipes.playwright-mcp] from ai-specs/ai-specs.toml"
 )
+
+// pwServer is one entry of .mcp.json's mcpServers.
+type pwServer struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+}
 
 // pwRecipe parses a catalog recipe.toml into plain nested values.
 func pwRecipe(t *testing.T, id string) map[string]any {
@@ -73,29 +80,61 @@ func pwSyncOK(t *testing.T, f recipeFixture) Result {
 	return r
 }
 
-func TestPlaywrightRecipePortBaseRecipeValidatesAndDeclaresCapability(t *testing.T) {
+// pwWriteManifest replaces the project manifest with the fixture head plus body.
+func pwWriteManifest(t *testing.T, f recipeFixture, body string) {
+	t.Helper()
+	WriteFile(t, filepath.Join(f.project, "ai-specs", "ai-specs.toml"), pwManifestHead+body)
+}
+
+// pwMCPServer reads the playwright entry of the claude .mcp.json; ok is false when
+// the file or the entry is absent.
+func pwMCPServer(t *testing.T, f recipeFixture) (pwServer, bool) {
+	t.Helper()
+	path := filepath.Join(f.project, ".mcp.json")
+	if !isFile(path) {
+		return pwServer{}, false
+	}
+	var data struct {
+		MCPServers map[string]pwServer `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(ReadFile(t, path)), &data); err != nil {
+		t.Fatal(err)
+	}
+	server, ok := data.MCPServers["playwright"]
+	return server, ok
+}
+
+func TestPlaywrightRecipePortRecipeAddDeclaresOneRecipe(t *testing.T) {
 	f := newRecipeFixture(t)
 	r := f.recipeAdd(t, pwBaseID)
 	pwWantIn(t, r.Stdout, "recipe add",
 		"Recipe '"+pwBaseID+"' added to the manifest.",
 		"The next sync will materialize:",
-		"- skills: ui-browser-testing, playwright-cli",
+		"- skills: ui-browser-testing, playwright-cli, playwright-mcp",
+		"- mcp: playwright",
 		"- commands: ui-smoke")
 
+	if _, ok := pwMCPServer(t, f); ok {
+		t.Error("recipe add alone must not render the playwright MCP server")
+	}
+	// Only the recipe manifest is the recipe: an empty leftover directory is not git-tracked.
+	if isFile(filepath.Join(catalogRecipesDir(), "playwright-mcp", "recipe.toml")) {
+		t.Error("catalog/recipes/playwright-mcp/recipe.toml must be gone: the recipe is merged into playwright-ui-flow")
+	}
+}
+
+func TestPlaywrightRecipePortDeclaresConfigKeysAndMCPPreset(t *testing.T) {
 	raw := pwRecipe(t, pwBaseID)
 	if id := pwMap(raw["recipe"])["id"]; id != pwBaseID {
 		t.Errorf("recipe.id = %v, want %s", id, pwBaseID)
 	}
-	if got := pwIDs(raw["capabilities"]); !slices.Equal(got, []string{"ui-browser-testing"}) {
-		t.Errorf("capabilities = %v", got)
+	if got := pwIDs(pwMap(raw["capabilities"])["id"]); len(got) != 0 {
+		t.Errorf("capabilities table shape unexpected: %v", got)
 	}
-	provides := pwMap(raw["provides"])
-	if got := pwIDs(provides["skills"]); !slices.Equal(got, []string{"playwright-cli", "ui-browser-testing"}) {
+	if got := pwIDs(pwMap(raw["provides"])["skills"]); !slices.Equal(got, []string{"playwright-cli", "playwright-mcp", "ui-browser-testing"}) {
 		t.Errorf("provides.skills = %v", got)
 	}
-	if got := pwIDs(provides["commands"]); !slices.Contains(got, "ui-smoke") {
-		t.Errorf("provides.commands = %v, want ui-smoke", got)
-	}
+
 	config := pwMap(raw["config"])
 	for _, key := range []string{"ui_test_command", "ui_smoke_command", "playwright_config"} {
 		field, ok := config[key].(map[string]any)
@@ -110,77 +149,30 @@ func TestPlaywrightRecipePortBaseRecipeValidatesAndDeclaresCapability(t *testing
 			t.Errorf("config.%s must not carry an invented default", key)
 		}
 	}
-	if _, has := provides["mcp"]; has {
-		t.Error("base recipe must not ship Playwright MCP")
+	mcpField := pwMap(config["mcp"])
+	if mcpField["type"] != "bool" || mcpField["default"] != false || mcpField["required"] != false {
+		t.Errorf("config.mcp = %v, want type bool, default false, required false", mcpField)
 	}
-}
 
-func TestPlaywrightRecipePortMCPRecipeValidatesWithoutCapability(t *testing.T) {
-	f := newRecipeFixture(t)
-	r := f.recipeAdd(t, pwMCPID)
-	pwWantIn(t, r.Stdout, "recipe add",
-		"Recipe '"+pwMCPID+"' added to the manifest.",
-		"- mcp: playwright")
-
-	raw := pwRecipe(t, pwMCPID)
-	if id := pwMap(raw["recipe"])["id"]; id != pwMCPID {
-		t.Errorf("recipe.id = %v, want %s", id, pwMCPID)
-	}
-	if caps := pwList(raw["capabilities"]); len(caps) != 0 {
-		t.Errorf("capabilities = %v, want none", caps)
-	}
-	provides := pwMap(raw["provides"])
-	if got := pwIDs(provides["skills"]); !slices.Equal(got, []string{"playwright-mcp"}) {
-		t.Errorf("provides.skills = %v", got)
-	}
-	mcps := pwList(provides["mcp"])
+	mcps := pwList(pwMap(raw["provides"])["mcp"])
 	if len(mcps) != 1 {
 		t.Fatalf("provides.mcp has %d entries, want 1", len(mcps))
 	}
-	mcp := pwMap(mcps[0])
-	if mcp["id"] != "playwright" || mcp["command"] != "npx" {
-		t.Errorf("mcp = %v, want id playwright command npx", mcp)
+	preset := pwMap(mcps[0])
+	if preset["id"] != "playwright" || preset["command"] != "npx" {
+		t.Errorf("mcp preset = %v, want id playwright command npx", preset)
 	}
-	hasPkg := false
-	for _, a := range pwList(mcp["args"]) {
-		if s, _ := a.(string); strings.Contains(s, "@playwright/mcp") {
-			hasPkg = true
-		}
+	var args []string
+	for _, a := range pwList(preset["args"]) {
+		s, _ := a.(string)
+		args = append(args, s)
 	}
-	if !hasPkg {
-		t.Errorf("mcp args %v carry no @playwright/mcp", mcp["args"])
-	}
-}
-
-func TestPlaywrightRecipePortHybridEnablementHasNoFatalPrimitiveConflicts(t *testing.T) {
-	f := newRecipeFixture(t)
-	f.recipeAdd(t, pwBaseID)
-	f.recipeAdd(t, pwMCPID)
-	r := pwSyncOK(t, f)
-	pwWantNotIn(t, r.Stderr, "hybrid pair must not claim the same primitive", "recipe conflict:")
-	pwWantNotIn(t, r.Stderr, "tag overlap between the pair would WARN on hybrid enablement",
-		"tag overlap: recipes "+pwMCPID+", "+pwBaseID)
-
-	// Tags must not overlap (design D1/D8): the declared shapes confirm it.
-	baseTags := pwList(pwMap(pwRecipe(t, pwBaseID)["recipe"])["tags"])
-	mcpTags := pwList(pwMap(pwRecipe(t, pwMCPID)["recipe"])["tags"])
-	for _, tag := range baseTags {
-		if slices.Contains(mcpTags, tag) {
-			t.Errorf("tag %v overlaps between the pair", tag)
-		}
+	if !slices.Contains(args, "@playwright/mcp@latest") || !slices.Contains(args, "--headless") {
+		t.Errorf("mcp args = %v, want @playwright/mcp@latest and --headless", args)
 	}
 }
 
-func TestPlaywrightRecipePortHybridHasSingleCapabilityProvider(t *testing.T) {
-	f := newRecipeFixture(t)
-	f.recipeAdd(t, pwBaseID)
-	f.recipeAdd(t, pwMCPID)
-	r := pwSyncOK(t, f)
-	pwWantNotIn(t, r.Stderr, "ui-browser-testing must have a single provider",
-		"capability ambiguity: capability.id='ui-browser-testing'")
-}
-
-func TestPlaywrightRecipePortMaterializeCLIOnlySkillsWithoutMCP(t *testing.T) {
+func TestPlaywrightRecipePortMCPUnsetRendersNoPlaywrightServer(t *testing.T) {
 	f := newRecipeFixture(t)
 	f.recipeAdd(t, pwBaseID)
 	pwSyncOK(t, f)
@@ -196,44 +188,77 @@ func TestPlaywrightRecipePortMaterializeCLIOnlySkillsWithoutMCP(t *testing.T) {
 	if p := filepath.Join(f.project, "ai-specs", "recipes", pwBaseID, "README.md"); exists(p) {
 		t.Errorf("README must not be materialized at %s", p)
 	}
-	mcpJSON := filepath.Join(f.project, ".mcp.json")
-	if exists(mcpJSON) && strings.Contains(ReadFile(t, mcpJSON), "playwright") {
-		t.Error("claude must not get a playwright MCP entry without playwright-mcp")
+	if server, ok := pwMCPServer(t, f); ok {
+		t.Errorf("mcp unset must not render a playwright server, got %+v", server)
 	}
 }
 
-func TestPlaywrightRecipePortMaterializeHybridAddsMCPSkillAndPreset(t *testing.T) {
+func TestPlaywrightRecipePortMCPTrueRendersNPXHeadlessServer(t *testing.T) {
 	f := newRecipeFixture(t)
-	f.recipeAdd(t, pwBaseID)
-	f.recipeAdd(t, pwMCPID)
+	pwWriteManifest(t, f, "[recipes."+pwBaseID+"]\nenabled = true\n\n[recipes."+pwBaseID+".config]\nmcp = true\n")
+	r := pwSyncOK(t, f)
+	pwWantNotIn(t, r.Stderr, "mcp = true must not conflict with the base recipe", "recipe conflict:")
+
+	server, ok := pwMCPServer(t, f)
+	if !ok {
+		t.Fatal("mcp = true must render the playwright MCP server")
+	}
+	if server.Command != "npx" {
+		t.Errorf("command = %q, want npx", server.Command)
+	}
+	if !slices.Contains(server.Args, "--headless") || !slices.Contains(server.Args, "@playwright/mcp@latest") {
+		t.Errorf("args = %v, want @playwright/mcp@latest and --headless", server.Args)
+	}
+}
+
+func TestPlaywrightRecipePortMCPOverrideKeepsCommandAndReplacesArgs(t *testing.T) {
+	f := newRecipeFixture(t)
+	pwWriteManifest(t, f, "[recipes."+pwBaseID+"]\nenabled = true\n\n[recipes."+pwBaseID+".config]\nmcp = true\n\n"+
+		"[mcp.playwright]\nargs = [\"-y\", \"@playwright/mcp@latest\", \"--browser\", \"chromium\"]\n")
 	pwSyncOK(t, f)
 
-	if p := filepath.Join(f.cache(t), ".recipe", pwMCPID, "skills", "playwright-mcp", "SKILL.md"); !isFile(p) {
-		t.Errorf("missing mcp skill at %s", p)
+	server, ok := pwMCPServer(t, f)
+	if !ok {
+		t.Fatal("mcp = true with a partial [mcp.playwright] must still render the server")
 	}
-	mcpJSON := filepath.Join(f.project, ".mcp.json")
-	if !isFile(mcpJSON) {
-		t.Fatal("hybrid sync must render the MCP preset")
+	if server.Command != "npx" {
+		t.Errorf("command = %q, want the inherited npx", server.Command)
 	}
-	var data struct {
-		MCPServers map[string]struct {
-			Command string `json:"command"`
-		} `json:"mcpServers"`
+	want := []string{"-y", "@playwright/mcp@latest", "--browser", "chromium"}
+	if !slices.Equal(server.Args, want) {
+		t.Errorf("args = %v, want the override %v", server.Args, want)
 	}
-	if err := json.Unmarshal([]byte(ReadFile(t, mcpJSON)), &data); err != nil {
-		t.Fatal(err)
-	}
-	server, ok := data.MCPServers["playwright"]
-	if !ok || server.Command != "npx" {
-		t.Errorf("mcpServers.playwright = %+v (present %v), want command npx", server, ok)
-	}
+}
 
-	// The discipline skill resolves from the base recipe only (one physical owner).
-	if p := filepath.Join(f.cache(t), ".recipe", pwBaseID, "skills", "ui-browser-testing", "SKILL.md"); !isFile(p) {
-		t.Errorf("missing base discipline skill %s", p)
+func TestPlaywrightRecipePortLegacyPlaywrightMCPSectionMigrates(t *testing.T) {
+	f := newRecipeFixture(t)
+	pwWriteManifest(t, f, "[recipes.playwright-mcp]\nenabled = true\n")
+	r := pwSyncOK(t, f)
+	pwWantIn(t, r.Stdout, "sync must print the migration notice", pwMigrationNote)
+
+	manifest := ReadFile(t, filepath.Join(f.project, "ai-specs", "ai-specs.toml"))
+	pwWantIn(t, manifest, "migrated manifest", "[recipes."+pwBaseID+"]", "[recipes."+pwBaseID+".config]", "mcp = true")
+	pwWantNotIn(t, manifest, "migrated manifest", "[recipes.playwright-mcp]")
+
+	server, ok := pwMCPServer(t, f)
+	if !ok || server.Command != "npx" {
+		t.Errorf("migrated sync must render the playwright server with command npx, got %+v (present %v)", server, ok)
 	}
-	if p := filepath.Join(f.cache(t), ".recipe", pwMCPID, "skills", "ui-browser-testing", "SKILL.md"); exists(p) {
-		t.Errorf("discipline skill must not materialize from the mcp recipe: %s", p)
+}
+
+// A disabled retired section next to an existing ui-flow section is removed without
+// enabling mcp, so the notice must not claim mcp = true.
+func TestPlaywrightRecipePortDisabledRetiredSectionIsRemovedWithoutMCP(t *testing.T) {
+	f := newRecipeFixture(t)
+	pwWriteManifest(t, f, "[recipes.playwright-ui-flow]\nenabled = true\n[recipes.playwright-mcp]\nenabled = false\n")
+	r := pwSyncOK(t, f)
+	pwWantIn(t, r.Stdout, "sync must print the removal notice", pwRemovedNote)
+	pwWantNotIn(t, r.Stdout, "removal must not claim a migration", "migrated [recipes.playwright-mcp]", "(mcp = true)")
+
+	manifest := ReadFile(t, filepath.Join(f.project, "ai-specs", "ai-specs.toml"))
+	pwWantNotIn(t, manifest, "removed manifest", "[recipes.playwright-mcp]", "mcp = true")
+	if _, ok := pwMCPServer(t, f); ok {
+		t.Error("a disabled retired section must not render the playwright MCP server")
 	}
 }
 
@@ -243,84 +268,28 @@ func TestPlaywrightRecipePortValidateConfigPassesWithUnsetCommands(t *testing.T)
 	pwSyncOK(t, f) // unset optional commands must pass validate-config
 }
 
-func TestPlaywrightRecipePortConfigAndBriefFragmentsPresent(t *testing.T) {
+func TestPlaywrightRecipePortBriefUsesUISmokeConfigPlaceholder(t *testing.T) {
 	raw := pwRecipe(t, pwBaseID)
 	brief := pwMap(pwMap(raw["provides"])["brief"])
-	rulesList := pwList(brief["workflow_rules"])
-	if len(rulesList) == 0 {
-		t.Fatal("brief.workflow_rules is empty")
-	}
-	var rules []string
-	for _, r := range rulesList {
-		if m, ok := r.(map[string]any); ok {
-			text, _ := m["text"].(string)
-			rules = append(rules, text)
-		} else if s, ok := r.(string); ok {
-			rules = append(rules, s)
-		}
-	}
-	if !strings.Contains(strings.Join(rules, " "), "CLI") {
-		t.Errorf("workflow_rules %v do not mention CLI", rules)
-	}
-	refsKey := false
+	var commands []string
 	for _, c := range pwList(brief["useful_commands"]) {
-		if s, _ := c.(string); strings.Contains(s, "ui_smoke_command") {
-			refsKey = true
+		if s, _ := c.(string); s != "" {
+			commands = append(commands, s)
 		}
 	}
-	if !refsKey {
-		t.Error("useful_commands fragment must reference ui_smoke_command")
-	}
+	pwWantIn(t, strings.Join(commands, "\n"), "useful_commands must reference the config placeholder",
+		"{config.ui_smoke_command}")
 
-	// Guard against a false green: exercise the real {config.KEY} substitution
-	// through sync with a fresh-id copy whose useful-command uses the placeholder
-	// (the catalog prose references the key by name only).
-	const freshID = "pw-ui-fragcheck"
-	prose := "  \"Run UI smokes via the command configured at " +
-		"`[recipes.playwright-ui-flow.config].ui_smoke_command` " +
-		"(or `ui_test_command` for the full suite); if unset, discover " +
-		"the project's Playwright script and propose a config value.\","
+	// Real {config.KEY} substitution through sync: the configured command reaches AGENTS.md.
 	f := newRecipeFixture(t)
-	pwFreshIDCopy(t, f, freshID, [][2]string{
-		{`id = "` + pwBaseID + `"`, `id = "` + freshID + `"`},
-		{prose, `  "Run UI smokes: ` + "`{config.ui_smoke_command}`" + `",`},
-	})
-	WriteFile(t, filepath.Join(f.project, "ai-specs", "ai-specs.toml"),
-		"[project]\nname = 'fixture'\n\n[agents]\nenabled = ['claude']\n\n"+
-			"[recipes."+freshID+"]\nenabled = true\n\n"+
-			"[recipes."+freshID+".config]\n"+
-			"ui_smoke_command = 'npx playwright test --grep @smoke-sentinel'\n")
+	pwWriteManifest(t, f, "[recipes."+pwBaseID+"]\nenabled = true\n\n[recipes."+pwBaseID+".config]\n"+
+		"ui_smoke_command = 'npx playwright test --grep @smoke-sentinel'\n")
 	pwSyncOK(t, f)
 	agents := ReadFile(t, filepath.Join(f.project, "AGENTS.md"))
 	pwWantIn(t, agents, "supplied ui_smoke_command must be rendered into AGENTS.md",
 		"npx playwright test --grep @smoke-sentinel")
 	pwWantNotIn(t, agents, "the placeholder must be substituted, not re-emitted verbatim",
 		"{config.ui_smoke_command}")
-}
-
-// pwFreshIDCopy seeds a fresh-id copy of the base recipe into the isolated
-// catalog. Assets stay linked to the real recipe so the only delta is the
-// replaced recipe.toml text; init.md is a real copy because the sync validator
-// rejects init prompt paths that leave the recipe dir.
-func pwFreshIDCopy(t *testing.T, f recipeFixture, freshID string, replacements [][2]string) {
-	t.Helper()
-	PopulateCatalog(t, f.home, "bootstrap", "")
-	src := filepath.Join(catalogRecipesDir(), pwBaseID)
-	text := ReadFile(t, filepath.Join(src, "recipe.toml"))
-	for _, r := range replacements {
-		if !strings.Contains(text, r[0]) {
-			t.Fatalf("replacement source not found: %q", r[0])
-		}
-		text = strings.Replace(text, r[0], r[1], 1)
-	}
-	dir := filepath.Join(f.home, "catalog", "recipes", freshID)
-	WriteFile(t, filepath.Join(dir, "recipe.toml"), text)
-	for _, asset := range []string{"skills", "commands", "README.md"} {
-		if err := os.Symlink(filepath.Join(src, asset), filepath.Join(dir, asset)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	WriteFile(t, filepath.Join(dir, "init.md"), ReadFile(t, filepath.Join(src, "init.md")))
 }
 
 func TestPlaywrightRecipePortTDDFlowPlusBaseMaterializes(t *testing.T) {
@@ -337,7 +306,7 @@ func TestPlaywrightRecipePortTDDFlowPlusBaseMaterializes(t *testing.T) {
 }
 
 func TestPlaywrightRecipePortMCPPresetHasNoLiteralSecrets(t *testing.T) {
-	preset := pwMap(pwList(pwMap(pwRecipe(t, pwMCPID)["provides"])["mcp"])[0])
+	preset := pwMap(pwList(pwMap(pwRecipe(t, pwBaseID)["provides"])["mcp"])[0])
 	blob, err := json.Marshal(preset)
 	if err != nil {
 		t.Fatal(err)
@@ -347,7 +316,7 @@ func TestPlaywrightRecipePortMCPPresetHasNoLiteralSecrets(t *testing.T) {
 			t.Errorf("mcp preset carries %q: %s", needle, blob)
 		}
 	}
-	readme := ReadFile(t, filepath.Join(catalogRecipesDir(), pwMCPID, "README.md"))
+	readme := ReadFile(t, filepath.Join(catalogRecipesDir(), pwBaseID, "README.md"))
 	if m := regexp.MustCompile(`(?i)(api[_-]?key|token)\s*[:=]\s*['"]?[a-z0-9]{16,}`).FindString(readme); m != "" {
 		t.Errorf("README carries a secret-shaped literal: %q", m)
 	}
@@ -373,12 +342,12 @@ func pwFrontmatter(t *testing.T, text string) map[string]string {
 }
 
 func TestPlaywrightRecipePortSkillFrontmatterAndAdapterDeferral(t *testing.T) {
-	skill := func(recipe, id string) string {
-		return ReadFile(t, filepath.Join(catalogRecipesDir(), recipe, "skills", id, "SKILL.md"))
+	skill := func(id string) string {
+		return ReadFile(t, filepath.Join(catalogRecipesDir(), pwBaseID, "skills", id, "SKILL.md"))
 	}
-	discipline := skill(pwBaseID, "ui-browser-testing")
-	cliAdapter := skill(pwBaseID, "playwright-cli")
-	mcpAdapter := skill(pwMCPID, "playwright-mcp")
+	discipline := skill("ui-browser-testing")
+	cliAdapter := skill("playwright-cli")
+	mcpAdapter := skill("playwright-mcp")
 
 	for name, text := range map[string]string{
 		"ui-browser-testing": discipline, "playwright-cli": cliAdapter, "playwright-mcp": mcpAdapter,
@@ -400,7 +369,8 @@ func TestPlaywrightRecipePortSkillFrontmatterAndAdapterDeferral(t *testing.T) {
 			t.Errorf("%s must defer to the discipline skill within its first 800 bytes", name)
 		}
 	}
-	pwWantIn(t, mcpAdapter, "playwright-mcp must name the base recipe", "playwright-ui-flow")
+	pwWantIn(t, mcpAdapter, "playwright-mcp must name the base recipe", pwBaseID)
+	pwWantIn(t, mcpAdapter, "playwright-mcp must state how the MCP is enabled", "[recipes."+pwBaseID+".config].mcp = true")
 	pwWantIn(t, strings.ToLower(discipline), "discipline skill must bind evidence", "evidence")
 	pwWantIn(t, discipline, "discipline skill must bind TDD", "tdd-flow")
 }
@@ -413,9 +383,10 @@ func TestPlaywrightRecipePortCapabilitiesDocListsUIBrowserTesting(t *testing.T) 
 	}
 }
 
-func TestPlaywrightRecipePortRecipesCatalogDocumentsBoth(t *testing.T) {
+// TestPlaywrightRecipePortRecipesCatalogDocumentsUIFlow asserts only the merged recipe.
+// docs/recipes-catalog.md is T4's; this test does not pin a playwright-mcp heading.
+func TestPlaywrightRecipePortRecipesCatalogDocumentsUIFlow(t *testing.T) {
 	text := catalogDoc(t)
-	table := catalogAtAGlance(t, text)
-	pwWantIn(t, table, "At a glance table", pwBaseID, pwMCPID)
-	pwWantIn(t, text, "recipes catalog", "## "+pwBaseID+"\n", "## "+pwMCPID+"\n", "| `playwright` |")
+	pwWantIn(t, catalogAtAGlance(t, text), "At a glance table", pwBaseID)
+	pwWantIn(t, text, "recipes catalog", "## "+pwBaseID+"\n", "| `playwright` |")
 }

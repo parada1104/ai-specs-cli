@@ -4,7 +4,7 @@ package cli
 // (cli-served-recipes T6, S3/F2).
 //
 // Port of the retired catalog/recipes/trello-mcp-workflow/hooks/
-// tracker-card-gate.sh. That shell host was only an acquisition/JSON bridge to
+// tracker-card-gate.sh (now catalog/recipes/tracker-flow; the hook is served by this verb). That shell host was only an acquisition/JSON bridge to
 // the Go ledger predicate; this verb makes the same calls in process, so the
 // verdicts, the reported lines, the exit codes and the advisory posture are the
 // ones the recipe shipped.
@@ -12,8 +12,8 @@ package cli
 // Two modes, selected by argv exactly as the script did:
 //
 //	hook mode  no --root/--checkpoint/--stage. One pre-tool-use event on stdin
-//	           maps a product path write to `apply-start` and `gh pr create`
-//	           to `pr-review`.
+//	           maps a product path write to `apply-start` and a PR/MR creation
+//	           (`gh pr create`, `glab mr create`, `bb pr create`) to `pr-review`.
 //	host mode  `--root <root> --checkpoint pre-merge`, or the retained `--stage
 //	           pre-merge` alias, grades the lifecycle checkpoint directly.
 //	           `archive-close` is NOT a host checkpoint: tracker item closure is
@@ -45,6 +45,7 @@ import (
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/projectcache"
 	"ai-specs.dev/ai-specs/internal/tracker"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
@@ -85,8 +86,10 @@ const trackerCardGateUsage = `Usage: ai-specs tracker-card-gate
 
 Grade the pre-merge Tracker ledger checkpoint. With no arguments it is a
 pre-tool-use hook: it reads one hook event on stdin and grades a product path
-write at apply-start and ` + "`gh pr create`" + ` at pr-review. Every verdict is
-advisory — a block or ask is reported on stderr and the exit code stays 0.
+write at apply-start and ` + "`gh pr create`" + ` at pr-review. Grading is
+strictly read-only and never opens a ledger row, creates a provider item, or
+records an opt-out. Every verdict is advisory — a block or ask is reported on
+stderr and the exit code stays 0.
 
 Options:
   --root <path>       Repository to grade. Required for the direct host mode.
@@ -283,6 +286,9 @@ func runTrackerCardGateHook(home string, stdin io.Reader, stdout, stderr io.Writ
 		for _, line := range lines[1:] {
 			action, _, _ := strings.Cut(line, "\t")
 			if action == "pr_create" {
+				if trackerGateIsIntegration(repoRoot) || trackerGateWorkstream(repoRoot) {
+					continue
+				}
 				trackerGateGrade(home, "pr-review", repoRoot, "", stdin, stdout, stderr)
 			}
 		}
@@ -339,6 +345,13 @@ func trackerGateResolveRepo(cwd, hint string) (string, bool) {
 }
 
 // --- The ledger bridge -------------------------------------------------------
+
+// trackerGateIsIntegration reports whether root's checked-out branch is the declared
+// integration branch. Integration branches owe the tracker ledger nothing.
+func trackerGateIsIntegration(root string) bool {
+	integration := gates.IntegrationBranch(root)
+	return integration != "" && integration == planbuild.Branch(root)
+}
 
 // trackerGateGrade runs the checkpoint through the Go predicate and reports the
 // verdict. It never fails: the Tracker host is advisory, so a block or ask is
@@ -401,7 +414,7 @@ func trackerGateGrade(home, checkpoint, root, slug string, stdin io.Reader, stdo
 	}
 	if verdict.Active && verdict.Decision == "allow" && verdict.Reason == "needs-item" {
 		fmt.Fprintf(stderr, trackerGateNeedsItem, trackerGateName, checkpoint, trackerGateIdentity(verdict),
-			trackerGateItemNoun(trackerGateProvider(root)),
+			trackerItemNoun(root, trackerGateProvider(root)),
 			trackerGateLinkCommand(root, checkpoint), trackerGateSkipCommand(root, checkpoint))
 		return
 	}
@@ -482,13 +495,15 @@ func trackerGateRelayNotes(stderr io.Writer, notes []string) {
 // The graded repository comes first — it owns the ledger being read — then the
 // project that installed the hook, so a linked worktree still finds the policy
 // sync wrote in its main checkout. No snapshot leaves the hint empty, so the
-// resolver falls through to env, the manifest and its warn default.
+// resolver falls through to env, the manifest and its warn default. The hint is
+// read on its own: a disabled worktree-flow writes no worktree table (ROB-5 S4).
 func trackerGateMode(home, root string) string {
-	snapshot, found := worktreeGateSnapshot(home, append([]string{root}, worktreeGateRoots()...))
-	if !found {
-		return ""
+	for _, candidate := range append([]string{root}, worktreeGateRoots()...) {
+		if mode, found := projectcache.ReadTrackerGateMode(candidate, home); found {
+			return mode
+		}
 	}
-	return snapshot.TrackerGateMode
+	return ""
 }
 
 // trackerGateResolvedMode is the effective tracker ledger mode of this project,
@@ -609,7 +624,7 @@ func trackerGateAskWithoutTerminal(checkpoint, root string, verdict trackerGateV
 		return
 	}
 	fmt.Fprintf(stderr, trackerGateNeedsItemAsk, trackerGateName, checkpoint, trackerGateIdentity(verdict),
-		trackerGateItemNoun(trackerGateProvider(root)),
+		trackerItemNoun(root, trackerGateProvider(root)),
 		trackerGateLinkCommand(root, checkpoint), trackerGateSkipCommand(root, checkpoint))
 }
 
@@ -667,18 +682,10 @@ func trackerGateProvider(root string) string {
 	return ledger.ReadBinding(ledger.WitnessPath(common)).RecipeID
 }
 
-// trackerGateItemNoun names the provider's item, so every line speaks the noun the
-// bound provider uses instead of assuming a Trello card.
+// trackerGateItemNoun names the provider's item, reusing trackerProviderNoun so
+// trello, linear, jinna, jira, openproject, and tracker-flow share one mapping.
 func trackerGateItemNoun(provider string) string {
-	switch {
-	case strings.Contains(provider, "trello"):
-		return "card"
-	case strings.Contains(provider, "jira"):
-		return "issue"
-	case strings.Contains(provider, "openproject"):
-		return "work package"
-	}
-	return "item"
+	return trackerProviderNoun(provider)
 }
 
 // trackerGateLinkCommand is the command that records a provider item once. The

@@ -523,3 +523,168 @@ func TestExplainRunCommandCwdSource(t *testing.T) {
 		t.Fatal("explain must not report protected-branch for linked worktree git -C")
 	}
 }
+
+func TestRunRedirectOffsetsAndNoclobberVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	wt := filepath.Join(t.TempDir(), "wt")
+	if out, err := exec.Command("git", "-C", primary, "worktree", "add", "-q", "-b", "feat", wt).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		{"quoted prefix foo'bar'>out blocks on main", `foo'bar'>out`, 2},
+		{"quoted prefix echo 'a'>out.txt blocks on main", `echo 'a'>out.txt`, 2},
+		{"quoted redirect before real redirect blocks on main", `echo "1>/tmp/fake">README.md`, 2},
+		{"noclobber cd wt then redirect to main blocks", "cd " + wt + " && echo x >| " + filepath.Join(primary, "README.md"), 2},
+		{"noclobber outside repo from main allows", "echo x >| " + outside, 0},
+		{"noclobber attached target on main blocks", `echo x >|target`, 2},
+		{"noclobber quoted pipe writes literal file on main", `echo x >'|' ` + outside, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestRunCompoundWrappersAttachedOpsAndHeredocVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		{"if then cp blocks", `if true; then cp src README.md; fi`, 2},
+		{"brace group tee blocks", `{ tee README.md; }`, 2},
+		{"bang mv blocks", `! mv a README.md`, 2},
+		{"if then git mv blocks", `if true; then git mv a README.md; fi`, 2},
+		{"sudo -E tee blocks", `sudo -E tee README.md`, 2},
+		{"env -i FOO=1 cp blocks", `env -i FOO=1 cp a README.md`, 2},
+		{"command -p cp blocks", `command -p cp a README.md`, 2},
+		{"rg attached semicolon python blocks", `rg foo;python3 -c 'open("README.md","w").write("x")'`, 2},
+		{"rg attached && cp blocks", `rg foo&&cp a README.md`, 2},
+		{"multiline heredoc open blocks", "python3 - <<'EOF'\nopen(\n  \"README.md\",\n  \"w\"\n).write(\"x\")\nEOF", 2},
+		{"rg quoted semicolon allows", `rg 'foo;cp a README.md'`, 0},
+		{"rg escaped semicolon allows", `rg foo\;cp a README.md`, 0},
+		{"echo if cp allows", `echo if cp a README.md`, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestRunLeadingRedirectionsAndShellHeredocVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	wt := filepath.Join(t.TempDir(), "wt")
+	if out, err := exec.Command("git", "-C", primary, "worktree", "add", "-q", "-b", "feat", wt).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		// Hallazgo 1: leading redirections
+		{"attached less tee blocks", `<entrada tee README.md`, 2},
+		{"spaced less tee blocks", `< entrada tee README.md`, 2},
+		{"quoted operand less tee blocks", `<'entrada' tee README.md`, 2},
+		{"fd less cp blocks", `0<entrada cp src README.md`, 2},
+		{"fd devnull cp blocks", `2>/dev/null cp src README.md`, 2},
+		{"fd devnull sudo tee blocks", `2>/dev/null sudo -E tee README.md`, 2},
+		{"if then less tee blocks", `if true; then <entrada tee README.md; fi`, 2},
+		{"less git mv blocks", `<entrada git mv a README.md`, 2},
+		{"leading output redirect cp blocks", `>out.txt cp src README.md`, 2},
+		{"quoted less prefix allows", `'<entrada' tee README.md`, 0},
+		{"echo quoted less tee allows", `echo '<entrada' tee README.md`, 0},
+		{"less rg allows", `<entrada rg foo`, 0},
+		// Hallazgo 2: shell heredocs
+		{"bash heredoc cp blocks", "bash <<EOF\ncp src README.md\nEOF", 2},
+		{"sh single-quoted heredoc redirect blocks", "sh <<'EOF'\necho x > README.md\nEOF", 2},
+		{"bash -euo pipefail heredoc sed blocks", "bash -euo pipefail << EOF\nsed -i 's/a/b/' README.md\nEOF", 2},
+		{"sh tab-stripped heredoc tee blocks", "sh <<-EOF\n\ttee README.md\n\tEOF", 2},
+		{"sudo -E bash -s heredoc mv blocks", "sudo -E bash -s arg1 <<EOF\nmv a README.md\nEOF", 2},
+		{"cd wt bash heredoc cd main cp blocks", "cd " + wt + " && bash <<EOF\ncd " + primary + " && cp src README.md\nEOF", 2},
+		{"cd wt bash heredoc cp allows", "cd " + wt + " && bash <<EOF\ncp src README.md\nEOF", 0},
+		{"python heredoc pass2 still blocks", "python3 - <<'EOF'\nopen(\"README.md\",\"w\").write(\"x\")\nEOF", 2},
+		{"cat heredoc allows", "cat <<EOF\ncp src README.md\n> README.md\nEOF", 0},
+		{"cat heredoc outside redirect allows", "cat <<EOF > " + outside + "\ncp src README.md\n> README.md\nEOF", 0},
+		{"cat heredoc repo redirect blocks", "cat <<EOF > README.md\nhello\nEOF", 2},
+		{"bash -c heredoc allows", "bash -c 'echo ok' <<EOF\ncp src README.md\nEOF", 0},
+		{"bash script.sh heredoc allows", "bash script.sh <<EOF\ncp src README.md\nEOF", 0},
+		{"bash -- script.sh heredoc allows", "bash -- script.sh <<EOF\ncp src README.md\nEOF", 0},
+		// Follow-up pre-push edge cases
+		{"bash -- heredoc blocks", "bash -- <<EOF\ncp src README.md\nEOF", 2},
+		{"bash attached heredoc blocks", "bash<<EOF\ncp src README.md\nEOF", 2},
+		{"sh attached single-quoted heredoc blocks", "sh<<'EOF'\necho x > README.md\nEOF", 2},
+		{"bash -e attached heredoc blocks", "bash -e<<doc\ncp src README.md\ndoc", 2},
+		{"tee attached less blocks", `tee<entrada README.md`, 2},
+		{"cp attached less blocks", `cp<entrada src README.md`, 2},
+		{"cp trailing fd devnull blocks", `cp src README.md 2>/dev/null`, 2},
+		{"cp trailing outside redirect blocks", "cp src README.md > " + outside, 2},
+		{"sed -i trailing fd devnull blocks", `sed -i 's/a/b/' README.md 2>/dev/null`, 2},
+		{"tee outside trailing less allows", "tee " + outside + " <entrada", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestRunAttachedOutputRedirectsVerdicts(t *testing.T) {
+	primary := gitFixture(t, "main")
+	args := []string{"--gate-mode", "always", "--gate-scope", "auto", "--protected", "main development"}
+
+	cases := []struct {
+		name     string
+		cmd      string
+		wantCode int
+	}{
+		{"tee > blocks", `tee>/dev/null README.md`, 2},
+		{"tee >> blocks", `tee>>/dev/null README.md`, 2},
+		{"tee >| blocks", `tee>|/dev/null README.md`, 2},
+		{"tee &> blocks", `tee&>/dev/null README.md`, 2},
+		{"tee &>> blocks", `tee&>>/dev/null README.md`, 2},
+		{"tee >&2 blocks", `tee>&2 README.md`, 2},
+		{"cp > blocks", `cp>/dev/null src README.md`, 2},
+		{"cp trailing arg > blocks", `cp src README.md>/dev/null`, 2},
+		{"mv trailing arg > blocks", `mv src README.md>/dev/null`, 2},
+		{"sed -i trailing arg > blocks", `sed -i 's/a/b/' README.md>/dev/null`, 2},
+		{"bash > heredoc blocks", "bash>/dev/null <<EOF\ncp src README.md\nEOF", 2},
+		{"fd 2> cp blocks", `2>/dev/null cp src README.md`, 2},
+		{"echo '&'>README.md blocks", `echo '&'>README.md`, 2},
+		{"quoted tee>/dev/null allows", `'tee>/dev/null' README.md`, 0},
+		{"echo quoted tee>/dev/null allows", `echo 'tee>/dev/null' README.md`, 0},
+		{"echo quoted 2 >/dev/null allows", `echo "2">/dev/null`, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr := runEvent(t, args, shellEvent(primary, tc.cmd))
+			if code != tc.wantCode {
+				t.Fatalf("cmd %q: exit %d, want %d; stdout=%q stderr=%q", tc.cmd, code, tc.wantCode, stdout, stderr)
+			}
+		})
+	}
+}

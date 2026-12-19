@@ -25,7 +25,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"unicode"
-	"unicode/utf8"
 
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/projectcache"
@@ -70,10 +69,16 @@ func RunRecipeHooks(req HooksRequest, stdout, stderr io.Writer) error {
 				return err
 			}
 		case "bootstrap-board":
+			// The board marker is a Trello-only artifact: other providers have no board.
+			if !hooksProviderIsTrello(req.MergedConfig) {
+				continue
+			}
 			if err := hooksBootstrapBoard(recipe, req.MergedConfig, req.ProjectRoot, req.CLIHome); err != nil {
 				return err
 			}
-		case "link-trello-card", "sync-card-state", "comment-verification":
+		case "check-playwright-env":
+			runPlaywrightEnvCheck(recipe.Name, req.ProjectRoot, req.MergedConfig, stderr)
+		case "link-tracker-item", "sync-item-state", "comment-verification":
 			fmt.Fprintf(stdout, "  \u2139 recipe '%s': hook '%s' deferred to agent runtime\n", recipe.Name, hook.Action)
 		default:
 			fmt.Fprintf(stderr, "  ! recipe '%s': unknown hook action '%s' (skipped)\n", recipe.Name, hook.Action)
@@ -101,19 +106,22 @@ func hooksConfigFieldOrder(path string) ([]string, error) {
 
 // hooksValidateConfig mirrors the validate-config branch, field by field in
 // declaration order: a required field missing from the merged config raises; an
-// absent field is skipped; a present value is stringified with Python str()
-// parity; an 8-character alphanumeric board_id raises the shortLink error; and
-// a configured field.validation.regex must re.fullmatch the value.
+// absent field, or one that belongs to another branch (board_id under provider
+// linear: recipe add leaves trello's board_id = "" behind), is skipped; a
+// present value is stringified with Python str()
+// parity; a bare legacy 24-hex Trello board_id raises a migration error naming
+// the formats accepted by https://mcp.trello.com/v1; and a configured
+// field.validation.regex must re.fullmatch the value.
 func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[string]any) error {
 	if recipe.ConfigSchema == nil {
 		return nil
 	}
 	for _, key := range order {
 		field, isField := recipe.ConfigSchema.Fields[key]
-		if !isField {
+		if !isField || !recipe.FieldAppliesFor(key, merged) {
 			continue
 		}
-		if field.Required {
+		if recipe.FieldRequiredFor(key, merged) {
 			if _, ok := merged[key]; !ok {
 				return fmt.Errorf(
 					"recipe '%s': hook 'validate-config' failed: missing required config field '%s'",
@@ -126,9 +134,9 @@ func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[strin
 			continue
 		}
 		valueStr := hooksPyStr(value)
-		if key == "board_id" && hooksIsShortLink(valueStr) {
+		if key == "board_id" && hooksProviderIsTrello(merged) && legacyTrelloBoardIDRe.MatchString(valueStr) {
 			return fmt.Errorf(
-				"recipe '%s': hook 'validate-config' failed: field 'board_id' value '%s' looks like a Trello shortLink; the real board ID is 24 hex characters (e.g., '69ec0a2099ea20956e371d62')",
+				"recipe '%s': hook 'validate-config' failed: field 'board_id' value '%s' is a bare legacy 24-hex objectId; Atlassian's official Trello MCP (https://mcp.trello.com/v1) requires an 8-char shortLink (e.g., '7WKHD7dO'), a board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>)",
 				recipe.Name, valueStr,
 			)
 		}
@@ -194,6 +202,13 @@ func hooksBootstrapBoard(recipe *schema.Recipe, merged map[string]any, projectRo
 	return os.WriteFile(filepath.Join(markerDir, "bootstrap-ready"), []byte(content), 0o644)
 }
 
+// hooksProviderIsTrello reports whether the bootstrap-board marker applies: an
+// unset provider means trello (the recipe default), so only linear and jinna skip it.
+func hooksProviderIsTrello(merged map[string]any) bool {
+	v, ok := merged["provider"]
+	return !ok || hooksPyStr(v) == "trello"
+}
+
 // hooksFString mirrors an f-string interpolation of `merged.get(key, default)`:
 // the default only applies when the key is absent, and a present value is
 // stringified with str().
@@ -214,14 +229,14 @@ func hooksPyStr(value any) string {
 	return config.PyStr(value)
 }
 
-// hooksIsShortLink mirrors `len(value_str) == 8 and value_str.isalnum()`:
-// Python len() counts code points, not bytes.
-func hooksIsShortLink(value string) bool {
-	return utf8.RuneCountInString(value) == 8 && hooksIsAlnum(value)
-}
+// legacyTrelloBoardIDRe matches a bare 24-hex legacy Trello objectId, which
+// Atlassian's official Trello MCP (https://mcp.trello.com/v1) rejects in favor
+// of an 8-char shortLink, a board URL, or a board ARI.
+var legacyTrelloBoardIDRe = regexp.MustCompile(`\A[0-9a-fA-F]{24}\z`)
 
 // hooksIsAlnum mirrors str.isalnum(): at least one character and every
 // character a Unicode letter or number (Python alpha|decimal|digit|numeric).
+// Reused by materialize_loop.go.
 func hooksIsAlnum(value string) bool {
 	if value == "" {
 		return false

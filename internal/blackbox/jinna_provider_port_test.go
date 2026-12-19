@@ -81,7 +81,7 @@ var jinnaPortFullTOML = strings.Replace(jinnaPortMarkerTOML,
 		"install_url = \""+jinnaPortReleasesURL+"\"\n", 1)
 
 var jinnaPortBundledSkills = []string{
-	"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync",
+	"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync",
 }
 
 var (
@@ -854,48 +854,57 @@ func jinnaPortArray(t *testing.T, tbl *toml.Table, key string) []*toml.Table {
 }
 
 func TestJinnaPortCatalogRecipe(t *testing.T) {
-	t.Run("catalog_recipe_declares_verified_provider_contract", func(t *testing.T) {
+	t.Run("catalog_recipe_declares_native_openproject_mcp", func(t *testing.T) {
 		f := jinnaPortNew(t)
 		res := f.recipeAdd(jinnaPortRecipeID)
 		f.wantExit(res, 0)
 		jinnaPortWantAll(t, "recipe add stdout", res.Stdout,
 			"Recipe '"+jinnaPortRecipeID+"' added to the manifest.", "- mcp: jinna", "- skills: jinna-mcp-recipe")
-		raw, err := toml.Parse([]byte(ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", jinnaPortRecipeID, "recipe.toml"))))
+		text := ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", jinnaPortRecipeID, "recipe.toml"))
+		raw, err := toml.Parse([]byte(text))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if id, _ := jinnaPortTable(t, raw, "recipe").String("id"); id != jinnaPortRecipeID {
 			t.Errorf("recipe id = %q", id)
 		}
-		deps := jinnaPortArray(t, jinnaPortTable(t, raw, "deps"), "cli")
-		if len(deps) != 1 {
-			t.Fatalf("deps.cli = %d entries, want 1", len(deps))
-		}
-		for key, want := range map[string]string{
-			"binary": "jinna", "installer": "github-release", "repository": jinnaPortRepo, "release_policy": "latest-stable",
-		} {
-			if got, _ := deps[0].String(key); got != want {
-				t.Errorf("dep %s = %q, want %q", key, got, want)
-			}
+		if strings.Contains(text, "deps.cli") || strings.Contains(text, "[config") {
+			t.Errorf("recipe must not declare a CLI dependency or config mode:\n%s", text)
 		}
 		mcp := jinnaPortArray(t, jinnaPortTable(t, raw, "provides"), "mcp")[0]
-		if command, _ := mcp.String("command"); command != "{dep:jinna}" {
-			t.Errorf("mcp command = %q", command)
+		if id, _ := mcp.String("id"); id != "jinna" {
+			t.Errorf("mcp id = %q, want jinna", id)
 		}
-		if args, _ := mcp.Array("args"); fmt.Sprint(args) != "[mcp]" {
-			t.Errorf("mcp args = %v", args)
+		if typ, _ := mcp.String("type"); typ != "http" {
+			t.Errorf("mcp type = %q, want http", typ)
+		}
+		if url, _ := mcp.String("url"); url != "${OPENPROJECT_BASE_URL}/mcp" {
+			t.Errorf("mcp url = %q", url)
+		}
+		for _, key := range []string{"command", "args"} {
+			if _, ok := mcp.Get(key); ok {
+				t.Errorf("http preset must not declare %s", key)
+			}
+		}
+		oauth := jinnaPortTable(t, mcp, "oauth")
+		for key, want := range map[string]string{
+			"client_id": "$OPENPROJECT_OAUTH_CLIENT_ID", "client_secret": "$OPENPROJECT_OAUTH_CLIENT_SECRET",
+			"scope": "mcp", "redirect_uri": "http://localhost:8787/callback",
+		} {
+			if got, _ := oauth.String(key); got != want {
+				t.Errorf("oauth %s = %q, want %q", key, got, want)
+			}
 		}
 		env := jinnaPortTable(t, mcp, "env").Keys()
 		slices.Sort(env)
-		if !slices.Equal(env, []string{"OPENPROJECT_API_TOKEN", "OPENPROJECT_AUTH", "OPENPROJECT_BASE_URL"}) {
+		if !slices.Equal(env, []string{"OPENPROJECT_BASE_URL", "OPENPROJECT_OAUTH_CLIENT_ID", "OPENPROJECT_OAUTH_CLIENT_SECRET"}) {
 			t.Errorf("mcp env keys = %v", env)
 		}
 	})
 
-	t.Run("catalog_docs_explain_release_installer", func(t *testing.T) {
-		jinnaPortWantAll(t, "docs/recipe-schema.md", ReadFile(t, filepath.Join(repoRoot, "docs", "recipe-schema.md")), "github-release")
+	t.Run("catalog_docs_describe_native_openproject_mcp", func(t *testing.T) {
 		jinnaPortWantAll(t, "docs/recipes-catalog.md", ReadFile(t, filepath.Join(repoRoot, "docs", "recipes-catalog.md")),
-			"GitHub Release", "jinna-mcp-recipe", "SHA256SUMS")
+			"jinna-mcp-recipe", "OPENPROJECT_OAUTH_CLIENT_ID", "/mcp")
 	})
 
 	t.Run("design_documents_tag_keyed_cache_layout", func(t *testing.T) {
@@ -906,11 +915,12 @@ func TestJinnaPortCatalogRecipe(t *testing.T) {
 		}
 	})
 
-	t.Run("recipe_readme_rollback_matches_the_managed_layout", func(t *testing.T) {
+	t.Run("recipe_readme_describes_native_mcp_and_oauth", func(t *testing.T) {
 		readme := jinnaPortReadme(t)
-		jinnaPortWantAll(t, "README", strings.ToLower(readme), "cache/bin/jinna", "roll back")
-		if strings.Contains(readme, "select the previously recorded managed provider version") {
-			t.Error("the README must not carry the retired rollback wording")
+		jinnaPortWantAll(t, "README", readme, "/mcp", "OAuth", "http://localhost:8787/callback",
+			"Administration > Authentication > OAuth applications", "claude mcp add")
+		if strings.Contains(readme, "cache/bin/jinna") {
+			t.Error("the README must not describe the retired CLI install layout")
 		}
 	})
 }
@@ -1055,8 +1065,6 @@ func TestJinnaPortRelease(t *testing.T) {
 	})
 
 	t.Run("release_asset_name_uses_tag_and_target", func(t *testing.T) {
-		readme := jinnaPortReadme(t)
-		jinnaPortWantAll(t, "README", readme, "cache/bin/jinna/<release-tag>/<goos>-<goarch>/", "v0.1.0/darwin-arm64/jinna", "install.json")
 		goos, goarch := provider.DetectPlatform(nil, nil)
 		if want := "jinna_" + jinnaPortTag + "_" + goos + "_" + goarch + ".tar.gz"; jinnaPortArchiveName() != want {
 			t.Errorf("asset name = %q, want %q", jinnaPortArchiveName(), want)
@@ -1125,10 +1133,6 @@ func TestJinnaPortRelease(t *testing.T) {
 		}
 		f.wantDoctorOK(jinnaPortMarkerID)
 		jinnaPortUnchanged(t, before, f.cacheBin())
-	})
-
-	t.Run("github_release_install_uses_real_archive_contract", func(t *testing.T) {
-		jinnaPortWantAll(t, "README", jinnaPortReadme(t), "selects Linux amd64/arm64, macOS amd64/arm64, or Windows amd64")
 	})
 
 	t.Run("checksum_mismatch_does_not_publish_target", func(t *testing.T) {
@@ -1331,11 +1335,6 @@ func TestJinnaPortInstallerHardening(t *testing.T) {
 		f.enableMarker(jinnaPortMarkerTOML)
 		jinnaPortUnreadableCache(t, f)
 		f.wantDoctorWarn(jinnaPortMarkerID)
-	})
-
-	t.Run("unsupported_platform_lists_targets_and_guidance", func(t *testing.T) {
-		jinnaPortWantAll(t, "README", jinnaPortReadme(t),
-			"Unsupported platform", "the recipe never builds source or selects an alternate artifact", jinnaPortReleasesURL)
 	})
 
 	t.Run("archive_traversal_absolute_and_duplicate_members_are_rejected", func(t *testing.T) {
@@ -1556,8 +1555,7 @@ func TestJinnaPortReleaseIntegrity(t *testing.T) {
 func TestJinnaPortMemberLimit(t *testing.T) {
 	const releasedBinaryBytes = 7_907_794
 
-	t.Run("member_limit_is_documented_and_above_the_released_binary", func(t *testing.T) {
-		jinnaPortWantAll(t, "README", jinnaPortReadme(t), "rejects unsafe archive members and unexpected content")
+	t.Run("member_limit_is_above_the_released_binary", func(t *testing.T) {
 		// shortcut: constant arithmetic, kept for parity; the installing half is below.
 		if releasedBinaryBytes <= 8*1024*1024-512*1024 {
 			t.Error("released binary headroom assumption changed; revisit the cap")

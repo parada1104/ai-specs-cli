@@ -118,10 +118,10 @@ overrides or stale stamps warn and fall back safely to `auto`.
 Topology classification requires effective `repo_topology=monorepo-submodules`.
 Explicit `standalone` or `monorepo-apps` never gains a central bypass merely
 because initialized modules are present. For a proven initialized-submodule
-topology, the only protected superrepo planning exception is the component-aware
-canonical descendant `<superrepo>/openspec/changes/**` (including archive and
-nonexistent descendants). Symlink escapes, prefix lookalikes, unrelated
-repositories, and ambiguous Git relationships remain blocked or fail open
+topology, the only protected superrepo planning exceptions are the component-aware
+canonical descendants `<superrepo>/openspec/changes/**`, `<superrepo>/odd/changes/**`,
+and `<superrepo>/odd/tasks/**` (including archive and nonexistent descendants).
+Symlink escapes, prefix lookalikes, unrelated repositories, and ambiguous Git relationships remain blocked or fail open
 conservatively. Linked worktrees stay allowed before scope evaluation.
 Production authorization remains owned by the `plan-build-flow` gate; a central
 plan does not authorize subrepo code writes.
@@ -148,7 +148,7 @@ harness — see the coverage matrix in `docs/runtime-hooks.md`.
 | `integration_branch` | `main` | Branch worktrees are created from and merged into. |
 | `auto_remove_merged` | `true` | Whether merged worktrees are eligible for cleanup. |
 | `gate_mode` | `always` | Main-worktree gate mode: `always`, `ask`, or `off`. |
-| `gate_scope` | `auto` | Scope policy: `auto`, `superrepo`, or `subrepo`; only proven superrepo `openspec/changes/**` planning paths receive an exception. |
+| `gate_scope` | `auto` | Scope policy: `auto`, `superrepo`, or `subrepo`; only proven superrepo `openspec/changes/**`, `odd/changes/**`, and `odd/tasks/**` planning paths receive an exception. |
 | `gate_impl` | `auto` | Gate implementation: `auto` / `go`. |
 | `WORKTREE_GATE_SCOPE` | — | Optional per-invocation override of the stamped scope; invalid values warn and fall back safely. |
 | `repo_topology` | — | **Deprecated alias** of `[project].repo_topology`, read-only for one migration window. Declare topology on the project: `auto` (initialized `.gitmodules` → `monorepo-submodules`, else `standalone`), `standalone`, `monorepo-apps` (naming-only; same mechanics as standalone), or `monorepo-submodules`. |
@@ -170,7 +170,7 @@ the integration target of an open branch.
 |---|---|---|
 | `standalone` | `git worktree add <worktrees_dir>/<slug> …` | Single-repo scan (unchanged) |
 | `monorepo-apps` | Same as standalone (naming-only) | Same as standalone |
-| `monorepo-submodules` | `git -C <subrepo> worktree add <absolute>/<worktrees_dir>/<subrepo>-<slug> …` | Enumerate each initialized submodule; never superproject `worktree list` alone |
+| `monorepo-submodules` | `git -C <subrepo> worktree add <absolute>/<worktrees_dir>/<subrepo>-<slug> …` | Enumerate each initialized submodule and the superproject, each in its own pass; never superproject `worktree list` alone |
 
 Shared layout: worktrees always live under the **superproject**
 `<worktrees_dir>/` (default `.worktrees/`). Under submodules the directory name
@@ -299,8 +299,34 @@ destructive actions remain the host git operations and run only after a proven m
 | Main / detached HEAD | never touched |
 
 Squash/rebase merges are detected by patch-id (`git cherry`), since the squashed
-commit is not an ancestor of the base branch. When no local proof succeeds, cleanup
-may fall back to the read-only `gh pr list` merge-commit evidence described above;
-missing or out-of-base evidence preserves the candidate.
+commit is not an ancestor of the base branch. The local evidence cleanup accepts,
+in order, against each resolved base candidate:
+
+1. the branch tip is an ancestor of the base (regular or fast-forward merge);
+2. every branch commit has a patch-id match on the base (`git cherry`, rebase);
+3. the branch's combined diff from the merge-base equals the base's;
+4. one non-merge base commit since the merge-base carries the branch's combined
+   patch-id (a GitLab, Bitbucket or GitHub squash, directly on the target or
+   behind a merge commit), and no base commit carries its inverse (a revert);
+5. every path the branch changed has the same tree entry on the base.
+
+A squash edited while merging (a conflict resolved on the host) matches none of
+these. When no local proof succeeds, cleanup may fall back to the read-only
+`gh pr list` merge-commit evidence described above; missing or out-of-base
+evidence preserves the candidate.
+
+**Submodules.** A merged worktree whose checkout has initialized submodules (detached
+HEAD, the git default) is removed with `git worktree remove --force`, because git
+refuses a plain removal of such a checkout. That happens only after every
+initialized submodule, recursively, is proven integrated: no uncommitted or
+untracked change, no stash entry, and no commit on HEAD or a local branch that no
+remote-tracking ref contains. Any submodule that fails the proof, or that git cannot
+answer for, makes the worktree `dirty` and preserves it; the proof runs again right
+before the forced removal. Under the submodule topologies the superproject is cleaned
+in its own pass alongside each module; a module scope names modules only and never
+falls back to the superproject (on a repository with no initialized submodule the
+scope is inert and the single root pass runs). A final base sync of a detached submodule pass is
+reported as `skipped base sync <base> (detached HEAD)`; a submodule checked out on a
+different branch still fails the sync.
 
 Run with `--dry-run` to preview before removing anything.

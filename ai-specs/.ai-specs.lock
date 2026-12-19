@@ -6,22 +6,12 @@
 # detection; recipe/skill content hashes are not tracked.
 
 [meta]
-cli_version = "0.31.0"
-synced_at = "2026-12-09T02:04:55Z"
+cli_version = "0.33.1"
+synced_at = "2026-12-14T16:22:19Z"
 
 [managed.".claude/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
-kind = "recipe-command"
-
-[managed.".claude/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
-[managed.".claude/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
-recipe = "trello-mcp-workflow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".claude/commands/worktree-clean.md"]
@@ -35,18 +25,8 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed.".cursor/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
-kind = "recipe-command"
-
-[managed.".cursor/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
-[managed.".cursor/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
-recipe = "trello-mcp-workflow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".cursor/commands/worktree-clean.md"]
@@ -67,18 +47,8 @@ kind = "template"
 policy = "auto"
 
 [managed.".omp/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
-kind = "recipe-command"
-
-[managed.".omp/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
-[managed.".omp/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
-recipe = "trello-mcp-workflow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".omp/commands/worktree-clean.md"]
@@ -92,18 +62,8 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed.".opencode/commands/pr-create.md"]
-sha256 = "709a703204ad4437a24f7f5a4bc9ca47e2101ca6e6f081c9c96916813dda963d"
-recipe = "git-pr-flow"
-kind = "recipe-command"
-
-[managed.".opencode/commands/tdd.md"]
-sha256 = "acfaf37da6eca20f4b572401d4e1809c403b1be69446360a03ac1f572e401f5e"
-recipe = "tdd-flow"
-kind = "recipe-command"
-
-[managed.".opencode/commands/trello-workflow.md"]
-sha256 = "884ba1b8648a38f1f13a5177a1a818ec71f6f8800e7f88493c37036e63e173d3"
-recipe = "trello-mcp-workflow"
+sha256 = "e68767903f3adb426b0a50a7134f186cbf17a86a8ea41598f6ee24848e469a3c"
+recipe = "vcs-flow"
 kind = "recipe-command"
 
 [managed.".opencode/commands/worktree-clean.md"]
@@ -117,68 +77,68 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed."AGENTS.md"]
-sha256 = "b2b2397109d810aa2d670c223c7077b462658cb781e6ed2f188f67915d2d68ae"
+sha256 = "c976c3768bd48dea3f24d3d5f50d44c1845d4d268df5504e436f9d3a0e311493"
 kind = "runtime-brief"
 policy = "never-force"
 
-[managed."ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-bug.md"]
-sha256 = "222842253e6dcfa7901acb73e7a78a43b1344d509d3fdd71b184967cfc530f2b"
-recipe = "trello-mcp-workflow"
+[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md"]
+sha256 = "b238eaaa3f12eb9142c2645e7c0c3be01fce3d2b172beab7687167283d549332"
+recipe = "tracker-flow"
 source = "templates/card-bug.md"
 kind = "template"
 policy = "auto"
 
-[managed."ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-decision.md"]
-sha256 = "2de581c322c8439b6be09267523c6a4c3624839f38c4fbda075c240b491f15e4"
-recipe = "trello-mcp-workflow"
+[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md"]
+sha256 = "484c5181a358566444c2f09a42571eb3a49fa64835ebd4a96c9d26a532d28c83"
+recipe = "tracker-flow"
 source = "templates/card-decision.md"
 kind = "template"
 policy = "auto"
 
-[managed."ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-epic.md"]
-sha256 = "8520408e4a94a8b0df4ab5d4b4e302e28f9837af0ee6e1440c17be6b0c8e0e8b"
-recipe = "trello-mcp-workflow"
+[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md"]
+sha256 = "e7fb6f0e61767eecda8394bd274521dc0a5ab8db133b354f6a85a49b005d4c1e"
+recipe = "tracker-flow"
 source = "templates/card-epic.md"
 kind = "template"
 policy = "auto"
 
-[managed."ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-feature.md"]
-sha256 = "6a307a12a73eac14a630f32a77eb4044094f6095991a1ff0842143c39ce8bb96"
-recipe = "trello-mcp-workflow"
+[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"]
+sha256 = "bab2edfcf073bc3372f05d2568699d8304bb5fdc3507531c5b32d77cedd51d9f"
+recipe = "tracker-flow"
 source = "templates/card-feature.md"
 kind = "template"
 policy = "auto"
 
-[managed."ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-handoff.md"]
-sha256 = "ddd3826553a5f38e889834f60f8acc6383ab55096e5edcd7f8da21cf7a969df2"
-recipe = "trello-mcp-workflow"
+[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md"]
+sha256 = "4aeea77cd3b7633320f7ad767ad747ac51d3637b57d4c9598c377143f344853e"
+recipe = "tracker-flow"
 source = "templates/card-handoff.md"
 kind = "template"
 policy = "auto"
 
-[managed."ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-spike.md"]
-sha256 = "ec7b485f7fea2297b966d60f34fb46db58d14564b6fedf514442719d18147230"
-recipe = "trello-mcp-workflow"
+[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md"]
+sha256 = "feb963b2ad3884eae3fd820c8151d32ee9af73f9ac9bff6b29540ce472438d8a"
+recipe = "tracker-flow"
 source = "templates/card-spike.md"
 kind = "template"
 policy = "auto"
 
 [hooks]
-".cursor/hooks/trello-mcp-workflow-tracker-card-gate-shell.sh" = "ai-specs:hooks:trello-mcp-workflow:tracker-card-gate-shell"
+".cursor/hooks/tracker-flow-tracker-card-gate-shell.sh" = "ai-specs:hooks:tracker-flow:tracker-card-gate-shell"
 ".cursor/hooks/worktree-flow-worktree-gate-shell.sh" = "ai-specs:hooks:worktree-flow:worktree-gate-shell"
 ".omp/extensions/plan-build-flow-plan-build-gate.ts" = "ai-specs:hooks:plan-build-flow:plan-build-gate"
-".omp/extensions/trello-mcp-workflow-tracker-card-gate-shell.ts" = "ai-specs:hooks:trello-mcp-workflow:tracker-card-gate-shell"
-".omp/extensions/trello-mcp-workflow-tracker-card-gate.ts" = "ai-specs:hooks:trello-mcp-workflow:tracker-card-gate"
+".omp/extensions/tracker-flow-tracker-card-gate-shell.ts" = "ai-specs:hooks:tracker-flow:tracker-card-gate-shell"
+".omp/extensions/tracker-flow-tracker-card-gate.ts" = "ai-specs:hooks:tracker-flow:tracker-card-gate"
 ".omp/extensions/worktree-flow-worktree-gate-shell.ts" = "ai-specs:hooks:worktree-flow:worktree-gate-shell"
 ".omp/extensions/worktree-flow-worktree-gate.ts" = "ai-specs:hooks:worktree-flow:worktree-gate"
 ".opencode/plugin/plan-build-flow-plan-build-gate.ts" = "ai-specs:hooks:plan-build-flow:plan-build-gate"
-".opencode/plugin/trello-mcp-workflow-tracker-card-gate-shell.ts" = "ai-specs:hooks:trello-mcp-workflow:tracker-card-gate-shell"
-".opencode/plugin/trello-mcp-workflow-tracker-card-gate.ts" = "ai-specs:hooks:trello-mcp-workflow:tracker-card-gate"
+".opencode/plugin/tracker-flow-tracker-card-gate-shell.ts" = "ai-specs:hooks:tracker-flow:tracker-card-gate-shell"
+".opencode/plugin/tracker-flow-tracker-card-gate.ts" = "ai-specs:hooks:tracker-flow:tracker-card-gate"
 ".opencode/plugin/worktree-flow-worktree-gate-shell.ts" = "ai-specs:hooks:worktree-flow:worktree-gate-shell"
 ".opencode/plugin/worktree-flow-worktree-gate.ts" = "ai-specs:hooks:worktree-flow:worktree-gate"
 ".pi/extensions/plan-build-flow-plan-build-gate.ts" = "ai-specs:hooks:plan-build-flow:plan-build-gate"
-".pi/extensions/trello-mcp-workflow-tracker-card-gate-shell.ts" = "ai-specs:hooks:trello-mcp-workflow:tracker-card-gate-shell"
-".pi/extensions/trello-mcp-workflow-tracker-card-gate.ts" = "ai-specs:hooks:trello-mcp-workflow:tracker-card-gate"
+".pi/extensions/tracker-flow-tracker-card-gate-shell.ts" = "ai-specs:hooks:tracker-flow:tracker-card-gate-shell"
+".pi/extensions/tracker-flow-tracker-card-gate.ts" = "ai-specs:hooks:tracker-flow:tracker-card-gate"
 ".pi/extensions/worktree-flow-worktree-gate-shell.ts" = "ai-specs:hooks:worktree-flow:worktree-gate-shell"
 ".pi/extensions/worktree-flow-worktree-gate.ts" = "ai-specs:hooks:worktree-flow:worktree-gate"
 
@@ -192,21 +152,21 @@ policy = "auto"
 "CLAUDE.md" = "ai-specs:link"
 
 [mcp.".cursor/mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp.".mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp.".omp/mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp.".pi/mcp.json"]
-"trello" = "eb68820fa591fc8e20752a6e9dbc343b42ced7a9be1c7b6f2a0e14f2aa5bf41a"
+"trello" = "b3c1ba471d01c589f99ab5c18b41af2f0a3f5c9c56c0de5d175d6fe7e95dd576"
 "vault-canonical" = "5850bf0f2b1853ab9a66ea7918832f27b3d9e68fd5a485aee961061d0ea7652c"
 
 [mcp."opencode.json"]
-"trello" = "0d8eb57ebad152ce5969ec5a68212d9bd27cd2ab23e7315b7d88a16431d876c0"
+"trello" = "b8112f5af7da48b43a7a8a4cbf7625ad6e1bec74793a6fa6804725015dc386a6"
 "vault-canonical" = "82a77fca9453855ec211673d64c36654c8d2d26a282fa3978eaa74e615ab3bda"

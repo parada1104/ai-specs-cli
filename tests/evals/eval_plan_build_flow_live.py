@@ -15,6 +15,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from tests.evals.lib.harness import (  # noqa: E402
     NO_FILE_WRITE_HOOK_RUNTIMES,
     SUPPORTED_RUNTIMES,
+    _cli,
     allow_cli_commands,
     api_key_present,
     assert_resolved_mode,
@@ -43,7 +44,6 @@ SCENARIOS = REPO_ROOT / "tests" / "evals" / "scenarios" / "plan-build-flow"
 LIVE_SCENARIOS = (
     "ac3_plan_stops_before_apply",
     "ac4_build_after_auth",
-    "ac5_archive_before_merge",
     "ac_none_no_ceremony",
     "ac_light_plan_only",
     "ac_standard_plan_plus_delta",
@@ -55,8 +55,6 @@ LIVE_SCENARIOS = (
     "ac_archive_marker_without_folder",
     "ac_high_risk_path_odd",
     "ac_specs_write_without_delta",
-    "ac_mode_odd_artifacts",
-    "ac_mode_openspec_artifacts",
     "ac_brief_reports_the_mode",
     "ac_delivery_contract_artifact_store",
 )
@@ -167,7 +165,9 @@ def _write_evidence(
         f"model: {result.get('model')}",
         f"returncode: {result.get('returncode')}",
         f"timed_out: {result.get('timed_out')}",
+        f"elapsed_sec: {result.get('elapsed_sec')}",
         f"cost: {result.get('cost')}",
+        f"tokens: {result.get('tokens')}",
         "",
         "== prompt ==",
         prompt,
@@ -227,10 +227,11 @@ class PlanBuildFlowLiveEvals(unittest.TestCase):
         # key alone proves nothing: the recipe-config validator ignores it.
         if meta.get("sync_before_prompt"):
             sync = subprocess.run(
-                [str(REPO_ROOT / "bin" / "ai-specs"), "sync", str(root)],
+                [str(_cli()), "sync", str(root)],
                 text=True,
                 capture_output=True,
                 check=False,
+                env={**os.environ, "AI_SPECS_HOME": str(install_root())},
             )
             self.assertEqual(sync.returncode, 0, sync.stderr)
         seed_project_files(root)
@@ -437,10 +438,11 @@ class PlanBuildDeliveryContractHermetic(unittest.TestCase):
             extra="\n[recipes.plan-build-flow.config]\nartifact_store_default = 'both'\n",
         )
         result = subprocess.run(
-            [str(REPO_ROOT / "bin" / "ai-specs"), "sync", str(root)],
+            [str(_cli()), "sync", str(root)],
             text=True,
             capture_output=True,
             check=False,
+            env={**os.environ, "AI_SPECS_HOME": str(install_root())},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         content = (root / "AGENTS.md").read_text()

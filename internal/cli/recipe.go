@@ -32,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -386,8 +387,10 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	if loaded.ConfigSchema != nil {
 		fields = make([]config.RecipeConfigField, 0, len(loaded.ConfigSchema.Fields))
 		for key, f := range loaded.ConfigSchema.Fields {
+			// A required_when field is required over the declared defaults (provider
+			// defaults to trello), so a fresh trello manifest still marks board_id REQUIRED.
 			fields = append(fields, config.RecipeConfigField{
-				Key: key, Required: f.Required, Default: f.Default,
+				Key: key, Required: loaded.FieldRequiredFor(key, nil), Default: f.Default,
 			})
 		}
 	}
@@ -473,8 +476,51 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// own read failure) died with the driver: the native gate has neither
 		// a vendor tree to refuse over nor a second read to fail.
 		configureNow := hasConfig
-		if len(loaded.CliDeps) > 0 {
-			outcome := seams.depGate(loaded)
+		// A recipe with branch keys (vcs-flow's and tracker-flow's provider) walks
+		// the ROB-15 tree: provider -> CLI gate -> that provider's fields -> MCP -> env.
+		tree := hasConfig && len(loaded.BranchKeys()) > 0
+		if tree {
+			runRecipeAddTree(tomlPath, target, recipeID, loaded, seams, stdin, stdout, stderr)
+			configureNow = false
+		} else if hasConfig && recipeDepsDependOnConfig(loaded) {
+			// A recipe whose CLI deps follow its config takes the wizard-first arm,
+			// so the gate probes the answered value, not the default.
+			prompts, closeKeys, rc = seams.openWizard(stdin, stdout)
+			if rc != 0 || prompts == nil || closeKeys == nil {
+				fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+			} else {
+				existing := map[string]any{}
+				if data, lerr := config.LoadManifest(tomlPath); lerr == nil {
+					existing = wizardExistingConfig(data, recipeID)
+				}
+				values, wok, werr := runConfigWizard(recipeID, loaded.ConfigSchema, existing, prompts)
+				closeKeys()
+				switch {
+				case werr != nil:
+					fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+				case wok:
+					writeConfig := true
+					if len(loaded.CliDeps) > 0 {
+						outcome := seams.depGate(loaded, mergeRecipeConfig(existing, values))
+						switch {
+						case outcome.Err != nil:
+							fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+							writeConfig = false
+						case !outcome.Proceed:
+							fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+							writeConfig = false
+						}
+					}
+					if writeConfig && len(values) > 0 {
+						if _, refusal, uerr := config.UpdateRecipeConfig(tomlPath, recipeID, sortedWizardConfigValues(values)); uerr != nil || refusal != "" {
+							fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
+						}
+					}
+				}
+			}
+			configureNow = false
+		} else if len(loaded.CliDeps) > 0 {
+			outcome := seams.depGate(loaded, manifestRecipeConfig(tomlPath, recipeID))
 			// The error arm goes FIRST: gateOutcome reports a failure with
 			// Proceed still false, so testing !Proceed first would word every
 			// gate error as a decline and report success the gate never
@@ -495,7 +541,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
 					configureNow = false
 				} else {
-					recipePrintCLIDepGuidance(loaded, stdout)
+					recipePrintCLIDepGuidance(loaded, manifestRecipeConfig(tomlPath, recipeID), stdout)
 				}
 			}
 		}
@@ -533,12 +579,15 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// sync.OfferHarnessEnv (U4d-2), scoped to THIS recipe id since U7-3
 		// (S5 — recipe-add.py:273's `recipe_ids=[recipe_id]`), its failure
 		// wording this one frozen line and leaving the append standing.
-		if hasMcpEnv {
+		if hasMcpEnv && !tree {
 			if err := seams.envOffer(target, []string{recipeID}); err != nil {
 				fmt.Fprintln(stdout, "  ! could not configure environment variables")
 			}
 		}
 		if recipeID == "mcp-gateway" {
+			// The administrator values are asked before the gateway is brought up,
+			// so the first boot can use them (rob-3 S4).
+			runGatewayAdminStep(target, stdin, stdout, ttyNow)
 			// Same verb the doctor names: one implementation, offered once the
 			// recipe is configured (metamcp-guided-install S6).
 			offerGatewayUp(target, home, stdin, stdout, stderr)
@@ -558,6 +607,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		if hasMcpEnv {
 			fmt.Fprintln(stdout, "  - Configure MCP environment variables: ai-specs configure-recipes")
 		}
+	}
+	if recipeID == "mcp-gateway" {
+		runGatewayAdminStep(target, stdin, stdout, false)
 	}
 	return 0
 }
@@ -1917,7 +1969,7 @@ func configureGrounding(root string, recipe *schema.Recipe, manifest *toml.Table
 	}
 	grounding.set("init", initNode)
 
-	cliDeps := append([]*schema.CliDep(nil), recipe.CliDeps...)
+	cliDeps := append([]*schema.CliDep(nil), recipe.CliDepsFor(wizardExistingConfig(manifest, recipe.ID))...)
 	sort.SliceStable(cliDeps, func(i, j int) bool { return cliDeps[i].Binary < cliDeps[j].Binary })
 	depNodes := make([]rcJSON, 0, len(cliDeps))
 	for _, dep := range cliDeps {
@@ -2783,7 +2835,7 @@ type recipeTailSeams struct {
 	// recipe travels by value because the caller has already parsed it; the
 	// old seam took an id only because it was a separate process that had to
 	// re-read the catalog.
-	depGate func(recipe *schema.Recipe) wizardDepGateOutcome
+	depGate func(recipe *schema.Recipe, config map[string]any) wizardDepGateOutcome
 	// envOffer runs the harness env offer against the project root, returning
 	// the error its caller words (production: openInitWizardKeys +
 	// sync.OfferHarnessEnv — which soft-fails internally, so the error only
@@ -2800,12 +2852,12 @@ type recipeTailSeams struct {
 func productionRecipeTailSeams(home string, stdin io.Reader, stdout, stderr io.Writer) recipeTailSeams {
 	return recipeTailSeams{
 		openWizard: openRecipeWizardPrompts,
-		depGate: func(loaded *schema.Recipe) wizardDepGateOutcome {
+		depGate: func(loaded *schema.Recipe, config map[string]any) wizardDepGateOutcome {
 			// No raw-mode window is open at either call site (`recipe add`
 			// closes the confirm's first, this loop opens per recipe), so
 			// recipeDepGate opens ONE for the gate's own questions and closes
 			// it before returning — questionary's per-prompt takeover.
-			return recipeDepGate(home, stdin, stdout, stderr, loaded)
+			return recipeDepGate(home, stdin, stdout, stderr, loaded, config)
 		},
 		envOffer: func(root string, recipeIDs []string) (err error) {
 			defer func() {
@@ -2950,10 +3002,49 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 			fmt.Fprintf(stderr, "skip %s: %v\n", rid, rerr)
 			continue
 		}
+		// A recipe whose CLI deps follow its config (vcs-flow) is configured
+		// first, so the gate probes the answered provider.
+		if recipeDepsDependOnConfig(loaded) && loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0 {
+			prompts, closeKeys, rc := seams.openWizard(stdin, stdout)
+			if rc != 0 || prompts == nil || closeKeys == nil {
+				continue
+			}
+			values, wok, werr := runConfigWizard(rid, loaded.ConfigSchema, existingByID[rid], prompts)
+			closeKeys()
+			if werr != nil {
+				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", werr)
+				return 1
+			}
+			if !wok {
+				continue
+			}
+			if len(loaded.CliDeps) > 0 {
+				outcome := seams.depGate(loaded, mergeRecipeConfig(existingByID[rid], values))
+				switch {
+				case outcome.Err != nil:
+					fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", outcome.Err)
+					return 1
+				case !outcome.Proceed:
+					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", rid)
+					continue
+				}
+			}
+			if len(values) == 0 {
+				continue
+			}
+			if _, refusal, werr := config.UpdateRecipeConfig(manifestPath, rid, sortedWizardConfigValues(values)); werr != nil {
+				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", werr)
+				return 1
+			} else if refusal != "" {
+				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %s\n", refusal)
+				return 1
+			}
+			continue
+		}
 		// The gate BEFORE the fields check — configure_selected_recipes'
 		// order, even for a recipe that declares no config at all.
 		if len(loaded.CliDeps) > 0 {
-			outcome := seams.depGate(loaded)
+			outcome := seams.depGate(loaded, existingByID[rid])
 			switch {
 			case outcome.Err != nil:
 				// configure_selected_recipes is NOT wrapped in main (Python:
@@ -2995,6 +3086,9 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		} else if refusal != "" {
 			fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %s\n", refusal)
 			return 1
+		}
+		if rid == "mcp-gateway" {
+			runGatewayAdminStep(root, stdin, stdout, ttyNow)
 		}
 	}
 
@@ -3090,9 +3184,9 @@ func depGuidanceDisplay(binary, installURL string) string {
 // then the two frozen lines. Python's dep_install import failure falls back
 // to the raw install_url — in-process this port is the load's constant
 // success side, so only the display branch is reachable.
-func recipePrintCLIDepGuidance(r *schema.Recipe, stdout io.Writer) {
+func recipePrintCLIDepGuidance(r *schema.Recipe, values map[string]any, stdout io.Writer) {
 	fmt.Fprintln(stdout)
-	for _, dep := range r.CliDeps {
+	for _, dep := range r.CliDepsFor(values) {
 		if !dep.Required {
 			continue
 		}
@@ -3105,4 +3199,48 @@ func recipePrintCLIDepGuidance(r *schema.Recipe, stdout io.Writer) {
 	}
 	fmt.Fprintln(stdout, "required CLI dependencies are still missing; install them and re-run, or continue with:")
 	fmt.Fprintln(stdout, "  ai-specs configure-recipes")
+}
+
+// mergeRecipeConfig is the effective config a wizard run selects CLI deps by:
+// the manifest's recipe config with the answers the user just gave on top.
+func mergeRecipeConfig(existing, values map[string]any) map[string]any {
+	out := make(map[string]any, len(existing)+len(values))
+	maps.Copy(out, existing)
+	maps.Copy(out, values)
+	return out
+}
+
+// manifestRecipeConfig is one recipe's [recipes.<id>.config] as the manifest on
+// disk holds it, or nil when the manifest cannot be read.
+func manifestRecipeConfig(manifestPath, recipeID string) map[string]any {
+	data, err := config.LoadManifest(manifestPath)
+	if err != nil {
+		return nil
+	}
+	return wizardExistingConfig(data, recipeID)
+}
+
+// recipeDepsDependOnConfig reports whether a recipe's CLI deps are selected by
+// config (`when_config`): the dep gate then runs only once the answers are known.
+func recipeDepsDependOnConfig(r *schema.Recipe) bool {
+	for _, dep := range r.CliDeps {
+		if len(dep.WhenConfig) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// recipeForConfig is the recipe with its CLI deps narrowed to the ones in force
+// for the answers (a missing key takes its default), each without its
+// when_config: the dep gate then probes exactly those deps.
+func recipeForConfig(r *schema.Recipe, answers map[string]any) *schema.Recipe {
+	narrowed := *r
+	narrowed.CliDeps = nil
+	for _, dep := range r.CliDepsFor(answers) {
+		cp := *dep
+		cp.WhenConfig = nil
+		narrowed.CliDeps = append(narrowed.CliDeps, &cp)
+	}
+	return &narrowed
 }

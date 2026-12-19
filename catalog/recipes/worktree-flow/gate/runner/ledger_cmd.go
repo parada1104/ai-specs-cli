@@ -49,18 +49,19 @@ type ledgerIdentJSON struct {
 // with status in the position it always had, because hosts and parity pin these
 // bytes.
 type ledgerItemJSON struct {
-	ID         string              `json:"id"`
-	Identity   ledger.ItemIdentity `json:"identity"`
-	Status     string              `json:"status"`
-	ItemID     string              `json:"item_id"`
-	ProviderID string              `json:"provider_id"`
-	NativeType string              `json:"native_type"`
-	URL        string              `json:"url"`
-	State      string              `json:"state"`
-	Provider   json.RawMessage     `json:"provider"`
-	Exemption  string              `json:"exemption"`
-	Conflict   json.RawMessage     `json:"conflict"`
-	Decisions  []ledger.Decision   `json:"decisions"`
+	ID              string              `json:"id"`
+	Identity        ledger.ItemIdentity `json:"identity"`
+	Status          string              `json:"status"`
+	ItemID          string              `json:"item_id"`
+	ProviderID      string              `json:"provider_id"`
+	TrackerProvider string              `json:"tracker_provider,omitempty"`
+	NativeType      string              `json:"native_type"`
+	URL             string              `json:"url"`
+	State           string              `json:"state"`
+	Provider        json.RawMessage     `json:"provider"`
+	Exemption       string              `json:"exemption"`
+	Conflict        json.RawMessage     `json:"conflict"`
+	Decisions       []ledger.Decision   `json:"decisions"`
 }
 
 // itemWithStatus is the joined item as the host sees it.
@@ -69,18 +70,19 @@ func itemWithStatus(item *ledger.Item, status string) *ledgerItemJSON {
 		return nil
 	}
 	return &ledgerItemJSON{
-		ID:         item.ID,
-		Identity:   item.Identity,
-		Status:     status,
-		ItemID:     item.ItemID,
-		ProviderID: item.ProviderID,
-		NativeType: item.NativeType,
-		URL:        item.URL,
-		State:      item.State,
-		Provider:   item.Provider,
-		Exemption:  item.Exemption,
-		Conflict:   item.Conflict,
-		Decisions:  item.Decisions,
+		ID:              item.ID,
+		Identity:        item.Identity,
+		Status:          status,
+		ItemID:          item.ItemID,
+		ProviderID:      item.ProviderID,
+		TrackerProvider: item.TrackerProvider,
+		NativeType:      item.NativeType,
+		URL:             item.URL,
+		State:           item.State,
+		Provider:        item.Provider,
+		Exemption:       item.Exemption,
+		Conflict:        item.Conflict,
+		Decisions:       item.Decisions,
 	}
 }
 
@@ -152,6 +154,10 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 	}
 
 	binding := ledger.ReadBinding(witnessPath)
+	if opts.write != "" && !binding.Active() {
+		fmt.Fprintln(stderr, "worktree-gate: ledger --write requires an active tracker binding; run ai-specs sync")
+		return 2
+	}
 	file, storeReport, storeErr := loc.Load()
 	view := file.View()
 	if storeErr == nil {
@@ -213,7 +219,7 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 			// lets that row become primary for new work (D17).
 			ident = ledgerIdentityForClose(ident, view, storeErr, dir, facts)
 		}
-		outcome, err := applyLedgerWrite(loc, ident, binding, opts.checkpoint, opts.write)
+		outcome, err := applyLedgerWrite(loc, ident, binding, opts.checkpoint, opts.write, dir)
 		if err != nil {
 			fmt.Fprintf(stderr, "worktree-gate: ledger --write failed: %v\n", err)
 			return 2
@@ -432,10 +438,14 @@ func loadLedgerEvidence(path string) (ledger.Evidence, error) {
 // applyLedgerWrite parses and applies one --write payload under the bounded store
 // lock. The binding's recipe id is the provider recorded when the write has to
 // open the item; the checkpoint flag is the write's checkpoint.
-func applyLedgerWrite(loc ledger.StoreLocation, ident ledger.Identity, binding ledger.Binding, checkpoint, raw string) (ledger.WriteOutcome, error) {
+func applyLedgerWrite(loc ledger.StoreLocation, ident ledger.Identity, binding ledger.Binding, checkpoint, raw, dir string) (ledger.WriteOutcome, error) {
 	var req ledger.WriteRequest
 	if err := json.Unmarshal([]byte(raw), &req); err != nil {
 		return ledger.WriteOutcome{}, fmt.Errorf("invalid --write JSON: %w", err)
+	}
+	trackerProvider := req.TrackerProvider
+	if trackerProvider == "" {
+		trackerProvider = binding.Provider
 	}
 	return ledger.ApplyWrite(loc, ledger.ApplyWriteRequest{
 		Identity: ledger.ItemIdentity{
@@ -443,10 +453,12 @@ func applyLedgerWrite(loc ledger.StoreLocation, ident ledger.Identity, binding l
 			Branch:    ident.Branch,
 			Change:    ident.Change,
 		},
-		Checkpoint: checkpoint,
-		ProviderID: binding.RecipeID,
-		Collision:  ident.Collision,
-		Request:    req,
+		Checkpoint:      checkpoint,
+		ProviderID:      binding.RecipeID,
+		TrackerProvider: trackerProvider,
+		Collision:       ident.Collision,
+		PreferOddChange: ident.Change != "" && ledger.OddBranchChange(dir, ident.Branch) == ident.Change,
+		Request:         req,
 	}, time.Now())
 }
 

@@ -318,11 +318,11 @@ func TestExtCleanPortRecipeCommandCachedCopyMigrated(t *testing.T) {
 // RecipeCommandLeftoverCleanupTests.test_sync_migrates_first_recipe_copy_before_cache_exists.
 func TestExtCleanPortRecipeCommandFirstCopyMigratedBeforeCacheExists(t *testing.T) {
 	f := extCleanPortInit(t)
-	f.manifest("[recipes.tdd-flow]\nenabled = true\n\n[recipes.tdd-flow.config]\ntest_command = \"python3 -m unittest\"\n")
-	local := f.path("ai-specs/commands/tdd.md")
-	content := ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", "tdd-flow", "commands", "tdd.md"))
+	f.manifest("[recipes.worktree-flow]\nenabled = true\n")
+	local := f.path("ai-specs/commands/worktree-new.md")
+	content := ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", "worktree-flow", "commands", "worktree-new.md"))
 	WriteFile(t, local, content)
-	managed := f.cache("commands/tdd.md")
+	managed := f.cache("commands/worktree-new.md")
 	extCleanPortWantExists(t, managed, false, "managed copy before sync")
 
 	r := f.ok("sync")

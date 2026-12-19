@@ -37,10 +37,10 @@ catalog/recipes/<id>/
 
 ```toml
 [recipe]
-id = "bitbucket-pr-flow"
+id = "vcs-flow"
 # ...
-tags = ["vcs", "bitbucket"]
-conflicts_with = ["git-pr-flow", "gitlab-mr-flow"]
+tags = ["vcs"]
+conflicts_with = ["another-vcs-recipe"]
 ```
 
 During `ai-specs sync`, enabled recipes are checked for tag conflicts:
@@ -97,6 +97,31 @@ or `recipe add`, and still listed in `ai-specs.env.example` as
 `optional for <preset> (<recipe>)`. Every variable not listed is required;
 a variable required by any enabled preset stays required. `env_optional` must be
 a list of non-empty strings.
+
+An HTTP preset (`type = "http"`, with a `url`) may declare `oauth`, a neutral
+table for a pre-registered OAuth client: `client_id` and `client_secret`, each a `$VAR`
+reference to an environment variable, plus `scope` and `redirect_uri` as literals.
+`redirect_uri` must be a literal URL because `callbackPort` and `callbackPath` are read
+from it. The recipe never holds the secret value: a `client_secret` that is not a `$VAR`
+reference is not written to any runtime, and `sync` warns. An `oauth` table with none of
+the four keys is discarded with a warning. `ai-specs sync` renders the block in each
+runtime's own keys and reference syntax:
+
+- cursor (`.cursor/mcp.json`): `auth` with `CLIENT_ID` and `CLIENT_SECRET` as `${env:VAR}`,
+  and `scopes` split from `scope`.
+- opencode (`opencode.json`): `oauth` with `clientId`, `clientSecret`, `scope`,
+  `callbackPort` and `redirectUri`, the references as `{env:VAR}`.
+- omp (`.omp/mcp.json`): `oauth` with `clientId`, `clientSecret`, `scope`, `redirectUri`,
+  `callbackPort` and `callbackPath`, the references as `${VAR}`.
+
+`callbackPort` and `callbackPath` come from `redirect_uri`. Claude Code (`.mcp.json`), Codex
+(`.codex/config.toml`) and Pi (`.pi/mcp.json`) get no entry for a server with `oauth`: `sync`
+leaves the server out of each file and prints one warning per server and target, naming the
+reference that runtime does not expand (Codex: `url`; Claude Code: `oauth`; Pi: `url` and
+`oauth`). When that server is the only one a file would hold, `sync` writes no such file and
+`ai-specs doctor` does not require it.
+An HTTP entry is written without `env`: its `env` table only declares the variables
+listed in `ai-specs.env.example`.
 
 ### `templates`
 
@@ -370,6 +395,7 @@ Placement convention: after `[[capabilities]]` / `[[hooks]]`, before the first
 | `installer` | no | `""` | Constrained installer kind; currently `github-release` for the OpenProject provider |
 | `repository` | no | `""` | Allowlisted source repository required by `github-release` |
 | `release_policy` | no | `""` | Release selection policy; currently `latest-stable` |
+| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string. Doctor and the config gate probe only the deps in force. |
 
 ```toml
 [[deps.cli]]
@@ -379,12 +405,18 @@ required = true
 install_url = "https://cli.github.com/"
 version_check = "gh --version"
 min_version = "2.0.0"
+when_config = { provider = "github" }
 ```
+
+`when_config` lets one recipe declare per-provider CLIs. With `provider` set to
+`gitlab`, doctor checks `glab` and `jq` and skips `gh` (`bitbucket` uses
+Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR and declares no CLI dep).
+The golden projection includes `when_config` only for deps that declare it.
 
 Unknown keys raise `RecipeValidationError`. Detection is always safe: doctor and
 non-TTY paths never install. On an interactive TTY, configure may **offer** opt-in
-installation for known package-manager binaries (`bb` uses the `bb-cli`
-package) and for a validated `github-release` dependency. GitHub release
+installation for known package-manager binaries and for a validated
+`github-release` dependency. GitHub release
 installation is restricted to the recipe's allowlisted repository, target/archive
 contract, checksum verification, and atomic managed cache. Nothing is installed
 without an explicit Yes; `npx` remains guidance-only and `recipe init` remains read-only.
@@ -502,10 +534,56 @@ Init is idempotent: rerunning it detects existing `[recipes.<id>]`, existing con
 
 ---
 
-## Reference recipe: `trello-mcp-workflow`
+## Conditional config: `required_when`, `when_config` and `[[provides.mcp]] when_config`
 
-`catalog/recipes/trello-mcp-workflow/recipe.toml` is the most complete current
-example in this repo. It demonstrates:
+Three keys make a declaration depend on the effective config (the declared defaults
+plus the manifest's `[recipes.<id>.config]` overrides). Both are validated like
+`[[deps.cli]].when_config`: every key must be a declared `[config]` field, and every
+value must be a string.
+
+- **`[config.<field>].required_when = { <key> = "<value>" }`.** The field is required
+  when every pair matches the effective config. A required-when field is reported
+  missing exactly like `required = true`, by `ai-specs sync`'s `validate-config` hook
+  and by the merge-config check. Example: `team_key` is required when `provider = "linear"`.
+- **`[config.<field>].when_config = { <key> = "<value>" }`.** The field belongs to that
+  branch without being required there. Example: trello's `done_list` declares
+  `when_config = { provider = "trello" }`.
+
+A field whose `required_when` or `when_config` does not hold for the effective config
+belongs to another branch: the `recipe add` tree does not ask it, neither the
+`validate-config` hook nor the merge-config check requires it (even with
+`required = true`), and the hook skips its value (a stale `board_id = ""` under
+`provider = "linear"` is not matched against trello's pattern).
+- **`[[provides.mcp]] when_config = { <key> = "<value>" }`.** The preset is in force
+  only when the condition holds. A preset that is not in force is not rendered, is not
+  counted by `ai-specs doctor`, and its env vars are neither scaffolded nor required.
+  The key is never rendered into the agent MCP config.
+
+```toml
+[config.provider]
+required = false
+type = "string"
+default = "trello"
+enum = ["trello", "linear", "jinna"]
+
+[config.team_key]
+required = false
+type = "string"
+required_when = { provider = "linear" }
+
+[[provides.mcp]]
+id = "linear"
+type = "http"
+url = "https://mcp.linear.app/mcp"
+timeout = 30000
+when_config = { provider = "linear" }
+```
+
+## Reference recipe: `tracker-flow`
+
+`catalog/recipes/tracker-flow/recipe.toml` is the most complete current
+example in this repo. It replaces `trello-mcp-workflow` and demonstrates the
+`provider` enum, `required_when` and `when_config` above. It demonstrates:
 
 - `[recipe]` metadata and version pinning
 - `[[capabilities]]` declarations

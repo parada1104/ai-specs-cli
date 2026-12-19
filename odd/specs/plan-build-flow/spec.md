@@ -174,7 +174,7 @@ integrations are absent, while still completing the change-folder close.
 
 #### Scenario: Close without vault/tracker recipes
 
-- GIVEN neither `vault-canonical-store` nor `trello-mcp-workflow` is enabled
+- GIVEN neither `vault-canonical-store` nor `tracker-flow` is enabled
 - WHEN the close step runs
 - THEN it emits a note that vault/tracker output was skipped
 - AND the change folder still closes successfully
@@ -352,94 +352,64 @@ block PR creation, archive-tail, or merge for a missing `explore.md`.
 
 In `openspec` mode, after apply and before archive-tail, and again before merge,
 the verification evidence of a change SHALL be graded by the tier its artifacts
-derive:
+derive. The evidence is the verify receipt of the committed HEAD, recorded by
+`ai-specs verify` (see the `verify-receipt` domain):
 
 - **`none` and `light` — advisory**: a change without both a plan and a delta
   carries no verification duty; the gates MUST NOT block archive-tail or merge for
   missing verification evidence, and the skill MAY warn.
-- **`standard` — enforcement**: every `S#` declared under the plan's `## Specs`
-  MUST have exactly one row in the plan's `## Verification` section.
+- **`standard` — enforcement**: the pre-archive gate and the pre-merge guardian
+  MUST block unless a passing verify receipt exists for HEAD.
 
-**Plan evidence.** A row has the form ``- **S1: PASS** — `<command>`, exit 0``; a row
-labelled `Criterion 1` is read as the same ordinal. The staged verify gate MUST block when:
+**Receipt evidence.** The gate reads only the receipt. It MUST block when no
+receipt exists for HEAD, when the receipt's ordered `(scope, cmd)` list differs from
+the declared test commands, when any recorded `exit_code` is not `0`, and when no
+test command is declared. The plan's `## Verification` section is not graded: its
+rows record nothing the gate reads. `verify-report.md` is not read.
 
-- a declared `S#` has no row, or has more than one row, or a row names an
-  undeclared id;
-- a `PASS` or `FAIL` row does not record exactly one command in backticks that
-  opens the evidence, with no prose before it and no bare second backticked
-  value, because a verdict without a command records no run;
-- a row records a failing run (a non-zero `exit N`, or the word `fail` or
-  `failed`), or its verdict is `FAIL`;
-- the first word of a recorded command does not resolve: a path starting with `./`
-  or `/` MUST be a regular file, and a bare word MUST be found on `PATH`.
+**Pre-archive and pre-merge.** The pre-archive gate grades the receipt before the
+archive commit, so the receipt MUST already exist for the HEAD that archive-tail
+runs on. The pre-merge guardian grades it again after the archive commit, for the
+HEAD of the review branch. `changes finish` grades the receipt in its pre-archive
+step and skips it in its post-archive grade, because no receipt can bind a HEAD that
+does not exist yet.
 
-An `N/A` row MUST carry its reason and is exempt from the command and failure rules.
+There is no bypass flag. In `odd` mode the guardian grades the receipt only when
+`[project].test_command` is declared; without a declaration `odd` mode is unchanged,
+and the plan is never read.
 
-**Legacy evidence.** `verify-report.md` is the legacy evidence file: it is read
-only when the plan has no `## Verification` section at all, and a present but
-unparseable section is a blocker, never a fallback. A legacy report MUST exist in
-the change folder and record, in one `## Verify evidence` block, a verdict that is
-not failing, a command, exit `0`, a valid calendar date in `YYYY-MM-DD` form, and a
-commit SHA of 7 to 40 hex characters.
-
-Enforcement applies at two points: the skill MUST NOT complete archive-tail for a
-`standard` change whose evidence does not satisfy this gate, and the pre-archive
-gate and the pre-merge guardian MUST block on the same rule. `none` and `light`
-MUST NOT be blocked at either point for missing evidence. There is no bypass flag.
-In `odd` mode the guardian never reads the plan, so no verification row is graded
-there: ODD owns that evidence.
-
-#### Scenario: Light archive without verification is allowed
+#### Scenario: Light archive without a receipt is allowed
 
 - GIVEN a `light` change whose plan carries no `## Verification` section
-- AND no `verify-report.md` exists
+- AND no verify receipt exists for HEAD
 - WHEN archive-tail runs and the pre-merge guardian runs
 - THEN neither step adds a verify-evidence blocker
 - AND the skill may still warn that evidence is missing
 
-#### Scenario: Standard blocked without a row for every declared spec
+#### Scenario: Standard blocked without a receipt for HEAD
 
-- GIVEN a `standard` change whose plan declares `S1` and `S2` and whose `## Verification` has a row for `S1` only
+- GIVEN a `standard` change whose HEAD has no verify receipt
 - WHEN the pre-archive gate or the pre-merge guardian runs
-- THEN it fails with the blocker `verification is missing a row for S2: add "- **S2: PASS** — <evidence>"`
+- THEN it fails with the blocker `missing receipt for <sha>: run \`ai-specs verify --root <root>\``
 
-#### Scenario: A verdict without a command records no run
+#### Scenario: Standard blocked by a failing receipt
 
-- GIVEN a `standard` change whose row reads `- **S1: PASS** — nothing executed`
-- WHEN the staged verify gate is evaluated
-- THEN it fails with a blocker stating that the row must name the command it ran in backticks
+- GIVEN a `standard` change whose receipt for HEAD records a non-zero `exit_code` for a declared command
+- WHEN the pre-merge guardian runs
+- THEN it fails with a blocker naming the failing command and its exit code
 
-#### Scenario: A failing run or an unresolvable command blocks
+#### Scenario: Self-reported rows do not satisfy the gate
 
-- GIVEN a `standard` change whose row records `exit 1`, or names a command that does not resolve
-- WHEN the staged verify gate is evaluated
-- THEN it fails with a blocker naming the row and the failing run or the command
+- GIVEN a `standard` change whose plan's `## Verification` section reads `- **S1: PASS** — nothing executed`
+- AND no verify receipt exists for HEAD
+- WHEN the pre-merge guardian runs
+- THEN it fails with the missing-receipt blocker, and the row is not graded
 
-#### Scenario: An N/A row with a reason is exempt
+#### Scenario: Odd without a declared test command is unchanged
 
-- GIVEN a `standard` change whose row reads `- **S2: N/A** — the CLI cannot judge this requirement`
-- WHEN the staged verify gate is evaluated
-- THEN the row adds no blocker
-
-#### Scenario: Legacy report needs command, exit, date, and SHA
-
-- GIVEN a `standard` change whose plan has no `## Verification` section
-- AND a `verify-report.md` that claims success without naming a command, exit status, date, and commit SHA
-- WHEN the staged verify gate is evaluated
-- THEN it fails with a blocker naming each missing field
-
-#### Scenario: No evidence at all blocks a standard change
-
-- GIVEN a `standard` change whose plan has no `## Verification` section and no `verify-report.md`
-- WHEN the staged verify gate is evaluated
-- THEN it fails with the blocker `standard verify evidence requires dedicated verify-report.md`
-
-#### Scenario: Build sequence keeps verify before archive
-
-- GIVEN an authorized `standard` change
-- WHEN build runs
-- THEN verify evidence is produced before archive-tail on the review branch
-- AND the pre-merge guardian re-checks the same evidence after archive
+- GIVEN an `odd` change in a repository whose manifest declares no test command
+- WHEN the pre-merge guardian runs
+- THEN no verify receipt is graded
 
 ### Requirement: Promotion and archive ownership
 

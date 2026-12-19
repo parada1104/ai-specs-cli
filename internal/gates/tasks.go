@@ -35,22 +35,11 @@ type PlanLogEntry struct {
 	Text string
 }
 
-// PlanVerification is one `## Verification` row: a verdict per spec.
-type PlanVerification struct {
-	ID       string // "S1"
-	Verdict  string // "PASS", "FAIL" or "N/A"
-	Evidence string // text after the dash, empty for a bare verdict
-}
-
 // Plan is the parsed plan file.
 type Plan struct {
-	Specs        []PlanSpec
-	Tasks        []PlanTask
-	Log          []PlanLogEntry
-	Verification []PlanVerification
-	// HasVerification reports a `## Verification` section at all, so an empty
-	// or unparseable one is a coverage failure rather than a silent fallback.
-	HasVerification bool
+	Specs []PlanSpec
+	Tasks []PlanTask
+	Log   []PlanLogEntry
 	// HasLog reports a `## Log` section at all: the tier matrix requires one from
 	// standard up, and Light keeps it optional.
 	HasLog bool
@@ -60,17 +49,15 @@ var (
 	planSectionRe  = regexp.MustCompile(`^[ ]{0,3}##[ \t]+(\S.*?)[ \t]*$`)
 	planSpecRe     = regexp.MustCompile(`^- \*\*(S\d+)\.\*\* +(\S.*)$`)
 	planLogRe      = regexp.MustCompile(`^- \*\*(L\d+)\*\* +— +(\S.*)$`)
-	planVerifyRe   = regexp.MustCompile(`^- \*\*(S\d+|Criterion \d+): +(PASS|FAIL|N/A)\*\* *(?:— *(.*))?$`)
 	planTaskIDRe   = regexp.MustCompile(`^T\d+$`)
 	planTableSepRe = regexp.MustCompile(`^:?-+:?$`)
 )
 
 // planSectionNames are the recognized sections; every other section is prose.
 var planSectionNames = map[string]string{
-	"specs":        "Specs",
-	"tasks":        "Tasks",
-	"log":          "Log",
-	"verification": "Verification",
+	"specs": "Specs",
+	"tasks": "Tasks",
+	"log":   "Log",
 }
 
 // planSection is one recognized section and the content lines under it.
@@ -106,11 +93,6 @@ func ParsePlan(text string) (Plan, []string) {
 	if logLines, ok := planSectionLines(sections, "log"); ok {
 		plan.HasLog = true
 		plan.Log, blockers = parsePlanLog(logLines, blockers)
-	}
-
-	if verifyLines, ok := planSectionLines(sections, "verification"); ok {
-		plan.HasVerification = true
-		plan.Verification, blockers = parsePlanVerification(verifyLines, blockers)
 	}
 
 	return plan, blockers
@@ -258,13 +240,25 @@ func undeclaredTaskSpecs(task PlanTask, declared map[string]bool) []string {
 	return blockers
 }
 
-// tableCells splits one markdown table row into trimmed cells.
+// tableCells splits one markdown table row into trimmed cells without splitting
+// pipes inside inline backtick spans.
 func tableCells(line string) []string {
 	inner := strings.Trim(strings.TrimSpace(line), "|")
-	cells := strings.Split(inner, "|")
-	for index, cell := range cells {
-		cells[index] = strings.TrimSpace(cell)
+	var cells []string
+	start := 0
+	inBacktick := false
+	for i := 0; i < len(inner); i++ {
+		switch inner[i] {
+		case '`':
+			inBacktick = !inBacktick
+		case '|':
+			if !inBacktick {
+				cells = append(cells, strings.TrimSpace(inner[start:i]))
+				start = i + 1
+			}
+		}
 	}
+	cells = append(cells, strings.TrimSpace(inner[start:]))
 	return cells
 }
 
@@ -287,10 +281,11 @@ func planTableHeaderOK(cells []string) bool {
 		return false
 	}
 	third := strings.ToLower(cells[2])
+	fourth := strings.ToLower(cells[3])
 	return strings.ToLower(cells[0]) == "id" &&
 		strings.ToLower(cells[1]) == "spec" &&
 		(third == "tarea" || third == "task") &&
-		strings.ToLower(cells[3]) == "ruta" &&
+		(fourth == "ruta" || fourth == "route" || fourth == "path") &&
 		strings.ToLower(cells[4]) == "commit"
 }
 
@@ -313,24 +308,4 @@ func parsePlanLog(lines []string, blockers []string) ([]PlanLogEntry, []string) 
 			"`## Log` must start at L1: add the `- **L1** — <request>` entry")
 	}
 	return entries, blockers
-}
-
-// parsePlanVerification reads the verdict rows; `S1` and the legacy `Criterion 1`
-// label are both accepted, and an N/A verdict needs a reason.
-func parsePlanVerification(lines []string, blockers []string) ([]PlanVerification, []string) {
-	var rows []PlanVerification
-	for _, line := range lines {
-		match := planVerifyRe.FindStringSubmatch(line)
-		if match == nil {
-			continue
-		}
-		row := PlanVerification{ID: match[1], Verdict: match[2], Evidence: strings.TrimSpace(match[3])}
-		if row.Verdict == "N/A" && row.Evidence == "" {
-			blockers = append(blockers, fmt.Sprintf(
-				"`## Verification` row %s is N/A without a reason: write `- **%s: N/A** — <why>`",
-				row.ID, row.ID))
-		}
-		rows = append(rows, row)
-	}
-	return rows, blockers
 }

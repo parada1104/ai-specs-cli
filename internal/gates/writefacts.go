@@ -17,6 +17,7 @@ package gates
 
 import (
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -65,8 +66,13 @@ type WriteFacts struct {
 	// it is R2's openspec evidence, not a path a rule may fire on.
 	PlanInDiff bool
 	// RiskTrailer reports a `Risk: item N` trailer in Base..HEAD (odd mode only,
-	// and only when a high-risk pattern is declared).
-	RiskTrailer bool
+	// and only when a high-risk pattern is declared). HasCommits reports whether
+	// Base..HEAD contains at least one commit, and CommittedDiff holds the graded
+	// paths committed in Base...HEAD so odd-mode R2 only enforces the trailer
+	// once a high-risk edit is committed (never on a pending/uncommitted edit).
+	RiskTrailer   bool
+	HasCommits    bool
+	CommittedDiff []string
 	// Declared reports the standing `changes workstream` decision recorded in the plan
 	// ledger, and DeclaredReason is the reason that decision carries. DeclaredErr is set
 	// when the ledger could not be read at all: the grade then rests on the facts it
@@ -127,6 +133,20 @@ func WriteFactsFor(repoRoot, mode, change, target string, base ...*string) Write
 	// The trailer is evidence only for a declared high-risk path, so the git call
 	// that reads it costs nothing for a project that declares none.
 	if mode == planbuild.ModeOdd && len(facts.HighRisk) > 0 {
+		if facts.Base != "" && !facts.Unborn && validGitRef(facts.Base) {
+			out, err := exec.Command("git", "-C", repoRoot, "rev-list", "-n", "1", facts.Base+"..HEAD").Output()
+			facts.HasCommits = err == nil && strings.TrimSpace(string(out)) != ""
+			if facts.HasCommits {
+				if diffOut, diffErr := exec.Command("git", "-C", repoRoot,
+					"diff", "--name-only", "-z", "--no-renames", facts.Base+"...HEAD").Output(); diffErr == nil {
+					for _, rel := range strings.Split(string(diffOut), "\x00") {
+						if rel != "" && GradedPath(rel) {
+							facts.CommittedDiff = append(facts.CommittedDiff, rel)
+						}
+					}
+				}
+			}
+		}
 		facts.RiskTrailer = planbuild.CommitsWithRiskTrailer(repoRoot, facts.Base)
 	}
 	// The explicit decision is a fact of the worktree itself, so it is read on every
@@ -213,7 +233,7 @@ func (f WriteFacts) notes() []string {
 		return append(notes, "the diff was not graded: no base ref resolves in this root (no declared "+
 			"base_branch and none of the integration branch names exists), so there is no diff to grade "+
 			"and no declared high-risk pattern could be read. Fetch the base branch or declare "+
-			"[recipes.git-pr-flow.config] base_branch; the pending target is still graded.")
+			"[recipes.vcs-flow.config] base_branch; the pending target is still graded.")
 	case !f.DiffKnown:
 		return append(notes, fmt.Sprintf("the diff was not graded: `git diff` against `%s` produced no "+
 			"usable answer (a shallow clone, or no such history in this root). The pending target is "+
@@ -351,8 +371,10 @@ func (f WriteFacts) canonicalSpecFact() (spec string, pending, ok bool) {
 }
 
 // highRiskBlockers is R2: a path the project declares as high-risk owes the
-// evidence the mode requires. The pending target is graded wherever it lives, so
-// a clean branch cannot write one before its evidence exists.
+// evidence the mode requires. In openspec, the pending target is graded wherever
+// it lives so a clean branch cannot write one before its plan exists; in odd, R2
+// grades committed high-risk edits (excluding workstreams) so the first write is
+// never deadlocked before a commit can carry the `Risk: item N (...)` trailer.
 func (f WriteFacts) highRiskBlockers() []Refutation {
 	if len(f.HighRisk) == 0 {
 		return nil
@@ -364,6 +386,27 @@ func (f WriteFacts) highRiskBlockers() []Refutation {
 			}
 		}
 		return false
+	}
+	if f.Mode == planbuild.ModeOdd {
+		if f.RiskTrailer || !f.HasCommits || f.Workstream {
+			return nil
+		}
+		path, count := "", 0
+		for _, rel := range f.CommittedDiff {
+			if !matches(rel) {
+				continue
+			}
+			if count == 0 {
+				path = rel
+			}
+			count++
+		}
+		if path == "" {
+			return nil
+		}
+		found := fmt.Sprintf("the branch modifies the high-risk path `%s`%s, declared by the project in "+
+			"ai-specs/ai-specs.toml", path, andMore(count))
+		return []Refutation{{Rule: "R2", Message: found + highRiskOddExit(f.Base)}}
 	}
 	// The diff is evidence only for a change: a workstream owes no artifact (S16), so
 	// a committed high-risk edit it cannot answer would trap every later write. The
@@ -380,12 +423,6 @@ func (f WriteFacts) highRiskBlockers() []Refutation {
 	}
 	found := fmt.Sprintf("the branch modifies the high-risk path `%s`%s, declared by the project in "+
 		"ai-specs/ai-specs.toml", path, andMore(count))
-	if f.Mode == planbuild.ModeOdd {
-		if f.RiskTrailer {
-			return nil
-		}
-		return []Refutation{{Rule: "R2", Message: found + highRiskOddExit(f.Base)}}
-	}
 	// A plan from an earlier change never counts: only a plan this diff contributes
 	// is evidence, or a committed plan would answer for every change.
 	if f.PlanInDiff {

@@ -9,8 +9,8 @@ capability is the contract.
 
 | Tier | Role | Speaks in terms of | Examples |
 |------|------|--------------------|----------|
-| **Foundational** | Encodes a reusable *pattern*; tool-agnostic and configurable | capabilities | `worktree-flow`, `tdd-flow`, `session-context` |
-| **Specific** | A concrete integration that *provides* a capability | a named tool/service | `trello-mcp-workflow`, `vault-canonical-store`, future `github-*`, `gitlab-*`, `jira-*` |
+| **Foundational** | Encodes a reusable *pattern*; tool-agnostic and configurable | capabilities | `worktree-flow`, `tdd-flow` |
+| **Specific** | A concrete integration that *provides* a capability | a named tool/service | `tracker-flow`, `vault-canonical-store`, future `github-*`, `gitlab-*`, `jira-*` |
 
 A foundational recipe should never hardcode a vendor (Trello, Engram, Obsidian,
 GitHub). It refers to the capability it needs (`tracker`, `memory`,
@@ -21,12 +21,11 @@ through the manifest.
 
 | Capability | Meaning | Typical provider |
 |------------|---------|------------------|
-| `tracker` | Work-state tracking (cards/issues, status, dependencies) | `trello-mcp-workflow`; future `jira-*`, `github-issues-*` |
+| `tracker` | Work-state tracking (cards/issues/work packages, status, dependencies) | `tracker-flow` (`provider` = `trello`, `linear` or `jinna`); future `jira-*`, `github-issues-*` |
 | `memory` | Operational/session memory (searchable continuity) | the gentle-ai stack (Engram) |
 | `canonical-store` | Durable decisions and handoffs | `vault-canonical-store`; future `notion-*` |
-| `vcs-pr-flow` | Branch → PR/MR → review → merge | `git-pr-flow` (GitHub/gh), `gitlab-mr-flow` (GitLab/glab), `bitbucket-pr-flow` (Bitbucket/bb) |
-| `test-runner` | Red-green-refactor discipline with a project test command | `tdd-flow` |
-| `ui-browser-testing` | Browser UI suites/smokes (+ optional explore surface) | `playwright-ui-flow` (CLI/discipline); optional add-on `playwright-mcp` |
+| `vcs-pr-flow` | Branch → PR/MR → review → merge | `vcs-flow` (`provider` = `github` gh, `gitlab` glab, or `bitbucket` Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR) |
+| `ui-browser-testing` | Browser UI suites/smokes (+ optional explore surface) | `playwright-ui-flow` (CLI/discipline; optional Playwright MCP with `mcp = true`) |
 | `worktree-isolation` | Per-change git worktrees + post-merge cleanup | `worktree-flow` |
 
 This list is the shared vocabulary; new capabilities should be added here before
@@ -58,7 +57,7 @@ with an explicit binding:
 ```toml
 [[bindings]]
 capability = "tracker"
-recipe = "trello-mcp-workflow"
+recipe = "tracker-flow"
 ```
 
 See [`docs/recipe-schema.md`](recipe-schema.md) for the `[[capabilities]]` and
@@ -74,10 +73,10 @@ an **adapter**: it honors the baseline for one concrete tool. The baseline fixes
 
 ### The `vcs-pr-flow` baseline
 
-`vcs-pr-flow` is the branch → PR/MR → review → merge pattern. Its providers
-(`git-pr-flow`, `gitlab-mr-flow`, `bitbucket-pr-flow`) declare the same
-capability id and expose the same configuration keys, with the same
-provider-neutral meaning:
+`vcs-pr-flow` is the branch → PR/MR → review → merge pattern. The unified
+`vcs-flow` recipe provides it for every host: the `provider` config key selects the
+host, and per-provider adapters under its skill supply the CLI commands. The
+configuration keys share the same provider-neutral meaning:
 
 | Baseline config key | Meaning |
 |---------------------|---------|
@@ -85,15 +84,14 @@ provider-neutral meaning:
 | `expected_owner` | The account/org the remote is expected to belong to; empty skips the check. |
 | `auto_switch_account` | Whether the provider may switch the active CLI account on a mismatch. |
 
-The baseline fixes the key names and their neutral meaning, not their defaults
-or support: `base_branch` defaults to `main` on GitHub and `development` on
-Bitbucket, and `auto_switch_account` is a no-op on a CLI with no auth switch.
-Those remain adapter-owned.
+The baseline fixes the key names and their neutral meaning, not their support:
+`auto_switch_account` is a no-op on a CLI with no auth switch (GitLab and
+Bitbucket), and the provider-specific commands live in the adapters.
 
-Adapter assets stay adapter-specific. A provider's command and skill ids belong
-to the concrete tool, not to the capability: `pr-create` / `git-merge-workflow`
-on GitHub and `bb-pr-create` / `bitbucket-merge-workflow` on Bitbucket are
-interchangeable *because* they differ. The capability id `vcs-pr-flow` is never
+Adapter assets stay adapter-specific. A provider's commands belong to the
+concrete tool, not to the capability: the shared `vcs-merge-workflow` skill reads
+`adapters/github.md`, `adapters/gitlab.md` or `adapters/bitbucket.md` for the
+provider it is configured with, and `pr-create` is the single create command. The capability id `vcs-pr-flow` is never
 a command id, a skill id, or a config key, so swapping the provider swaps those
 ids and touches nothing in the foundational layer.
 
@@ -143,12 +141,13 @@ ever guessing a provider. A project with a manifest but no repository of its own
 inside another ai-specs project's work tree, never writes that project's witness,
 hooks or ledger: sync warns (`tracker witness not written: <root> is an ai-specs
 project without its own git repository ...`), keeps its hooks under its own root,
-and the ledger write verbs (`changes tracker --link/--skip/--decide`, `changes
+and the ledger write verbs (`changes tracker --link/--skip/--decide/--close`, `changes
 target`, `worktree-gate --ledger --write/--decide`) refuse with exit 2.
 - **Ledger store.** One record per work identity (Git common dir + current short
   branch, optionally enriched by the active change slug) at
-  `<git-common-dir>/ai-specs/ledgers/tracker.json`, written atomically, with the
-  pre-split `ledger/state.json` readable as a one-release fallback. A missing file
+  `<git-common-dir>/ai-specs/ledger/state.json` (v2 unified store), written
+  atomically; the legacy `ledgers/tracker.json` stays readable as a read-only
+  predecessor. A missing file
   reads as an empty item set; a corrupt file reads as unevaluable, never as a
   synthesized item. A branch reused after its item closed opens a new item, and two
   open items for one identity are a human conflict, never a silent pick.
@@ -187,11 +186,30 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
 - **Explicit item opening by authorized local writers.** An item is opened only by a
   deliberate write, never because a `## Tracker` section parses. Grading is pure: no
   checkpoint, in any mode, creates, mutates, or deletes store state, so `always` with
-  no item blocks and leaves the store byte-identical. Opening is **not** agent-only:
-  exactly two writers are authorized, and both are local lifecycle writers — the
-  generic machine write surface, and the VCS-boundary `archive-close` writer invoked
-  by verified cleanup at a merge boundary. Neither performs a provider or network
-  call, and neither is reachable from a grade path.
+  no item blocks and leaves the store byte-identical. At a classified `gh pr create`
+  event, the hook separately opens a local lifecycle row for an active bound tracker
+  and a proven change, without fabricating a provider item or opt-out. The managed
+  Git pre-push hook reaches the same observer through `changes prepush` (the hook
+  bytes stay untouched; the behavior is CLI-served), so creation does not depend on
+  an agent remembering the tracker checkpoint. These observers must be installed
+  and cannot see operations that bypass both hooks.
+  Opening is **not** agent-only: the local lifecycle writers include the generic
+  machine write surface and the
+  VCS-boundary `archive-close` writer invoked
+  by verified cleanup at a merge boundary. An explicit maintenance close is also
+  available through `changes tracker --root <repo> --branch <branch> --close`: it
+  requires an active tracker binding and a local branch tip that is an ancestor of
+  the integration branch. If the branch is absent, the command refuses to close
+  an open row: restore a verified local ref before trying again. This does not
+  query or close a provider card. None performs a provider or network call from a grade path.
+- **Coverage and retention.** `ai-specs changes tracker --root <repo> --coverage`
+  reports local branches as linked, skipped, no-obligation, missing, or unknown;
+  it also reports open rows whose local branches are absent. It never backfills or
+  closes rows, and absence of a branch alone is not proof of a merge. The report
+  warns above the advisory item-count or size ceiling. Retention is append-only:
+  no rows are automatically deleted, and sharing a provider item across units is
+  not forbidden. Provider IDs stay opaque; normalize them only using documented
+  provider-specific rules.
 - **Write surface.** `worktree-gate --ledger --write '<json>'` records exactly five
   kinds beside the existing `--decide`: `open` (open-if-absent under the store lock),
   `bind`, `link` (native id, URL, native type, state, and an opaque provider payload on

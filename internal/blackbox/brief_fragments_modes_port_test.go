@@ -406,11 +406,13 @@ func TestFragModePortIdempotencyWithConfigSubstitution(t *testing.T) {
 
 func TestFragModePortMinimalBriefWithConfigKeySubstitution(t *testing.T) {
 	e := fragModePortNew(t)
-	e.seed("tdd-flow", fragModePortRecipe("tdd-flow", nil,
+	// tdd-flow no longer ships fragments (C3); the generic {config.KEY} substitution is
+	// pinned on a neutral recipe instead.
+	e.seed("run-flow", fragModePortRecipe("run-flow", nil,
 		fragModePortRules("Write failing tests first.", "Run the suite before committing."),
 		fragModePortSection{"useful_commands", []string{"Run tests: `{config.test_command}`"}}))
 	e.manifest("[project]\nname = 'test'\n\n[brief]\nintro = 'Test intro.'\npurpose = 'Test purpose.'\n\n" +
-		"[recipes.tdd-flow]\nenabled = true\n[recipes.tdd-flow.config]\ntest_command = './tests/run.sh'\n")
+		"[recipes.run-flow]\nenabled = true\n[recipes.run-flow.config]\ntest_command = './tests/run.sh'\n")
 	e.mustSync()
 	agents := e.agents()
 	fragModePortWantIn(t, agents, "./tests/run.sh", "Write failing tests first.",
@@ -452,18 +454,6 @@ func TestFragModePortExactStringDedupIdempotency(t *testing.T) {
 // ---------------------------------------------------------------------------
 // VcsFragmentIsolationTests
 
-func fragModePortSeedVcsSiblings(e *fragModePortEnv) {
-	for _, s := range [][2]string{
-		{"git-pr-flow", "Use GitHub PRs to merge."},
-		{"gitlab-mr-flow", "Use GitLab MRs to merge."},
-		{"bitbucket-pr-flow", "Use Bitbucket PRs to merge."},
-	} {
-		e.seed(s[0], fragModePortRecipe(s[0], []string{"vcs-pr-flow"}, fragModePortRules(s[1])))
-	}
-	e.seed("worktree-flow", fragModePortRecipe("worktree-flow", nil,
-		fragModePortRules("Create a worktree for every change.")))
-}
-
 // fragModePortEnable mirrors _enable and returns the ## Workflow Rules section.
 func fragModePortEnable(e *fragModePortEnv, binding string, ids ...string) string {
 	e.t.Helper()
@@ -479,20 +469,27 @@ func fragModePortEnable(e *fragModePortEnv, binding string, ids ...string) strin
 	return fragModePortSectionText(e.agents(), "Workflow Rules")
 }
 
-func TestFragModePortBoundGitlabOnlyGitlabFragments(t *testing.T) {
+// S6/S3: the per-provider siblings are retired; the one vcs-flow recipe is
+// provider-neutral, so its workflow_rules are contributed whenever it is enabled
+// and no retired id reaches the brief.
+func TestFragModePortVcsFlowRulesAreProviderNeutral(t *testing.T) {
 	e := fragModePortNew(t)
-	fragModePortSeedVcsSiblings(e)
-	section := fragModePortEnable(e, "gitlab-mr-flow", "git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow", "worktree-flow")
-	fragModePortWantIn(t, section, "Use GitLab MRs to merge.", "Create a worktree for every change.")
-	fragModePortWantNotIn(t, section, "Use GitHub PRs to merge.", "Use Bitbucket PRs to merge.")
+	e.seed("vcs-flow", fragModePortRecipe("vcs-flow", []string{"vcs-pr-flow"},
+		fragModePortRules("Use the bound provider CLI for PR/MR operations.")))
+	e.seed("worktree-flow", fragModePortRecipe("worktree-flow", nil, fragModePortRules("Create a worktree for every change.")))
+	section := fragModePortEnable(e, "vcs-flow", "vcs-flow", "worktree-flow")
+	fragModePortWantIn(t, section, "Use the bound provider CLI for PR/MR operations.", "Create a worktree for every change.")
+	fragModePortWantNotIn(t, section, "Use GitHub PRs to merge.", "Use GitLab MRs to merge.", "Use Bitbucket PRs to merge.")
 }
 
-func TestFragModePortNoVcsBindingNoVcsFragments(t *testing.T) {
+// With no VCS binding, an enabled vcs-flow still contributes its neutral rules.
+func TestFragModePortNoVcsBindingKeepsVcsFlowRules(t *testing.T) {
 	e := fragModePortNew(t)
-	fragModePortSeedVcsSiblings(e)
-	section := fragModePortEnable(e, "", "git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow", "worktree-flow")
-	fragModePortWantNotIn(t, section, "Use GitHub PRs to merge.", "Use GitLab MRs to merge.", "Use Bitbucket PRs to merge.")
-	fragModePortWantIn(t, section, "Create a worktree for every change.")
+	e.seed("vcs-flow", fragModePortRecipe("vcs-flow", []string{"vcs-pr-flow"},
+		fragModePortRules("Use the bound provider CLI for PR/MR operations.")))
+	e.seed("worktree-flow", fragModePortRecipe("worktree-flow", nil, fragModePortRules("Create a worktree for every change.")))
+	section := fragModePortEnable(e, "", "vcs-flow", "worktree-flow")
+	fragModePortWantIn(t, section, "Use the bound provider CLI for PR/MR operations.", "Create a worktree for every change.")
 }
 
 func TestFragModePortBoundCustomRecipeContributesOwnFragments(t *testing.T) {

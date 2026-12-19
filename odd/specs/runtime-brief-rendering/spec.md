@@ -52,16 +52,16 @@ The brief renderer MUST accept a `--resolved-config <path>` input
 renderer MUST read `bindings`, `recipes` and `enabled` from it and emit: the project name
 (`[project].name`), the enabled runtimes (`[agents].enabled`), the integration branch (the
 bound `worktree-isolation` recipe's `integration_branch`, else `worktree-flow`'s, else
-`git-pr-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
+`vcs-flow`'s `base_branch`), the repo topology (when it is declared or `worktree-flow`
 is enabled), the vault scope (the bound `canonical-store` recipe's `vault_scope`), the
-tracker board id (the bound `tracker` recipe's `board_id`), the test command (the bound
-`test-runner` recipe's `test_command`, else `tdd-flow`'s), the VCS provider bullet, and the
-configured MCP servers.
+tracker identifier of the bound `tracker` recipe (its `board_id` for provider `trello`, its `team_key` for provider `linear`; none for `jinna`), the VCS provider bullet, and the
+configured MCP servers. The test commands are not read from `--resolved-config`; they render
+from `[project]` (see the Useful Commands requirement and `project-test-command`).
 
 #### Scenario: board_id needle present
 
-- GIVEN `bindings.tracker` is `trello-mcp-workflow`
-- AND the resolved config has `recipes.trello-mcp-workflow.board_id = "abc123"`
+- GIVEN `bindings.tracker` is `tracker-flow`
+- AND the resolved config has `recipes.tracker-flow.provider = "trello"` and `recipes.tracker-flow.board_id = "abc123"`
 - WHEN the brief renderer renders the manifest
 - THEN the output MUST contain `abc123`
 
@@ -71,11 +71,13 @@ configured MCP servers.
 - WHEN the brief renderer renders the manifest
 - THEN the output MUST contain the string `development`
 
-#### Scenario: test_command needle present
+#### Scenario: test command not taken from the resolved config
 
 - GIVEN the resolved config has `recipes.tdd-flow.test_command = "./tests/run.sh"`
+- AND `ai-specs.toml` declares `[project].test_command = "./custom.sh"`
 - WHEN the brief renderer renders the manifest
-- THEN the output MUST contain `./tests/run.sh`
+- THEN the output MUST contain `./custom.sh`
+- AND the output MUST NOT contain `./tests/run.sh`
 
 #### Scenario: vault_scope needle present
 
@@ -94,15 +96,15 @@ configured MCP servers.
 ### Requirement: Capability-binding lookup names the provider recipe
 
 The renderer MUST use the `bindings` map (`capability_id → recipe_id`) from `--resolved-config`
-to select which recipe's resolved config supplies the `tracker` board id, the `canonical-store`
+to select which recipe's resolved config supplies the `tracker` board id or team key, the `canonical-store`
 vault scope and the `vcs-pr-flow` label and base branch. It MUST NOT hardcode a vendor recipe id
 for those lookups. The Trello Tracking section MUST be omitted when no `tracker` is bound or the
-bound recipe has no `board_id`.
+bound recipe has no `board_id`, and the Linear Tracking section when the bound recipe has no `team_key`. Provider `jinna` renders neither section.
 
 #### Scenario: Tracker capability selects the board
 
 - GIVEN `bindings.tracker` is `other-tracker`
-- AND the resolved config has `recipes.other-tracker.board_id = "xyz"` and `recipes.trello-mcp-workflow.board_id = "abc"`
+- AND the resolved config has `recipes.other-tracker.board_id = "xyz"` and `recipes.tracker-flow.board_id = "abc"`
 - WHEN the brief is rendered
 - THEN the `## Trello Tracking` section MUST contain ``- **Board**: `xyz` ``
 - AND `abc` MUST NOT appear in it
@@ -116,19 +118,20 @@ bound recipe has no `board_id`.
 ### Requirement: VCS provider bullet uses binding recipe id
 
 The Runtime Flow VCS supplemental bullet MUST be emitted from the bound `vcs-pr-flow`
-recipe id using a fixed id→label map. It MUST NOT read `provider` from
-`recipes[<bound-id>].config`.
+recipe id. Only the `vcs-flow` recipe carries a provider: its label is derived from
+`recipes.vcs-flow.config.provider` (`github` → GitHub and `gh`, `gitlab` → GitLab and
+`glab`, `bitbucket` → Bitbucket and `bb`), with `github` as the declared default. Any
+other bound id renders the generic label.
 
-#### Scenario: Recipe id drives provider label
-- GIVEN `resolved-config` has `bindings.vcs-pr-flow = "git-pr-flow"`
-- AND `recipes.git-pr-flow.config` contains only `base_branch`
+#### Scenario: Provider drives the label
+- GIVEN `resolved-config` has `bindings.vcs-pr-flow = "vcs-flow"`
+- AND `recipes.vcs-flow.config.provider = "gitlab"`
 - WHEN the Runtime Flow section renders
-- THEN the VCS bullet names GitHub and the `gh` CLI
-- AND does not require a `provider` config key
+- THEN the VCS bullet names GitLab and the `glab` CLI
 
 #### Scenario: Base branch still configurable
-- GIVEN `bindings.vcs-pr-flow = "gitlab-mr-flow"`
-- AND `recipes.gitlab-mr-flow.config.base_branch = "main"`
+- GIVEN `bindings.vcs-pr-flow = "vcs-flow"`
+- AND `recipes.vcs-flow.config.base_branch = "main"`
 - WHEN the Runtime Flow section renders
 - THEN the VCS bullet includes `base branch: \`main\``
 
@@ -232,27 +235,6 @@ decision as the root.
 - **THEN** sync MUST fail with an explicit error indicating `AGENTS.md` is missing
 - **AND** the error MUST guide the user to create the file manually or enable rendering
 
-### Requirement: Default template pre-enables session-context recipe
-
-The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST ship with
-`[recipes.session-context]` enabled by default (`enabled = true`). This ensures
-recipe materialization produces a non-empty `enabled` list on a fresh project
-without any user edits.
-
-#### Scenario: Fresh template parse yields session-context enabled
-
-- GIVEN a freshly written `ai-specs.toml` produced from the default template
-- WHEN recipe materialization builds `resolved-config.json`
-- THEN the `enabled` list in the resolved config MUST contain `"session-context"`
-- AND `session-context.brief_fragments` MUST be present in the resolved output
-
-#### Scenario: Template default does not include project-specific values
-
-- GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
-- WHEN recipe materialization resolves the config
-- THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
-  or any other project-specific token beyond `PROJECT_NAME`
-
 ### Requirement: init renders a non-empty AGENTS.md immediately
 
 After writing `ai-specs.toml`, `ai-specs init` MUST run recipe materialization (resolved
@@ -267,19 +249,20 @@ message indicating render was disabled. If `AGENTS.md` already exists, init MUST
 The bare one-line placeholder MUST NOT be the final init output when render is
 enabled and the render succeeds.
 
-The rendered brief (when render is enabled) MUST include at least the baseline
-behavioral sections contributed by `session-context`: one `## Workflow Rules`
-bullet and two `## Conflict Policy` bullets.
+The rendered brief (when render is enabled) MUST include the behavioral sections that the enabled
+recipes and the manifest `[brief]` contribute. No recipe is enabled by default, so a fresh project
+renders its project-identity sections and no `## Conflict Policy` section unless a recipe or the
+manifest `[brief]` supplies one. The precedence order is never written into `AGENTS.md`
+(see `context-precedence`).
 
-#### Scenario: Fresh init produces non-empty behavioral brief
+#### Scenario: Fresh init produces a non-empty brief
 
 - GIVEN a new project directory with no existing `ai-specs.toml` or `AGENTS.md`
 - AND the manifest does NOT set `[brief].render = false`
 - WHEN `ai-specs init` completes successfully
-- THEN `AGENTS.md` MUST contain a `## Workflow Rules` section with at least one bullet
-- AND MUST contain a `## Conflict Policy` section with at least two bullets
-- AND those bullets MUST match the fragments declared in
-  `catalog/recipes/session-context/recipe.toml [provides.brief]`
+- THEN `AGENTS.md` MUST NOT be the one-line placeholder
+- AND MUST contain the project-identity sections declared by the manifest `[brief]`
+- AND MUST NOT contain a precedence order
 
 #### Scenario: Init with render disabled creates placeholder only
 
@@ -355,13 +338,12 @@ preserved) MUST be honored at both init-time and sync-time when rendering is ena
 ### Requirement: Fragment deduplication on additional recipe enable
 
 The renderer MUST NOT produce duplicate bullets when additional recipes contribute
-fragments to the same sections as `session-context`. Key-based and exact-string
-deduplication (from the existing `Fragment deduplication` requirement) applies
-across `session-context` and all additionally enabled recipes.
+fragments to the same sections. Key-based and exact-string deduplication (from the existing
+`Fragment deduplication` requirement) applies across all enabled recipes.
 
 #### Scenario: No duplication when second recipe provides same key
 
-- GIVEN `session-context` is enabled (contributing `conflict-policy-source-authority`)
+- GIVEN a recipe is enabled that contributes `conflict-policy-source-authority` to `## Conflict Policy`
 - AND the user enables a second recipe contributing a fragment with the same
   `key = "conflict-policy-source-authority"`
 - WHEN the brief renderer renders the manifest
@@ -805,3 +787,112 @@ cache, not the committed project surface.
 - **WHEN** the brief renderer emits `## Useful Commands`
 - **THEN** the harness literacy bullet mentions the three harness skill ids
 - **AND** it does NOT say the skills live under `ai-specs/skills/`
+
+### Requirement: Useful Commands render the declared test commands
+
+The `## Useful Commands` section MUST render the commands returned by `testcmd.Resolve` over the
+manifest's `[project]` table, in declared order. A root command keeps the labels `- Full validation:`
+(when it contains `validate.sh`) or `- Focused tests:`. A subrepo command MUST be labelled with its
+scope as `- Tests (<subrepo>): \`<cmd>\``. An invalid declaration MUST render no command line and MUST
+NOT fail the render. The rendered brief MUST NOT contain a literal `{config.test_command}` placeholder.
+
+#### Scenario: root and subrepo commands
+
+- GIVEN `[project]` declares `test_command = "./tests/validate.sh"`, `subrepos = ["web"]` and `[project.test_commands] "web" = "npm test"`
+- WHEN the brief renderer renders the manifest
+- THEN the output MUST contain `- Full validation: \`./tests/validate.sh\`` and `- Tests (web): \`npm test\``
+
+#### Scenario: invalid declaration
+
+- GIVEN `[project.test_commands]` declares a key that is not in `[project].subrepos`
+- WHEN the brief renderer renders the manifest
+- THEN the `## Useful Commands` heading MUST still be emitted
+- AND no test command line MUST be rendered
+
+### Requirement: Default template pre-enables no recipe
+
+The `ai-specs.toml` template (`templates/ai-specs.toml.tmpl`) MUST NOT enable any recipe by
+default. The core bundled skills reach a fresh project on `ai-specs sync` without one.
+
+#### Scenario: Fresh template has no recipes table
+
+- GIVEN a freshly written `ai-specs.toml` produced from the default template
+- WHEN it is parsed
+- THEN it MUST NOT contain a `[recipes]` table or any `[recipes.<id>]` entry
+
+#### Scenario: Template default does not include project-specific values
+
+- GIVEN the default template is applied with only a placeholder `PROJECT_NAME`
+- WHEN recipe materialization resolves the config
+- THEN the resolved output MUST NOT contain board IDs, vault scopes, tracker URLs,
+  or any other project-specific token beyond `PROJECT_NAME`
+
+### Requirement: Tracker section follows the bound provider
+
+The brief renderer MUST choose the tracker section by the bound recipe's `provider` (an unset
+provider means `trello`). `trello` renders `## Trello Tracking` with the board when `board_id` is
+set. `linear` renders `## Linear Tracking` with the team key when `team_key` is set. `jinna`
+renders no tracking section. A section for a provider other than the bound one MUST NOT appear.
+Traces S2: "Linear integrado como provider de `tracker-flow`."
+
+#### Scenario: Linear team key renders the Linear section
+- GIVEN `bindings.tracker` is `tracker-flow`
+- AND the resolved config has `recipes.tracker-flow.provider = "linear"` and `recipes.tracker-flow.team_key = "ROB"`
+- WHEN the brief renderer renders the manifest
+- THEN the output MUST contain ``## Linear Tracking`` with ``- **Team**: `ROB` ``
+- AND the output MUST NOT contain `## Trello Tracking`
+
+#### Scenario: Jinna renders no tracking section
+- GIVEN `bindings.tracker` is `tracker-flow` and its provider is `jinna`
+- WHEN the brief renderer renders the manifest
+- THEN neither `## Trello Tracking` nor `## Linear Tracking` MUST appear
+
+Pinned: `TestSectionTrelloRendersTheBoundTrackerProvider` (`internal/sync/agentsrender_test.go`).
+
+### Requirement: Typed [brief] key contract
+The system SHALL define the manifest `[brief]` table as a closed contract of typed keys:
+`intro` (string), `purpose` (string), `render` (boolean), the list sections `runtime_flow`,
+`context_sources`, `conflict_policy`, `workflow_rules` and `useful_commands`, a
+`<section>_mode` key for each of those five list sections, and `mcp_descriptions` (table).
+The manifest MUST NOT support custom brief sections.
+
+#### Scenario: Every contract key is accepted silently
+- **GIVEN** a `[brief]` that uses only contract keys with their declared types
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** the brief step MUST print no `[brief]` key warning
+
+#### Scenario: The contract sections match the recipe-contributable sections
+- **GIVEN** the `[brief]` contract
+- **WHEN** its list and table sections are listed in order
+- **THEN** they MUST be `runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions`
+
+### Requirement: Unknown [brief] keys warn instead of being ignored in silence
+The system SHALL report every `[brief]` key outside the contract, and every list or table
+section declared with the wrong type, as one warning per key in document order. The warning
+MUST name the key and the valid keys or sections. The renderer MUST still ignore such keys and
+the warning MUST NOT change the exit code. A non-boolean `render` and an invalid `_mode` value
+keep their existing diagnostics and MUST NOT be repeated.
+
+#### Scenario: Unknown scalar key
+- **GIVEN** `[brief]` contains `language = "es"`
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** stderr MUST contain `  ! <manifest>: [brief].language: unknown key (ignored); valid keys: intro, purpose, render, runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions, <section>_mode`
+- **AND** the sync step MUST exit 0
+
+#### Scenario: Would-be custom section
+- **GIVEN** `[brief]` contains `workflow_rule = ["typo"]` or a `[brief.glossary]` sub-table
+- **WHEN** a user runs `ai-specs sync`
+- **THEN** stderr MUST contain `[brief].<key>: custom brief sections are not supported (ignored); valid sections: runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions`
+- **AND** `AGENTS.md` MUST render the contract sections and omit the ignored key's lines
+
+#### Scenario: Mode for an unknown section
+- **GIVEN** `[brief]` contains `glossary_mode = "append"`
+- **WHEN** the brief keys are validated
+- **THEN** the diagnostic MUST be `[brief].glossary_mode: unknown key (ignored); valid keys: …`
+
+#### Scenario: Section declared with the wrong type
+- **GIVEN** `[brief]` contains `runtime_flow = "one line"`
+- **WHEN** the brief keys are validated
+- **THEN** the diagnostic MUST be `[brief].runtime_flow must be a list; got str (ignored)`
+- **AND** `mcp_descriptions = ["x"]` MUST yield `[brief].mcp_descriptions must be a table; got list (ignored)`
+- **AND** `intro = ["a"]` MUST yield `[brief].intro must be a string; got list`

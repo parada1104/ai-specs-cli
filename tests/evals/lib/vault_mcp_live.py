@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CLI = REPO_ROOT / "bin" / "ai-specs"
+
+
+def _cli() -> Path:
+    from tests.evals.lib.harness import _cli as harness_cli
+
+    return harness_cli()
 
 # Runtime → ai-specs.toml [agents].enabled entry that owns that harness MCP file.
 RUNTIME_TO_AGENT = {
@@ -101,8 +106,17 @@ def _path_aliases(project_root: Path) -> list[str]:
     return sorted(aliases)
 
 
-def _approve_claude_project_mcp(project_root: Path, server_id: str = "vault-canonical") -> None:
-    """Stamp workspace trust so local/project MCP can connect headless."""
+def _approve_claude_project_mcp(
+    project_root: Path,
+    server_id: str = "vault-canonical",
+    *,
+    home_dir: Path | None = None,
+) -> None:
+    """Stamp workspace trust so local/project MCP can connect headless.
+
+    Only writes ``home_dir / ".claude.json"`` when ``home_dir`` is explicitly
+    provided; never mutates the user's real ``~/.claude.json`` from ``sync_vault_mcp``.
+    """
     local_dir = project_root / ".claude"
     local_dir.mkdir(parents=True, exist_ok=True)
     local_settings = {
@@ -114,7 +128,10 @@ def _approve_claude_project_mcp(project_root: Path, server_id: str = "vault-cano
         encoding="utf-8",
     )
 
-    claude_json = Path.home() / ".claude.json"
+    if home_dir is None:
+        return
+
+    claude_json = home_dir / ".claude.json"
     try:
         data = json.loads(claude_json.read_text(encoding="utf-8")) if claude_json.is_file() else {}
     except json.JSONDecodeError:
@@ -158,7 +175,7 @@ def register_claude_local_mcp(
     The recipe path (pin ``2025.7.1`` + wrapper + ``zod@3``) is covered separately by
     ``smoke_vault_mcp_fs.py``.
     """
-    _approve_claude_project_mcp(project_root, server_id=server_id)
+    _approve_claude_project_mcp(project_root, server_id=server_id, home_dir=Path.home())
     # Remove stale local entry if present (idempotent re-register).
     subprocess.run(
         ["claude", "mcp", "remove", server_id],
@@ -261,6 +278,7 @@ def sync_vault_mcp(project_root: Path, runtime: str) -> Path:
     if not agent:
         raise ValueError(f"no agent mapping for runtime {runtime}")
 
+    from tests.evals.lib.harness import install_root
     from tests.evals.lib.project_fixture import recipe_version, write_manifest
 
     version = recipe_version(REPO_ROOT / "catalog", "vault-canonical-store")
@@ -272,13 +290,13 @@ def sync_vault_mcp(project_root: Path, runtime: str) -> Path:
     )
     env = {
         **os.environ,
-        "AI_SPECS_HOME": str(REPO_ROOT),
+        "AI_SPECS_HOME": str(install_root()),
         "AI_SPECS_VENDOR_FIXTURE_ROOT": str(
             REPO_ROOT / "tests" / "fixtures" / "kepano-obsidian-skills"
         ),
     }
     subprocess.run(
-        [str(CLI), "sync", str(project_root)],
+        [str(_cli()), "sync", str(project_root)],
         check=True,
         text=True,
         env=env,
@@ -289,18 +307,11 @@ def sync_vault_mcp(project_root: Path, runtime: str) -> Path:
     cfg = project_root / rel
     if not cfg.is_file():
         raise FileNotFoundError(f"expected MCP config after sync: {cfg}")
-    wrapper = (
-        project_root
-        / "ai-specs"
-        / "recipes"
-        / "vault-canonical-store"
-        / "bin"
-        / "vault-fs-mcp.sh"
-    )
-    if not wrapper.is_file():
-        raise FileNotFoundError(f"expected wrapper after sync: {wrapper}")
+    cfg_text = cfg.read_text(encoding="utf-8")
+    if "vault-fs" not in cfg_text:
+        raise ValueError(f"expected 'vault-fs' CLI command in MCP config: {cfg}")
     if runtime == "claude":
-        _approve_claude_project_mcp(project_root)
+        _approve_claude_project_mcp(project_root, home_dir=None)
     return cfg
 
 

@@ -56,7 +56,7 @@ Options:
                       is the folder paired by the branch, or the only active one.
   --base <ref>        Ref the branch is diffed against by the objective
                       refutations (R-a, R-b, R-c) of a change. Default: the
-                      project's [recipes.git-pr-flow.config] base_branch, tried
+                      project's [recipes.vcs-flow.config] base_branch, tried
                       as origin/<base>, <base>, then main or master. CI passes
                       the pull request's base sha here.
   --tier <tier>       openspec only (odd mode refuses it: no tier is derived).
@@ -97,6 +97,13 @@ func runGatesDispatch(args []string, stdout, stderr io.Writer) int {
 // runGatesPremerge is the verb's own argument contract (slug, --root, --tier,
 // --stage) and the Python main()'s reporting.
 func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
+	return runGatesPremergeOpts(args, stdout, stderr, gates.PremergeOptions{})
+}
+
+// runGatesPremergeOpts is runGatesPremerge with the in-process options of the
+// guardian. `changes finish` uses it to grade before the archive commit, where no
+// verify receipt can bind HEAD yet; no CLI flag reaches the option.
+func runGatesPremergeOpts(args []string, stdout, stderr io.Writer, opts gates.PremergeOptions) int {
 	slug := ""
 	positional := false
 	override := ""
@@ -257,9 +264,9 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 	case stage == "pre-archive":
 		result = gates.CheckPrearchive(root, change, tier, baseValue)
 	case mode == planbuild.ModeOdd:
-		result = gates.CheckPremergeOdd(root, change, baseValue)
+		result = gates.CheckPremergeOddWith(root, change, baseValue, opts)
 	default:
-		result = gates.CheckPremerge(root, change, tier, baseValue)
+		result = gates.CheckPremergeWith(root, change, tier, baseValue, opts)
 	}
 
 	// The merge checkpoint's posture (T8b.3, carried from T8 L7): R3-R5 advise by
@@ -269,6 +276,9 @@ func runGatesPremerge(args []string, stdout, stderr io.Writer) int {
 	posture := gates.LoadPosture(root)
 	mergeFacts := gates.WriteFactsFor(root, mode, change, "", baseValue)
 	mergeSize := gates.MergeFactsFor(root, mergeFacts)
+	if opts.SkipVerifyReceipt {
+		mergeSize.Verification = nil // R5 grades the same receipt, so the skip covers it too
+	}
 	refutations := mergeFacts.MergeRefutations(mergeSize, posture.Thresholds)
 	var required []string
 	if posture.Requires(gates.CheckpointMerge) {

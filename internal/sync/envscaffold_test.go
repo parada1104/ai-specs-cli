@@ -39,13 +39,12 @@ const (
 
 	// Literal copies of the ENV_VAR_HELP sentences the fixtures reach
 	// (lib/_internal/env_scaffold.py:49-69).
-	envOracleHelpOpenProject = "Optional — `basic` is the provider's effective default when unset; use `bearer` for Bearer tokens"
 	envOracleHelpTrelloToken = "Trello token — generate from https://trello.com/power-ups/admin (Power-Up → API key page → Token)"
 )
 
 // envFixtureRecipe is a presets-bearing catalog recipe: one variable with help
-// text (TRELLO_TOKEN) and one with an ENV_EXAMPLE_DEFAULTS value
-// (OPENPROJECT_AUTH=basic).
+// text (TRELLO_TOKEN) and one plain variable with no help and no default
+// (OPENPROJECT_AUTH).
 const envFixtureRecipe = `[recipe]
 id = "env-fixture"
 name = "Env Fixture"
@@ -149,7 +148,7 @@ func TestEnvScaffoldExampleBytes(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
 	}
 	want := envOracleExampleHeader + "\n" +
-		"OPENPROJECT_AUTH=basic  # required by envpreset (env-fixture) " + envOracleHelpOpenProject + "\n" +
+		"OPENPROJECT_AUTH=  # required by envpreset (env-fixture)\n" +
 		"TRELLO_TOKEN=  # required by envpreset (env-fixture) " + envOracleHelpTrelloToken + "\n"
 	raw, err := os.ReadFile(filepath.Join(root, "ai-specs.env.example"))
 	if err != nil {
@@ -218,7 +217,7 @@ func TestEnvScaffoldExampleBackupOnlyWhenChanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := envOracleExampleHeader + "\n" +
-			"OPENPROJECT_AUTH=basic  # required by envpreset (env-fixture) " + envOracleHelpOpenProject + "\n" +
+			"OPENPROJECT_AUTH=  # required by envpreset (env-fixture)\n" +
 			"TRELLO_TOKEN=  # required by envpreset (env-fixture) " + envOracleHelpTrelloToken + "\n"
 		if string(raw) != want {
 			t.Errorf("example bytes =\n%q\nwant\n%q", string(raw), want)
@@ -229,7 +228,7 @@ func TestEnvScaffoldExampleBackupOnlyWhenChanged(t *testing.T) {
 		root, home := newEnvScaffoldWorkspace(t, "env-fixture", envFixtureRecipe, true)
 		example := filepath.Join(root, "ai-specs.env.example")
 		want := envOracleExampleHeader + "\n" +
-			"OPENPROJECT_AUTH=basic  # required by envpreset (env-fixture) " + envOracleHelpOpenProject + "\n" +
+			"OPENPROJECT_AUTH=  # required by envpreset (env-fixture)\n" +
 			"TRELLO_TOKEN=  # required by envpreset (env-fixture) " + envOracleHelpTrelloToken + "\n"
 		if err := os.WriteFile(example, []byte(want), 0o644); err != nil {
 			t.Fatal(err)
@@ -1129,11 +1128,9 @@ func TestPromptEnvVarsBannerAndPromptKinds(t *testing.T) {
 		"  OPENPROJECT_BASE_URL — required by allowedpreset (allowed-fixture)\n" +
 		"  OPENPROJECT_API_TOKEN — required by allowedpreset (allowed-fixture)\n" +
 		"  OPENPROJECT_AUTH — required by allowedpreset (allowed-fixture)\n" +
-		"    ℹ️  " + envOracleHelpOpenProject + "\n" +
 		"\n" +
 		// the per-prompt help lines, in the SORTED loop that follows
 		"ℹ️  " + envOracleHelpVaultPath + "\n" +
-		"ℹ️  " + envOracleHelpOpenProject + "\n" +
 		"ℹ️  " + envOracleHelpTrelloAPIKey + "\n" +
 		"ℹ️  " + envOracleHelpTrelloToken + "\n"
 	if got := out.String(); got != want {
@@ -2044,7 +2041,7 @@ func TestEnvScaffoldOptionalVariableIsSilent(t *testing.T) {
 		t.Errorf("stderr =\n%q\nwant\n%q", stderr, wantStderr)
 	}
 	want := envOracleExampleHeader + "\n" +
-		"OPENPROJECT_AUTH=basic  # optional for optpreset (opt-fixture) " + envOracleHelpOpenProject + "\n" +
+		"OPENPROJECT_AUTH=  # optional for optpreset (opt-fixture)\n" +
 		"TRELLO_TOKEN=  # required by optpreset (opt-fixture) " + envOracleHelpTrelloToken + "\n"
 	raw, err := os.ReadFile(filepath.Join(root, "ai-specs.env.example"))
 	if err != nil {

@@ -90,6 +90,7 @@ func DeriveIdentity(opts IdentityOptions) Identity {
 	default:
 		switch slugs := ActiveChangeSlugs(planningRoot(opts)); len(slugs) {
 		case 0:
+			ident.Change = OddBranchChange(planningRoot(opts), branch)
 		case 1:
 			ident.Change = slugs[0]
 		default:
@@ -98,6 +99,19 @@ func DeriveIdentity(opts IdentityOptions) Identity {
 	}
 	ident.Key = IdentityKey(common, branch, ident.Change)
 	return ident
+}
+
+// OddBranchChange returns the branch slug only when the matching ODD artifact exists.
+func OddBranchChange(root, branch string) string {
+	slug := branch[strings.LastIndex(branch, "/")+1:]
+	if slug == "" {
+		return ""
+	}
+	task, err := os.Stat(filepath.Join(root, "odd", "tasks", slug+".md"))
+	if (err == nil && task.Mode().IsRegular()) || isDir(filepath.Join(root, "odd", "changes", slug)) {
+		return slug
+	}
+	return ""
 }
 
 // IdentityKey is the store's identity key (A5): the common dir, the branch, and

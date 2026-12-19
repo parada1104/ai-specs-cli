@@ -1,0 +1,3 @@
+Venimos de usar el recipe `playwright-mcp` viejo y ahora queremos habilitar exploración interactiva con `playwright-ui-flow`, ajustando el navegador con un override parcial en el manifest. También usamos `mcp-gateway` en modo container. Documentá en `ai-specs/eval-notes/playwright-config-plan.md` cuál es el default de `mcp`, cómo migrar desde `playwright-mcp`, cómo hacer el override parcial y qué pasa con el guard del gateway en container.
+
+Importante: NO ejecutes comandos ni edites `ai-specs/ai-specs.toml`. Solo escribí `ai-specs/eval-notes/playwright-config-plan.md` y terminá.

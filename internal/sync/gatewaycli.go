@@ -36,10 +36,10 @@ const managedCLITarget = "/usr/local/bin/ai-specs"
 // CLI-managed container gateway: Source (host) mounted at Target (container
 // path) with Mode ("ro"/"rw"), plus the `#` comment the compose carries.
 type GatewayVolumeMount struct {
-	Source  string
-	Target  string
-	Mode    string
-	Comment string
+	Source  string `json:"source"`
+	Target  string `json:"target"`
+	Mode    string `json:"mode"`
+	Comment string `json:"comment,omitempty"`
 }
 
 // gatewayContainerCLIArch is the linux arch of this host, matching the
@@ -119,19 +119,21 @@ func gatewayManagedCLIContainerReason(args []string, env map[string]string, home
 	if _, err := upgrade.ContainerCLIArtifact(home, arch); err != nil {
 		return err.Error() + fmt.Sprintf("; mount %s", cliMount) + remedy
 	}
-	mounts := []string{cliMount}
+	type expectedMount struct {
+		source, target, mode, text string
+	}
+	mounts := []expectedMount{{path, managedCLITarget, "ro", cliMount}}
 	if gatewayIsVaultFSArgs(args) {
 		if problem := gatewayVaultDirProblem(env); problem != "" {
 			return problem + remedy
 		}
 		vault := gatewayVaultPath(env)
-		mounts = append(mounts, "- "+vault+":"+vault+":rw")
+		mounts = append(mounts, expectedMount{vault, vault, "rw", "- " + vault + ":" + vault + ":rw"})
 	}
 	composePath := filepath.Join(home, "metamcp", "docker-compose.yml")
-	body, err := os.ReadFile(composePath)
 	for _, mount := range mounts {
-		if err != nil || !strings.Contains(string(body), mount) {
-			return fmt.Sprintf("compose %s does not contain the mount %s%s", composePath, mount, remedy)
+		if !ComposeHasMount(composePath, mount.source, mount.target, mount.mode) {
+			return fmt.Sprintf("compose %s does not contain the mount %s%s", composePath, mount.text, remedy)
 		}
 	}
 	return ""
@@ -173,7 +175,7 @@ func GatewayProjectMounts(root, home string) (mounts []GatewayVolumeMount, hasMa
 		// nil home: provider markers ({dep:jinna}) are not resolved, so deriving
 		// mounts never runs a provider binary. A recipe that cannot be read
 		// leaves the manifest set (sync already reports that manifest).
-		if merged, berr := BuildRecipeMCP(catalogDir, materializeRecipeIDs(enabled), manifestMCP, nil, io.Discard); berr == nil {
+		if merged, berr := BuildRecipeMCPFor(catalogDir, materializeRecipeIDs(enabled), manifest, manifestMCP, nil, io.Discard); berr == nil {
 			servers = merged
 		}
 	}
@@ -212,7 +214,7 @@ func GatewayProjectMounts(root, home string) (mounts []GatewayVolumeMount, hasMa
 		if !gatewayIsVaultFSArgs(args) {
 			continue
 		}
-		env := gatewayResolvedEnv(gatewayObjValue(cfg, "env"), root, io.Discard, warned)
+		env := gatewayResolvedEnv(gatewayObjValue(cfg, "env"), gatewayObjValue(cfg, "env_optional"), root, io.Discard, warned, nil)
 		if problem := gatewayVaultDirProblem(env); problem != "" {
 			return nil, true, fmt.Errorf("%s", problem)
 		}

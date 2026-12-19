@@ -189,9 +189,9 @@ func hooksRunnerCatalog(t *testing.T) string {
 	catalog := t.TempDir()
 	header := syncRecipeHeader
 	writeSyncCatalogRecipe(t, catalog, "hookorder", header("hookorder", "hookorder")+
-		"[[hooks]]\nevent = \"sync\"\naction = \"link-trello-card\"\n"+
+		"[[hooks]]\nevent = \"sync\"\naction = \"link-tracker-item\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"bootstrap-board\"\n"+
-		"[[hooks]]\nevent = \"sync\"\naction = \"sync-card-state\"\n"+
+		"[[hooks]]\nevent = \"sync\"\naction = \"sync-item-state\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"comment-verification\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"not-a-real-action\"\n"+
 		"[[hooks]]\nevent = \"sync\"\naction = \"validate-config\"\n")
@@ -274,10 +274,26 @@ func readHooksMarker(t *testing.T, root, cliHome, recipeID string) ([]byte, bool
 	return data, true
 }
 
+// hooksRunnerRenamedActions is the parity deviation N25 (ROB-14 T1a): the frozen
+// Python records name the tracker hook actions link-trello-card and
+// sync-card-state; the tracker-flow recipe renames them to link-tracker-item and
+// sync-item-state (provider-neutral). Only those two names are mapped; the rest of
+// each frozen line is compared as recorded.
+var hooksRunnerRenamedActions = strings.NewReplacer(
+	"'link-trello-card'", "'link-tracker-item'",
+	"'sync-card-state'", "'sync-item-state'",
+)
+
 // TestRecipeHooksDifferentialFrozen pins RunRecipeHooks against the frozen
 // records captured once from the real Python execute_hooks (PR2-B S9): the
 // marker bytes, the raised error string and the printed info/warning lines must
 // agree scenario by scenario.
+//
+// Intentional deviations:
+//   - N25 (ROB-14 T1a): link-trello-card/sync-card-state renamed to link-tracker-item/sync-item-state.
+//   - item:406 (Atlassian official Trello MCP): bare legacy 24-hex objectId is now rejected
+//     with a migration error, and 8-char shortLinks are accepted by the board_id guard (so
+//     hookboard's regex rejects AbCd1234 with the regex mismatch message instead of shortLink).
 func TestRecipeHooksDifferentialFrozen(t *testing.T) {
 	golden := loadHooksRunnerGolden(t)
 	catalog := hooksRunnerCatalog(t)
@@ -286,6 +302,14 @@ func TestRecipeHooksDifferentialFrozen(t *testing.T) {
 	for _, tc := range hooksRunnerScenarios() {
 		t.Run(tc.name, func(t *testing.T) {
 			ref := frozenHooksRunnerRecord(t, golden, tc.name)
+			ref.Stdout = hooksRunnerRenamedActions.Replace(ref.Stdout)
+			ref.Stderr = hooksRunnerRenamedActions.Replace(ref.Stderr)
+			switch tc.name {
+			case "board_id shortLink rejected":
+				ref.Error = "recipe 'hookboard': hook 'validate-config' failed: field 'board_id' value 'AbCd1234' does not match required pattern '[0-9a-f]{24}'"
+			case "board_id 24-hex regex matches":
+				ref.Error = "recipe 'hookboard': hook 'validate-config' failed: field 'board_id' value '69ec0a2099ea20956e371d62' is a bare legacy 24-hex objectId; Atlassian's official Trello MCP (https://mcp.trello.com/v1) requires an 8-char shortLink (e.g., '7WKHD7dO'), a board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>)"
+			}
 			goRoot := t.TempDir()
 
 			goOut, goErr, goMessage := runNativeRecipeHooks(t, catalog, tc.recipe, tc.merged, goRoot, cliHome)
@@ -318,8 +342,8 @@ func TestRecipeHooksDeferredAndUnknownLines(t *testing.T) {
 	cliHome := t.TempDir()
 	goOut, goErr, goMessage := runNativeRecipeHooks(t, catalog, "hookorder", map[string]any{}, t.TempDir(), cliHome)
 
-	wantOut := "  \u2139 recipe 'hookorder': hook 'link-trello-card' deferred to agent runtime\n" +
-		"  \u2139 recipe 'hookorder': hook 'sync-card-state' deferred to agent runtime\n" +
+	wantOut := "  \u2139 recipe 'hookorder': hook 'link-tracker-item' deferred to agent runtime\n" +
+		"  \u2139 recipe 'hookorder': hook 'sync-item-state' deferred to agent runtime\n" +
 		"  \u2139 recipe 'hookorder': hook 'comment-verification' deferred to agent runtime\n"
 	wantErr := "  ! recipe 'hookorder': unknown hook action 'not-a-real-action' (skipped)\n"
 	if goOut != wantOut {
@@ -374,8 +398,8 @@ func TestRecipeHooksErrorStrings(t *testing.T) {
 	}{
 		{"required missing", "hookrequired", map[string]any{},
 			"recipe 'hookrequired': hook 'validate-config' failed: missing required config field 'board_id'"},
-		{"shortLink rejected", "hookboard", map[string]any{"board_id": "AbCd1234"},
-			"recipe 'hookboard': hook 'validate-config' failed: field 'board_id' value 'AbCd1234' looks like a Trello shortLink; the real board ID is 24 hex characters (e.g., '69ec0a2099ea20956e371d62')"},
+		{"legacy 24-hex rejected", "hookboard", map[string]any{"board_id": "69ec0a2099ea20956e371d62"},
+			"recipe 'hookboard': hook 'validate-config' failed: field 'board_id' value '69ec0a2099ea20956e371d62' is a bare legacy 24-hex objectId; Atlassian's official Trello MCP (https://mcp.trello.com/v1) requires an 8-char shortLink (e.g., '7WKHD7dO'), a board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>)"},
 		{"regex mismatch", "hookslug", map[string]any{"slug": "Bad Slug"},
 			"recipe 'hookslug': hook 'validate-config' failed: field 'slug' value 'Bad Slug' does not match required pattern '[a-z]+'"},
 		{"declaration order", "hookfields", map[string]any{},
@@ -712,6 +736,73 @@ func TestRecipeHooksNestedValueReprDivergence(t *testing.T) {
 			}
 			if goMessage == ref.Error {
 				t.Fatalf("native and frozen now agree (%q); the recorded repr divergence changed", goMessage)
+			}
+		})
+	}
+}
+
+// TestRecipeHooksBootstrapBoardProviderRule pins the provider guard of the
+// bootstrap-board hook: the board marker is written when provider is trello or
+// unset (trello is the recipe default), and never for linear or jinna.
+func TestRecipeHooksBootstrapBoardProviderRule(t *testing.T) {
+	catalog := hooksRunnerCatalog(t)
+	cases := []struct {
+		name   string
+		merged map[string]any
+		marker bool
+	}{
+		{"provider unset means trello", map[string]any{}, true},
+		{"provider trello", map[string]any{"provider": "trello"}, true},
+		{"provider linear writes no board marker", map[string]any{"provider": "linear"}, false},
+		{"provider jinna writes no board marker", map[string]any{"provider": "jinna"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			cliHome := t.TempDir()
+			if _, _, message := runNativeRecipeHooks(t, catalog, "hookbootstrap", tc.merged, root, cliHome); message != "" {
+				t.Fatalf("unexpected error: %s", message)
+			}
+			_, ok := readHooksMarker(t, root, cliHome, "hookbootstrap")
+			if ok != tc.marker {
+				t.Fatalf("marker exists = %v, want %v", ok, tc.marker)
+			}
+		})
+	}
+}
+
+// TestRecipeHooksTrelloBoardIDFormats validates the shipped tracker-flow board_id
+// rule against the formats accepted and rejected by https://mcp.trello.com/v1.
+func TestRecipeHooksTrelloBoardIDFormats(t *testing.T) {
+	recipePath := filepath.Join("..", "..", "catalog", "recipes", "tracker-flow", "recipe.toml")
+	cases := []struct {
+		name    string
+		merged  map[string]any
+		wantErr string
+	}{
+		{"8-char shortLink", map[string]any{"provider": "trello", "board_id": "7WKHD7dO"}, ""},
+		{"default provider shortLink", map[string]any{"board_id": "7WKHD7dO"}, ""},
+		{"board URL bare", map[string]any{"provider": "trello", "board_id": "https://trello.com/b/7WKHD7dO"}, ""},
+		{"board URL with slug", map[string]any{"provider": "trello", "board_id": "https://trello.com/b/7WKHD7dO/ai-specs-cli"}, ""},
+		{"board ARI", map[string]any{"provider": "trello", "board_id": "ari:cloud:trello::board/workspace/69ec097f13e2d38ecd89a556/69ec097f13e2d38ecd89a557"}, ""},
+		{"bare legacy 24-hex rejected", map[string]any{"provider": "trello", "board_id": "69ec097f13e2d38ecd89a557"}, "bare legacy 24-hex objectId"},
+		{"invalid string rejected", map[string]any{"provider": "trello", "board_id": "not-a-board"}, "does not match required pattern"},
+		{"linear ignores legacy trello board_id", map[string]any{"provider": "linear", "team_key": "ROB", "board_id": "69ec097f13e2d38ecd89a557"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errW bytes.Buffer
+			err := RunRecipeHooks(HooksRequest{
+				RecipePath:   recipePath,
+				MergedConfig: tc.merged,
+				ProjectRoot:  t.TempDir(),
+				CLIHome:      t.TempDir(),
+			}, &out, &errW)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("error = %v, want substring %q", err, tc.wantErr)
 			}
 		})
 	}

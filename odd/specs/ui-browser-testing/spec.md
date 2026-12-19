@@ -7,16 +7,14 @@ Playwright-backed UI test and smoke workflows that agents can follow. Packaging
 (recipe count / ids) is decided in design; requirements here are binding for
 whatever topology design locks.
 
-Implemented in the catalog by `catalog/recipes/playwright-ui-flow` and
-`catalog/recipes/playwright-mcp`, which share a single canonical discipline
-skill.
+Implemented in the catalog by `catalog/recipes/playwright-ui-flow`; its
+Playwright MCP surface is enabled with `[recipes.playwright-ui-flow.config].mcp
+= true` (ROB-8 merged the former `playwright-mcp` recipe into it).
 
 ## Non-Goals
 
 - Replacing the `test-runner` capability (`tdd-flow`) for non-UI tests.
 - Forking or reimplementing `@playwright/mcp` / `@playwright/cli`.
-- Config-conditional MCP materialization in the sync harness (unless design
-  escalates a blocking gap).
 - Non-Playwright UI runners in v1.
 
 ---
@@ -117,27 +115,27 @@ skills) and improves on it by forbidding copy-pasted discipline bodies.
 
 ### Requirement: Recipe packaging completeness
 
-Whatever topology design locks (1 configurable recipe, 2 siblings, or 3), each shipped recipe MUST include:
+The shipped topology is one configurable recipe, `playwright-ui-flow`, which carries the MCP surface behind its `mcp` flag. Each shipped recipe MUST include:
 
 - Valid `recipe.toml` (schema-valid, with capability declaration as required)
 - README declared via `[[provides.docs]]` (target `ai-specs/recipes/{id}/README.md`); the CLI serves it from the catalog and sync does not write it into the project
 - Init contract when project-specific values are required (`init.md` + `[init]`)
-- Declared CLI deps and/or MCP presets appropriate to the surfaces it enables
+- Declared CLI deps and/or MCP presets appropriate to the surfaces it enables; the MCP preset is declared only for the `mcp = true` surface
 - Brief fragments that state the hybrid precedence (or the single-surface subset)
 
 #### Scenario: Schema validation passes
 
-- GIVEN each new Playwright-family recipe in the catalog
+- GIVEN each Playwright-family recipe in the catalog
 - WHEN recipe schema validation runs
 - THEN validation MUST succeed
 
 #### Scenario: Sync materializes assets
 
-- GIVEN a temp project enables a Playwright-family recipe with required config
+- GIVEN a temp project enables `playwright-ui-flow` with required config
 - WHEN `ai-specs sync` runs
 - THEN declared skills MUST be staged in the cache under `{cache}/.recipe/{id}/skills/{skill}/`
 - AND declared commands (if any) MUST land in the cache commands dir, `{cache}/commands/{command}.md`
-- AND MCP presets (if any) MUST render into the agent MCP config
+- AND the MCP preset MUST render into the agent MCP config only when the recipe's `mcp` flag is `true`
 - AND the recipe README MUST NOT be written to `ai-specs/recipes/{id}/README.md`
 
 ### Requirement: Configurability for project commands
@@ -207,3 +205,137 @@ conventions. Brief/MCP descriptions MUST NOT paste raw credentials.
 - GIVEN a Playwright MCP `[[provides.mcp]]` block exists
 - WHEN catalog and generated docs are inspected
 - THEN they MUST NOT contain API keys, tokens, or password literals
+
+### Requirement: Playwright MCP is an opt-in flag on the recipe
+
+`playwright-ui-flow` MUST declare the config key `mcp` as a bool with default `false`. The `playwright` MCP preset (`npx -y @playwright/mcp@latest --headless`) MUST render only when `[recipes.playwright-ui-flow.config].mcp` is `true`. A `[mcp.playwright]` manifest table MUST override the preset per key: keys it sets win, and keys it omits keep the preset value.
+
+#### Scenario: MCP flag defaults off
+
+- GIVEN a manifest enabling `playwright-ui-flow` with no `mcp` key
+- WHEN `ai-specs sync` runs
+- THEN exit 0 and the rendered agent MCP config has no `playwright` server
+
+#### Scenario: MCP flag renders the preset
+
+- GIVEN `mcp = true` in `[recipes.playwright-ui-flow.config]`
+- WHEN `ai-specs sync` runs
+- THEN the rendered agent MCP config has server `playwright` with command `npx` and args containing `@playwright/mcp@latest`
+
+#### Scenario: Partial override keeps the preset command
+
+- GIVEN `mcp = true` and `[mcp.playwright]` with only `args = ["-y", "@playwright/mcp@latest", "--browser", "chromium"]`
+- WHEN `ai-specs sync` runs
+- THEN the `playwright` server has command `npx` and the args from the override
+
+### Requirement: Container gateway guard for the Playwright MCP
+
+When `mcp = true` and the managed `mcp-gateway` runs with `[recipes.mcp-gateway.config].runtime = "container"`, sync MUST NOT render the `playwright` preset, MUST print one warning on stderr that names `playwright-ui-flow` and the container, and MUST exit 0. Setting `runtime = "local"` restores the preset. Whenever the preset is not rendered, a `[mcp.playwright]` manifest entry that sets neither `command` nor `url` MUST be left out of the effective MCP set passed to the recipe-MCP build, with one warning on stderr naming `[mcp.playwright] ignored`, so no server without `command` or `url` reaches the gateway; `ai-specs.toml` MUST NOT be changed. An entry that sets `command` or `url` MUST be kept.
+
+#### Scenario: Container gateway drops the preset with a warning
+
+- GIVEN `mcp = true` and `runtime = "container"` for `mcp-gateway`
+- WHEN `ai-specs sync` runs
+- THEN exit 0, stderr contains `mcp = true ignored` and `mcp-gateway runs in a container`
+- AND the rendered agent MCP config has no `playwright` server
+
+#### Scenario: Local gateway keeps the preset
+
+- GIVEN `mcp = true` and `runtime = "local"` for `mcp-gateway`
+- WHEN `ai-specs sync` runs
+- THEN the rendered agent MCP config has server `playwright`
+- AND stderr does not contain `mcp = true ignored`
+
+#### Scenario: Container gateway drops a partial override
+
+- GIVEN `mcp = true`, `runtime = "container"` for `mcp-gateway` and `[mcp.playwright]` with only `args`
+- WHEN `ai-specs sync` runs
+- THEN exit 0, stderr contains `[mcp.playwright] ignored`
+- AND no `playwright` server is built and `ai-specs.toml` is byte-identical
+
+#### Scenario: Local gateway merges a partial override
+
+- GIVEN `mcp = true`, `runtime = "local"` for `mcp-gateway` and `[mcp.playwright]` with only `args`
+- WHEN `ai-specs sync` runs
+- THEN the `playwright` server has command `npx` and the args from the override
+
+### Requirement: AGENTS.md renders the effective UI commands
+
+The AGENTS.md brief MUST render `ui_test_command` and `ui_smoke_command` as their effective command in backticks. When a command is unset or empty, the brief MUST show the word `unset` instead. When `playwright_config` is non-empty and the command has no `--config`, the effective command MUST end with `--config <path>`. When the command starts with `npm run ` or `npm run-script ` and contains no ` -- `, the effective command MUST insert ` -- ` before `--config`. A `<path>` that contains anything other than letters, digits and `_./:=@%+,-` MUST be rendered as one POSIX single-quoted shell argument.
+
+#### Scenario: Configured config path is appended
+
+- GIVEN `ui_smoke_command = "npx playwright test --grep @smoke"` and `playwright_config = "e2e/pw.config.ts"`
+- WHEN `ai-specs sync` runs
+- THEN AGENTS.md contains `` `npx playwright test --grep @smoke --config e2e/pw.config.ts` ``
+
+#### Scenario: npm run gets the separator
+
+- GIVEN `ui_test_command = "npm run test:e2e"` and `playwright_config = "e2e/pw.config.ts"`
+- WHEN `ai-specs sync` runs
+- THEN AGENTS.md contains `` `npm run test:e2e -- --config e2e/pw.config.ts` ``
+
+#### Scenario: Unset command renders unset
+
+- GIVEN `ui_test_command` is unset
+- WHEN `ai-specs sync` runs
+- THEN AGENTS.md shows the word `unset` for the full UI suite command
+
+#### Scenario: A config path with spaces stays one argument
+
+- GIVEN `playwright_config = "UI tests/pw.ts"`, `ui_smoke_command = "npm run e2e"` and `ui_test_command = "npx playwright test"`
+- WHEN `ai-specs sync` runs
+- THEN AGENTS.md contains `` `npm run e2e -- --config 'UI tests/pw.ts'` `` and `` `npx playwright test --config 'UI tests/pw.ts'` ``
+
+### Requirement: Environment checks warn on sync
+
+On every `ai-specs sync` the `playwright-ui-flow` on-sync hook `check-playwright-env` MUST print a warning on stderr, and MUST NOT fail the sync, when `node` is not on `PATH`, when no Playwright browsers exist in the browser cache, or when `playwright_config` is set but is not an existing file relative to the project root. The browser cache is `PLAYWRIGHT_BROWSERS_PATH` when set (the check is skipped when it is `0`), otherwise the platform default. The browser warning MUST name `npx playwright install`.
+
+#### Scenario: Missing browsers warn without failing
+
+- GIVEN the browser cache directory is missing or empty
+- WHEN `ai-specs sync` runs
+- THEN exit 0 and stderr contains `npx playwright install`
+
+#### Scenario: Missing playwright_config warns without failing
+
+- GIVEN `playwright_config = "e2e/missing.config.ts"` and that file does not exist
+- WHEN `ai-specs sync` runs
+- THEN exit 0 and stderr names `e2e/missing.config.ts`
+
+#### Scenario: Missing node warns without failing
+
+- GIVEN `node` is not on `PATH`
+- WHEN `ai-specs sync` runs
+- THEN exit 0 and stderr names `node`
+
+### Requirement: Retired playwright-mcp recipe migrates on sync
+
+`sync` MUST rewrite a `[recipes.playwright-mcp]` section, and its subtables, to `[recipes.playwright-ui-flow]` with `mcp = true` and print one notice. When `[recipes.playwright-ui-flow]` already exists, the retired section MUST be removed, and `mcp = true` MUST be set only when the retired section was enabled. A manifest whose `[recipes.playwright-ui-flow.config]` already sets `mcp`, whose enabled `[recipes.playwright-mcp]` sits next to a `[recipes.playwright-ui-flow]` that sets `enabled = false`, or whose `[recipes.playwright-mcp]` is not a table, MUST fail closed and leave `ai-specs.toml` byte-identical. `[mcp.playwright]` MUST NOT be changed by the migration.
+
+#### Scenario: Retired section migrates
+
+- GIVEN `[recipes.playwright-mcp]` with `enabled = true` and no `playwright-ui-flow` section
+- WHEN `ai-specs sync` runs
+- THEN the manifest has `[recipes.playwright-ui-flow]` with `enabled = true`
+- AND the manifest has `mcp = true` under `[recipes.playwright-ui-flow.config]`
+- AND no `playwright-mcp` section remains
+
+#### Scenario: Both sections present merge into the base recipe
+
+- GIVEN `[recipes.playwright-ui-flow]` and an enabled `[recipes.playwright-mcp]`
+- WHEN `ai-specs sync` runs
+- THEN the `playwright-mcp` section is removed and `mcp = true` is set on `playwright-ui-flow`
+
+#### Scenario: Conflicting mcp value is refused
+
+- GIVEN `[recipes.playwright-mcp]` and `[recipes.playwright-ui-flow.config]` that already sets `mcp = false`
+- WHEN `ai-specs sync` runs
+- THEN it exits non-zero and `ai-specs.toml` is byte-identical
+
+#### Scenario: Enabled retired section next to a disabled base recipe is refused
+
+- GIVEN `[recipes.playwright-mcp]` with `enabled = true` and `[recipes.playwright-ui-flow]` with `enabled = false`
+- WHEN `ai-specs sync` runs
+- THEN it exits non-zero with an error naming both sections and `ai-specs.toml was not modified`
+- AND `ai-specs.toml` is byte-identical

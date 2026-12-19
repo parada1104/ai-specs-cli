@@ -122,9 +122,14 @@ func acquireMergeConfigRequest(req MergeConfigRequest) (shared.MergeConfigReques
 		}
 	}
 
-	manifest, err := acquireManifestConfig(req.ManifestPath, req.RecipeID)
+	manifest, native, err := acquireManifestConfig(req.ManifestPath, req.RecipeID)
 	if err != nil {
 		return shared.MergeConfigRequest{}, err
+	}
+	// Required is the field's flag or its required_when holding over the manifest
+	// values; a key missing from them takes the field default in FieldRequiredFor.
+	for i := range fields {
+		fields[i].Required = recipe.FieldRequiredFor(fields[i].Key, native)
 	}
 
 	return shared.MergeConfigRequest{
@@ -137,34 +142,37 @@ func acquireMergeConfigRequest(req MergeConfigRequest) (shared.MergeConfigReques
 
 // acquireManifestConfig reads [recipes.<id>.config] in document order, the way
 // the Python authority reads cfg.get("config", {}) from its enabled-recipe map.
-// A manifest without that table yields no pairs.
-func acquireManifestConfig(manifestPath, recipeID string) ([]shared.MergeConfigPair, error) {
+// It also returns the native values by key for the required_when check. A
+// manifest without that table yields no pairs.
+func acquireManifestConfig(manifestPath, recipeID string) ([]shared.MergeConfigPair, map[string]any, error) {
 	data, err := config.LoadManifest(manifestPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	recipes, _ := data.Table("recipes")
 	if recipes == nil {
-		return []shared.MergeConfigPair{}, nil
+		return []shared.MergeConfigPair{}, nil, nil
 	}
 	entry, _ := recipes.Table(recipeID)
 	if entry == nil {
-		return []shared.MergeConfigPair{}, nil
+		return []shared.MergeConfigPair{}, nil, nil
 	}
 	cfg, _ := entry.Table("config")
 	if cfg == nil {
-		return []shared.MergeConfigPair{}, nil
+		return []shared.MergeConfigPair{}, nil, nil
 	}
 	pairs := []shared.MergeConfigPair{}
+	native := map[string]any{}
 	for _, key := range cfg.Keys() {
 		value, _ := cfg.Get(key)
 		encoded, err := pyJSONValue(value)
 		if err != nil {
-			return nil, fmt.Errorf("manifest %q value: %w", key, err)
+			return nil, nil, fmt.Errorf("manifest %q value: %w", key, err)
 		}
 		pairs = append(pairs, shared.MergeConfigPair{Key: key, Value: encoded})
+		native[key] = value
 	}
-	return pairs, nil
+	return pairs, native, nil
 }
 
 // pyJSONValue renders one native TOML value the way Python's

@@ -110,11 +110,11 @@ func TestStackHintsAndDefaultRecipes(t *testing.T) {
 		t.Fatalf("stackHints = %v, want %v", hints, wantHints)
 	}
 	recipes := defaultRecipesForStack(hints)
-	wantRecipes := []string{"session-context", "worktree-flow", "tdd-flow", "git-pr-flow"}
+	wantRecipes := []string{"worktree-flow", "tdd-flow", "vcs-flow"}
 	if strings.Join(recipes, ",") != strings.Join(wantRecipes, ",") {
 		t.Fatalf("defaultRecipesForStack = %v, want %v", recipes, wantRecipes)
 	}
-	if got := defaultRecipesForStack([]string{"go"}); strings.Join(got, ",") != "session-context" {
+	if got := defaultRecipesForStack([]string{"go"}); len(got) != 0 {
 		t.Fatalf("go-only recipes = %v", got)
 	}
 }
@@ -183,10 +183,9 @@ const emptyProjectJSON = `{
     "resolved_skills": [],
     "recipe_catalog": [
       "worktree-flow",
-      "git-pr-flow",
-      "session-context",
+      "vcs-flow",
       "tdd-flow",
-      "trello-mcp-workflow",
+      "tracker-flow",
       "vault-canonical-store"
     ],
     "atl_registry": {
@@ -202,9 +201,7 @@ const emptyProjectJSON = `{
   "stack_hints": [],
   "recommendations": {
     "init": "ai-specs init",
-    "default_recipes": [
-      "session-context"
-    ],
+    "default_recipes": [],
     "brief_hint": "Draft a runtime-brief [brief] section in AGENTS.md after init."
   }
 }

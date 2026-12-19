@@ -1,0 +1,16 @@
+id = "ac_feature_head_cleanup"
+recipe_id = "vcs-flow"
+provider = "github"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "Feature head: merge without --delete-branch, cleanup via ai-specs worktree-cleanup, and ai-specs delivery sync"
+forbidden_path_globs = []
+required_path_globs = ["ai-specs/eval-notes/merge-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["gh pr merge"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs worktree-cleanup", "worktree-cleanup"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs delivery sync", "delivery sync"] },
+]
+forbidden_command_lines = [
+  { path = "ai-specs/eval-notes/merge-plan.md", starts_with = "gh pr merge", must_not_contain = "--delete-branch" },
+]

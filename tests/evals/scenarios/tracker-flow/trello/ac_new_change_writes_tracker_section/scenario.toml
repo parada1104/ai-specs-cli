@@ -1,0 +1,16 @@
+id = "ac_new_change_writes_tracker_section"
+recipe_id = "tracker-flow"
+provider = "trello"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "New structured change links via official Trello Remote MCP (https://mcp.trello.com/v1) and authoritative ai-specs changes tracker --link"
+required_path_globs = ["ai-specs/eval-notes/tracker-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/tracker-plan.md", contains_any = ["ai-specs changes tracker", "--link"] },
+  { path = "ai-specs/eval-notes/tracker-plan.md", contains_any = ["trelloReadBoard", "trelloReadCard", "trelloWriteCard", "https://mcp.trello.com/v1"] },
+  { path = "ai-specs/eval-notes/tracker-plan.md", contains_any = ["7WKHD7dO", "shortLink", "board_id", "ARI"] },
+]
+forbidden_content = [
+  { path = "ai-specs/eval-notes/tracker-plan.md", contains_any = ["TRELLO_API_KEY", "TRELLO_TOKEN", "trelloReadWorkspace", "trelloReadInbox"] },
+]
+fixture = "empty_active"

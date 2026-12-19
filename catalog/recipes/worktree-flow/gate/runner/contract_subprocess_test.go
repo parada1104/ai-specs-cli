@@ -80,7 +80,7 @@ func TestSubprocessEventContract(t *testing.T) {
 	want := fmt.Sprintf("worktree-gate: refusing to Write 'README.md' on protected branch 'main' in the main worktree (%s). Create a dedicated worktree first (e.g. /worktree-new) and edit there — exploration ends at the first write.\n", root)
 	exactContract(t, code, out, errOut, 2, "", want)
 	code, out, errOut = runContract(t, root, "", "--bad-gate-flag")
-	exactContract(t, code, out, errOut, 0, "", "flag provided but not defined: -bad-gate-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root]\nworktree-gate: warning: flag provided but not defined: -bad-gate-flag (failing open)\n")
+	exactContract(t, code, out, errOut, 0, "", "flag provided but not defined: -bad-gate-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n       worktree-gate --ledger [--checkpoint C] [--ledger-mode M] [--ledger-gate-mode H] [--project-root P] [--witness W] [--store S] [--evidence E] [--decide JSON] [--write JSON] [--reconcile F] [--reconcile-event EV]\nworktree-gate: warning: flag provided but not defined: -bad-gate-flag (failing open)\n")
 }
 
 func TestSubprocessCleanupContract(t *testing.T) {
@@ -95,7 +95,7 @@ func TestSubprocessCleanupContract(t *testing.T) {
 	code, out, errOut := runContract(t, root, "", args...)
 	exactContract(t, code, out, errOut, 0, "skipped feat-unmerged (unmerged)\n", "")
 	code, out, errOut = runContract(t, root, "", "--cleanup", "--dir", ".worktrees", "--base", "main", "--topology", "standalone", "--dry-run", "--bad-cleanup-flag")
-	exactContract(t, code, out, errOut, 2, "", "flag provided but not defined: -bad-cleanup-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root]\nworktree-cleanup: flag provided but not defined: -bad-cleanup-flag (refusing destructive run)\n")
+	exactContract(t, code, out, errOut, 2, "", "flag provided but not defined: -bad-cleanup-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n       worktree-gate --ledger [--checkpoint C] [--ledger-mode M] [--ledger-gate-mode H] [--project-root P] [--witness W] [--store S] [--evidence E] [--decide JSON] [--write JSON] [--reconcile F] [--reconcile-event EV]\nworktree-cleanup: flag provided but not defined: -bad-cleanup-flag (refusing destructive run)\n")
 	code, out, errOut = runContract(t, root, "", "--cleanup", "--dir", ".worktrees", "--base", "main", "--topology", "not-a-topology", "--dry-run")
 	exactContract(t, code, out, errOut, 0, "skipped feat-unmerged (unmerged)\n", "")
 

@@ -26,10 +26,16 @@ func statusSiblings(root, change string) []statusSibling {
 		return nil
 	}
 	scope := planbuild.ResolveScope(root)
+	// A linked worktree of a subrepo shares that subrepo's Git common dir, so the
+	// declared checkout of the session's own repository is never a sibling.
+	sessionCommon := planbuild.CommonDir(scope.RepoRoot)
 	var siblings []statusSibling
 	for _, rel := range planbuild.DeclaredSubrepos(scope.ManifestRoot) {
 		dir := filepath.Join(scope.ManifestRoot, filepath.FromSlash(rel))
 		if statusSamePath(dir, scope.RepoRoot) {
+			continue
+		}
+		if common := planbuild.CommonDir(dir); sessionCommon != "" && common != "" && statusSamePath(common, sessionCommon) {
 			continue
 		}
 		var holds []string

@@ -291,8 +291,8 @@ func TestSpAgPortNoTrackerBindingOmitsTrelloSection(t *testing.T) {
 
 const spAgPortSubrepoManifest = "subrepos = ['sub/a']\n\n[agents]\nenabled = ['claude']\n\n[brief]\n" +
 	"intro = \"Resolved-config parity test.\"\n\n" +
-	"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-	"[recipes.trello-mcp-workflow.config]\nboard_id = 'aabbccddeeff001122334455'\n\n" +
+	"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+	"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n\n" +
 	"[recipes.tdd-flow]\nenabled = true\nversion = '1.0.0'\n" +
 	"[recipes.tdd-flow.config]\ntest_command = './tests/validate.sh'\n"
 
@@ -311,7 +311,7 @@ func TestSpAgPortSubrepoSyncAgentForwardsResolvedConfig(t *testing.T) {
 	ws := spAgPortSubrepoSynced(t, "subrepo-structured-fields")
 
 	spAgPortWantContains(t, "sub/a/AGENTS.md", ReadFile(t, filepath.Join(ws, "sub", "a", "AGENTS.md")),
-		"aabbccddeeff001122334455", "./tests/validate.sh")
+		"7WKHD7dO", "./tests/validate.sh")
 }
 
 func TestSpAgPortResolvedConfigOnlyMatchesFullMaterializePath(t *testing.T) {
@@ -319,6 +319,6 @@ func TestSpAgPortResolvedConfigOnlyMatchesFullMaterializePath(t *testing.T) {
 
 	for _, rel := range []string{"AGENTS.md", "sub/a/AGENTS.md"} {
 		spAgPortWantContains(t, rel, ReadFile(t, filepath.Join(ws, filepath.FromSlash(rel))),
-			"aabbccddeeff001122334455", "./tests/validate.sh")
+			"7WKHD7dO", "./tests/validate.sh")
 	}
 }

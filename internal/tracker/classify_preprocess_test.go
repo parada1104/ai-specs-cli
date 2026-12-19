@@ -3,7 +3,7 @@ package tracker
 import "testing"
 
 // Expected values were produced by running _preprocess_command from the python
-// reference in catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh.
+// reference in catalog/recipes/tracker-flow/hooks/tracker-card-gate.sh.
 func TestPyPreprocessCommand(t *testing.T) {
 	tests := []struct {
 		cmd, want string

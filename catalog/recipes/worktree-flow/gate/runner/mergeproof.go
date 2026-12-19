@@ -9,6 +9,8 @@ package runner
 // already owns (resolveBaseCandidatesCleanup + isMergedWithCandidates) instead of a
 // second implementation of it.
 
+import "ai-specs.dev/worktree-gate/ledger"
+
 // MergeProof is one branch tip against one base spelling: the refs the base resolved
 // to, and whether a local proof places the tip's work in one of them. Merged is false
 // whenever nothing could be proven, which is the safe direction for both callers.
@@ -16,8 +18,7 @@ type MergeProof struct {
 	// Candidates are the base spellings that resolved: the base itself, its upstream,
 	// the configured remote's branch, and origin's. Empty means no base resolves here.
 	Candidates []string
-	// Merged reports the local proof (ancestry, per-commit patch equivalence, combined
-	// patch equivalence, combined tree equivalence) holding against one candidate.
+	// Merged reports the merge proof holding against one candidate.
 	Merged bool
 }
 
@@ -29,4 +30,31 @@ func ProveMerged(repoRoot, sha, base string) MergeProof {
 	}
 	candidates := resolveBaseCandidatesCleanup(repoRoot, base)
 	return MergeProof{Candidates: candidates, Merged: isMergedWithCandidates(repoRoot, sha, candidates)}
+}
+
+// ProveBranchMerged evaluates a live branch tip against base using cleanup's full
+// merge-evidence pipeline: local ancestry, patch-id, squash commit, tree equivalence,
+// delivery record, and VCS merge-commit probe.
+func ProveBranchMerged(repoRoot, branch, sha, base string) MergeProof {
+	if repoRoot == "" || branch == "" || sha == "" || base == "" {
+		return MergeProof{}
+	}
+	candidates := resolveBaseCandidatesCleanup(repoRoot, base)
+	obs := mergeEvidenceWorktreeObservation(repoRoot, branch, sha, candidates, ledger.WorktreeObservation{})
+	outcome := ledger.EvaluateWorktree(obs)
+	return MergeProof{Candidates: candidates, Merged: outcome.Merged}
+}
+
+// ProveCommitInBase checks that sha resolves to an existing commit that is an ancestor
+// of at least one resolved base candidate. It performs read-only git checks only.
+func ProveCommitInBase(repoRoot, sha, base string) MergeProof {
+	if repoRoot == "" || sha == "" || base == "" {
+		return MergeProof{}
+	}
+	resolved := gitMemo(repoRoot, "rev-parse", "--verify", "--quiet", sha+"^{commit}")
+	if resolved == "" {
+		return MergeProof{}
+	}
+	candidates := resolveBaseCandidatesCleanup(repoRoot, base)
+	return MergeProof{Candidates: candidates, Merged: mergeCommitInCandidates(repoRoot, resolved, candidates)}
 }

@@ -99,16 +99,16 @@ var envVarHelp = map[string]string{
 	"CANONICAL_VAULT_PATH": "Absolute path to the project-scoped vault folder (the only env the " +
 		"vault MCP reads). Example: /Users/you/.../vault/nnodes/proyectos/app. " +
 		"Must be fully resolved — do not leave nested $OTHER_VAR unexpanded.",
-	"OPENPROJECT_AUTH": "Optional — `basic` is the provider's effective default when unset; " +
-		"use `bearer` for Bearer tokens",
+	"OPENPROJECT_OAUTH_CLIENT_ID": "OpenProject OAuth client ID — create a confidential OAuth application " +
+		"under Administration > Authentication > OAuth applications (scope `mcp`, redirect http://localhost:8787/callback)",
+	"OPENPROJECT_OAUTH_CLIENT_SECRET": "OpenProject OAuth client secret — shown when you create the confidential " +
+		"OAuth application under Administration > Authentication > OAuth applications (scope `mcp`, redirect http://localhost:8787/callback)",
 }
 
 // envExampleDefaults is ENV_EXAMPLE_DEFAULTS (:71-75): values pre-filled in
 // ai-specs.env.example only, never written to ai-specs.env and never
 // overriding an explicit runtime value.
-var envExampleDefaults = map[string]string{
-	"OPENPROJECT_AUTH": "basic",
-}
+var envExampleDefaults = map[string]string{}
 
 // HarnessEnvPath mirrors env_scaffold.harness_env_path (:79).
 func HarnessEnvPath(projectRoot string) string {
@@ -247,7 +247,7 @@ func mcpEnvDeclarations(projectRoot, home string, recipeIDs []string) []mcpEnvDe
 		if err != nil {
 			continue
 		}
-		for _, preset := range loaded.presets {
+		for _, preset := range loaded.presetsInForce(recipeConfigFor(manifest, recipe.ID)) {
 			envRaw, ok := preset.config.get("env")
 			if !ok {
 				continue

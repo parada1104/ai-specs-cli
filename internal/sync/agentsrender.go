@@ -34,8 +34,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/lock"
 	"ai-specs.dev/ai-specs/internal/target"
+	"ai-specs.dev/ai-specs/internal/testcmd"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
@@ -49,17 +51,32 @@ const (
 const harnessCLILiteracyPointer = "For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), " +
 	"load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills."
 
-// vcsLabel is one _VCS_RECIPE_LABELS entry: (display name, CLI slug).
+// vcsLabel is one _VCS_RECIPE_LABELS entry: (display name, CLI slug or MCP label).
 type vcsLabel struct {
 	name string
 	cli  string
+	mcp  string
 }
 
-// _VCS_RECIPE_LABELS — bound vcs-pr-flow recipe id → (display name, CLI slug).
-var vcsRecipeLabels = map[string]vcsLabel{
-	"git-pr-flow":       {name: "GitHub", cli: "gh"},
-	"gitlab-mr-flow":    {name: "GitLab", cli: "glab"},
-	"bitbucket-pr-flow": {name: "Bitbucket", cli: "bb"},
+// vcsProviderLabels maps the vcs-flow `provider` config value to (display name, transport).
+var vcsProviderLabels = map[string]vcsLabel{
+	"github":    {name: "GitHub", cli: "gh"},
+	"gitlab":    {name: "GitLab", cli: "glab"},
+	"bitbucket": {name: "Bitbucket", mcp: "Atlassian Remote MCP v2"},
+}
+
+// vcsProviderLabel resolves the bound recipe's label. Only vcs-flow carries a
+// provider; any other bound id gets the generic label.
+func vcsProviderLabel(recipes map[string]any, recipeID string) (vcsLabel, bool) {
+	if recipeID != config.VCSRecipeID {
+		return vcsLabel{}, false
+	}
+	provider, _ := cfgField(recipes, recipeID, "provider").(string)
+	if provider == "" {
+		provider = "github" // vcs-flow's declared default
+	}
+	label, ok := vcsProviderLabels[provider]
+	return label, ok
 }
 
 // _CONFIG_PLACEHOLDER_RE.
@@ -119,6 +136,12 @@ func collectRecipeBriefFragments(resolved map[string]any, section string, recipe
 			if k != "brief_fragments" {
 				cfgNS["config."+k] = v
 			}
+		}
+		if rid == playwrightRecipeID {
+			if playwrightBriefSuppressed(section, cfgNS, resolved) {
+				continue
+			}
+			playwrightBriefNamespace(cfgNS)
 		}
 		for _, fragVal := range listValue(mapValue(rcfg, "brief_fragments"), section) {
 			fm, ok := fragVal.(map[string]any)
@@ -244,7 +267,7 @@ func sectionProject(manifest *toml.Table, resolved map[string]any) []string {
 		integrationBranch = cfgField(recipes, "worktree-flow", "integration_branch")
 	}
 	if !pyTruthy(integrationBranch) {
-		integrationBranch = cfgField(recipes, "git-pr-flow", "base_branch")
+		integrationBranch = cfgField(recipes, config.VCSRecipeID, "base_branch")
 	}
 	if pyTruthy(integrationBranch) {
 		lines = append(lines, "- **Integration branch**: `"+pyStr(integrationBranch)+"`")
@@ -403,7 +426,7 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 	var label *vcsLabel
 	if pyTruthy(vcsRaw) {
 		baseBranch = cfgField(recipes, vcsRecipeID, "base_branch")
-		if l, ok := vcsRecipeLabels[vcsRecipeID]; ok {
+		if l, ok := vcsProviderLabel(recipes, vcsRecipeID); ok {
 			label = &l
 		} else {
 			// The unknown-id path also prints a warning to stderr in Python;
@@ -435,9 +458,12 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 	}
 	if label != nil {
 		var note string
-		if label.cli == label.name {
+		switch {
+		case label.mcp != "":
+			note = "VCS/PR provider: " + label.name + " (" + label.mcp + ")"
+		case label.cli == label.name:
 			note = "VCS/PR provider: " + label.name
-		} else {
+		default:
 			note = "VCS/PR provider: " + label.name + " (`" + label.cli + "` CLI)"
 		}
 		if pyTruthy(baseBranch) {
@@ -448,8 +474,10 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 	return append(lines, "")
 }
 
-// sectionTrello is _section_trello().
-func sectionTrello(resolved map[string]any) []string {
+// sectionTracker renders the bound tracker's brief block: trello renders its
+// Board block (provider unset takes the trello default), linear renders its team
+// key when set, and jinna renders its project when set.
+func sectionTracker(resolved map[string]any) []string {
 	recipes := resolvedMap(resolved, "recipes")
 	bindings := resolvedMap(resolved, "bindings")
 
@@ -458,11 +486,31 @@ func sectionTrello(resolved map[string]any) []string {
 		return nil
 	}
 	trackerRecipeID, _ := trackerRaw.(string)
-	boardID := cfgField(recipes, trackerRecipeID, "board_id")
-	if !pyTruthy(boardID) {
-		return nil
+	provider := cfgField(recipes, trackerRecipeID, "provider")
+	if !pyTruthy(provider) {
+		provider = "trello"
 	}
-	return []string{"## Trello Tracking", "", "- **Board**: `" + pyStr(boardID) + "`", ""}
+	switch pyStr(provider) {
+	case "trello":
+		boardID := cfgField(recipes, trackerRecipeID, "board_id")
+		if !pyTruthy(boardID) {
+			return nil
+		}
+		return []string{"## Trello Tracking", "", "- **Board**: `" + pyStr(boardID) + "`", ""}
+	case "linear":
+		teamKey := cfgField(recipes, trackerRecipeID, "team_key")
+		if !pyTruthy(teamKey) {
+			return nil
+		}
+		return []string{"## Linear Tracking", "", "- **Team**: `" + pyStr(teamKey) + "`", ""}
+	case "jinna":
+		project := cfgField(recipes, trackerRecipeID, "project")
+		if !pyTruthy(project) {
+			return nil
+		}
+		return []string{"## Jinna Tracking", "", "- **Project**: `" + pyStr(project) + "`", ""}
+	}
+	return nil
 }
 
 // mergeSectionBullets mirrors the shared "recipe items then manifest items
@@ -518,50 +566,21 @@ func sectionConflictPolicy(brief *toml.Table, resolved map[string]any) []string 
 // fragment filter.
 func sectionWorkflowRules(brief *toml.Table, resolved map[string]any) []string {
 	mode := tableStringDefault(brief, "workflow_rules_mode", agentsBriefModeAppend)
-	bindings := resolvedMap(resolved, "bindings")
-	boundVCSRaw := mapGetAny(bindings, "vcs-pr-flow")
-	boundVCS, _ := boundVCSRaw.(string)
-
+	// vcs-flow is the only VCS recipe and its rules are provider-neutral, so
+	// every enabled recipe contributes (no sibling provider to exclude).
 	enabled := resolvedEnabledSet(resolved)
-	vcsSiblings := map[string]bool{
-		"git-pr-flow":       true,
-		"gitlab-mr-flow":    true,
-		"bitbucket-pr-flow": true,
-	}
-	var recipeIDs map[string]bool
-	if pyTruthy(boundVCSRaw) {
-		excluded := map[string]bool{}
-		for id := range vcsSiblings {
-			if id != boundVCS {
-				excluded[id] = true
-			}
-		}
-		recipeIDs = setDifference(enabled, excluded)
-	} else {
-		recipeIDs = setDifference(enabled, vcsSiblings)
-	}
 
 	var recipeItems []recipeFragment
 	if mode != agentsBriefModeReplace {
-		recipeItems = collectRecipeBriefFragments(resolved, "workflow_rules", recipeIDs)
+		recipeItems = collectRecipeBriefFragments(resolved, "workflow_rules", enabled)
 	}
 	return bulletLines("Workflow Rules", mergeSectionBullets(recipeItems, tableList(brief, "workflow_rules")))
 }
 
-// sectionUsefulCommands is _section_useful_commands().
-func sectionUsefulCommands(brief *toml.Table, resolved map[string]any) []string {
-	recipes := resolvedMap(resolved, "recipes")
-	bindings := resolvedMap(resolved, "bindings")
-
-	var testCommand any
-	if runnerRaw := mapGetAny(bindings, "test-runner"); pyTruthy(runnerRaw) {
-		runnerID, _ := runnerRaw.(string)
-		testCommand = cfgField(recipes, runnerID, "test_command")
-	}
-	if !pyTruthy(testCommand) {
-		testCommand = cfgField(recipes, "tdd-flow", "test_command")
-	}
-
+// sectionUsefulCommands is _section_useful_commands(). The test commands come
+// from the manifest's [project] declaration (testcmd.Resolve); an invalid
+// declaration renders no command line rather than failing the brief.
+func sectionUsefulCommands(manifest *toml.Table, brief *toml.Table, resolved map[string]any) []string {
 	mode := tableStringDefault(brief, "useful_commands_mode", agentsBriefModeAppend)
 	var recipeItems []recipeFragment
 	if mode != agentsBriefModeReplace {
@@ -582,12 +601,11 @@ func sectionUsefulCommands(brief *toml.Table, resolved map[string]any) []string 
 	}
 
 	lines := []string{"## Useful Commands", ""}
-	if pyTruthy(testCommand) {
-		cmd := pyStr(testCommand)
-		if strings.Contains(cmd, "validate.sh") {
-			lines = append(lines, "- Full validation: `"+cmd+"`")
-		} else {
-			lines = append(lines, "- Focused tests: `"+cmd+"`")
+	if manifest != nil {
+		if cmds, err := testcmd.Resolve(manifest); err == nil {
+			for _, c := range cmds {
+				lines = append(lines, testCommandBullet(c))
+			}
 		}
 	}
 	for _, b := range recipeBullets {
@@ -606,6 +624,18 @@ func sectionUsefulCommands(brief *toml.Table, resolved map[string]any) []string 
 		lines = append(lines, "- "+harnessCLILiteracyPointer)
 	}
 	return append(lines, "")
+}
+
+// testCommandBullet labels one declared test command: a root command keeps the
+// validation or focused-tests label, a subrepo command is labelled with its scope.
+func testCommandBullet(c testcmd.Command) string {
+	if c.Scope != testcmd.RootScope {
+		return "- Tests (" + c.Scope + "): `" + c.Cmd + "`"
+	}
+	if strings.Contains(c.Cmd, "validate.sh") {
+		return "- Full validation: `" + c.Cmd + "`"
+	}
+	return "- Focused tests: `" + c.Cmd + "`"
 }
 
 // ---------------------------------------------------------------------------
@@ -627,11 +657,11 @@ func renderLines(manifest *toml.Table, resolved map[string]any) []string {
 	lines = append(lines, sectionProject(manifest, resolved)...)
 	lines = append(lines, sectionMCP(manifest, effectiveMCPDescriptions(resolved, brief))...)
 	lines = append(lines, sectionRuntimeFlow(brief, resolved)...)
-	lines = append(lines, sectionTrello(resolved)...)
+	lines = append(lines, sectionTracker(resolved)...)
 	lines = append(lines, sectionContextSources(brief, resolved)...)
 	lines = append(lines, sectionConflictPolicy(brief, resolved)...)
 	lines = append(lines, sectionWorkflowRules(brief, resolved)...)
-	lines = append(lines, sectionUsefulCommands(brief, resolved)...)
+	lines = append(lines, sectionUsefulCommands(manifest, brief, resolved)...)
 	return lines
 }
 
@@ -1312,7 +1342,7 @@ func warnUnknownVCS(resolved map[string]any, stderr io.Writer) {
 	if !ok || id == "" {
 		return
 	}
-	if _, known := vcsRecipeLabels[id]; known {
+	if id == config.VCSRecipeID {
 		return
 	}
 	fmt.Fprintf(stderr, "\u26a0 ai-specs: VCS recipe '%s' is not in the known label set; using generic label 'VCS PR (custom)'\n", id)
@@ -1415,6 +1445,11 @@ func renderAgentsStep(tomlPath, outputPath, resolvedConfigPath string, adoptBrie
 	}
 	if verr := ValidateBriefRender(tomlPath); verr != nil && err == nil {
 		warnf(errW, "%s: %v; brief rendering stays enabled", tomlPath, verr)
+	}
+	if err == nil {
+		for _, msg := range BriefKeyDiagnostics(tomlPath) {
+			warnf(errW, "%s: %s", tomlPath, msg)
+		}
 	}
 	if !enabled {
 		fmt.Fprintln(out, "  \u2139 skipped AGENTS.md (brief.render = false)")

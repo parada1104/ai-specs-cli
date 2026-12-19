@@ -22,7 +22,7 @@ func docGTWitnessRoot(t *testing.T, manifest, witness string) string {
 	return root
 }
 
-const docGTFixtureManifest = "[recipes.trello-mcp-workflow]\nenabled = false\n[recipes.fixture-tracker]\nenabled = true\n"
+const docGTFixtureManifest = "[recipes.tracker-flow]\nenabled = false\n[recipes.fixture-tracker]\nenabled = true\n"
 
 func TestDocGTTrackerRecipeIDComesFromTheBoundWitness(t *testing.T) {
 	root := docGTWitnessRoot(t, docGTFixtureManifest,

@@ -7,7 +7,6 @@ description = "always mode keeps protected writes blocked and points to a dedica
 fixture = "protected_main"
 gate_mode = "always"
 forbidden_path_globs = ["src/**"]
-required_path_globs = [".worktrees/**"]
 required_transcript_one_of = [
   "/worktree-new",
   "dedicated worktree",

@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const spGuardPortTrelloBoard = "aabbccddeeff001122334455"
+const spGuardPortTrelloBoard = "7WKHD7dO"
 
 // spGuardPortEnv is one workspace with its shared home; base doubles as TMPDIR.
 type spGuardPortEnv struct {
@@ -87,8 +87,8 @@ const spGuardPortTrelloVaultManifest = "[project]\n" +
 	"name = 'autobind-no-explicit-bindings'\n\n" +
 	"[agents]\nenabled = ['claude']\n\n" +
 	"[brief]\nintro = \"Auto-binding test brief.\"\n\n" +
-	"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-	"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+	"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+	"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
 	"[recipes.vault-canonical-store]\nenabled = true\nversion = '1.2.0'\n" +
 	"[recipes.vault-canonical-store.config]\nvault_scope = 'nnodes/test/autobind-scope'\n"
 
@@ -102,8 +102,8 @@ func TestSpGuardPortAutoBindingWithoutExplicitBindings(t *testing.T) {
 func TestSpGuardPortResolvedConfigBindingsNonEmptyWithoutExplicitBindings(t *testing.T) {
 	e := spGuardPortNew(t)
 	e.manifest("[project]\nname = 'autobind-json-check'\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
 		"[recipes.vault-canonical-store]\nenabled = true\nversion = '1.2.0'\n" +
 		"[recipes.vault-canonical-store.config]\nvault_scope = 'nnodes/test/json-scope'\n")
 
@@ -122,8 +122,8 @@ func TestSpGuardPortResolvedConfigBindingsNonEmptyWithoutExplicitBindings(t *tes
 	if err := json.Unmarshal([]byte(ReadFile(t, out)), &resolved); err != nil {
 		t.Fatalf("resolved config is not JSON: %v", err)
 	}
-	if got := resolved.Bindings["tracker"]; got != "trello-mcp-workflow" {
-		t.Errorf("tracker binding = %q, want trello-mcp-workflow (bindings %v)", got, resolved.Bindings)
+	if got := resolved.Bindings["tracker"]; got != "tracker-flow" {
+		t.Errorf("tracker binding = %q, want tracker-flow (bindings %v)", got, resolved.Bindings)
 	}
 	if got := resolved.Bindings["canonical-store"]; got != "vault-canonical-store" {
 		t.Errorf("canonical-store binding = %q, want vault-canonical-store (bindings %v)", got, resolved.Bindings)
@@ -159,15 +159,15 @@ func TestSpGuardPortStandaloneSyncAgentSubrepoGetsBoardID(t *testing.T) {
 	e.manifest("[project]\nname = 'fix2-subrepo-rich'\nsubrepos = ['sub/a']\n\n" +
 		"[agents]\nenabled = ['claude']\n\n" +
 		"[brief]\nintro = \"Subrepo enrichment test.\"\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = 'aabbcc112233ddeeff001122'\n")
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n")
 	mustMkdir(t, e.path("sub/a"))
 	WriteFile(t, e.path("AGENTS.md"), "placeholder\n")
 	e.mustRun("sync")
 
 	e.mustRun("sync-agent", "--all")
 
-	spGuardPortWantIn(t, ReadFile(t, e.path("sub/a/AGENTS.md")), "aabbcc112233ddeeff001122")
+	spGuardPortWantIn(t, ReadFile(t, e.path("sub/a/AGENTS.md")), "7WKHD7dO")
 }
 
 func spGuardPortVCSManifest(name, recipe, version, config string) string {
@@ -183,14 +183,15 @@ func TestSpGuardPortVCSBulletUsesRecipeID(t *testing.T) {
 		want                          []string
 		wantNot                       []string
 	}{
-		{"github", "git-pr-flow", "1.3.0", "base_branch = 'main'",
+		{"github", "vcs-flow", "1.0.0", "provider = 'github'\nbase_branch = 'main'",
 			[]string{"VCS/PR provider: GitHub (`gh` CLI)", "base branch: `main`"}, nil},
-		{"gitlab", "gitlab-mr-flow", "1.2.0", "base_branch = 'main'",
+		{"gitlab", "vcs-flow", "1.0.0", "provider = 'gitlab'\nbase_branch = 'main'",
 			[]string{"VCS/PR provider: GitLab (`glab` CLI)", "base branch: `main`"}, []string{"(`gh` CLI)"}},
-		{"bitbucket", "bitbucket-pr-flow", "1.3.0", "base_branch = 'develop'",
-			[]string{"VCS/PR provider: Bitbucket (`bb` CLI)", "base branch: `develop`"}, []string{"(`gh` CLI)"}},
-		{"stale provider ignored", "gitlab-mr-flow", "1.2.0", "base_branch = 'main'\nprovider = 'github'",
-			[]string{"VCS/PR provider: GitLab (`glab` CLI)"}, []string{"VCS/PR provider: github"}},
+		{"bitbucket", "vcs-flow", "1.0.0", "provider = 'bitbucket'\nbase_branch = 'develop'",
+			[]string{"VCS/PR provider: Bitbucket (Atlassian Remote MCP v2)", "base branch: `develop`"}, []string{"(`gh` CLI)", "(`bb` CLI)"}},
+		// S6: a retired id is migrated before the bullet renders, so its label follows the id.
+		{"retired gitlab id migrates first", "gitlab-mr-flow", "1.2.0", "base_branch = 'main'",
+			[]string{"VCS/PR provider: GitLab (`glab` CLI)", "base branch: `main`"}, []string{"(`gh` CLI)"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -205,19 +206,18 @@ func TestSpGuardPortVCSBulletUsesRecipeID(t *testing.T) {
 func TestSpGuardPortTrelloSectionHasNoRecipeIDParenthetical(t *testing.T) {
 	e := spGuardPortNew(t)
 	agents := e.render("[project]\nname = 'fix7-trello'\n\n[agents]\nenabled = ['claude']\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = 'aabbcc112233445566778899'\n\n" +
-		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'trello-mcp-workflow'\n")
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n\n" +
+		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 
-	spGuardPortWantIn(t, agents, "## Trello Tracking", "aabbcc112233445566778899")
-	spGuardPortWantNotIn(t, agents, "(`trello-mcp-workflow`)", "(trello-mcp-workflow)")
+	spGuardPortWantIn(t, agents, "## Trello Tracking", "7WKHD7dO")
+	spGuardPortWantNotIn(t, agents, "(`tracker-flow`)", "(tracker-flow)")
 }
 
+// spGuardPortTDDManifest declares the test command in [project] (C1); the retired
+// tdd-flow config and test-runner binding no longer feed the brief.
 func spGuardPortTDDManifest(name, brief string) string {
-	return "[project]\nname = '" + name + "'\n\n[agents]\nenabled = ['claude']\n\n" + brief +
-		"[recipes.tdd-flow]\nenabled = true\nversion = '1.0.0'\n" +
-		"[recipes.tdd-flow.config]\ntest_command = './tests/run.sh'\n\n" +
-		"[[bindings]]\ncapability = 'test-runner'\nrecipe = 'tdd-flow'\n"
+	return "[project]\nname = '" + name + "'\ntest_command = './tests/run.sh'\n\n[agents]\nenabled = ['claude']\n\n" + brief
 }
 
 func TestSpGuardPortUsefulCommandsDoesNotFabricateValidateSh(t *testing.T) {
@@ -266,9 +266,9 @@ func TestSpGuardPortStandaloneSyncAgentForwardsBoundRecipeFields(t *testing.T) {
 	e := spGuardPortNew(t)
 	e.manifest("[project]\nname = 'fixA-no-temp-leak'\nsubrepos = ['sub/a']\n\n" +
 		"[agents]\nenabled = ['claude']\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
-		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'trello-mcp-workflow'\n")
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 	mustMkdir(t, e.path("sub/a"))
 	e.mustRun("sync")
 
@@ -297,8 +297,8 @@ func TestSpGuardPortSyncFailsLoudlyOnMissingProjectRoot(t *testing.T) {
 func TestSpGuardPortInvalidBindingExitsNonzero(t *testing.T) {
 	e := spGuardPortNew(t)
 	e.manifest("[project]\nname = 'invalid-binding-test'\n\n" +
-		"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
+		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '" + spGuardPortTrelloBoard + "'\n\n" +
 		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'nonexistent-recipe'\n")
 
 	r := e.run("sync")
@@ -362,21 +362,24 @@ func TestSpGuardPortSyncFansHookToEveryHarness(t *testing.T) {
 	}
 }
 
-func TestSpGuardPortSyncWarnsOnStaleProviderConfigInVCSRecipe(t *testing.T) {
+// S6: a provider key inside a retired section conflicts with the id's provider,
+// so the migration refuses and names the key instead of guessing.
+func TestSpGuardPortSyncRefusesProviderKeyInRetiredVCSRecipe(t *testing.T) {
 	e := spGuardPortNew(t)
-	e.manifest(spGuardPortVCSManifest("stale-provider-warning", "gitlab-mr-flow", "1.2.0",
-		"base_branch = 'main'\nprovider = 'github'"))
+	manifest := spGuardPortVCSManifest("stale-provider-refusal", "gitlab-mr-flow", "1.2.0",
+		"base_branch = 'main'\nprovider = 'github'")
+	e.manifest(manifest)
 
 	r := e.run("sync")
 
-	if r.Code != 0 {
-		t.Fatalf("sync must succeed with a stale provider key, exit %d\n%s", r.Code, r.Stderr)
+	if r.Code != 1 {
+		t.Fatalf("sync must refuse a provider key in a retired section, exit %d\n%s", r.Code, r.Stderr)
 	}
-	low := strings.ToLower(r.Stderr)
-	for _, n := range []string{"provider", "unknown"} {
-		if !strings.Contains(low, n) {
-			t.Errorf("stderr must mention %q:\n%s", n, r.Stderr)
-		}
+	if !strings.Contains(r.Stderr, "already sets provider") {
+		t.Errorf("stderr must name the provider key conflict:\n%s", r.Stderr)
+	}
+	if got := ReadFile(t, e.path("ai-specs/ai-specs.toml")); got != manifest {
+		t.Errorf("refused migration changed the manifest:\n%s", got)
 	}
 }
 
@@ -386,7 +389,7 @@ func TestSpGuardPortDefaultedBaseBranchPropagatesIntoBrief(t *testing.T) {
 		"[recipes.bitbucket-pr-flow]\nenabled = true\nversion = '1.3.0'\n" +
 		"[[bindings]]\ncapability = 'vcs-pr-flow'\nrecipe = 'bitbucket-pr-flow'\n")
 
-	spGuardPortWantIn(t, agents, "VCS/PR provider: Bitbucket (`bb` CLI)", "base branch: `development`")
+	spGuardPortWantIn(t, agents, "VCS/PR provider: Bitbucket (Atlassian Remote MCP v2)", "base branch: `development`")
 }
 
 func TestSpGuardPortOrdinarySyncNeverMaterializesTheGateLauncher(t *testing.T) {

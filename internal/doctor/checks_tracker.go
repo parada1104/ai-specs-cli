@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -17,10 +18,11 @@ import (
 	"unicode"
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // legacyTrackerRecipeID mirrors ledger_bridge.LEGACY_RECIPE_ID.
-const legacyTrackerRecipeID = "trello-mcp-workflow"
+const legacyTrackerRecipeID = "tracker-flow"
 
 // trackerCommonDir mirrors doctor._tracker_common_dir (and
 // ledger_bridge._git_common_dir): the owning repo's Git common dir, or "" when
@@ -74,35 +76,17 @@ func trackerDeclared(root string) bool {
 	return false
 }
 
-// trackerRecipeID mirrors ledger_bridge.recipe_id: the witness-bound recipe id,
-// with the legacy literal fallback for a missing, corrupt, unknown-version,
-// wrong-capability, or id-less witness.
+// trackerRecipeID reads the witness-bound recipe id via the single authoritative
+// ledger.ReadBinding reader (through shared.ReadTrackerBinding), falling back to
+// legacyTrackerRecipeID when the witness is missing, corrupt, wrong-version,
+// wrong-capability, or id-less.
 func trackerRecipeID(root string) string {
 	common := trackerCommonDir(root)
 	if common == "" {
 		return legacyTrackerRecipeID
 	}
-	raw, err := os.ReadFile(filepath.Join(common, "ai-specs", "ledger", "witness.json"))
-	if err != nil {
-		return legacyTrackerRecipeID
-	}
-	var data map[string]any
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return legacyTrackerRecipeID
-	}
-	if data == nil {
-		return legacyTrackerRecipeID
-	}
-	v, _ := data["v"].(float64)
-	if v != 1 {
-		return legacyTrackerRecipeID
-	}
-	if capability, _ := data["capability"].(string); capability != "tracker" {
-		return legacyTrackerRecipeID
-	}
-	bound, _ := data["recipe_id"].(string)
-	if trimmed := strings.TrimSpace(bound); trimmed != "" {
-		return trimmed
+	if bound := strings.TrimSpace(shared.ReadTrackerBinding(common).RecipeID); bound != "" {
+		return bound
 	}
 	return legacyTrackerRecipeID
 }
@@ -128,25 +112,19 @@ func (d *Doctor) trackerRecipeEnabled(recipeID string) bool {
 	return isBool && enabled
 }
 
-// trackerWitnessState mirrors doctor._tracker_witness_state.
+// trackerWitnessState reads the validated tracker witness state via
+// shared.ReadTrackerBinding (validating v==1 and capability=="tracker").
+// Returns "" when the witness is missing, corrupt, or invalid.
 func trackerWitnessState(root string) string {
-	witness := trackerWitnessPath(trackerCommonDir(root))
-	if witness == "" || !isFile(witness) {
+	common := trackerCommonDir(root)
+	if common == "" {
 		return ""
 	}
-	raw, err := os.ReadFile(witness)
-	if err != nil {
+	binding := shared.ReadTrackerBinding(common)
+	if binding.Reason == "witness-missing" {
 		return ""
 	}
-	var data map[string]any
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return ""
-	}
-	if data == nil {
-		return ""
-	}
-	state, _ := data["state"].(string)
-	return state
+	return binding.State
 }
 
 // trackerLedgerInPlay determines ledger relevance; unlike the Python original
@@ -331,4 +309,71 @@ func (d *Doctor) checkTrackerLedger() {
 		message = "tracker-ledger: " + reason
 	}
 	d.add(severity, "tracker-ledger", message, trackerLedgerGuidance(reason, severity))
+	d.checkTrackerCoverageHealth(binary)
+}
+
+type doctorCoverageReport struct {
+	Stale []struct {
+		Branch string `json:"branch"`
+	} `json:"stale"`
+	Ceiling         bool     `json:"ceiling"`
+	EmptyState      []string `json:"empty_state"`
+	MissingProvider []string `json:"missing_provider"`
+	DeliveryCount   int      `json:"delivery_count"`
+}
+
+func runTrackerCoverage(binary, root string) (doctorCoverageReport, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "changes", "tracker", "--root", root, "--coverage", "--json")
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = io.Discard
+	if err := cmd.Run(); err != nil || ctx.Err() != nil {
+		return doctorCoverageReport{}, false
+	}
+	var report doctorCoverageReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		return doctorCoverageReport{}, false
+	}
+	return report, true
+}
+
+func (d *Doctor) checkTrackerCoverageHealth(binary string) {
+	cov, ok := runTrackerCoverage(binary, d.Root)
+	if !ok {
+		return
+	}
+	if cov.Ceiling {
+		d.add(WARN, "tracker-ledger",
+			"tracker ledger exceeds advisory ceiling (MaxItems=32 or MaxStoreBytes=64KB)",
+			"run ai-specs changes tracker --compact")
+	}
+	if len(cov.Stale) > 0 {
+		names := make([]string, 0, len(cov.Stale))
+		for _, s := range cov.Stale {
+			names = append(names, s.Branch)
+		}
+		if len(names) > 5 {
+			names = append(names[:5], fmt.Sprintf("+%d more", len(names)-5))
+		}
+		d.add(WARN, "tracker-ledger",
+			fmt.Sprintf("%d stale open ledger row(s) whose local branch is gone: %s", len(cov.Stale), strings.Join(names, ", ")),
+			"run ai-specs changes tracker --root . --coverage")
+		if cov.DeliveryCount == 0 {
+			d.add(INFO, "tracker-ledger",
+				"delivery section is empty while stale open ledger row(s) exist",
+				"run ai-specs delivery sync after creating PR/MRs")
+		}
+	}
+	if len(cov.EmptyState) > 0 {
+		d.add(INFO, "tracker-ledger",
+			fmt.Sprintf("%d open tracker row(s) have empty state: %s", len(cov.EmptyState), strings.Join(cov.EmptyState, ", ")),
+			"re-link with ai-specs changes tracker --link <id> --state <state>")
+	}
+	if len(cov.MissingProvider) > 0 {
+		d.add(INFO, "tracker-ledger",
+			fmt.Sprintf("%d open tracker row(s) are missing tracker_provider: %s", len(cov.MissingProvider), strings.Join(cov.MissingProvider, ", ")),
+			"re-link with ai-specs changes tracker --link <id> after ai-specs sync")
+	}
 }

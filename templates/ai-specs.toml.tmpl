@@ -44,6 +44,12 @@ enabled = ["claude", "cursor", "opencode"]
 # [recipes.<id>]
 # enabled = true
 
+# [recipes.tracker-flow]
+# enabled = true
+#
+# [recipes.tracker-flow.config]
+# provider = "trello"   # trello | linear | jinna; board_id (trello) or team_key (linear) is required
+
 # [recipes.worktree-flow]
 # enabled = true
 #
@@ -52,9 +58,6 @@ enabled = ["claude", "cursor", "opencode"]
 # integration_branch = "main"
 # gate_mode = "always"
 # # version = "1.0.0"  # legacy — ignored with WARN if present
-
-[recipes.session-context]
-enabled = true
 
 # -----------------------------------------------------------------------------
 # CLI version policy (optional) — pin the ai-specs CLI version for this project.
@@ -97,7 +100,7 @@ enabled = true
 #
 # [[bindings]]
 # capability = "tracker"
-# recipe = "trello-mcp-workflow"
+# recipe = "tracker-flow"
 
 # -----------------------------------------------------------------------------
 # MCP servers — distributed by sync-agent to each platform's native format.

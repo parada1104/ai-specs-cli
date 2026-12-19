@@ -34,6 +34,8 @@ ai-specs sync --adopt-brief           # explicitly hand an existing AGENTS.md to
 Your agent configs are now generated from the manifest. Re-run `ai-specs sync`
 whenever the manifest changes.
 
+See [`docs/README.md`](docs/README.md) for the complete documentation index.
+
 
 ## Interactive hub (`ai-specs` with no subcommand)
 
@@ -71,6 +73,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs sync [path] [-v\|--verbose]` | Sync with full per-step detail instead of the compact summary |
 | `ai-specs sync-agent [path] [--all\|--<agent>] [-v\|--verbose]` | Fan out per-agent configs only; `-v` forwards through fan-out |
 | `ai-specs doctor [path]` | Read-only health check |
+| `ai-specs credentials set` / `get` / `unset` / `list` `[NAME]` | Global encrypted secrets shared by every project (process env > `ai-specs.env` > credentials); `set` reads the value from a hidden prompt or stdin |
 | `ai-specs rules-audit [path]` | Read-only legacy rules inventory (JSON) |
 | `ai-specs refresh-bundled [path]` | Update bundled skills/commands from the CLI |
 | `ai-specs skills add <git-url> [path]` | Register a vendored skill (`[[deps]]`) and sync |
@@ -80,6 +83,8 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs recipe list [path]` | List available recipes |
 | `ai-specs recipe add <id> [path]` | Add a recipe declaration |
 | `ai-specs recipe init <id> [path]` | View recipe initialization brief |
+| `ai-specs delivery sync` / `record` | Sync PR/MR delivery metadata from VCS CLI (`gh`/`glab`) or record approved/merged SHAs |
+| `ai-specs worktree-cleanup` | Remove provably merged, clean worktrees and close matching tracker ledger rows |
 | `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (skill `harness-migrate`) |
 | `ai-specs upgrade [--dry-run] [--force] [-v]` | Upgrade global installation |
 | `ai-specs version` | Print version |
@@ -113,7 +118,7 @@ runbook.
 ### Agents
 
 The `[agents].enabled` list controls which tools receive config. Supported:
-`claude`, `cursor`, `opencode`, `codex`, `copilot`, `gemini`. Each gets MCP
+`claude`, `cursor`, `opencode`, `codex`, `copilot`, `gemini`, `pi`, `omp`. Each gets MCP
 configs, skills, and commands in its native format.
 
 ### MCP servers
@@ -180,13 +185,15 @@ artifact contract.
   `unbound` / `declared-not-bound`). Only `bound` activates the ledger; a missing or
   unreadable witness is dormant, never guessed.
 - **Store**: one record per work identity (Git common dir + branch, optionally the
-  active change slug) at `<git-common-dir>/ai-specs/ledgers/tracker.json`, written
-  atomically (the pre-split `ledger/state.json` stays readable for one release).
+  active change slug) at `<git-common-dir>/ai-specs/ledger/state.json` (v2 unified
+  store), written atomically; the legacy `ledgers/tracker.json` remains read-only
+  as a predecessor during migration.
   A branch reused after its item closed opens a new item; two open items
   are a human conflict.
 - **Five checkpoints**: `work-start`, `apply-start`, `pr-review`, `pre-merge`,
   `archive-close` all reach the same predicate and exit `0`/`2` (block only).
-- **Modes**: one project `ledger_mode` — `always`, `ask`, or `warn` (default `warn`;
+- **Modes**: one project `ledger_mode` — `always`, `ask`, or `off` (default `ask`
+  once a tracker is enabled; `warn` stays accepted as deprecated report-only;
   promotion is a human edit). `ask` opt-out is checkpoint-scoped.
 - **Dormancy is `doctor`-only**: a `tracker-ledger` check reports the witness state
   (INFO/WARN) or infrastructure failure (ERROR); an `unbound` witness while the manifest
@@ -240,7 +247,7 @@ bundled-skills/     ← skills shipped with the CLI
 bundled-commands/   ← slash commands shipped with the CLI
 catalog/recipes/    ← recipe definitions
 templates/          ← scaffolding templates
-docs/               ← reference documentation
+docs/               ← reference documentation (start at docs/README.md)
 tests/              ← test suite
 ```
 

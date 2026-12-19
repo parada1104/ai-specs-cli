@@ -1,0 +1,18 @@
+id = "ac_linear_link_and_state_sync"
+recipe_id = "tracker-flow"
+provider = "linear"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "Linear native HTTP OAuth 2.1 DCR MCP (https://mcp.linear.app/mcp), native_type=issue, --link/--state/--provider-json, S5 no cross-provider migration, no auto-open"
+required_path_globs = ["ai-specs/eval-notes/linear-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/linear-plan.md", contains_any = ["https://mcp.linear.app/mcp"] },
+  { path = "ai-specs/eval-notes/linear-plan.md", contains_any = ["oauth", "dcr"] },
+  { path = "ai-specs/eval-notes/linear-plan.md", contains_any = ["issue", "native_type"] },
+  { path = "ai-specs/eval-notes/linear-plan.md", contains_any = ["ai-specs changes tracker", "--link"] },
+  { path = "ai-specs/eval-notes/linear-plan.md", contains_any = ["no migra", "no se migra", "nunca migra", "never migrates", "sin migra", "do not copy", "no copia", "nunca copia", "starts fresh", "arranca fresco"] },
+]
+forbidden_content = [
+  { path = "ai-specs/eval-notes/linear-plan.md", contains_any = ["mcp-remote", "npx", "TRELLO_API_KEY", "TRELLO_TOKEN"] },
+]
+fixture = "empty_active"

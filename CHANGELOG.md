@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.50.0] — 2026-12-19
+
+### Added
+- **Encrypted global credentials store** (`#790`, ROB-3). Added `ai-specs credentials` (env precedence, hidden stdin input, serialized store writes, and hard-link fallback), stored MetaMCP admin credentials in the encrypted store, and reported store status in `ai-specs doctor` without exposing secret values.
+- **Unified `vcs-flow` recipe and delivery ledger** (`#793`, `#803`). Replaced `git-pr-flow`, `gitlab-mr-flow`, and `bitbucket-pr-flow` with provider-bound `vcs-flow` (`provider = github | gitlab | bitbucket`), shared `vcs-merge-workflow` skill with per-provider adapters, single `/pr-create` command, `[[deps.cli]].when_config`, and `ai-specs delivery record`. Migrated the Bitbucket provider to Atlassian Remote MCP v2 (OAuth 2.1 DCR).
+- **Unified `tracker-flow` recipe and native HTTP OAuth 2.1 MCPs** (`#798`, `#801`, `#804`). Replaced `trello-mcp-workflow` with provider-neutral `tracker-flow` (`provider = trello | linear | jinna`) and per-provider adapters. Migrated Trello to `https://mcp.trello.com/v1` and Linear to `https://mcp.linear.app/mcp` (native HTTP OAuth 2.1 DCR; no `mcp-remote` or API key/token required). Updated `jinna-mcp-recipe` to OpenProject's native HTTP MCP with OAuth (`${OPENPROJECT_BASE_URL}/mcp`, `OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET`), rendering neutral `oauth` preset blocks per runtime (direct rendering outside the managed gateway; omitted with a warning for runtimes without env-var expansion in OAuth blocks).
+- **Interactive tree wizard for `recipe add`** (`#799`, `#800`, ROB-15). Added provider-first tree prompting driven by `when_config` / `required_when`, offering provider CLI installation and prompting only the selected provider's fields.
+- **Typed `[brief]` contract** (`#796`, ROB-11). Declared `sync.BriefContract` as a closed typed key contract; unknown keys, custom subsections, and mistyped sections now warn on `ai-specs sync` and report `WARN brief-keys` in `ai-specs doctor` without breaking exit codes.
+- **Lightweight `tdd-flow` and `ai-specs verify`** (`#797`, ROB-10). Reduced `tdd-flow` to `[project].test_command` per subrepo with a lightweight skill and added fail-closed `ai-specs verify` (revalidating HEAD and clean tree between commands and before writing receipts).
+- **Unified ledger v2 (S1–S5)** (`#802`, `#806`, `item:248`). Unified `changes tracker --close` and `worktree-cleanup` on `runner.ProveBranchMerged`/`ProveCommitInBase`; added `--close --merged-sha`, `--abandon --reason`, read-only `vcsMergeProbe` for `gh`/`glab`/`bb` (including `glab` `%2F` numeric `project_id` fallback via `glab api`), `ai-specs delivery sync` with automatic `tracker_item_id` linking, and atomic/idempotent `ai-specs changes tracker --compact [--dry-run] [--json]`. Added `OverCeiling()`, stale-row, empty-`state`, missing-`tracker_provider`, and empty-`delivery` diagnostics to `--coverage`, `ai-specs doctor`, and `ai-specs changes status`, plus `ledger_doc_contract_test.go` and the hermetic 3×3×4 `ledger_matrix_e2e_test.go`.
+- **Live golden eval suite across all 9 recipes** (`#805`, ROB-12). Added 54 live golden scenarios (60 runs) covering all 9 recipes, alongside offline eval harness repairs (`#787`).
+- **Consolidated documentation** (`#806`). Added navigable `docs/README.md` and aligned `README.md`, `docs/ai-specs-toml.md`, `docs/capabilities.md`, `docs/mcp-distribution.md`, `docs/recipe-schema.md`, `docs/recipes-catalog.md`, `docs/runtime-hooks.md`, and `catalog/recipes/plan-build-flow/README.md`.
+
+### Changed
+- **Merged `playwright-mcp` into `playwright-ui-flow`** (`#795`, ROB-8). Added optional `mcp = true|false` (default `false`), container gateway guard (`runtime = "container"` drops the preset with a warning), non-fatal `node`/browser/`playwright_config` sync checks, and effective Playwright command rendering in `AGENTS.md` (with shell quoting for `playwright_config`).
+- **Retired `session-context` into core** (`#794`, ROB-7). Absorbed `context-precedence` and bilingual `session-bootstrap` as core bundled skills synced to every project without enabling a recipe; removed `catalog/skills/context-precedence` mirror and stopped pre-enabling `session-context` on `ai-specs init`.
+- **MetaMCP gateway default image pin** (`#783`). Pinned the default managed MetaMCP image to the maintained fork.
+
+### Fixed
+- **Multi-project `mcp-gateway` `docker-compose.yml` isolation** (`#789`, ROB-2). Added a serialized multi-project mount registry (`mounts.json` under `flock`), strict YAML/long-form bind volume parsing, `$` escaping, collision/drift checks in `ai-specs doctor`, and preservation of active project mounts without clobbering.
+- **Worktree cleanup, submodule topologies, and gate hardening** (`#788`, `#791`, `#792`, ROB-5, ROB-9). Reduced `worktree-gate` shell parser false positives (redirections, heredocs, compound prefixes), anchored central planning exemptions to canonical repo roots, preserved spaces in `.gitmodules`/submodule paths, fixed detached-HEAD/superrepo/squash-merge cleanup proofs, prevented `odd` R2 deadlocks, resolved nested submodule linked worktrees accurately, and stopped listing a subrepo as its own sibling.
+- **Ledger lifecycle, auto-open removal, and provider decoupling** (`#784`, `#802`, `item:248` S2/S3). Removed `EnsureAutomaticOpen` from `pr_create`, `--observe-pr`, and `pre-push`; excluded workstreams and the integration branch from row creation; added `--state` and `--provider-json` to `changes tracker --link`; stored concrete `provider`/`tracker_provider` separately from `recipe_id` with unified `native_type` (`card | issue | work-package`); scoped `[config.board_isolation]` to `trello` and stamped per-provider `[config.reconcile_providers.{trello,linear,jinna}]`.
+- **Provider-scoped config validation** (`#800`, ROB-15). Skipped fields gated by another provider's `required_when` during `validate-config` so `recipe add tracker-flow` followed by switching to `linear` or `jinna` syncs cleanly.
+- **Eval runner and runtime safety hardening** (`#805`, `#806`, ROB-12). Added `pi --approve`, preserved existing skills in `wire_runtime_hooks`, detected `stopReason == "error"` and aborted runs, redacted `sk-` secrets in `write_evidence()`, and hardened the Claude/Anthropic model guard.
+- **OAuth gateway bypass & MetaMCP HTTP interpolation** (`#786`, `#801`). Rendered OAuth-configured HTTP MCP servers directly in runtimes instead of through the managed MetaMCP gateway, fixed slash boundary interpolation on MetaMCP HTTP URLs, and omitted unset `env_optional` values.
+- **Documented post-ROB-12 findings** (`#806`). Noted in `docs/mcp-distribution.md` that Pi interprets `.pi/mcp.json` `timeout` in seconds (while canonical recipe presets keep `30000` ms) and in `catalog/recipes/plan-build-flow/README.md` that `mode = "odd"` still renders the pinned `Default artifact store` line in `AGENTS.md`.
+- **Mode-conditioned spec references** (`#785`). Conditioned `openspec/specs` references by execution mode in `plan-build-flow` docs.
+
+### Breaking / Migration Notes
+- **Trello `board_id` format (`#804`):** The official Trello Remote MCP (`https://mcp.trello.com/v1`) requires an 8-character shortLink, a Trello board URL (`https://trello.com/b/<shortLink>/...`), or a board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). Bare 24-hex legacy objectIds are rejected by validation; update `[recipes.tracker-flow.config] board_id` accordingly.
+- **Automatic `ai-specs sync` recipe migrations:**
+  - `[recipes.trello-mcp-workflow]` → `[recipes.tracker-flow]` with `provider = "trello"` (preserves other keys, renames `[[bindings]] recipe`, moves `ai-specs/recipes/trello-mcp-workflow/` overrides when target does not exist; fails closed on conflicts; no cross-provider board/card migration).
+  - `[recipes.git-pr-flow]`, `[recipes.gitlab-mr-flow]`, and `[recipes.bitbucket-pr-flow]` → `[recipes.vcs-flow]` with the corresponding `provider` (preserves `base_branch` and `expected_owner`; refuses non-table entries).
+  - `[recipes.playwright-mcp]` → `[recipes.playwright-ui-flow]` with `mcp = true` (refuses conflicting `mcp` config or disabled target).
+  - `[recipes.session-context]` is automatically removed from `ai-specs/ai-specs.toml` with a notice because `session-bootstrap` and `context-precedence` are now core bundled skills.
+- **`jinna-mcp-recipe` credentials (`#801`):** Replaced the stdio `jinna` CLI and `OPENPROJECT_API_TOKEN`/`OPENPROJECT_AUTH` with OpenProject's native HTTP OAuth MCP using `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID`, and `OPENPROJECT_OAUTH_CLIENT_SECRET`. Stale `mode` keys are ignored on sync.
+- **Bitbucket provider (`#803`):** Migrated to Atlassian Remote MCP v2 (OAuth 2.1 DCR); legacy PHP `bb-cli` is no longer accepted.
+
 ## [0.33.1] — 2026-12-10
 
 ### Fixed

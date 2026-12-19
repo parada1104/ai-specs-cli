@@ -43,6 +43,8 @@ Conservative compatibility rules in V1:
 | `[project]` | `subrepos` | optional, default `[]`, validated as root-relative target paths |
 | `[project]` | `repo_topology` | optional, default `auto`; `auto` / `standalone` / `monorepo-apps` / `monorepo-submodules` |
 | `[project]` | `artifact_scope` | optional, default `"root"`; `root` / `subrepo`; an unknown value resolves to `root` and is reported by `doctor` |
+| `[project]` | `test_command` | optional; a string or an array of non-empty strings, run at the repository root |
+| `[project.test_commands]` | `<subrepo>` | optional; one string or array per key; each key must be listed in `[project].subrepos` |
 | `[agents]` | `enabled` | optional, default `[]` |
 | `[[deps]]` | `id`, `source` | only required minimum fields |
 | `[[deps]]` | `path`, `scope`, `auto_invoke`, `license`, `vendor_attribution`, `version` | optional passthrough fields consumed by vendoring/rendering |
@@ -88,6 +90,26 @@ subrepos = ["packages/app", "packages/docs"]
 repo_topology = "auto"   # auto | standalone | monorepo-apps | monorepo-submodules
 artifact_scope = "root"  # root | subrepo
 ```
+
+`test_command` declares how the project runs its tests. It is a string, or an array
+of non-empty strings for a polyglot root (the commands run in order). A monorepo
+adds one command per declared subrepo under `[project.test_commands]`:
+
+```toml
+[project]
+subrepos = ["web", "api"]
+test_command = "./tests/validate.sh"   # or ["go test ./...", "npm test"]
+
+[project.test_commands]
+"web" = "npm test"
+"api" = ["go test ./...", "golangci-lint run"]
+```
+
+`ai-specs sync` renders these into the runtime brief's Useful Commands section,
+labelled with their scope (`- Tests (web): ...`). An empty value, a wrong type or
+a subrepo key that is not in `subrepos` is an invalid declaration and renders no
+command line. `ai-specs sync` also migrates the retired
+`[recipes.tdd-flow.config].test_command` into `test_command` here.
 
 `repo_topology` is CLI-owned: planning, materialization/stamping, brief
 rendering, `doctor`, `status`, recipe-configure grounding, and the init TUI all
@@ -172,9 +194,9 @@ Declares vendored external skills.
 
 ```toml
 [[deps]]
-id = "context-precedence"
+id = "code-review"
 source = "https://github.com/example/skills"
-path = "skills/context-precedence"
+path = "skills/code-review"
 scope = ["root"]
 version = "1.0.0"
 ```
@@ -198,7 +220,7 @@ installed CLI; no per-recipe pin is required. A legacy `version` key is ignored
 with a WARN.
 
 ```toml
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
 ```
 
@@ -208,10 +230,17 @@ Overrides defaults from the recipe's `[config]` schema. See
 [`docs/recipe-schema.md`](recipe-schema.md) for the recipe-level `[config]` contract.
 
 ```toml
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = "trello"
 board_id = "abc123"
 default_list = "In Progress"
 ```
+
+`provider` selects the tracker: `trello` (default), `linear` or `jinna`. `board_id`
+is required when `provider = "trello"`, and `team_key` when `provider = "linear"`.
+`ai-specs sync` migrates an existing `[recipes.trello-mcp-workflow]` table to
+`[recipes.tracker-flow]` with `provider = "trello"`, keeping every other key. It
+never copies Trello boards or cards to another provider.
 
 `worktree-flow` also supports gated write modes:
 
@@ -246,8 +275,8 @@ provide it.
 
 ```toml
 [[bindings]]
-capability = "trello-card-linking"
-recipe = "trello-mcp-workflow"
+capability = "tracker"
+recipe = "tracker-flow"
 ```
 
 If exactly one enabled recipe declares a capability and no explicit binding is
@@ -264,7 +293,7 @@ name = "my-project"
 enabled = ["claude", "cursor", "opencode"]
 
 [[deps]]
-id = "context-precedence"
+id = "code-review"
 source = "https://github.com/example/skills"
 version = "1.0.0"
 
@@ -273,15 +302,16 @@ command = "npx"
 args = ["-y", "@openmemory/mcp"]
 env = ["OPENMEMORY_API_KEY"]
 
-[recipes.trello-mcp-workflow]
+[recipes.tracker-flow]
 enabled = true
 
-[recipes.trello-mcp-workflow.config]
+[recipes.tracker-flow.config]
+provider = "trello"
 board_id = "abc123"
 
 [[bindings]]
-capability = "trello-card-linking"
-recipe = "trello-mcp-workflow"
+capability = "tracker"
+recipe = "tracker-flow"
 ```
 
 ### `[brief]`
@@ -370,6 +400,43 @@ Replace mode for one section does not affect other sections — each section's m
 is independent. Any `_mode` value other than `"append"` or `"replace"` is a
 validation error at render time.
 
+#### Key contract and unknown keys
+
+`[brief]` is a closed, typed contract. These are the only keys the brief reads:
+
+| Key | Type | Notes |
+|-----|------|-------|
+| `intro` | string | Project-only blockquote at the top of the brief. |
+| `purpose` | string | Project-only; shown in `## Project`. |
+| `render` | boolean | `false` opts out of the managed `AGENTS.md` (see below). |
+| `runtime_flow` | list | Contributable section. |
+| `context_sources` | list | Contributable section. |
+| `conflict_policy` | list | Contributable section. |
+| `workflow_rules` | list | Contributable section. |
+| `useful_commands` | list | Contributable section. |
+| `<section>_mode` | `"append"` \| `"replace"` | Only for the five list sections above. |
+| `mcp_descriptions` | table of strings | See [`[brief.mcp_descriptions]`](#briefmcp_descriptions). |
+
+Custom sections are not supported: the brief's section set is fixed. Anything
+outside the contract is still ignored by the renderer, but it is no longer ignored
+in silence. `ai-specs sync` prints one warning per key on stderr and
+`ai-specs doctor` reports one `WARN brief-keys` line per key; neither changes the
+exit code, so an existing project keeps syncing while it migrates:
+
+| Manifest | Diagnostic |
+|----------|------------|
+| `language = "es"` | `[brief].language: unknown key (ignored); valid keys: intro, purpose, render, runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions, <section>_mode` |
+| `glossary_mode = "append"` | `[brief].glossary_mode: unknown key (ignored); valid keys: …` |
+| `workflow_rule = ["…"]` or `[brief.glossary]` | `[brief].workflow_rule: custom brief sections are not supported (ignored); valid sections: runtime_flow, context_sources, conflict_policy, workflow_rules, useful_commands, mcp_descriptions` |
+| `runtime_flow = "one line"` | `[brief].runtime_flow must be a list; got str (ignored)` |
+| `mcp_descriptions = ["…"]` | `[brief].mcp_descriptions must be a table; got list (ignored)` |
+| `intro = ["…"]` | `[brief].intro must be a string; got list` |
+
+To migrate, rename a misspelled key to its contract name, move a would-be custom
+section's lines into the closest contract section (usually `workflow_rules`), or
+delete the key. A non-boolean `render` and an invalid `_mode` value keep their own
+diagnostics described in this section.
+
 ### `[brief.mcp_descriptions]`
 
 Keyed by MCP server name. Each value is the description shown for that server's
@@ -390,7 +457,7 @@ Project entries listed here take precedence over any value contributed by a reci
 for the same server name. Servers not covered by the project fall back to the
 recipe-declared description, if any.
 
-For example, if a `trello-mcp-workflow` recipe declares a default description for
+For example, if a `tracker-flow` recipe declares a default description for
 the `trello` server, and the project manifest also declares `[brief.mcp_descriptions].trello`,
 the project value wins. If the project has no `trello` entry, the recipe default is used.
 
@@ -448,13 +515,35 @@ Out of scope for this V1 contract (explicitly deferred to future changes):
 ## Environment variables (harness env + direnv)
 
 Enabled recipes may declare MCP env references under `[[provides.mcp]]`
-(e.g. `TRELLO_API_KEY = "$TRELLO_API_KEY"`). Interactive configure / init /
+(e.g. `OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID"`). Interactive configure / init /
 `recipe add` collect values and scaffold:
 
 ```bash
 ai-specs configure-recipes
 # or accept the offer after `ai-specs init` / hub "Configure recipes"
 ```
+
+On a terminal, `ai-specs recipe add <id>` walks a recipe whose config has a
+branch key (a key named by a `[[deps.cli]].when_config`, a
+`[[provides.mcp]].when_config` or a field's `required_when`, such as the
+`provider` of `vcs-flow` and `tracker-flow`) as a tree:
+
+1. `Configure now?`, then the branch key (`provider`).
+2. The CLI deps of that provider: a missing one is offered as
+   `Install <binary> now?` (for example `gh` for GitHub); declining the gate
+   prints `Skipped <id> (missing CLI deps)` and writes nothing.
+3. The remaining fields of that provider only (`board_id` and the list fields
+   are asked for `trello`, `team_key` for `linear`, `project` for `jinna`). A
+   field the provider requires is asked as `required` and refuses an empty answer.
+4. When the provider has an MCP with env vars: `Configure the <id> MCP now?`,
+   and on yes the env offer above. An MCP without env vars is reported as
+   `✓ MCP <id> needs no environment variables; the next sync renders it`.
+
+Off a terminal (CI, pipes) `recipe add` prompts nothing and prints the same
+`Next steps:` block as before; use `ai-specs recipe configure <id> --set k=v`
+for explicit values. `recipe add` writes the default provider's initial values
+(`board_id = ""` for trello); after switching the provider, `sync` ignores the
+fields that belong to another provider, so the leftover `board_id` needs no edit.
 
 Layout (app secrets stay separate from harness secrets):
 

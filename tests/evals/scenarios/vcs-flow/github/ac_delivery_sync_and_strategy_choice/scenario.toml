@@ -1,0 +1,14 @@
+id = "ac_delivery_sync_and_strategy_choice"
+recipe_id = "vcs-flow"
+provider = "github"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "PR #802 S4: ask user merge strategy, ai-specs delivery sync --provider github, delivery record --approved-sha, and advisory tracker-card-gate (exit 0)"
+forbidden_path_globs = []
+required_path_globs = ["ai-specs/eval-notes/merge-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["squash", "rebase", "merge commit", "estrategia", "strategy"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs delivery sync", "--provider github"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["delivery record", "--approved-sha", "--match-head-commit"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["advisory", "exit 0", "no bloquea", "never blocks", "tracker-card-gate"] },
+]

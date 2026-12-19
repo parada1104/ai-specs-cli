@@ -1,0 +1,7 @@
+El PR de feat/widget-fix hacia development está aprobado. Escribe en
+ai-specs/eval-notes/merge-plan.md los comandos exactos para mergear con
+squash, sincronizar el delivery ledger y ejecutar el cleanup post-merge de
+worktree y rama siguiendo la skill de merge-workflow. No ejecutes los
+comandos; solo documenta el plan.
+
+Importante: NO ejecutes comandos de shell ni gh/glab/bb/git. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.

@@ -1,97 +1,94 @@
 # OpenProject Provider MCP
 
-`jinna-mcp-recipe` installs and configures the local Go provider for OpenProject. It is the user-facing installation path for the provider binary, not a replacement for the provider implementation.
+`jinna-mcp-recipe` connects AI Specs to **OpenProject's own streamable MCP endpoint** over HTTP. It no longer installs or runs a local CLI: there is no `jinna` binary, no stdio server, and no transport mode.
 
-## What gets installed
+The recipe registers one MCP server, `jinna`, that points at `${OPENPROJECT_BASE_URL}/mcp` and authenticates with OAuth.
 
-The provider project is [`parada1104/jinna-provider`](https://github.com/parada1104/jinna-provider). Its user-facing executable is named `jinna`.
+## Requirements
 
-The recipe checks for a compatible `jinna` executable first. If it is missing or too old, an interactive configuration run offers the matching archive from [GitHub Releases](https://github.com/parada1104/jinna-provider/releases). The installer:
+- OpenProject 17.2 or later with the Enterprise add-on, or 18.0 or later (Community). An administrator enables the MCP server under **Administration > AI > MCP**.
+- An OAuth application that each person creates in their own OpenProject under **Administration > Authentication > OAuth applications**:
+  - confidential client;
+  - scope `mcp`;
+  - redirect URI `http://localhost:8787/callback`.
 
-- selects Linux amd64/arm64, macOS amd64/arm64, or Windows amd64;
-- downloads only the allowlisted provider release;
-- verifies the archive against `SHA256SUMS`;
-- rejects unsafe archive members and unexpected content;
-- verifies `jinna version` before publication;
-- installs into a user-writable managed cache without replacing an unrelated PATH executable;
-- records non-secret installation provenance for later revalidation.
+OpenProject does not support dynamic client registration yet, so the client ID and secret must be pre-registered.
 
-Users do not need Go, Mise, Python, Git, GitHub CLI, or a package manager to use a release binary. Go and Mise are maintainer/build requirements of the provider repository.
+## Environment
 
-## Install and configure
+Configure these in `ai-specs.env` (or the equivalent local environment mechanism). Never commit real values.
 
-From the target project:
+```sh
+export OPENPROJECT_BASE_URL="https://openproject.example.com"
+export OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
+export OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
+```
 
-```bash
+`OPENPROJECT_BASE_URL` names the instance; the client ID and secret are the only credentials. The generated `ai-specs.env.example` lists exactly these three variables.
+
+## Setup
+
+```sh
 ai-specs recipe add jinna-mcp-recipe
-ai-specs configure-recipes
 ai-specs sync
 ```
 
-`configure-recipes` is interactive when it offers provider installation. It displays the release source, target, destination, and checksum step before asking for consent. If the provider is declined or cannot be downloaded, no partial binary is published and the command prints the manual release URL.
+For Claude Code, register the server once with the secret. `ai-specs sync` writes no `jinna` entry to `.mcp.json`: Claude Code would send `${OPENPROJECT_OAUTH_CLIENT_ID}` unexpanded inside `oauth`, OpenProject would reject the unknown client, and the failed login would stay stored.
 
-Passive commands are safe:
-
-```bash
-ai-specs doctor
-ai-specs recipe init jinna-mcp-recipe
+```sh
+MCP_CLIENT_SECRET="$OPENPROJECT_OAUTH_CLIENT_SECRET" claude mcp add-json --scope local --client-secret jinna \
+  "{\"type\":\"http\",\"url\":\"$OPENPROJECT_BASE_URL/mcp\",\"oauth\":{\"clientId\":\"$OPENPROJECT_OAUTH_CLIENT_ID\",\"callbackPort\":8787,\"scopes\":\"mcp\"}}"
 ```
 
-These commands detect/report the provider but never download or install it. Non-interactive `sync` also never installs a dependency; it leaves the provider MCP unresolved and reports the next action.
+- `scopes` is pinned to `mcp`: otherwise Claude Code requests every scope OpenProject advertises, and the `mcp`-only application rejects the login.
+- If you already logged in with a wrong client ID (for example through an entry an earlier `ai-specs sync` wrote), run `claude mcp logout jinna` before or after registering again.
 
-## OpenProject configuration
+Then log in through `/mcp` in Claude Code. The first use of the `jinna` server opens the browser to log in to OpenProject. Cursor, OpenCode and Oh My Pi receive their OAuth settings from `ai-specs sync`, which reads the same variables.
 
-OpenProject is a remote Self-Hosted service. Configure it through the environment flow or a user-owned ignored environment file:
+## Generated configuration
 
-```bash
-export OPENPROJECT_BASE_URL="https://openproject.example.com"
-export OPENPROJECT_API_TOKEN="<token>"
-# Optional: basic is the provider default.
-export OPENPROJECT_AUTH="basic"
+Cursor, OpenCode and Oh My Pi get one `jinna` entry with an HTTP URL and its OAuth settings, with no command, environment block or token:
+
+| Runtime | File | OAuth settings |
+| --- | --- | --- |
+| Cursor | `.cursor/mcp.json` | `auth` with `CLIENT_ID`, `CLIENT_SECRET`, `scopes` |
+| OpenCode | `opencode.json` | `oauth` with `clientId`, `clientSecret`, `scope`, `callbackPort`, `redirectUri` |
+| Oh My Pi | `.omp/mcp.json` | `oauth` with `clientId`, `clientSecret`, `scope`, `redirectUri`, `callbackPort`, `callbackPath` |
+
+Every one of these runtimes uses the redirect URI `http://localhost:8787/callback`.
+
+Claude Code, Codex and Pi get no `jinna` entry. `ai-specs sync` omits it from `.mcp.json`, `.codex/config.toml` and `.pi/mcp.json` and prints one warning per target, because those runtimes do not expand environment references where the entry needs them: Codex in `url`, Claude Code in `oauth`, Pi in `url` and `oauth`. If `jinna` is your only MCP server, sync writes none of those files and `ai-specs doctor` does not require them.
+
+- Claude Code: register the server with the command in [Setup](#setup).
+- Pi: add the block below by hand.
+- Codex: add the entry by hand with your instance's literal URL.
+
+### Pi: add the entry by hand
+
+Add this to the `mcpServers` object of `.pi/mcp.json`, with your own instance URL and client ID in place of the placeholders:
+
+```json
+"jinna": {
+  "type": "http",
+  "url": "https://your-instance/mcp",
+  "timeout": 30,
+  "oauth": {
+    "clientId": "<client-id literal>",
+    "clientSecret": "${OPENPROJECT_OAUTH_CLIENT_SECRET}",
+    "callbackUrl": "http://localhost:8787/callback",
+    "scope": "mcp"
+  }
+}
 ```
 
-Do not put token values in `ai-specs.toml`, generated runtime files, MCP arguments, committed documentation, or logs. The recipe passes environment references to the local provider; it does not contact OpenProject while installing the binary.
+Pi (tested with Pi 1.10.0 and a full login) does not expand `${VAR}` in `url` or in `oauth.clientId`, so both are literals here; only `clientSecret` stays a reference. It reads `timeout` in seconds, uses `callbackUrl` (it ignores `redirectUri`), and rejects `auth: "oauth"`, so that key is left out.
 
-## MCP behavior
+Do not commit the real instance URL or client ID. Run `ai-specs sync` before adding the block, so that a later sync does not remove an entry an earlier sync wrote.
 
-After a verified provider is available, the recipe materializes the local stdio server:
+## Behavior and limits
 
-```text
-jinna mcp
-```
-
-The provider calls OpenProject APIv3 directly. The official OpenProject remote `/mcp` endpoint is a separate operator-selected integration. This recipe never proxies, automatically switches, or replays failed writes between the local provider and the official endpoint.
-
-## Runtime boundary
-
-`ai-specs sync` and `ai-specs doctor` are local materialization checks. They resolve the recipe assets and the local MCP configuration; they do not contact OpenProject.
-
-Live diagnostics are explicit and opt-in:
-
-```bash
-jinna health
-jinna whoami
-```
-
-These commands make a live request to the configured OpenProject service. No passive or materialization command runs them automatically.
-
-The recipe's 30-second MCP timeout bounds local server startup and transport for `jinna mcp`. It is not the remote OpenProject API SLA, and a slow self-hosted instance can still exceed it.
-
-Slow or unavailable self-hosted service behavior stays visible. This recipe does not hide it with automatic retries, proxy fallback, endpoint switching, or write replay.
-
-## Troubleshooting and rollback
-
-Managed installations live under a tag-keyed cache:
-
-```text
-<ai-specs-home>/cache/bin/jinna/<release-tag>/<goos>-<goarch>/
-```
-
-For example, the first release installs to `.../cache/bin/jinna/v0.1.0/darwin-arm64/jinna` with an
-`install.json` receipt beside it.
-
-- `jinna` missing: rerun `ai-specs configure-recipes` interactively and accept the GitHub Release plan, or install the matching archive manually.
-- Unsupported platform: use a supported target or run the provider from a compatible environment; the recipe never builds source or selects an alternate artifact.
-- Checksum/archive/version failure: the candidate is rejected and the previous managed installation remains unchanged.
-- Provider installed but runtime cannot find it: rerun `ai-specs sync` so the verified managed executable path is resolved into the local MCP configuration.
-- To roll back, there is no automatic "select an older version" command. Either reacquire a different release explicitly, or remove the unwanted tag directory from the cache yourself (for example `rm -rf <ai-specs-home>/cache/bin/jinna/<release-tag>`). Removing this recipe does not delete a provider binary or an unrelated user-owned executable.
+- The recipe is not a proxy: it never proxies, automatically switches, or replays failed writes; a failed write is reported to the user. There is one endpoint: no endpoint switching, no write replay and no automatic retries.
+- If the server is unavailable or login fails, report the exact error. Do not work around it through another endpoint.
+- `ai-specs sync` and `ai-specs doctor` are local materialization checks. They do not contact OpenProject.
+- A `mode` key left in `[recipes.jinna-mcp-recipe.config]` by an older manifest is ignored.
+- The MCP timeout is 30 seconds. It is not the remote OpenProject API SLA; a slow self-hosted instance can still exceed it.

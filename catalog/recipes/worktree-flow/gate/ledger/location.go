@@ -46,6 +46,9 @@ type LedgerFile struct {
 	Worktree WorktreeStore `json:"worktree"`
 	Tracker  Store         `json:"tracker"`
 	Plan     PlanSection   `json:"plan"`
+	// Delivery is the delivery/PR section (ROB-6 S2): one record per branch. A ledger
+	// written before it existed has no such key and reads as an empty section.
+	Delivery DeliverySection `json:"delivery"`
 }
 
 // EmptyLedger is a fresh v2 ledger with every section present and empty.
@@ -55,6 +58,7 @@ func EmptyLedger() LedgerFile {
 		Worktree: WorktreeStore{Items: []WorktreeItem{}},
 		Tracker:  Store{Items: []Item{}, OptOuts: []ScopedOptOut{}},
 		Plan:     PlanSection{Items: []PlanItem{}},
+		Delivery: DeliverySection{Items: []DeliveryRecord{}},
 	}
 }
 
@@ -279,6 +283,9 @@ func (l StoreLocation) keepUnowned(file LedgerFile, own []Section) (LedgerFile, 
 	}
 	if !owned[SectionPlan] {
 		file.Plan = onDisk.Plan
+	}
+	if !owned[SectionDelivery] {
+		file.Delivery = onDisk.Delivery
 	}
 	return file, nil
 }
@@ -598,6 +605,9 @@ func encodeLedgerFile(file LedgerFile) ([]byte, error) {
 	}
 	if file.Plan.Items == nil {
 		file.Plan.Items = []PlanItem{}
+	}
+	if file.Delivery.Items == nil {
+		file.Delivery.Items = []DeliveryRecord{}
 	}
 	data, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {

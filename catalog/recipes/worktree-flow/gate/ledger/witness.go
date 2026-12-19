@@ -29,6 +29,7 @@ const (
 type Binding struct {
 	State      string
 	RecipeID   string
+	Provider   string
 	Candidates []string
 	// Reason is set only when dormancy came from an unusable witness file.
 	Reason string
@@ -44,6 +45,7 @@ type witness struct {
 	Capability string   `json:"capability"`
 	State      string   `json:"state"`
 	RecipeID   string   `json:"recipe_id"`
+	Provider   string   `json:"provider,omitempty"`
 	Candidates []string `json:"candidates"`
 	WrittenAt  string   `json:"written_at"`
 }
@@ -76,9 +78,9 @@ func ReadBinding(path string) Binding {
 		if decoded.RecipeID == "" {
 			return dormant()
 		}
-		return Binding{State: WitnessBound, RecipeID: decoded.RecipeID, Candidates: decoded.Candidates}
+		return Binding{State: WitnessBound, RecipeID: decoded.RecipeID, Provider: decoded.Provider, Candidates: decoded.Candidates}
 	case WitnessAmbiguous, WitnessUnbound, WitnessDeclaredNotBound:
-		return Binding{State: decoded.State, RecipeID: decoded.RecipeID, Candidates: decoded.Candidates}
+		return Binding{State: decoded.State, RecipeID: decoded.RecipeID, Provider: decoded.Provider, Candidates: decoded.Candidates}
 	default:
 		return dormant()
 	}

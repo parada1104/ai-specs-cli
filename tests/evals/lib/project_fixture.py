@@ -8,7 +8,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-
 RUNTIME_SKILL_DIRS = {
     "claude": ".claude/skills",
     "opencode": ".opencode/skills",
@@ -132,7 +131,7 @@ def setup_runtime_skills(
     *,
     catalog_root: Path | None = None,
 ) -> Path:
-    """Copy recipe SKILL.md into the runtime discovery path."""
+    """Copy the recipe skill directory into the runtime discovery path."""
     catalog = catalog_root or (Path(__file__).resolve().parents[3] / "catalog")
     src, skill_id = resolve_recipe_skill(
         recipe_id, catalog_root=catalog, project_root=root
@@ -142,10 +141,11 @@ def setup_runtime_skills(
     if not rel:
         raise ValueError(f"no skill dir mapping for runtime {runtime}")
 
+    # Copy the whole skill directory, not only SKILL.md: a skill may ship sibling
+    # files it links to (the vcs-merge-workflow skill's per-provider adapters/).
     dest_dir = root / rel / skill_id
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src.parent, dest_dir, dirs_exist_ok=True)
     dest = dest_dir / "SKILL.md"
-    shutil.copy2(src, dest)
 
     # Minimal brief so the agent sees workflow rules when AGENTS.md is loaded.
     agents = root / "AGENTS.md"
@@ -233,9 +233,11 @@ def seed_authorized_plan(
 ) -> Path:
     """Seed an authorized plan so build/archive scenarios start from a valid one.
 
-    The plan carries the graded grammar (`## Specs` / `## Tasks` / `## Verification`
-    / `## Log`) and no declared tier: the tier is derived from these artifacts.
-    `tier` is kept for callers and only decides whether a delta is seeded (light).
+    The plan carries the graded grammar (`## Specs` / `## Tasks` / `## Log`) and
+    no declared tier: the tier is derived from these artifacts. Verification
+    evidence comes from `ai-specs verify`, not hand-written `## Verification`
+    rows. `tier` is kept for callers and only decides whether a delta is seeded
+    (light).
     """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}: {mode!r}")
@@ -261,9 +263,6 @@ def seed_authorized_plan(
         "|----|------|-------|------|--------|\n"
         "| T1 | S1, S2 | Validate signup inputs and test the rejection paths "
         "| worker | pending |\n\n"
-        "## Verification\n\n"
-        "- **S1: PASS** — `./src/forms/signup.py`, exit 0\n"
-        "- **S2: PASS** — `./src/forms/signup.py`, exit 0\n\n"
         "## Log\n\n"
         f"- **L1** — {request}\n"
     )

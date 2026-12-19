@@ -24,11 +24,18 @@ upstream, configured remote-tracking ref, and the conditional `origin/<base>`
 fallback only when the configured remote-tracking ref does not resolve. Base
 candidate resolution MUST use only local refs and MUST NOT fetch. The
 implementation MUST preserve the current ancestry-first and `git cherry`
-patch-id decision points; this requirement does not authorize a new local merge
-heuristic. When those local decision points are inconclusive, cleanup MAY
-acquire read-only provider merge-commit evidence as specified by the Worktree
-Ledger Port requirement: that acquisition never resolves or extends a base
-candidate, never mutates the provider, and fails closed.
+patch-id decision points. A host squash merge MUST be provable from local git
+state alone, so that GitLab and Bitbucket merges need no provider CLI: the
+branch is merged when one non-merge commit the base candidate gained since the
+merge-base carries exactly the branch's combined patch (`git patch-id --stable`
+of merge-base..tip), whether the squash commit sits directly on the target or
+behind a merge commit. A base commit carrying the inverse of that combined patch
+means the squash was reverted and MUST preserve the branch. A squash edited
+while merging matches no commit and proves nothing locally. When those local
+decision points are inconclusive, cleanup MAY acquire read-only provider
+merge-commit evidence as specified by the Worktree Ledger Port requirement: that
+acquisition never resolves or extends a base candidate, never mutates the
+provider, and fails closed.
 
 #### Scenario: Multi-commit regular merge is eligible
 
@@ -48,6 +55,24 @@ candidate, never mutates the provider, and fails closed.
 - WHEN cleanup evaluates the branch
 - THEN complete patch-id equivalence MUST prove the branch as merged
 - AND dry-run MUST report `would remove <name>`
+
+#### Scenario: GitLab or Bitbucket squash merge is eligible without a provider CLI
+
+- GIVEN a clean feature worktree whose branch contains at least two commits
+- AND the host squashed them into one commit on the base, directly or behind a
+  merge commit
+- AND the base later changed one of the branch's own paths
+- AND no provider CLI is available
+- WHEN cleanup evaluates the branch
+- THEN the squash commit's patch-id MUST prove the branch as merged
+- AND dry-run MUST report `would remove <name>`
+
+#### Scenario: Lookalike squash is preserved
+
+- GIVEN the base gained commits touching the branch's paths with different
+  content, or the branch gained a commit after its squash
+- WHEN cleanup evaluates the branch without provider evidence
+- THEN it MUST report `skipped <name> (unmerged)`
 
 #### Scenario: Partial squash is preserved
 
@@ -218,7 +243,7 @@ tasks — not only branch and worktree-list checks.
 
 ### Requirement: worktree-cleanup.sh submodule enumeration
 
-Under a resolved `monorepo-submodules` topology, `worktree-cleanup.sh` MUST iterate every initialized submodule (via `git submodule foreach` and/or per-module `git -C`) and MUST NOT trust the superproject `git worktree list` alone as the candidate source. Under `standalone` and `monorepo-apps`, cleanup MUST keep byte-identical single-pass behavior over the repository root so the existing Positive Base Candidate Resolution merge-detection scenarios remain unchanged. An optional `--submodule` / `--subrepo` scope flag MAY limit the scan; when omitted, the default MUST be all initialized submodules. Uninitialized (`-` prefix) submodules MUST be skipped, not scanned.
+Under a resolved `monorepo-submodules` topology, `worktree-cleanup.sh` MUST iterate every initialized submodule (via `git submodule foreach` and/or per-module `git -C`) and MUST NOT trust the superproject `git worktree list` alone as the candidate source. Under the submodule topologies the superproject is a candidate source of its own: when no scope is given, its pass runs alongside every module pass, and each pass touches only the worktrees and branches of its own repository. A scope names modules only and never adds the superproject pass; when the repository has initialized submodules, a scope that matches none of them runs no pass and MUST NOT fall back to the superproject. A repository with no initialized submodule resolves as standalone: the scope is inert and the single root pass runs. A failure to list the submodules is an error, not a superproject-only run. Under `standalone` and `monorepo-apps`, cleanup MUST keep byte-identical single-pass behavior over the repository root so the existing Positive Base Candidate Resolution merge-detection scenarios remain unchanged. An optional `--submodule` / `--subrepo` scope flag MAY limit the scan; when omitted, the default MUST be all initialized submodules plus the superproject. Uninitialized (`-` prefix) submodules MUST be skipped, not scanned.
 
 #### Scenario: Standalone repo cleanup unchanged
 - GIVEN a standalone repo with no `.gitmodules`
@@ -254,6 +279,26 @@ Under a resolved `monorepo-submodules` topology, `worktree-cleanup.sh` MUST iter
 - WHEN `worktree-cleanup.sh` runs with default scope
 - THEN it MUST scan `apps/api`
 - AND it MUST NOT attempt to `git -C` / enumerate worktrees for `apps/legacy`
+
+#### Scenario: Merged superproject worktree is cleaned alongside the modules
+- GIVEN a superproject with initialized submodules `apps/api` and `apps/web`
+- AND a clean merged feature worktree at `<super>/<worktrees_dir>/feat-super` owned by the superproject
+- WHEN `worktree-cleanup.sh` runs from the superproject with no scope
+- THEN it MUST report `removed feat-super`
+- AND each module pass MUST touch only its own repository's worktrees and branches
+
+#### Scenario: Scope matching no module never falls back to the superproject
+- GIVEN a superproject with initialized submodule `apps/api`
+- AND a clean merged feature worktree at `<super>/<worktrees_dir>/feat-super`
+- WHEN `worktree-cleanup.sh` runs with a module scope that matches no module
+- THEN it MUST run no pass
+- AND it MUST NOT remove or report the superproject worktree
+
+#### Scenario: Module scope is inert on a repository without submodules
+- GIVEN a repository with no initialized submodule and a clean merged feature worktree
+- WHEN `worktree-cleanup.sh --submodule apps/api --dry-run` runs
+- THEN the single root pass MUST run
+- AND it MUST report `would remove <name>`
 
 ### Requirement: Topology-aware `gate_scope` worktree protection
 
@@ -985,3 +1030,46 @@ checked out in the primary worktree.
 - GIVEN a candidate failed to be cleaned in a pass
 - WHEN cleanup finishes
 - THEN it MUST NOT run the final base sync and MUST exit `2`
+
+### Requirement: Detached-HEAD submodule cleanup
+
+A linked worktree whose checkout has initialized submodules (detached HEAD, the git default) MUST be cleaned like any other merged worktree once every initialized submodule, recursively, is proven integrated: no uncommitted or untracked change, no stash entry, and no commit on HEAD or on a local branch that no remote-tracking ref contains. Git refuses a plain removal of a checkout that holds submodules, so the proven-clean worktree is removed with `--force`, and `.git/worktrees/<name>` (including its `modules/`) MUST NOT survive. The proof MUST run again immediately before the forced removal. Any submodule that fails the proof, or that git cannot answer for, makes the worktree `dirty` and preserves the worktree and branch. A final base sync of a submodule pass whose checkout is detached MUST be reported as `skipped base sync <base> (detached HEAD)` and MUST NOT fail the run; a submodule checked out on a different branch still refuses the sync.
+
+#### Scenario: Merged worktree with clean detached submodule is removed
+- GIVEN a merged clean feature worktree whose submodule is initialized and detached
+- AND every submodule commit is reachable from a remote-tracking ref
+- WHEN cleanup runs without dry-run
+- THEN it MUST report `removed <name>`
+- AND the worktree, its branch, and `.git/worktrees/<name>` MUST NOT survive
+
+#### Scenario: Unintegrated submodule work preserves the candidate
+- GIVEN a merged feature worktree whose submodule has an uncommitted or untracked change, a stash entry, a commit on HEAD that no remote has, or a local branch with a commit no remote has while HEAD sits on a pushed commit
+- WHEN cleanup evaluates the worktree
+- THEN it MUST report `skipped <name> (dirty)`
+- AND the worktree, the branch, and every submodule file and commit MUST survive
+
+#### Scenario: Detached submodule base sync is skipped, another branch still refuses
+- GIVEN a submodule pass whose checkout is detached
+- WHEN the final base sync runs
+- THEN it MUST report `skipped base sync <base> (detached HEAD)` without failing the run
+- AND a submodule checked out on another branch MUST still refuse the sync
+
+### Requirement: Delivery record merge proof
+
+Post-merge cleanup MUST accept a branch as merged when its ledger delivery record has a
+`merged_sha` that is in a resolved base candidate and an `approved_head_sha` equal to the
+branch tip being removed. This proof reads only the ledger and local git: it calls no
+provider CLI and no network. A missing record, a missing `merged_sha`, a `merged_sha`
+outside base, or a tip that moved after approval proves nothing, and the existing proofs
+still decide. The hosted pull-request lookup stays as it is.
+
+#### Scenario: Squash merge proven by the delivery record
+- GIVEN a squash-merged branch with no local patch proof and no hosted lookup
+- AND a delivery record whose `approved_head_sha` is the branch tip and whose `merged_sha` is in base
+- WHEN `ai-specs worktree-cleanup` runs
+- THEN the branch and its worktree are removed
+
+#### Scenario: Tip moved after approval
+- GIVEN the same branch with a commit added after the recorded `approved_head_sha`
+- WHEN `ai-specs worktree-cleanup` runs
+- THEN the branch and its worktree are preserved

@@ -31,9 +31,17 @@ var (
 	// Every selector with an mcp_config_path/mcp_key pair; copilot only counts as enabled.
 	parityAllMCPAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
 	parityAllRecipes   = []string{
+		"jinna-mcp-recipe", "plan-build-flow", "playwright-ui-flow",
+		"tdd-flow", "tracker-flow",
+		"vault-canonical-store", "vcs-flow", "worktree-flow",
+	}
+	// parityLegacyAllRecipes is the manifest the recipe-remove-configure golden was
+	// frozen against: the three VCS recipes ROB-6 S6 retired and the playwright-mcp
+	// section ROB-8 S6 retired, plus the rest.
+	parityLegacyAllRecipes = []string{
 		"bitbucket-pr-flow", "git-pr-flow", "gitlab-mr-flow", "jinna-mcp-recipe",
 		"plan-build-flow", "playwright-mcp", "playwright-ui-flow",
-		"session-context", "tdd-flow", "trello-mcp-workflow",
+		"tdd-flow", "trello-mcp-workflow",
 		"vault-canonical-store", "worktree-flow",
 	}
 )
@@ -127,7 +135,7 @@ func paritySetupRulesAuditInventory(t *testing.T, project string) {
 			"\n"+
 			"### Conflict policy\n"+
 			"Follow the worktree flow.\n")
-	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"}, []string{"tdd-flow", "session-context"}, ""))
+	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"}, []string{"tdd-flow"}, ""))
 	parityPut(t, project, "ai-specs/skills/local-skill/SKILL.md", "# local skill\n")
 	parityPut(t, project, "package-lock.json", "{}\n")
 	parityPut(t, project, "pyproject.toml", "[project]\nname = 'fixture'\n")
@@ -141,6 +149,11 @@ func paritySetupManifestOnly(t *testing.T, project string) {
 
 func paritySetupAllRecipes(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest(parityClaude(), parityAllRecipes, ""))
+	parityAISpecsDirs(t, project)
+}
+
+func paritySetupLegacyAllRecipes(t *testing.T, project string) {
+	parityManifestPut(t, project, parityManifest(parityClaude(), parityLegacyAllRecipes, ""))
 	parityAISpecsDirs(t, project)
 }
 
@@ -188,8 +201,8 @@ func paritySetupDepsGitignore(t *testing.T, project string) {
 }
 
 func paritySetupDoctorDegraded(t *testing.T, project string) {
-	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"trello-mcp-workflow"},
-		"\n[recipes.trello-mcp-workflow.config]\n"+
+	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tracker-flow"},
+		"\n[recipes.tracker-flow.config]\n"+
 			"board_id = \"69ec097f13e2d38ecd89a557\"\n"+
 			"\n[recipes.tdd-flow]\n"+
 			"enabled = true\n"+
@@ -277,7 +290,7 @@ func parityLegCacheRoot(t *testing.T, project string) string {
 }
 
 func paritySetupOrphanCleanup(t *testing.T, project string) {
-	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tdd-flow", "session-context"},
+	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tdd-flow"},
 		"\n[[deps]]\n"+
 			"id = \"vendor-one\"\n"+
 			"source = \"../dep-src\"\n"+
@@ -419,7 +432,7 @@ func paritySetupROMirror(t *testing.T, project string) {
 // agree between two scratch roots (an environment artifact, not behavior).
 func paritySetupDoctorHealthy(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"},
-		[]string{"tdd-flow", "session-context", "worktree-flow"}, ""))
+		[]string{"tdd-flow", "worktree-flow"}, ""))
 	parityAISpecsDirs(t, project)
 }
 
@@ -678,7 +691,7 @@ var parityCorpus = []parityFixture{
 	{
 		name:        "recipe-remove-configure",
 		description: "S3 gaps `recipe configure` and `recipe remove`: configure an enabled recipe, remove one, then list.",
-		setup:       paritySetupAllRecipes,
+		setup:       paritySetupLegacyAllRecipes,
 		steps: []parityStep{
 			parityRoot("recipe", "configure", "bitbucket-pr-flow"),
 			parityRoot("recipe", "remove", "tdd-flow"),

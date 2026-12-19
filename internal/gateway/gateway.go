@@ -7,7 +7,8 @@ package gateway
 // bootstrap is not reliable.
 //
 // The package never prints or returns a secret except as the value it writes into
-// ai-specs.env.
+// ai-specs.env or the global credentials store (the administrator values only;
+// the endpoint API key goes to ai-specs.env alone).
 
 import (
 	"context"
@@ -24,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"ai-specs.dev/ai-specs/internal/credentials"
 	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/upgrade"
@@ -70,6 +72,10 @@ type Result struct {
 	CreatedAPIKey bool
 	EnvPath       string
 	EnvWrote      bool
+	// StoredCredentials names the administrator variables this run stored in the
+	// global credentials store (names only); CredentialsDir is that store.
+	StoredCredentials []string
+	CredentialsDir    string
 }
 
 // Options carries the seams: the runner executes docker, the clock and timeout
@@ -191,7 +197,8 @@ func appURLSuffix(port string) string {
 
 // Up brings a local gateway to a working state: it installs and starts it when
 // nothing answers, creates the administrator and the endpoint key on a first
-// boot, and writes the variable values the recipe reads into ai-specs.env.
+// boot, stores the administrator values in the global credentials store, and
+// writes only the endpoint API key into ai-specs.env.
 func Up(ctx context.Context, root string, info Info, opts Options) (Result, error) {
 	if !info.Active {
 		return Result{}, fmt.Errorf(
@@ -225,7 +232,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		if err != nil {
 			return Result{}, fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
 		}
-		if hasManagedCLI {
+		if hasManagedCLI || sync.GatewayRegistryNeedsManagedCLI(opts.home()) {
 			if err := opts.ensureContainerCLI(); err != nil {
 				return Result{}, err
 			}
@@ -236,7 +243,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		return Result{}, err
 	}
 	var result Result
-	composePath, err := writeCompose(opts.home(), info, extraMounts)
+	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts)
 	if err != nil {
 		return result, err
 	}
@@ -268,16 +275,19 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	}
 	email, password := opts.Email, opts.Password
 	if email == "" {
-		email = sync.GatewayEnvValue(root, info.EmailEnv)
-	}
-	if password == "" {
-		password = sync.GatewayEnvValue(root, info.PasswordEnv)
-	}
-	if email == "" {
 		email = defaultAdmin
 	}
 	if password == "" {
 		password = generateSecret()
+	}
+	// Stored before the bootstrap: a failed first boot then retries with the same
+	// administrator values instead of losing the password it was created with. The
+	// bootstrap signs in with the effective values: what already resolves, or the
+	// winner a concurrent first boot stored first.
+	email, password, stored, credDir, err := storeAdminCredentials(root, info, email, password)
+	result.StoredCredentials, result.CredentialsDir = stored, credDir
+	if err != nil {
+		return result, err
 	}
 	keyName := opts.KeyName
 	if keyName == "" {
@@ -291,20 +301,53 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	result.CreatedAPIKey = bootstrap.CreatedKey
 	result.EndpointURL = endpointURL(info)
 
-	values := map[string]string{info.EmailEnv: email, info.PasswordEnv: password}
+	apiKeyEnv := map[string]string{} // only the endpoint API key; admin values live in ai-specs credentials
 	if info.AuthEnv == "" {
 		if opts.Out != nil {
 			fmt.Fprintf(opts.Out, "  ! the recipe declares no auth_env: the endpoint API key was created as %q but not written anywhere; declare auth_env to store its value\n", keyName)
 		}
 	} else {
-		values[info.AuthEnv] = bootstrap.APIKey
+		apiKeyEnv[info.AuthEnv] = bootstrap.APIKey
 	}
-	path, wrote, err := sync.MergeHarnessEnvMissing(root, values)
+	path, wrote, err := sync.MergeHarnessEnvMissing(root, apiKeyEnv)
 	if err != nil {
 		return result, err
 	}
 	result.EnvPath, result.EnvWrote = path, wrote
 	return result, nil
+}
+
+// storeAdminCredentials settles the administrator values the bootstrap uses. A
+// name that already resolves (process env, ai-specs.env or the store) keeps that
+// value: it is neither overwritten nor copied, and the bootstrap signs in with it.
+// A name that nothing resolves is stored with SetIfMissing, so concurrent first
+// boots keep one winner and each boot uses the effective value (S2/S4).
+func storeAdminCredentials(root string, info Info, email, password string) (string, string, []string, string, error) {
+	dir := credentials.DefaultDir()
+	var stored []string
+	names := []string{info.EmailEnv, info.PasswordEnv}
+	values := []string{email, password}
+	for i, name := range names {
+		if name == "" {
+			continue
+		}
+		if resolved := sync.GatewayEnvValue(root, name); resolved != "" {
+			values[i] = resolved
+			continue
+		}
+		if dir == "" {
+			return "", "", stored, dir, fmt.Errorf("mcp-gateway: no home directory for the ai-specs credentials store (set AI_SPECS_HOME)")
+		}
+		effective, created, err := (credentials.Store{Dir: dir}).SetIfMissing(name, values[i])
+		if err != nil {
+			return "", "", stored, dir, fmt.Errorf("mcp-gateway: storing %s: %w", name, err)
+		}
+		values[i] = effective
+		if created {
+			stored = append(stored, name)
+		}
+	}
+	return values[0], values[1], stored, dir, nil
 }
 
 // effectiveImage is the image the compose runs: the configured one verbatim
@@ -350,32 +393,82 @@ func (o Options) home() string {
 	return filepath.Join(home, ".ai-specs")
 }
 
-// writeCompose writes the CLI's own compose file for this gateway. Secrets are
-// generated once and live only in this 0600 file and in ai-specs.env. extraMounts
-// are the current project's managed CLI / vault volumes (sync.GatewayProjectMounts);
-// nil keeps the compose byte-identical to a project with no managed CLI server.
+// writeCompose writes the CLI's own compose file for this gateway without
+// updating a project mount registry (used by unit tests with no project root).
 func writeCompose(home string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
+	return writeComposeForProject(home, "", info, extraMounts)
+}
+
+// writeComposeForProject writes the CLI's own compose file for this gateway,
+// preserving other active projects' mounts via the persistent registry under
+// <home>/metamcp/mounts.json. Secrets are generated once and live only in this
+// 0600 file and in ai-specs.env.
+func writeComposeForProject(home, root string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
 	dir := filepath.Join(home, composeDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	unlock, err := acquireMountsLock(home)
+	if err != nil {
+		return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+	}
+	defer unlock()
+
 	path := filepath.Join(dir, composeFileName)
 	port := Port(info.Base)
 	arch := containerArch()
+
+	var baseMounts []sync.GatewayVolumeMount
+	for _, mount := range provider.ContainerMounts(&home, arch) {
+		baseMounts = append(baseMounts, sync.GatewayVolumeMount{
+			Source:  mount.Source,
+			Target:  mount.Target,
+			Mode:    "ro",
+			Comment: fmt.Sprintf("%s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary", mount.Source, arch),
+		})
+	}
+
+	var (
+		reg        sync.GatewayMountRegistry
+		hasProject = root != ""
+	)
+	if hasProject {
+		loaded, existed, err := sync.LoadGatewayMountRegistry(home)
+		if err != nil {
+			return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+		}
+		reg = loaded
+		if !existed {
+			if err := sync.SeedLegacyComposeMounts(home, &reg, baseMounts); err != nil {
+				return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+			}
+		}
+		sync.SetRegistryProject(&reg, home, root, info.Slug, extraMounts)
+	} else if len(extraMounts) > 0 {
+		reg = sync.GatewayMountRegistry{
+			Version: 1,
+			Projects: map[string]sync.GatewayProjectMountEntry{
+				"current": {Slug: info.Slug, Mounts: extraMounts},
+			},
+		}
+	}
+
+	combined, err := sync.CombineGatewayMounts(home, baseMounts, reg)
+	if err != nil {
+		return "", fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+	}
+
 	var mountsBlock strings.Builder
-	mountLine := func(comment, line string) {
+	for _, mount := range combined {
 		if mountsBlock.Len() == 0 {
 			mountsBlock.WriteString("    volumes:\n")
 		}
+		comment := sync.SingleLineComposeComment(mount.Comment)
+		if comment == "" {
+			comment = fmt.Sprintf("%s: mounted at %s", mount.Source, mount.Target)
+		}
 		fmt.Fprintf(&mountsBlock, "      # %s\n", comment)
-		fmt.Fprintf(&mountsBlock, "      - %s\n", line)
-	}
-	for _, mount := range provider.ContainerMounts(&home, arch) {
-		mountLine(fmt.Sprintf("%s: verified linux-%s artifact mounted over the host binary so the container executes the linux binary", mount.Source, arch),
-			mount.Source+":"+mount.Target+":ro")
-	}
-	for _, mount := range extraMounts {
-		mountLine(mount.Comment, mount.Source+":"+mount.Target+":"+mount.Mode)
+		fmt.Fprintf(&mountsBlock, "      - %s\n", sync.FormatComposeVolumeSpec(mount))
 	}
 	body := fmt.Sprintf(`# Managed by ai-specs (recipe mcp-gateway, managed mode). Delete this directory to
 # forget the installation; the CLI recreates it with fresh credentials.
@@ -418,8 +511,13 @@ volumes:
 		effectiveImage(info), composeProject, arch, mountsBlock.String(), port, metamcpPort,
 		composeDBPassword(home), composeDBPassword(home), appURLSuffix(port), appURLSuffix(port),
 		composeAuthSecret(home), composeProject)
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+	if err := sync.WriteFileAtomic0600(path, []byte(body)); err != nil {
 		return "", err
+	}
+	if hasProject {
+		if err := sync.SaveGatewayMountRegistry(home, reg); err != nil {
+			return "", err
+		}
 	}
 	return path, nil
 }

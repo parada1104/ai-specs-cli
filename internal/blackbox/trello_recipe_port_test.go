@@ -1,4 +1,4 @@
-// Ported from tests/test_trello_mcp_workflow_recipe.py: the trello-mcp-workflow
+// Ported from tests/test_trello_mcp_workflow_recipe.py: the tracker-flow
 // recipe observed through recipe add, sync and the catalog declaration.
 package blackbox
 
@@ -16,9 +16,9 @@ import (
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
-const trelloPortID = "trello-mcp-workflow"
+const trelloPortID = "tracker-flow"
 
-const trelloPortBoardID = "69ec097f13e2d38ecd89a557"
+const trelloPortBoardID = "7WKHD7dO"
 
 var trelloPortNoise = regexp.MustCompile("[`*\\s]+")
 
@@ -234,8 +234,8 @@ func TestTrelloPortRecipeValidatesWithDualHooksAndGateMode(t *testing.T) {
 	if got := trelloPortString(t, trelloPortTable(t, raw, "recipe"), "id"); got != trelloPortID {
 		t.Errorf("recipe id = %q", got)
 	}
-	if got := trelloPortString(t, trelloPortTable(t, raw, "recipe"), "version"); got != "1.4.0" {
-		t.Errorf("recipe version = %q, want 1.4.0", got)
+	if got := trelloPortString(t, trelloPortTable(t, raw, "recipe"), "version"); got != "2.0.0" {
+		t.Errorf("recipe version = %q, want 2.0.0", got)
 	}
 	gateMode := trelloPortTable(t, raw, "config", "gate_mode")
 	if got := trelloPortString(t, gateMode, "default"); got != "warn" {
@@ -266,7 +266,8 @@ func TestTrelloPortRecipeValidatesWithDualHooksAndGateMode(t *testing.T) {
 	}
 	rules := strings.Join(trelloPortStrings(t, trelloPortTable(t, raw, "provides", "brief"), "workflow_rules"), " ")
 	trelloPortContains(t, "workflow_rules", rules,
-		"ai-specs changes tracker --root <root> --link <id>", "tracker.none")
+		"ai-specs changes tracker --root <root> --link <id>", "ai-specs changes tracker --root <root> --skip")
+	trelloPortLacks(t, "workflow_rules", rules, "tracker.none")
 	trelloPortContains(t, "workflow_rules", strings.ToLower(rules), "never bypass", "phase")
 }
 
@@ -497,7 +498,7 @@ func TestTrelloPortEachCLIServedRecipeKeepsItsOwnGateMode(t *testing.T) {
 	if got := trelloPortString(t, trelloPortTable(t, snap, "worktree_gate"), "gate_mode"); got != "ask" {
 		t.Errorf("worktree_gate.gate_mode = %q, want ask", got)
 	}
-	// trello-mcp-workflow is not enabled here: the tracker hint is empty and the verb falls back to warn at run time.
+	// tracker-flow is not enabled here: the tracker hint is empty and the verb falls back to warn at run time.
 	if got := trelloPortString(t, trelloPortTable(t, snap, "tracker_gate"), "gate_mode"); got != "" {
 		t.Errorf("tracker_gate.gate_mode = %q, want empty", got)
 	}
@@ -591,12 +592,12 @@ func TestTrelloPortOmpBothMatchersCaseInsensitive(t *testing.T) {
 }
 
 func TestTrelloPortSkillDocumentsRecipeDefaultLifecycleEvents(t *testing.T) {
-	skill := trelloPortRecipeFile(t, "skills", "trello-mcp-workflow", "SKILL.md")
+	skill := trelloPortRecipeFile(t, "skills", "tracker-flow", "SKILL.md")
 	trelloPortContains(t, "SKILL.md", skill, "review_list", "done_list", "review", "merge", "overrides it")
 }
 
 func TestTrelloPortSkillAndCapabilitiesDocumentPublishedAndClosedItemBinding(t *testing.T) {
-	skill := trelloPortRecipeFile(t, "skills", "trello-mcp-workflow", "SKILL.md")
+	skill := trelloPortRecipeFile(t, "skills", "tracker-flow", "SKILL.md")
 	capabilities := trelloPortRead(t, "docs", "capabilities.md")
 	trelloPortContains(t, "SKILL.md", skill, "published_list", "config_field_when_set")
 	trelloPortContains(t, "SKILL.md", strings.ToLower(skill), "corroborat")
@@ -606,8 +607,8 @@ func TestTrelloPortSkillAndCapabilitiesDocumentPublishedAndClosedItemBinding(t *
 func trelloPortSurfaces(t *testing.T) map[string]string {
 	t.Helper()
 	return map[string]string{
-		"skill":   trelloPortRecipeFile(t, "skills", "trello-mcp-workflow", "SKILL.md"),
-		"command": trelloPortRecipeFile(t, "commands", "trello-workflow.md"),
+		"skill":   trelloPortRecipeFile(t, "skills", "tracker-flow", "SKILL.md"),
+		"command": trelloPortRecipeFile(t, "commands", "tracker-workflow.md"),
 		"README":  trelloPortRecipeFile(t, "README.md"),
 		"brief":   trelloPortRecipeFile(t, "recipe.toml"),
 	}
@@ -628,7 +629,7 @@ func TestTrelloPortTrackerLifecycleHostIsDocumentedAsPlanBuildIndependent(t *tes
 	}
 	for _, name := range []string{"skill", "README"} {
 		t.Run(name+"-closure", func(t *testing.T) {
-			trelloPortContains(t, name, strings.ToLower(surfaces[name]), "archive-close", "tracker item closure", "openspec")
+			trelloPortContains(t, name, strings.ToLower(surfaces[name]), "archive-close", "tracker item closure")
 		})
 	}
 	// Provider recipes only map native state; they never own the ledger.
@@ -651,11 +652,19 @@ func TestTrelloPortSkillAndCommandDocumentReconcileObservationSeam(t *testing.T)
 	for _, name := range []string{"skill", "command"} {
 		t.Run(name, func(t *testing.T) {
 			trelloPortContains(t, name, trelloPortNorm(surfaces[name]),
-				"trello_get_card", "--reconcile", "--reconcile-event",
+				"--reconcile", "--reconcile-event",
 				"provider_id", "scope", "item_id", "observed_at", "properties",
 				"only agree is provider-backed compliance", "provider-neutral", "no provider write")
 		})
 	}
+}
+
+// trelloReadCard is a Trello-only tool: the shared skill stays provider-neutral, so the
+// command names it in its trello section and the Trello adapter owns the observation read.
+func TestTrelloPortTrelloOnlyObservationToolLivesInTrelloAdapter(t *testing.T) {
+	surfaces := trelloPortSurfaces(t)
+	trelloPortContains(t, "command", trelloPortNorm(surfaces["command"]), "trelloreadcard")
+	trelloPortContains(t, "adapters/trello.md", trelloPortNorm(trelloPortRecipeFile(t, "skills", trelloPortID, "adapters", "trello.md")), "trelloreadcard")
 }
 
 func TestTrelloPortSkillAndCommandDocumentNeedsItemAskPath(t *testing.T) {
@@ -693,23 +702,24 @@ func TestTrelloPortBindAndReconcileSurfacesRejectLocalOnlyCompliance(t *testing.
 }
 
 func TestTrelloPortRecipeVersionAndMigrationSurface(t *testing.T) {
-	if got := trelloPortString(t, trelloPortTable(t, trelloPortRecipe(t), "recipe"), "version"); got != "1.4.0" {
-		t.Errorf("recipe version = %q, want 1.4.0", got)
+	if got := trelloPortString(t, trelloPortTable(t, trelloPortRecipe(t), "recipe"), "version"); got != "2.0.0" {
+		t.Errorf("recipe version = %q, want 2.0.0", got)
 	}
-	trelloPortContains(t, "README", trelloPortRecipeFile(t, "README.md"), `version = "1.4.0"`)
-	trelloPortContains(t, "recipes-catalog.md", trelloPortRead(t, "docs", "recipes-catalog.md"), `version = "1.4.0"`)
+	trelloPortContains(t, "README", trelloPortRecipeFile(t, "README.md"), `version = "2.0.0"`)
+	trelloPortContains(t, "recipes-catalog.md", trelloPortRead(t, "docs", "recipes-catalog.md"), `version = "2.0.0"`)
 	unreleased, _, _ := strings.Cut(trelloPortRead(t, "CHANGELOG.md"), "## [0.21.0]")
 	trelloPortContains(t, "unreleased CHANGELOG", unreleased, "1.3.0` → `1.4.0")
 }
 
 func TestTrelloPortSkillDocContentContract(t *testing.T) {
-	skill := trelloPortRecipeFile(t, "skills", "trello-mcp-workflow", "SKILL.md")
+	skill := trelloPortRecipeFile(t, "skills", "tracker-flow", "SKILL.md")
 	trelloPortLacks(t, "SKILL.md", skill, "Allow the agent to skip card creation")
-	trelloPortContains(t, "SKILL.md", skill, "## Tracker", "tracker.none", "cache/projects/",
-		"New structured change or feature request", "missing a linked Trello card")
+	trelloPortContains(t, "SKILL.md", skill, "## Tracker", "ledger/state.json", "--compact", "cache/projects/",
+		"New structured change or feature request", "missing a linked tracker item")
+	trelloPortLacks(t, "SKILL.md", skill, "openspec/changes/<slug>/tracker.none")
 	trelloPortContains(t, "SKILL.md", strings.ToLower(skill), "missing link", "availability failure", "do not claim")
-	trelloPortContains(t, "trello-workflow.md", trelloPortRecipeFile(t, "commands", "trello-workflow.md"), "## Tracker")
-	boot := trelloPortRead(t, "catalog", "recipes", "session-context", "skills", "session-bootstrap", "SKILL.md")
+	trelloPortContains(t, "tracker-workflow.md", trelloPortRecipeFile(t, "commands", "tracker-workflow.md"), "## Tracker")
+	boot := trelloPortRead(t, "bundled-skills", "session-bootstrap", "SKILL.md")
 	trelloPortContains(t, "session-bootstrap", strings.ToLower(boot), "mandatory")
 	trelloPortContains(t, "session-bootstrap", boot, "## Tracker")
 	trelloPortLacks(t, "session-bootstrap", boot, "only if needed")

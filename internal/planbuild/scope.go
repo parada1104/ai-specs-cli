@@ -172,9 +172,27 @@ func readArtifactScope(root string) (string, bool) {
 	return strings.TrimSpace(value), true
 }
 
-// centralManifestRoot walks up to the nearest ancestor holding a project
-// manifest: the superproject of a submodule session.
+// centralManifestRoot is the manifest root of a submodule session: the nearest
+// ancestor holding a manifest when repoRoot is one of its subrepos. A linked
+// worktree of a submodule may sit anywhere, even inside another project carrying
+// its own manifest, so a foreign ancestor never hides the superproject derived
+// from the Git common directory. Without such an owner, the nearest ancestor
+// keeps its previous role.
 func centralManifestRoot(repoRoot string) (string, bool) {
+	dir, found := ancestorManifestRoot(repoRoot)
+	if found && isSubrepoOf(repoRoot, dir) {
+		return dir, true
+	}
+	if super := submoduleSuperproject(repoRoot); super != "" {
+		if info, err := os.Stat(ManifestPath(super)); err == nil && !info.IsDir() {
+			return super, true
+		}
+	}
+	return dir, found
+}
+
+// ancestorManifestRoot is the nearest ancestor of repoRoot holding a manifest.
+func ancestorManifestRoot(repoRoot string) (string, bool) {
 	dir := filepath.Dir(repoRoot)
 	for i := 0; i < ancestorsWalk; i++ {
 		parent := filepath.Dir(dir)
@@ -205,7 +223,25 @@ func isSubrepoOf(root, super string) bool {
 			return true
 		}
 	}
-	return samePath(gitSuperproject(root), super)
+	return samePath(gitSuperproject(root), super) || samePath(submoduleSuperproject(root), super)
+}
+
+// submoduleSuperproject is the superproject working tree that owns the Git
+// directory of a submodule, "" otherwise. A submodule keeps its repository in
+// <super>/.git/modules/<name>, and every linked worktree of that submodule
+// shares it as its common directory, which --show-superproject-working-tree
+// does not report for a linked worktree.
+func submoduleSuperproject(dir string) string {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return ""
+	}
+	common := filepath.Clean(strings.TrimSpace(string(out)))
+	marker := string(filepath.Separator) + filepath.Join(".git", "modules") + string(filepath.Separator)
+	if index := strings.Index(common, marker); index > 0 {
+		return common[:index]
+	}
+	return ""
 }
 
 // gitToplevel is the repository root of dir, "" outside a repository.

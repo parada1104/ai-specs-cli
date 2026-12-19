@@ -168,13 +168,10 @@ func TestScafPortCatalogConfigFieldsHaveHelpText(t *testing.T) {
 		recipe string
 		keys   []string
 	}{
-		{"trello-mcp-workflow", []string{"board_id", "default_list", "epic_list"}},
+		{"tracker-flow", []string{"board_id", "default_list", "epic_list"}},
 		{"worktree-flow", []string{"integration_branch", "worktrees_dir", "gate_mode"}},
-		{"git-pr-flow", []string{"base_branch", "expected_owner", "auto_switch_account"}},
-		{"gitlab-mr-flow", []string{"base_branch", "expected_owner", "auto_switch_account"}},
-		{"bitbucket-pr-flow", []string{"base_branch", "expected_owner", "auto_switch_account"}},
+		{"vcs-flow", []string{"provider", "base_branch", "expected_owner", "auto_switch_account"}},
 		{"vault-canonical-store", []string{"vault_scope", "decisions_folder", "sessions_folder"}},
-		{"tdd-flow", []string{"test_command"}},
 	}
 	project := filepath.Join(TempDir(t), "project")
 	WriteFile(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), "[project]\nname = \"p\"\n")
@@ -225,10 +222,10 @@ func scafPortRecipeProject(t *testing.T, extra string) (project, home string) {
 }
 
 func TestScafPortRecipeNamesAreExtractedFromTheNativeStdout(t *testing.T) {
-	project, home := scafPortRecipeProject(t, "\n[recipes.session-context]\nenabled = true\n")
+	project, home := scafPortRecipeProject(t, "\n[recipes.tdd-flow]\nenabled = true\n")
 	r := scafPortSync(t, project, home)
 	scafPortWantOK(t, "sync", r)
-	scafPortContains(t, "stdout", r.Stdout, "  syncing recipes → session-context\n")
+	scafPortContains(t, "stdout", r.Stdout, "  syncing recipes → tdd-flow\n")
 }
 
 func TestScafPortNoRecipesPrintsABareSyncingLine(t *testing.T) {

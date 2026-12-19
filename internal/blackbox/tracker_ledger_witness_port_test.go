@@ -354,8 +354,8 @@ func TestTrackerLedgerWitnessRealSyncLeavesTheFourStateWitness(t *testing.T) {
 	}
 	WriteFile(t, filepath.Join(workspace, "ai-specs", "ai-specs.toml"),
 		"[project]\nname = 'witness-e2e'\n\n[agents]\nenabled = ['claude']\n\n"+
-			"[recipes.trello-mcp-workflow]\nenabled = true\n"+
-			"[recipes.trello-mcp-workflow.config]\nboard_id = '69ec097f13e2d38ecd89a557'\n")
+			"[recipes.tracker-flow]\nenabled = true\n"+
+			"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n")
 	tlwGit(t, workspace, "init", "-q")
 	if res := RunWith(t, workspace, opts, "sync"); res.Code != 0 {
 		t.Fatalf("sync exit = %d\n%s", res.Code, res.Output())
@@ -366,7 +366,7 @@ func TestTrackerLedgerWitnessRealSyncLeavesTheFourStateWitness(t *testing.T) {
 	if _, err := os.Stat(tlwWitnessPath(t, workspace)); err != nil {
 		t.Fatalf("witness must exist after a real sync: %v", err)
 	}
-	if w := tlwReadWitness(t, workspace); w.State != "bound" || w.RecipeID != "trello-mcp-workflow" {
-		t.Fatalf("witness = %+v, want bound to trello-mcp-workflow", w)
+	if w := tlwReadWitness(t, workspace); w.State != "bound" || w.RecipeID != "tracker-flow" {
+		t.Fatalf("witness = %+v, want bound to tracker-flow", w)
 	}
 }

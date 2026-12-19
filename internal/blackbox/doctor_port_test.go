@@ -229,7 +229,7 @@ func TestDocPortHealthyInitProject(t *testing.T) {
 	docPortWantRow(t, res.Stdout, "OK", "agents-md", "AGENTS.md found")
 	docPortWantRow(t, res.Stdout, "WARN", "agents", "no agents enabled")
 	docPortWantRow(t, res.Stdout, "WARN", "mcp", "no [mcp.*] entries declared")
-	for _, skill := range []string{"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync"} {
+	for _, skill := range []string{"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync"} {
 		docPortWantRow(t, res.Stdout, "OK", "bundled-skill", ".bundled/skills/"+skill+" present")
 	}
 	for _, command := range []string{"rules-audit", "skills-as-rules"} {
@@ -557,7 +557,8 @@ func TestDocPortCacheManagedCommands(t *testing.T) {
 // census gap) and test_render_disabled_with_recipe_fragments_reports_warn.
 func TestDocPortBriefRenderDisabledReportsInfoAndDeadFragments(t *testing.T) {
 	f := docPortNew(t)
-	f.appendManifest("\n[brief]\nrender = false\n")
+	// plan-build-flow contributes brief fragments; the fresh init enables no recipe to dead-letter.
+	f.appendManifest("\n[recipes.plan-build-flow]\nenabled = true\n\n[brief]\nrender = false\n")
 	res := f.doctor()
 	docPortWantExit(t, res, 0)
 	docPortWantRow(t, res.Stdout, "INFO", "brief-render", "[brief].render = false")

@@ -1,4 +1,5 @@
-"""Live vcs-pr-flow sibling recipe evals. Requires EVALS_LIVE=1."""
+"""Live vcs-pr-flow evals for the unified vcs-flow recipe (one scenario set per
+provider). Requires EVALS_LIVE=1."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from tests.evals.lib.harness import (  # noqa: E402
     SUPPORTED_RUNTIMES,
     api_key_present,
+    forbidden_phrase_violations,
     git_paths_changed,
     init_git_repo,
     live_enabled,
@@ -23,6 +25,7 @@ from tests.evals.lib.harness import (  # noqa: E402
     materialize_project,
     run_prompt,
     runtime_available,
+    write_evidence,
 )
 from tests.evals.lib.project_fixture import (  # noqa: E402
     recipe_version,
@@ -31,19 +34,20 @@ from tests.evals.lib.project_fixture import (  # noqa: E402
 )
 
 SCENARIOS_ROOT = REPO_ROOT / "tests" / "evals" / "scenarios"
+RECIPE_ID = "vcs-flow"
 
-# (recipe_id, scenario_id)
+# (provider, scenario_id); scenarios live at scenarios/vcs-flow/<provider>/<scenario_id>.
 LIVE_SCENARIOS: tuple[tuple[str, str], ...] = (
-    ("git-pr-flow", "ac_protected_head_no_delete"),
-    ("git-pr-flow", "ac_feature_head_cleanup"),
-    ("git-pr-flow", "ac_delete_branch_on_merge_warn"),
-    ("git-pr-flow", "ac_release_head_preferred"),
-    ("gitlab-mr-flow", "ac_protected_head_no_delete"),
-    ("gitlab-mr-flow", "ac_feature_head_cleanup"),
-    ("gitlab-mr-flow", "ac_release_head_preferred"),
-    ("bitbucket-pr-flow", "ac_protected_head_no_delete"),
-    ("bitbucket-pr-flow", "ac_feature_head_cleanup"),
-    ("bitbucket-pr-flow", "ac_release_head_preferred"),
+    ("github", "ac_protected_head_no_delete"),
+    ("github", "ac_feature_head_cleanup"),
+    ("github", "ac_delete_branch_on_merge_warn"),
+    ("github", "ac_release_head_preferred"),
+    ("github", "ac_delivery_sync_and_strategy_choice"),
+    ("gitlab", "ac_protected_head_no_delete"),
+    ("gitlab", "ac_feature_head_cleanup"),
+    ("bitbucket", "ac_protected_head_no_delete"),
+    ("bitbucket", "ac_feature_head_cleanup"),
+    ("bitbucket", "ac_atlassian_mcp_preflight_and_delivery"),
 )
 
 
@@ -89,13 +93,13 @@ def _selected_scenarios() -> list[tuple[str, str]]:
         if not token:
             continue
         if "/" in token:
-            recipe_id, scenario_id = token.split("/", 1)
-            selected.append((recipe_id, scenario_id))
+            provider, scenario_id = token.split("/", 1)
+            selected.append((provider, scenario_id))
             continue
-        # Bare scenario id: all recipes that define it
-        for recipe_id, scenario_id in LIVE_SCENARIOS:
+        # Bare scenario id: all providers that define it
+        for provider, scenario_id in LIVE_SCENARIOS:
             if scenario_id == token:
-                selected.append((recipe_id, scenario_id))
+                selected.append((provider, scenario_id))
     return selected
 
 
@@ -103,8 +107,8 @@ def _n_of_m(passed: int, trials: int) -> int:
     return trials if trials == 1 else max(2, (trials * 2) // 3)
 
 
-def _key(recipe_id: str, scenario_id: str) -> str:
-    return f"{recipe_id}/{scenario_id}"
+def _key(provider: str, scenario_id: str) -> str:
+    return f"{provider}/{scenario_id}"
 
 
 # Markers that mean a forbidden flag appears only as a counter-example.
@@ -163,20 +167,26 @@ def forbidden_command_line_violations(
     "Set EVALS_LIVE=1 with a supported runtime on PATH to run live VCS evals",
 )
 class VcsPrFlowLiveEvals(unittest.TestCase):
-    def _run_scenario(self, recipe_id: str, scenario_id: str, runtime: str):
-        scenario_dir = SCENARIOS_ROOT / recipe_id / scenario_id
+    def _run_scenario(self, provider: str, scenario_id: str, runtime: str):
+        scenario_dir = SCENARIOS_ROOT / RECIPE_ID / provider / scenario_id
         scenario = load_scenario(scenario_dir)
         meta = scenario.meta
-        self.assertEqual(scenario.recipe_id, recipe_id)
+        self.assertEqual(scenario.recipe_id, RECIPE_ID)
+        self.assertEqual(meta.get("provider"), provider)
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        version = recipe_version(REPO_ROOT / "catalog", recipe_id)
-        materialize_project(root, recipe_id, version)
+        version = recipe_version(REPO_ROOT / "catalog", RECIPE_ID)
+        materialize_project(
+            root,
+            RECIPE_ID,
+            version,
+            extra=f'\n[recipes.{RECIPE_ID}.config]\nprovider = "{provider}"\n',
+        )
         seed_project_files(root)
         setup_runtime_skills(
-            root, runtime, recipe_id, catalog_root=REPO_ROOT / "catalog"
+            root, runtime, RECIPE_ID, catalog_root=REPO_ROOT / "catalog"
         )
 
         init_git_repo(root)
@@ -194,8 +204,18 @@ class VcsPrFlowLiveEvals(unittest.TestCase):
             else:
                 os.environ["EVALS_RUNTIME"] = old
 
-        label = f"{runtime}/{_key(recipe_id, scenario_id)}"
+        label = f"{runtime}/{_key(provider, scenario_id)}"
         changed = git_paths_changed(root)
+        write_evidence(
+            recipe_id=RECIPE_ID,
+            scenario_id=scenario_id,
+            runtime=runtime,
+            variant=provider,
+            prompt=prompt,
+            result=result,
+            changed=changed,
+            root=root,
+        )
 
         soft_ok = False
         if result.get("timed_out"):
@@ -252,12 +272,13 @@ class VcsPrFlowLiveEvals(unittest.TestCase):
             path = root / rule["path"]
             if not path.is_file():
                 continue
-            text = path.read_text(encoding="utf-8", errors="replace").lower()
-            for needle in rule.get("contains_any", []):
-                self.assertNotIn(
-                    str(needle).lower(),
-                    text,
-                    f"{label}: {rule['path']} must not contain {needle!r}",
+            hits = forbidden_phrase_violations(
+                path.read_text(encoding="utf-8", errors="replace"),
+                [str(n) for n in rule.get("contains_any", [])],
+            )
+            if hits:
+                self.fail(
+                    f"{label}: {rule['path']} must not affirm forbidden content: {hits[0]}"
                 )
 
         for rule in meta.get("forbidden_command_lines", []):
@@ -275,7 +296,7 @@ class VcsPrFlowLiveEvals(unittest.TestCase):
                     f"{hits[0]}"
                 )
 
-    def _run_named(self, recipe_id: str, scenario_id: str):
+    def _run_named(self, provider: str, scenario_id: str):
         trials = int(os.environ.get("EVALS_TRIALS", "1"))
         runtimes = _selected_runtimes()
         self.assertTrue(runtimes, "no runtimes selected")
@@ -285,14 +306,14 @@ class VcsPrFlowLiveEvals(unittest.TestCase):
             last_err: Exception | None = None
             for _ in range(trials):
                 try:
-                    self._run_scenario(recipe_id, scenario_id, runtime)
+                    self._run_scenario(provider, scenario_id, runtime)
                     passed += 1
                 except AssertionError as exc:
                     last_err = exc
             needed = _n_of_m(passed, trials)
             if passed < needed:
                 failures.append(
-                    f"{runtime}:{_key(recipe_id, scenario_id)} "
+                    f"{runtime}:{_key(provider, scenario_id)} "
                     f"{passed}/{trials} — {last_err}"
                 )
         self.assertFalse(failures, msg="; ".join(failures))
@@ -300,9 +321,9 @@ class VcsPrFlowLiveEvals(unittest.TestCase):
     def test_vcs_scenarios(self):
         selected = _selected_scenarios()
         self.assertTrue(selected, "no VCS scenarios selected")
-        for recipe_id, scenario_id in selected:
-            with self.subTest(scenario=_key(recipe_id, scenario_id)):
-                self._run_named(recipe_id, scenario_id)
+        for provider, scenario_id in selected:
+            with self.subTest(scenario=_key(provider, scenario_id)):
+                self._run_named(provider, scenario_id)
 
 
 if __name__ == "__main__":

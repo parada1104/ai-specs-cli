@@ -22,8 +22,51 @@ type segmentCwd struct {
 	Source cwdSource
 }
 
+type tokenSegment struct {
+	tokens []token
+	strs   []string
+	sep    string
+}
+
 func isShellSep(t string) bool {
-	return t == "|" || t == "||" || t == "&&" || t == ";"
+	return t == "|" || t == "||" || t == "|&" || t == "&&" || t == ";" || t == "&" || t == "\n"
+}
+
+func splitSegmentsWithTokens(tokens []token) []tokenSegment {
+	if len(tokens) == 0 {
+		return nil
+	}
+	var out []tokenSegment
+	pred := ""
+	start := 0
+	for i, t := range tokens {
+		if t.quoted || !isShellSep(t.text) {
+			continue
+		}
+		var piece []token
+		var strs []string
+		if i > start {
+			piece = append([]token(nil), tokens[start:i]...)
+			strs = make([]string, len(piece))
+			for j, pt := range piece {
+				strs[j] = pt.text
+			}
+		}
+		out = append(out, tokenSegment{tokens: piece, strs: strs, sep: pred})
+		pred = t.text
+		start = i + 1
+	}
+	var tail []token
+	var tailStrs []string
+	if start < len(tokens) {
+		tail = append([]token(nil), tokens[start:]...)
+		tailStrs = make([]string, len(tail))
+		for j, pt := range tail {
+			tailStrs[j] = pt.text
+		}
+	}
+	out = append(out, tokenSegment{tokens: tail, strs: tailStrs, sep: pred})
+	return out
 }
 
 // splitSegmentsWithSep keeps the operator that preceded each segment so
@@ -131,7 +174,7 @@ func followingSep(segs []segment, i int) string {
 }
 
 func isPipelineSep(sep string) bool {
-	return sep == "|" || sep == "||"
+	return sep == "|" || sep == "||" || sep == "|&" || sep == "&"
 }
 
 func recoverCwdWalk(segs []segment, eventCwd string, trusted bool) (overlays []segmentCwd, seqBase string, seqSrc cwdSource) {

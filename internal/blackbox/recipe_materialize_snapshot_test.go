@@ -208,11 +208,11 @@ func TestMaterializeSnapshotConfigValidationEpicListOptional(t *testing.T) {
 }
 
 func TestMaterializeSnapshotRegexValidationPass(t *testing.T) {
-	// Valid 24-char hex string.
+	// Valid 8-char Trello shortLink (accepted by https://mcp.trello.com/v1).
 	root, home := materializeSnapshotProject(t,
-		"[recipes.hk]\nenabled = true\n[recipes.hk.config]\nboard_id = '69ec0a2099ea20956e371d62'\n")
+		"[recipes.hk]\nenabled = true\n[recipes.hk.config]\nboard_id = '7WKHD7dO'\n")
 	materializeSnapshotHookRecipe(t, home, "hk", []materializeSnapshotField{
-		{name: "board_id", required: true, regex: "^[a-f0-9]{24}$"},
+		{name: "board_id", required: true, regex: "^([A-Za-z0-9]{8}|https://trello\\\\.com/b/[A-Za-z0-9]{8}(/.*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$"},
 	}, []string{"validate-config"})
 	materializeSnapshotSync(t, root, home)
 }
@@ -247,19 +247,19 @@ func TestMaterializeSnapshotRegexValidationEmptyPattern(t *testing.T) {
 	materializeSnapshotSync(t, root, home)
 }
 
-func TestMaterializeSnapshotShortlinkDetectionOnBoardID(t *testing.T) {
-	root, home := materializeSnapshotProject(t,
-		"[recipes.hk]\nenabled = true\n[recipes.hk.config]\nboard_id = 'AbCd1234'\n")
-	materializeSnapshotHookRecipe(t, home, "hk", []materializeSnapshotField{{name: "board_id", required: true}}, []string{"validate-config"})
-	r := materializeSnapshotSyncFails(t, root, home)
-	// 8 alphanumeric chars looks like a Trello shortLink.
-	materializeSnapshotWantIn(t, "stderr", r.Stderr, "shortLink")
-	materializeSnapshotWantIn(t, "stderr", r.Stderr, "24 hex characters")
-}
-
-func TestMaterializeSnapshotShortlinkAllows24HexBoardID(t *testing.T) {
+func TestMaterializeSnapshotLegacy24HexRejectionOnBoardID(t *testing.T) {
 	root, home := materializeSnapshotProject(t,
 		"[recipes.hk]\nenabled = true\n[recipes.hk.config]\nboard_id = '69ec0a2099ea20956e371d62'\n")
+	materializeSnapshotHookRecipe(t, home, "hk", []materializeSnapshotField{{name: "board_id", required: true}}, []string{"validate-config"})
+	r := materializeSnapshotSyncFails(t, root, home)
+	// Bare legacy 24-hex objectId must be rejected with a migration error.
+	materializeSnapshotWantIn(t, "stderr", r.Stderr, "bare legacy 24-hex objectId")
+	materializeSnapshotWantIn(t, "stderr", r.Stderr, "shortLink")
+}
+
+func TestMaterializeSnapshotAllowsShortLinkBoardID(t *testing.T) {
+	root, home := materializeSnapshotProject(t,
+		"[recipes.hk]\nenabled = true\n[recipes.hk.config]\nboard_id = '7WKHD7dO'\n")
 	materializeSnapshotHookRecipe(t, home, "hk", []materializeSnapshotField{{name: "board_id", required: true}}, []string{"validate-config"})
 	materializeSnapshotSync(t, root, home)
 }
@@ -274,11 +274,11 @@ func TestMaterializeSnapshotShortlinkNonBoardIDFieldIgnored(t *testing.T) {
 
 func TestMaterializeSnapshotMaterializeTrelloMCPWorkflowRecipe(t *testing.T) {
 	root, home := materializeSnapshotProject(t,
-		"[recipes.trello-mcp-workflow]\nenabled = true\n"+
-			"[recipes.trello-mcp-workflow.config]\nboard_id = 'abc123'\n")
-	materializeSnapshotSeed(t, home, "trello-mcp-workflow",
+		"[recipes.tracker-flow]\nenabled = true\n"+
+			"[recipes.tracker-flow.config]\nboard_id = 'abc123'\n")
+	materializeSnapshotSeed(t, home, "tracker-flow",
 		"[recipe]\n"+
-			"id = \"trello-mcp-workflow\"\n"+
+			"id = \"tracker-flow\"\n"+
 			"name = \"Trello MCP Workflow\"\n"+
 			"description = \"Trello-based project tracking\"\n"+
 			"version = \"1.0\"\n"+
@@ -296,12 +296,12 @@ func TestMaterializeSnapshotMaterializeTrelloMCPWorkflowRecipe(t *testing.T) {
 			"[[provides.skills]]\nid = \"trello-pm-workflow\"\nsource = \"bundled\"\n",
 		map[string]string{"skills/trello-pm-workflow/SKILL.md": "# Trello PM Workflow\n"})
 	materializeSnapshotSync(t, root, home)
-	skill := materializeSnapshotCache(t, root, home, ".recipe", "trello-mcp-workflow", "skills", "trello-pm-workflow")
+	skill := materializeSnapshotCache(t, root, home, ".recipe", "tracker-flow", "skills", "trello-pm-workflow")
 	if info, err := os.Stat(skill); err != nil || !info.IsDir() {
 		t.Errorf("%s is not a directory (err=%v)", skill, err)
 	}
 	materializeSnapshotWantFile(t, filepath.Join(skill, "SKILL.md"))
-	marker := materializeSnapshotCache(t, root, home, ".recipe", "trello-mcp-workflow", "bootstrap-ready")
+	marker := materializeSnapshotCache(t, root, home, ".recipe", "tracker-flow", "bootstrap-ready")
 	materializeSnapshotWantFile(t, marker)
 	materializeSnapshotWantIn(t, "bootstrap marker", ReadFile(t, marker), "board_id=abc123")
 }

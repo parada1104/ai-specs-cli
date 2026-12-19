@@ -9,9 +9,12 @@ package cli
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"ai-specs.dev/ai-specs/internal/verifyreceipt"
 )
 
 const gatesStandardReport = "## Verify evidence\n- Verdict: PASS\n- Command: ./tests/run.sh\n" +
@@ -54,7 +57,37 @@ func gatesConformingArchive(t *testing.T, root, slug string) string {
 	gatesWrite(t, filepath.Join(folder, "proposal.md"), "# proposal\n")
 	gatesWrite(t, filepath.Join(folder, "specs", "cap", "spec.md"), "# cap\n")
 	gatesWrite(t, filepath.Join(folder, "verify-report.md"), gatesStandardReport)
+	gatesCertify(t, root)
 	return folder
+}
+
+// gatesCertify makes root a git repository whose manifest declares `true` as its
+// test command, commits everything, and records a passing verify receipt for HEAD.
+func gatesCertify(t *testing.T, root string) {
+	t.Helper()
+	gatesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\ntest_command = \"true\"\n")
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
+		run("init", "-q")
+	}
+	run("add", "-A")
+	run("commit", "-q", "--allow-empty", "-m", "fixture")
+	head := run("rev-parse", "HEAD")
+	if _, err := verifyreceipt.Write(root, head, []verifyreceipt.Receipt{
+		{Kind: "test", Scope: ".", Cmd: "true", ExitCode: 0, HeadSHA: head},
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func runGatesCLI(t *testing.T, args ...string) (int, string, string) {
@@ -142,10 +175,10 @@ func TestGatesPremergeOKPrintsTheTier(t *testing.T) {
 	if stdout != "premerge-guardian: OK (standard)\n" {
 		t.Errorf("stdout = %q, want the OK line with the resolved tier", stdout)
 	}
-	// The temporary root is not a repository, so the diff is ungraded and the
-	// guardian says which refutations it skipped instead of claiming it applied them.
-	if !strings.HasPrefix(stderr, gatesNotePrefix+"no base ref resolves") {
-		t.Errorf("stderr = %q, want the note naming the ungraded diff", stderr)
+	// The fixture is a repository with its base in place, so the guardian grades the
+	// diff and has nothing to note.
+	if stderr != "" {
+		t.Errorf("stderr = %q, want no note for a graded diff", stderr)
 	}
 }
 
@@ -191,13 +224,17 @@ func TestGatesPremergePreArchiveStageChecksTheActiveFolder(t *testing.T) {
 		"Depth: standard\n\n"+gatesPlanBody)
 	// The delta is what derives standard; the declaration alone no longer counts.
 	gatesWrite(t, filepath.Join(active, "specs", "cap", "spec.md"), "# cap\n")
+	gatesCertify(t, root)
+	if err := os.RemoveAll(filepath.Join(root, ".git", "ai-specs")); err != nil {
+		t.Fatal(err)
+	}
 	code, stdout, stderr = runGatesCLI(t, "gates", "premerge", "active-change", "--root", root,
 		"--stage", "pre-archive")
 	if code != 1 || stdout != "" {
 		t.Fatalf("exit = %d, stdout = %q; want 1 and empty stdout", code, stdout)
 	}
-	if !strings.Contains(stderr, "standard verify evidence requires dedicated verify-report.md") {
-		t.Errorf("stderr = %q, want the verify-report blocker", stderr)
+	if !strings.Contains(stderr, "missing receipt for ") || !strings.Contains(stderr, "run `ai-specs verify --root ") {
+		t.Errorf("stderr = %q, want the receipt blocker that names the fix", stderr)
 	}
 }
 
@@ -225,6 +262,7 @@ func TestGatesPremergeBlocksOnATierDeclarationThatContradictsTheArtifacts(t *tes
 	}
 
 	gatesWrite(t, filepath.Join(folder, "tasks.md"), gatesPlanBody)
+	gatesCertify(t, root)
 	code, stdout, stderr = runGatesCLI(t, "gates", "premerge", "artifact-change", "--root", root)
 	if code != 0 || stdout != "premerge-guardian: OK (standard)\n" {
 		t.Fatalf("exit = %d, stdout = %q, stderr = %q; want the derived standard", code, stdout, stderr)
@@ -311,8 +349,8 @@ func TestGatesPremergeAcceptsABranchShapedChangeOverride(t *testing.T) {
 	code, stdout, stderr := runGatesCLI(t,
 		"gates", "premerge", "--change", "feat/alpha", "--root", root)
 
-	if code != 0 || !strings.HasPrefix(stderr, gatesNotePrefix) {
-		t.Fatalf("exit = %d, stderr = %q; want 0 and the note", code, stderr)
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q; want 0 and no note for a graded diff", code, stderr)
 	}
 	if stdout != "premerge-guardian: OK (standard, change alpha)\n" {
 		t.Errorf("stdout = %q, want the normalized change in the verdict", stdout)

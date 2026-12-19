@@ -231,6 +231,10 @@ type agentsRenderCase struct {
 	manifest string
 	resolved func(projectRoot string) map[string]any
 	wantErr  bool
+	// s6Contract, when set, replaces the frozen byte comparison: the case pins
+	// old-id behavior that S6 changes, so it asserts these substrings of the
+	// vcs-flow render instead. The frozen record must still exist.
+	s6Contract []string
 }
 
 // emptyResolved builds a resolved-config with no bindings/recipes/enabled.
@@ -264,6 +268,15 @@ func TestAgentsRenderDifferential(t *testing.T) {
 
 			goDir := t.TempDir()
 			got := RenderAgentsMarkdown(manifestTable, tc.resolved(goDir))
+
+			if tc.s6Contract != nil {
+				for _, want := range tc.s6Contract {
+					if !strings.Contains(string(got), want) {
+						t.Errorf("vcs-flow render missing %q:\n%s", want, got)
+					}
+				}
+				return
+			}
 
 			if tc.wantErr {
 				if rec.Error == nil {
@@ -314,6 +327,11 @@ enabled = ['claude']
 		},
 		{
 			name: "full manifest with every brief section",
+			// S6: the VCS binding is vcs-flow now; the frozen bytes pinned git-pr-flow.
+			s6Contract: []string{
+				"- VCS/PR provider: GitHub (`gh` CLI); base branch: `development`",
+				"## Runtime Flow",
+			},
 			manifest: `[project]
 name = 'full'
 
@@ -349,18 +367,18 @@ env = { API_KEY = 'sk-super-secret-value-1234567890', HOME = '${HOME}' }
 			resolved: func(projectRoot string) map[string]any {
 				return map[string]any{
 					"bindings": map[string]any{
-						"tracker":     "trello-mcp-workflow",
-						"vcs-pr-flow": "git-pr-flow",
+						"tracker":     "tracker-flow",
+						"vcs-pr-flow": "vcs-flow",
 						"test-runner": "tdd-flow",
 					},
 					"recipes": map[string]any{
-						"trello-mcp-workflow": map[string]any{"board_id": "69ec097f13e2d38ecd89a557"},
-						"git-pr-flow":         map[string]any{"base_branch": "development"},
-						"tdd-flow":            map[string]any{"test_command": "./tests/validate.sh"},
-						"worktree-flow":       map[string]any{"integration_branch": "development"},
+						"tracker-flow":  map[string]any{"board_id": "69ec097f13e2d38ecd89a557"},
+						"vcs-flow":      map[string]any{"base_branch": "development", "provider": "github"},
+						"tdd-flow":      map[string]any{"test_command": "./tests/validate.sh"},
+						"worktree-flow": map[string]any{"integration_branch": "development"},
 					},
 					"enabled": []any{
-						"git-pr-flow", "tdd-flow", "worktree-flow", "trello-mcp-workflow",
+						"vcs-flow", "tdd-flow", "worktree-flow", "tracker-flow",
 					},
 					"project_root": projectRoot,
 				}
@@ -528,6 +546,8 @@ base_branch = 'trunk'
 			},
 		},
 		{
+			// S6: the per-provider siblings are gone; the bound vcs-flow's provider
+			// picks the label. The name is kept to match the frozen record.
 			name: "vcs sibling filtering keeps only the bound provider",
 			manifest: `[project]
 name = 'vcsfilter'
@@ -535,14 +555,11 @@ name = 'vcsfilter'
 [agents]
 enabled = ['claude']
 
-[recipes.git-pr-flow]
+[recipes.vcs-flow]
 enabled = true
-
-[recipes.gitlab-mr-flow]
-enabled = true
-
-[recipes.bitbucket-pr-flow]
-enabled = true
+[recipes.vcs-flow.config]
+provider = "gitlab"
+base_branch = "main"
 
 [recipes.worktree-flow]
 enabled = true
@@ -555,19 +572,23 @@ enabled = true
 						},
 					}
 				}
+				vcs := frag("Use GitLab MRs to merge.")
+				vcs["provider"] = "gitlab"
+				vcs["base_branch"] = "main"
 				return map[string]any{
-					"bindings": map[string]any{"vcs-pr-flow": "gitlab-mr-flow"},
+					"bindings": map[string]any{"vcs-pr-flow": "vcs-flow"},
 					"recipes": map[string]any{
-						"git-pr-flow":       frag("Use GitHub PRs to merge."),
-						"gitlab-mr-flow":    frag("Use GitLab MRs to merge."),
-						"bitbucket-pr-flow": frag("Use Bitbucket PRs to merge."),
-						"worktree-flow":     frag("Create a worktree for every change."),
+						"vcs-flow":      vcs,
+						"worktree-flow": frag("Create a worktree for every change."),
 					},
-					"enabled": []any{
-						"git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow", "worktree-flow",
-					},
+					"enabled":      []any{"vcs-flow", "worktree-flow"},
 					"project_root": projectRoot,
 				}
+			},
+			s6Contract: []string{
+				"- VCS/PR provider: GitLab (`glab` CLI); base branch: `main`",
+				"Use GitLab MRs to merge.",
+				"Create a worktree for every change.",
 			},
 		},
 		{
@@ -1156,14 +1177,15 @@ func TestCollectRecipeBriefFragmentsFirstWinsKeyAndExactText(t *testing.T) {
 }
 
 // TestRenderAgentsMarkdownResolvesStructuredFieldsThroughTheBinding pins the
-// four structured fields at the binding seam: test_command, integration_branch
-// and vault_scope come from the recipe the CAPABILITY is bound to, never from a
-// hard-coded recipe id. The retired Python suite reached this through the
+// structured fields at the binding seam: integration_branch and vault_scope come
+// from the recipe the CAPABILITY is bound to, never from a hard-coded recipe id.
+// test_command is no longer a recipe field (C1/C3): it renders from the manifest's
+// [project].test_command, and no bound or tdd-flow recipe value can reach the brief. The retired Python suite reached this through the
 // renderer's --resolved-config process boundary with a hand-crafted resolved
 // document (no CLI verb can produce a binding to a recipe outside the catalog);
 // the native rules are asserted on the renderer that owns them.
 func TestRenderAgentsMarkdownResolvesStructuredFieldsThroughTheBinding(t *testing.T) {
-	manifest, err := toml.Parse([]byte("[project]\nname = 'binding-substitution'\n\n[agents]\nenabled = ['claude']\n"))
+	manifest, err := toml.Parse([]byte("[project]\nname = 'binding-substitution'\ntest_command = './custom-tests.sh'\n\n[agents]\nenabled = ['claude']\n"))
 	if err != nil {
 		t.Fatalf("parse manifest: %v", err)
 	}
@@ -1286,5 +1308,76 @@ func TestRenderAgentsMarkdownToleratesAnEnabledRecipeWithoutConfig(t *testing.T)
 	}
 	if strings.Count(got, "## ") != strings.Count(string(RenderAgentsMarkdown(manifest, map[string]any{})), "## ") {
 		t.Errorf("an absent recipe entry changed the section set:\n%s", got)
+	}
+}
+
+// TestVcsProviderLabelFollowsVcsFlowProvider pins the S3 contract: the runtime
+// flow VCS bullet is derived from vcs-flow's provider and base_branch; only
+// vcs-flow gets a provider label, any other bound id gets the generic one.
+func TestVcsProviderLabelFollowsVcsFlowProvider(t *testing.T) {
+	cases := []struct {
+		name, bound string
+		recipes     map[string]any
+		want        string
+	}{
+		{"github", "vcs-flow", map[string]any{"provider": "github", "base_branch": "development"},
+			"- VCS/PR provider: GitHub (`gh` CLI); base branch: `development`"},
+		{"gitlab", "vcs-flow", map[string]any{"provider": "gitlab", "base_branch": "main"},
+			"- VCS/PR provider: GitLab (`glab` CLI); base branch: `main`"},
+		{"bitbucket", "vcs-flow", map[string]any{"provider": "bitbucket", "base_branch": "development"},
+			"- VCS/PR provider: Bitbucket (Atlassian Remote MCP v2); base branch: `development`"},
+		{"provider unset takes the declared default", "vcs-flow", map[string]any{"base_branch": "main"},
+			"- VCS/PR provider: GitHub (`gh` CLI); base branch: `main`"},
+		{"retired id gets the generic label", "git-pr-flow", map[string]any{"base_branch": "development"},
+			"- VCS/PR provider: VCS PR (custom); base branch: `development`"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			brief, err := toml.Parse([]byte("[project]\nname = 'x'\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resolved := map[string]any{
+				"bindings": map[string]any{"vcs-pr-flow": tc.bound},
+				"recipes":  map[string]any{tc.bound: tc.recipes},
+				"enabled":  []any{tc.bound},
+			}
+			got := strings.Join(sectionRuntimeFlow(brief, resolved), "\n")
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("runtime flow missing %q:\n%s", tc.want, got)
+			}
+		})
+	}
+}
+
+// TestSectionTrackerRendersTheBoundTrackerProvider pins the tracker section
+// for all three tracker-flow providers: trello (including unset default),
+// linear, and jinna.
+func TestSectionTrackerRendersTheBoundTrackerProvider(t *testing.T) {
+	trelloBlock := []string{"## Trello Tracking", "", "- **Board**: `69ec097f13e2d38ecd89a557`", ""}
+	linearBlock := []string{"## Linear Tracking", "", "- **Team**: `ROB`", ""}
+	jinnaBlock := []string{"## Jinna Tracking", "", "- **Project**: `jinna-core`", ""}
+	cases := []struct {
+		name   string
+		recipe map[string]any
+		want   []string
+	}{
+		{"trello", map[string]any{"provider": "trello", "board_id": "69ec097f13e2d38ecd89a557"}, trelloBlock},
+		{"trello default when provider unset", map[string]any{"board_id": "69ec097f13e2d38ecd89a557"}, trelloBlock},
+		{"linear", map[string]any{"provider": "linear", "team_key": "ROB"}, linearBlock},
+		{"linear without team_key renders nothing", map[string]any{"provider": "linear"}, nil},
+		{"jinna with project", map[string]any{"provider": "jinna", "project": "jinna-core"}, jinnaBlock},
+		{"jinna without project renders nothing", map[string]any{"provider": "jinna", "board_id": "69ec097f13e2d38ecd89a557"}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resolved := map[string]any{
+				"bindings": map[string]any{"tracker": "tracker-flow"},
+				"recipes":  map[string]any{"tracker-flow": tc.recipe},
+			}
+			if got := sectionTracker(resolved); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("sectionTracker = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

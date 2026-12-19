@@ -42,7 +42,7 @@ func TestChangesTrackerSkipRecordsOnceAndTheGateStopsAsking(t *testing.T) {
 
 	code, stdout, stderr := runChangesTrackerCLI(t, home,
 		"tracker", "--root", repo, "--checkpoint", "pre-merge", "--skip")
-	want := "provider: trello-mcp-workflow\nmode: ask\nverdict: allow (opt-out)\nrecorded: skip\n"
+	want := "provider: tracker-flow\nmode: ask\nverdict: allow (opt-out)\nrecorded: skip\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("skip = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
@@ -67,7 +67,7 @@ func TestChangesTrackerLinkBindsAndReportsTheItem(t *testing.T) {
 	code, stdout, stderr := runChangesTrackerCLI(t, home,
 		"tracker", "--root", repo, "--checkpoint", "pre-merge",
 		"--link", "card-9", "--url", "https://example.test/card/9", "--json")
-	want := `{"provider":"trello-mcp-workflow","mode":"ask","item":"card-9",` +
+	want := `{"provider":"tracker-flow","mode":"ask","item":"card-9",` +
 		`"url":"https://example.test/card/9","decision":"allow","recorded":"link"}` + "\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("link = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
@@ -130,7 +130,7 @@ func TestChangesTrackerDecideRecordsOnceAndTheCheckpointIsNotAskedAgain(t *testi
 
 	code, stdout, stderr = runChangesTrackerCLI(t, home,
 		"tracker", "--root", repo, "--checkpoint", "pre-merge", "--decide", "continue")
-	want := "provider: trello-mcp-workflow\nmode: ask\nverdict: allow (adjudicated)\nrecorded: decide\n"
+	want := "provider: tracker-flow\nmode: ask\nverdict: allow (adjudicated)\nrecorded: decide\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("decide = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
@@ -155,7 +155,7 @@ func TestChangesTrackerReportsTheConflictPayloadWithoutMarkdownEvidence(t *testi
 	home := t.TempDir()
 
 	code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--json")
-	want := `{"provider":"trello-mcp-workflow","mode":"ask","decision":"ask","reason":"conflict",` +
+	want := `{"provider":"tracker-flow","mode":"ask","decision":"ask","reason":"conflict",` +
 		`"decisions":["local","remote","code","git","exempt","continue"],` +
 		`"recommended":{"choice":"continue","why":"no evidence side is available"}}` + "\n"
 	if code != 0 || stdout != want || stderr != "" {
@@ -205,7 +205,7 @@ func TestChangesTrackerOffRefusesEveryAnswer(t *testing.T) {
 		t.Fatalf("an answer under off rewrote the ledger")
 	}
 	code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--json")
-	want := `{"provider":"trello-mcp-workflow","mode":"off","decision":"dormant"}` + "\n"
+	want := `{"provider":"tracker-flow","mode":"off","decision":"dormant"}` + "\n"
 	if code != 0 || stderr != "" || stdout != want {
 		t.Fatalf("report under off = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
@@ -245,7 +245,8 @@ func TestChangesTrackerRejectsUsageErrors(t *testing.T) {
 	}
 }
 
-// S16: a worktree that is not a change owes nothing, so the verb opens no row.
+// S16: a read-only workstream query owes nothing and opens no row, while an
+// explicit --link / --skip on a fresh worktree still records in the ledger (S5/B2).
 func TestChangesTrackerWorkstreamOwesNothing(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
@@ -254,13 +255,34 @@ func TestChangesTrackerWorkstreamOwesNothing(t *testing.T) {
 	before := readLedgerBytes(t, common)
 
 	code, stdout, stderr := runChangesTrackerCLI(t, home,
-		"tracker", "--root", repo, "--checkpoint", "apply-start", "--link", "card-9")
+		"tracker", "--root", repo, "--checkpoint", "apply-start")
 	want := "owed: nothing (workstream)\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("workstream = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
 	if after := readLedgerBytes(t, common); !bytes.Equal(before, after) {
 		t.Fatalf("a workstream recorded a ledger row")
+	}
+}
+
+// S5 (B2): --link on a fresh worktree (no plan, no delta, no edits yet) must
+// persist the item in the tracker ledger instead of silently returning owed: nothing.
+func TestChangesTrackerLinkRecordsOnFreshWorktree(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, false)
+	gitTest(t, repo, "checkout", "-q", "-b", "feat/fresh-worktree")
+	home := t.TempDir()
+
+	code, stdout, stderr := runChangesTrackerCLI(t, home,
+		"tracker", "--root", repo, "--checkpoint", "apply-start",
+		"--link", "card-42", "--url", "https://example.test/card/42", "--json")
+	want := `{"provider":"tracker-flow","mode":"ask","item":"card-42",` +
+		`"url":"https://example.test/card/42","decision":"allow","recorded":"link"}` + "\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Fatalf("fresh worktree link = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
+	}
+	if store := trackerLoadStore(t, common); len(store.Items) != 1 || store.Items[0].ItemID != "card-42" {
+		t.Fatalf("store = %+v, want the one card-42 row", store.Items)
 	}
 }
 

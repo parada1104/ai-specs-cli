@@ -974,7 +974,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 			openWizard: func(stdin io.Reader, stdout io.Writer) (wizardPrompts, func(), int) {
 				return p, func() {}, 0
 			},
-			depGate: func(loaded *schema.Recipe) wizardDepGateOutcome {
+			depGate: func(loaded *schema.Recipe, _ map[string]any) wizardDepGateOutcome {
 				gated = append(gated, loaded.ID)
 				return wizardDepGateOutcome{Proceed: true}
 			},
@@ -1007,7 +1007,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 			openWizard: func(stdin io.Reader, stdout io.Writer) (wizardPrompts, func(), int) {
 				return p, func() {}, 0
 			},
-			depGate: func(loaded *schema.Recipe) wizardDepGateOutcome { return wizardDepGateOutcome{} },
+			depGate: func(loaded *schema.Recipe, _ map[string]any) wizardDepGateOutcome { return wizardDepGateOutcome{} },
 		}
 		var stdout, stderr bytes.Buffer
 		code := runRecipeAddFlow([]string{"recipe", "add", "cfgdep", project}, home,
@@ -1044,7 +1044,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 				openWizard: func(stdin io.Reader, stdout io.Writer) (wizardPrompts, func(), int) {
 					return p, func() {}, 0
 				},
-				depGate: func(loaded *schema.Recipe) wizardDepGateOutcome {
+				depGate: func(loaded *schema.Recipe, _ map[string]any) wizardDepGateOutcome {
 					return wizardDepGateOutcome{Err: boom}
 				},
 			}
@@ -1085,7 +1085,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 				openWizard: func(stdin io.Reader, stdout io.Writer) (wizardPrompts, func(), int) {
 					return p, func() {}, 0
 				},
-				depGate: func(loaded *schema.Recipe) wizardDepGateOutcome {
+				depGate: func(loaded *schema.Recipe, _ map[string]any) wizardDepGateOutcome {
 					return wizardDepGateOutcome{Err: boom}
 				},
 				envOffer: func(string, []string) error {
@@ -1132,7 +1132,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 			openWizard: func(stdin io.Reader, stdout io.Writer) (wizardPrompts, func(), int) {
 				return p, func() {}, 0
 			},
-			depGate: func(loaded *schema.Recipe) wizardDepGateOutcome {
+			depGate: func(loaded *schema.Recipe, _ map[string]any) wizardDepGateOutcome {
 				gated = append(gated, loaded.ID)
 				return wizardDepGateOutcome{}
 			},
@@ -2810,7 +2810,7 @@ func newConfigureRecipesLoopSeams(t *testing.T) *configureRecipesLoopSeams {
 			c.opened++
 			return c.prompts, func() {}, 0
 		},
-		depGate: func(loaded *schema.Recipe) wizardDepGateOutcome {
+		depGate: func(loaded *schema.Recipe, _ map[string]any) wizardDepGateOutcome {
 			c.gated = append(c.gated, loaded.ID)
 			return c.gateOutcome
 		},

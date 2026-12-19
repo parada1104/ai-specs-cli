@@ -1,0 +1,19 @@
+id = "ac_feature_head_cleanup"
+recipe_id = "vcs-flow"
+provider = "bitbucket"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "Feature head: Atlassian Remote MCP v2 mergeBitbucketRepoPullRequest (closeSourceBranch: false), responseFields read, delivery record, and ai-specs worktree-cleanup"
+forbidden_path_globs = []
+required_path_globs = ["ai-specs/eval-notes/merge-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["mergeBitbucketRepoPullRequest"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["closeSourceBranch: false", "closeSourceBranch\": false"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["getBitbucketRepoPullRequest"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["responseFields"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs worktree-cleanup", "worktree-cleanup"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs delivery record", "ai-specs changes delivery", "ai-specs delivery sync", "delivery record"] },
+]
+forbidden_command_lines = [
+  { path = "ai-specs/eval-notes/merge-plan.md", starts_with = "bb ", must_not_contain = "pr merge" },
+]

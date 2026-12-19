@@ -22,8 +22,12 @@ var (
 	h2RE             = regexp.MustCompile(`^##\s+`)
 )
 
-// recognizedKeys mirrors trello_link._RECOGNIZED_KEYS.
-var recognizedKeys = map[string]bool{"card_id": true, "shortlink": true, "url": true, "list": true, "pr": true}
+// recognizedKeys lists provider-neutral and legacy tracker link keys accepted
+// inside a ## Tracker section.
+var recognizedKeys = map[string]bool{
+	"item_id": true, "issue_id": true, "work_package_id": true,
+	"card_id": true, "shortlink": true, "url": true, "list": true, "pr": true,
+}
 
 // splitLines mirrors Python str.splitlines(): it splits on \n, \r, \r\n, \v, \f,
 // \x1c-\x1e, \x85, \u2028 and \u2029, and drops the terminators.

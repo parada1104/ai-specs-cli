@@ -41,7 +41,7 @@ func docGTProject(t *testing.T, home, manifest string) string {
 		"[project]\nname = 'fixture'\n\n[agents]\nenabled = []\n\n"+manifest)
 	WriteFile(t, filepath.Join(root, "AGENTS.md"), "# agents\n")
 	bundled := filepath.Join(CacheProjectDir(t, root, home), ".bundled")
-	for _, skill := range []string{"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "skill-creator", "skill-sync"} {
+	for _, skill := range []string{"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync"} {
 		mustMkdir(t, filepath.Join(bundled, "skills", skill))
 	}
 	for _, command := range []string{"rules-audit", "skills-as-rules"} {
@@ -201,8 +201,8 @@ func TestDocGTWorktreeGateGoWithoutBinaryFailsOpen(t *testing.T) {
 
 // --- tracker-ledger ----------------------------------------------------------
 
-const docGTTrelloManifest = "[recipes.trello-mcp-workflow]\nenabled = %s\n" +
-	"[recipes.trello-mcp-workflow.config]\nboard_id = \"69ec097f13e2d38ecd89a557\"\n"
+const docGTTrelloManifest = "[recipes.tracker-flow]\nenabled = %s\n" +
+	"[recipes.tracker-flow.config]\nboard_id = \"7WKHD7dO\"\n"
 
 func docGTTrello(enabled string) string {
 	return strings.Replace(docGTTrelloManifest, "%s", enabled, 1)
@@ -318,7 +318,7 @@ func TestDocGTTrackerLedgerWitnessKeepsItVisible(t *testing.T) {
 	home := IsolatedHome(t, false)
 	root := docGTProject(t, home, docGTTrello("false"))
 	docGTGitInit(t, root)
-	docGTWitness(t, root, map[string]any{"v": 1, "capability": "tracker", "state": "bound"})
+	docGTWitness(t, root, map[string]any{"v": 1, "capability": "tracker", "state": "bound", "recipe_id": "tracker-flow"})
 	docGTLedgerStub(t, home, docGTVerdict(t, "OK", "", ""))
 
 	result := RunWith(t, root, Options{Home: home}, "doctor")
@@ -495,7 +495,7 @@ func TestDocGTTrackerLedgerWarnsOnUnboundWitnessWithEnabledRecipe(t *testing.T) 
 	result := RunWith(t, root, Options{Home: home}, "doctor")
 
 	docGTWantRows(t, docGTChecks(result.Stdout, "tracker-ledger"), []docGTCheck{{"WARN",
-		"manifest enables trello-mcp-workflow but the tracker witness records unbound, so the ledger records nothing  (run ai-specs sync)"}})
+		"manifest enables tracker-flow but the tracker witness records unbound, so the ledger records nothing  (run ai-specs sync)"}})
 	if result.Code != 0 {
 		t.Errorf("exit = %d, want 0\n%s", result.Code, result.Output())
 	}

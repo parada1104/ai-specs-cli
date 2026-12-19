@@ -22,9 +22,9 @@ func TestSyncAgentStandaloneLeavesNoRecipeMCPTemp(t *testing.T) {
 	WriteFile(t, filepath.Join(ws, "ai-specs", "ai-specs.toml"),
 		"[project]\nname = 'temp-leak'\nsubrepos = ['sub/a']\n\n"+
 			"[agents]\nenabled = ['claude']\n\n"+
-			"[recipes.trello-mcp-workflow]\nenabled = true\nversion = '1.2.0'\n"+
-			"[recipes.trello-mcp-workflow.config]\nboard_id = 'aabbccddeeff001122334455'\n\n"+
-			"[[bindings]]\ncapability = 'tracker'\nrecipe = 'trello-mcp-workflow'\n")
+			"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n"+
+			"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n\n"+
+			"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 
 	if r := RunWith(t, ws, opts, "sync"); r.Code != 0 {
 		t.Fatalf("sync exit %d:\n%s\n%s", r.Code, r.Stdout, r.Stderr)

@@ -59,11 +59,28 @@ func ResolveBindings(req BindingRequest) shared.BindingResolution {
 			req.EnabledRecipeIDs, capsByRecipe, result.Bindings,
 			shared.TrackingDeclared(req.ProjectRoot), shared.WitnessWrittenAt(time.Now()),
 		)
+		if witness.RecipeID != "" {
+			witness.Provider = resolveTrackerProvider(req.ProjectRoot, witness.RecipeID)
+		}
 		if warning := shared.WriteTrackerWitness(req.ProjectRoot, witness).Warning; warning != "" {
 			result.Warnings = append(result.Warnings, warning)
 		}
 	}
 	return result
+}
+
+// resolveTrackerProvider maps tracker-flow's configured provider to the closed
+// canonical set ("trello" | "linear" | "jinna"). Other recipes record "".
+func resolveTrackerProvider(projectRoot, recipeID string) string {
+	if recipeID != "tracker-flow" {
+		return ""
+	}
+	switch shared.TrackerProvider(projectRoot, recipeID, "trello") {
+	case "trello", "linear", "jinna":
+		return shared.TrackerProvider(projectRoot, recipeID, "trello")
+	default:
+		return ""
+	}
 }
 
 // acquireRecipeCapabilities reads each enabled recipe's declared capability ids

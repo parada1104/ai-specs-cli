@@ -15,12 +15,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/projectcache"
 	"ai-specs.dev/ai-specs/internal/target"
 	"ai-specs.dev/ai-specs/internal/toml"
@@ -272,6 +274,61 @@ func (r *runner) run(opts options) int {
 		return 1
 	}
 
+	// S6 & ROB-14 C3: retired VCS and tracker recipe sections are planned together
+	// in memory before ai-specs.toml is written; if either refuses, the manifest
+	// stays byte-for-byte intact. The overrides tree moves on every sync, not
+	// only the one that rewrote the manifest, so a moved-but-unrewritten project
+	// still converges.
+	vcsMig, trkMig, err := config.MigrateVCSAndTrackerRecipes(tomlPath)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	}
+	if vcsMig.OldID != "" {
+		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", vcsMig.OldID, config.VCSRecipeID, vcsMig.Provider)
+	}
+	if trkMig.OldID != "" {
+		fmt.Fprintf(r.stdout, "  ✓ migrated [recipes.%s] to [recipes.%s] (provider = \"%s\") in ai-specs/ai-specs.toml\n", trkMig.OldID, config.TrackerRecipeID, trkMig.Provider)
+	}
+	moved, err := config.MigrateRetiredRecipeOverrides(root, "trello-mcp-workflow", config.TrackerRecipeID)
+	switch {
+	case errors.Is(err, config.ErrOverridesBothExist):
+		fmt.Fprintf(r.stderr, "  ! kept ai-specs/recipes/trello-mcp-workflow/overrides: ai-specs/recipes/%s/overrides already exists; merge them by hand\n", config.TrackerRecipeID)
+	case moved:
+		// A lock write failure whose rollback also failed still reports the move, then fails the sync.
+		fmt.Fprintf(r.stdout, "  ✓ moved ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/%s/overrides\n", config.TrackerRecipeID)
+		if err != nil {
+			fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+			return 1
+		}
+	case err != nil:
+		fmt.Fprintf(r.stderr, "ERROR: cannot move ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/%s/overrides: %v\n", config.TrackerRecipeID, err)
+		return 1
+	}
+
+	// C2: [recipes.tdd-flow.config].test_command moves to [project].test_command;
+	// a conflicting project value refuses before anything reads the manifest.
+	if action, err := config.MigrateTDDFlowTestCommand(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate [recipes.tdd-flow.config].test_command: %v\n", err)
+		return 1
+	} else if action == "migrated" {
+		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.tdd-flow.config].test_command to [project].test_command")
+	} else if action == "dropped" {
+		fmt.Fprintln(r.stdout, "  ✓ dropped [recipes.tdd-flow.config].test_command (equal to [project].test_command)")
+	}
+
+	// ROB-8 L3a: a retired [recipes.playwright-mcp] section becomes
+	// [recipes.playwright-ui-flow] with mcp = true, or is removed when ui-flow already
+	// exists and the old section was disabled; a refusal leaves the manifest untouched.
+	if migrated, mcpSet, err := config.MigratePlaywrightMCPRecipe(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	} else if migrated && mcpSet {
+		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.playwright-mcp] to [recipes.playwright-ui-flow] (mcp = true) in ai-specs/ai-specs.toml")
+	} else if migrated {
+		fmt.Fprintln(r.stdout, "  ✓ removed retired [recipes.playwright-mcp] from ai-specs/ai-specs.toml")
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "ai-specs sync")
 	fmt.Fprintf(r.stdout, "  root:    %s\n", root)
@@ -341,6 +398,10 @@ func (r *runner) run(opts options) int {
 				return 1
 			}
 		}
+		// The prune plan already skipped retired recipes; their stale manifest
+		// segments leave only now, after the preflight passed, so a refusal
+		// above, or invalid inputs that skip the plan, write nothing.
+		dropRetiredRecipes(tomlPath, r.stdout, r.stderr)
 	}
 
 	rootTemplate := filepath.Join(r.home, "templates", "gitignore-root.tmpl")
@@ -541,15 +602,49 @@ func (r *runner) run(opts options) int {
 
 	// The lock's [meta] stamp, native since T4c (cli_version.py:206-223 used to
 	// run here). It prints nothing on success, exactly like the Python.
-	if err := cliversion.StampLockMetaNow(root, r.home); err != nil {
-		fmt.Fprintf(r.stderr, "ERROR: cannot stamp %s: %v\n", cliversion.LockMetaPath(root), err)
+	// S9: the steps below change the lock, the snapshot and the hooks. A refused
+	// snapshot removal is decided first, then every path they may touch is captured,
+	// so a failure at any later step restores the exact prior state.
+	retireHooks := !slices.Contains(materialized.EnabledRecipeIDs, worktreeFlowRecipeID)
+	if !pendingSnapshot.Found {
+		if err := projectcache.CheckRuntimeSnapshotRemovable(root, r.home); err != nil {
+			fmt.Fprintf(r.stderr, "ERROR: cannot remove the runtime snapshot: %v\n", err)
+			return 1
+		}
+	}
+	journal, err := captureLateJournal(root, r.home, cliversion.LockMetaPath(root), retireHooks)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot read the worktree-flow state: %v\n", err)
 		return 1
+	}
+	fail := func(line string, err error) int {
+		fmt.Fprintf(r.stderr, "ERROR: %s: %v\n", line, err)
+		if rerr := journal.restore(); rerr != nil {
+			fmt.Fprintf(r.stderr, "ERROR: cannot restore the worktree-flow state: %v\n", rerr)
+		}
+		return 1
+	}
+
+	if err := cliversion.StampLockMetaNow(root, r.home); err != nil {
+		return fail(fmt.Sprintf("cannot stamp %s", cliversion.LockMetaPath(root)), err)
 	}
 
 	if pendingSnapshot.Found && !publishedSnapshot {
 		if _, err := projectcache.WriteRuntimeSnapshot(root, r.home, pendingSnapshot.Snapshot); err != nil {
-			fmt.Fprintf(r.stderr, "ERROR: cannot write the runtime snapshot: %v\n", err)
-			return 1
+			return fail("cannot write the runtime snapshot", err)
+		}
+	}
+
+	// S4: a disabled worktree-flow leaves no git hook or snapshot behind. This
+	// runs only once the whole run succeeded, so a failed run keeps the gate armed.
+	if retireHooks {
+		if err := retireWorktreeFlowGitHooks(root, r.stdout); err != nil {
+			return fail("cannot retire worktree-flow git hooks", err)
+		}
+	}
+	if !pendingSnapshot.Found {
+		if err := projectcache.RemoveRuntimeSnapshot(root, r.home); err != nil {
+			return fail("cannot remove the runtime snapshot", err)
 		}
 	}
 

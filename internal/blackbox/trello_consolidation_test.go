@@ -1,5 +1,5 @@
 // Ported from tests/test_trello_consolidation.py: the PM contract folded into
-// the trello-mcp-workflow recipe, observed as catalog files and through sync.
+// the tracker-flow recipe, observed as catalog files and through sync.
 package blackbox
 
 import (
@@ -12,7 +12,7 @@ import (
 )
 
 func trelloRecipeDir() string {
-	return filepath.Join(repoRoot, "catalog", "recipes", "trello-mcp-workflow")
+	return filepath.Join(repoRoot, "catalog", "recipes", "tracker-flow")
 }
 
 func TestTrelloConsolidationCardFeatureHasNoExternalSkillPath(t *testing.T) {
@@ -23,8 +23,8 @@ func TestTrelloConsolidationCardFeatureHasNoExternalSkillPath(t *testing.T) {
 }
 
 func TestTrelloConsolidationBundledSkillCarriesPMContract(t *testing.T) {
-	text := ReadFile(t, filepath.Join(trelloRecipeDir(), "skills", "trello-mcp-workflow", "SKILL.md"))
-	markers := []string{"Card Contract", "Acceptance Criteria",
+	text := ReadFile(t, filepath.Join(trelloRecipeDir(), "skills", "tracker-flow", "SKILL.md"))
+	markers := []string{"Item contract", "Acceptance Criteria",
 		"feature", "bug", "spike", "epic", "handoff", "decision"}
 	for _, marker := range markers {
 		if !strings.Contains(text, marker) {
@@ -86,16 +86,16 @@ func TestTrelloConsolidationCardDecisionTemplateMaterializes(t *testing.T) {
 	WriteFile(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
 		"[project]\nname = 'fixture'\n\n"+
 			"[agents]\nenabled = ['claude']\n\n"+
-			"[recipes.trello-mcp-workflow]\nenabled = true\nversion = \""+trelloRecipeVersion(t)+"\"\n"+
-			"[recipes.trello-mcp-workflow.config]\n"+
-			"board_id = '69ec097f13e2d38ecd89a557'\n")
+			"[recipes.tracker-flow]\nenabled = true\nversion = \""+trelloRecipeVersion(t)+"\"\n"+
+			"[recipes.tracker-flow.config]\n"+
+			"board_id = '7WKHD7dO'\n")
 	home := isolatedHomeIn(t, base, true)
 
 	result := RunWith(t, root, Options{Home: home}, "sync")
 	if result.Code != 0 {
 		t.Fatalf("sync exit %d: %s", result.Code, result.Output())
 	}
-	dest := filepath.Join(root, "ai-specs", "recipes", "trello-mcp-workflow",
+	dest := filepath.Join(root, "ai-specs", "recipes", "tracker-flow",
 		"overrides", "templates", "card-decision.md")
 	if info, err := os.Stat(dest); err != nil || !info.Mode().IsRegular() {
 		t.Errorf("card-decision template should materialize at %s (err=%v)", dest, err)

@@ -35,6 +35,10 @@ by default.
 - Composio: consumer key `ck_...` from Dashboard → For You → AI Clients.
   Endpoint `https://connect.composio.dev/mcp`, header `x-consumer-api-key`.
   Browser OAuth is also possible.
+- MetaMCP administrator (managed mode): the values of `admin_email_env` /
+  `admin_password_env` live in the global `ai-specs credentials` store
+  (`ai-specs credentials set <NAME>`). Precedence: process env > `ai-specs.env` >
+  credentials. Projects whose secrets come from CI/CD env vars are not migrated.
 
 ## Troubleshooting
 
@@ -83,18 +87,18 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   existing cached artifact is unverified); an `ai-specs mcp vault-fs` server
   also needs its `CANONICAL_VAULT_PATH` directory mounted rw at the same path,
   and sync holds it until both mount lines are in the compose.
-- `image` (managed only, default: the pinned `ghcr.io/metatool-ai/metamcp:2.4.22`):
-  docker image for the CLI-managed container; empty means the pin. To run a
-  locally built MetaMCP — the pinned image cannot complete OAuth authorization
-  from the MetaMCP UI in the system browser, and the metamcp branch
-  `fix/ui-oauth-wrapped-401` fixes it (most MCP servers today are OAuth) —
-  clone metamcp, `git checkout fix/ui-oauth-wrapped-401`,
-  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
-  the host arch, matching the compose `platform: linux/<arch>`), set
+- `image` (managed only, default: the pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3`):
+  optional docker image override for the CLI-managed container; empty means the
+  pin. The pinned fork image (currently published as `linux/arm64`) already
+  includes system-browser OAuth UI authorization support, so no override is
+  needed for OAuth servers. To test a custom or locally built MetaMCP (for
+  example on another architecture), run
+  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (matching the
+  compose `platform: linux/<arch>`), set
   `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
-  stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured image is inspected/pulled
-  when absent; a failed pull errors naming the image (build it or clear
-  `image`). No launcher scripts.
+  stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
+  image is inspected/pulled when absent; a failed pull errors naming the image
+  (build it or clear `image`). No launcher scripts.
 - Removing an `[mcp.<name>]` from the manifest removes it from the namespace and
   deletes the server on the next sync. Never delete a project server by hand in
   the UI: the next sync will recreate it.
@@ -102,8 +106,9 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   namespace **by hand, once**. Reconciliation owns only `<project>-<name>`
   servers: it never creates, modifies or deletes any other member, and a foreign
   member survives every re-sync and every project-server deletion.
-- The management API needs a session, not an API key: set the variables named by
-  `admin_email_env` / `admin_password_env` in `ai-specs.env`. An `sk_mt_...` key
+- The management API needs a session, not an API key: store the values named by
+  `admin_email_env` / `admin_password_env` with `ai-specs credentials set <NAME>`
+  (a process or `ai-specs.env` value of the same name overrides them). An `sk_mt_...` key
   is only good for MCP endpoints.
 - Troubleshooting: `ai-specs doctor` reports an unreachable gateway, missing
   administrator credentials or a missing project endpoint. There is no reverse
@@ -113,8 +118,9 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
 
 - `ai-specs gateway up` is the one command: it installs and starts a local MetaMCP
   when nothing answers (pinned image, CLI-managed compose), creates the
-  administrator and the endpoint API key, writes the values into `ai-specs.env`
-  and offers the first sync. `--yes` for unattended, `--no-sync` to stop after the
+  administrator and the endpoint API key, stores the administrator values in the
+  global credentials store, writes the endpoint API key into `ai-specs.env`, and
+  offers the first sync. `--yes` for unattended, `--no-sync` to stop after the
   install, `--root <dir>` for another project. A configured URL without a port
   publishes the scheme's default port (`http` 80, `https` 443) and
   `APP_URL`/`NEXT_PUBLIC_APP_URL` omit port 80 (`http://localhost`); an explicit
@@ -132,6 +138,6 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   nothing, and `container` installs a missing verified linux artifact for host
   managed binaries (e.g. `jinna`) and mounts it read-only over the host path in
   the compose (`platform: linux/<arch>`), so regenerating the compose keeps it.
-- The values it writes are the recipe's variable names (`admin_email_env`,
-  `admin_password_env`, `auth_env`). It fills only what is missing, so an operator
-  value always wins.
+- It writes the administrator values only to the credentials store and the endpoint
+  API key only to `ai-specs.env`, under the recipe's variable names (`auth_env` for
+  the key). It fills only what is missing, so an operator value always wins.

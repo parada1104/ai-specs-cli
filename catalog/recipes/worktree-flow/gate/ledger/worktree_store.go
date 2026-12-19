@@ -114,12 +114,19 @@ func (s *WorktreeStore) openIfAbsent(ident ItemIdentity, id, at string) (Worktre
 // closeItem appends the close decision and marks the row closed. There is no
 // reopen path: a closed row is never selected again (D17).
 func (s *WorktreeStore) closeItem(id, at, checkpoint string) error {
+	return s.closeItemWithDecision(id, at, checkpoint, "", "")
+}
+
+// closeItemWithDecision appends a close decision carrying an optional choice and
+// audit note (such as a merged_sha proof or an explicit abandon reason) and marks
+// the row closed.
+func (s *WorktreeStore) closeItemWithDecision(id, at, checkpoint, choice, note string) error {
 	for i := range s.Items {
 		if s.Items[i].ID != id {
 			continue
 		}
 		s.Items[i].Decisions = append(s.Items[i].Decisions,
-			WorktreeDecision{At: at, Checkpoint: checkpoint, Kind: DecisionClose})
+			WorktreeDecision{At: at, Checkpoint: checkpoint, Kind: DecisionClose, Choice: choice, Note: note})
 		s.Items[i].Status = StatusClosed
 		return nil
 	}

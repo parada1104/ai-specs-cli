@@ -7,6 +7,7 @@ package cli
 // pre-push hook runs, and it never blocks on its own.
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,11 +15,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/specs"
 )
 
-const changesFinishUsage = `Usage: ai-specs changes finish [<change>] --root <planning-root> [--date YYYY-MM-DD]
+const changesFinishUsage = `Usage: ai-specs changes finish [<change>] --root <planning-root> [--date YYYY-MM-DD] [--change <name>]
 
 Promote the change's deltas, verify the parity while the delta still exists,
 archive the change and grade the branch — in that order and in one step, so the
@@ -30,6 +32,7 @@ the branch it just prepared.
 
 Options:
   <change>            Change override; wins over --change and the branch pairing
+  --change <name>     Explicit change override, for CI and detached HEAD
   --root <path>       Resolved planning root (never the process cwd). Required
   --date YYYY-MM-DD   Archive date; defaults to today in UTC
 
@@ -52,7 +55,11 @@ Options:
   --json          Machine-readable report
 
 This verb is the pre-push hook's entry point, and the hook is optional: a project
-that does not use ODD installs none and loses nothing.
+that does not use ODD installs none and loses nothing. When the managed hook
+invokes it, stdin carries the pushed refs and the verb runs a read-only advisory
+tracker grade for change branches (skipping workstreams and the integration
+branch); it never auto-opens a ledger row, fabricates a provider item, or records
+an opt-out.
 `
 
 // runChangesFinish promotes, verifies, archives and grades one change.
@@ -103,8 +110,11 @@ func runChangesFinish(args []string, stdout, stderr io.Writer) int {
 	if root == "" {
 		return finishUsageError(stderr, "ERROR: --root is required (the resolved planning root)")
 	}
-	if override != "" {
+	if change == "" && override != "" {
 		change = override
+	}
+	if change != "" {
+		change = planbuild.NormalizeChange(change)
 	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
@@ -130,6 +140,36 @@ func runChangesFinish(args []string, stdout, stderr io.Writer) int {
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		// Already archived, or never a folder: finish is a no-op that grades.
 		return finishGrade(abs, change, stdout, stderr)
+	}
+
+	// In openspec mode, validate pre-archive before promoting or archiving so a
+	// failing gate leaves canonical specs and the active folder untouched.
+	if mode == planbuild.ModeOpenspec {
+		var baseValue *string
+		if recorded, ok := gatesTarget(abs); ok {
+			baseValue = &recorded
+		}
+		prearchive := gates.CheckPrearchive(abs, change, nil, baseValue)
+		paritySkipped := make(map[string]struct{})
+		if planbuild.HasDeltaDir(folder) {
+			for _, b := range specs.CheckFolderParity(abs, folder) {
+				paritySkipped["changes/"+change+": "+b] = struct{}{}
+			}
+		}
+		var prearchiveBlockers []string
+		for _, b := range prearchive.Blockers {
+			if _, ok := paritySkipped[b]; ok {
+				continue
+			}
+			prearchiveBlockers = append(prearchiveBlockers, b)
+		}
+		if len(prearchiveBlockers) > 0 {
+			fmt.Fprintln(stderr, "changes finish: BLOCKED")
+			for _, blocker := range prearchiveBlockers {
+				fmt.Fprintf(stderr, "  - %s\n", blocker)
+			}
+			return 1
+		}
 	}
 
 	// 1. Promote while the delta still exists: the parity evidence is only
@@ -166,7 +206,8 @@ func runChangesFinish(args []string, stdout, stderr io.Writer) int {
 func finishGrade(root, change string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "changes finish: promoting, verifying and archiving are done for %s; "+
 		"the branch is ready for its pull request\n", change)
-	code := runGatesPremerge([]string{change, "--root", root}, stdout, stderr)
+	code := runGatesPremergeOpts([]string{"--change", change, "--root", root}, stdout, stderr,
+		gates.PremergeOptions{SkipVerifyReceipt: true})
 	if code == 0 {
 		fmt.Fprintf(stdout, "changes finish: nothing left to do at merge time — open the pull request\n")
 	}
@@ -188,7 +229,9 @@ type prepushFinding struct {
 }
 
 // runChangesPrepush reports what the branch still owes before its pull request.
-func runChangesPrepush(args []string, stdout, stderr io.Writer) int {
+// When the managed pre-push hook invokes it, stdin carries Git's ref updates and
+// the same call observes the push for the tracker lifecycle.
+func runChangesPrepush(home string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	root := ""
 	changeFlag := ""
 	strict := false
@@ -233,6 +276,9 @@ func runChangesPrepush(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "changes prepush: %s\n", err)
 		return 1
 	}
+	if os.Getenv("WORKTREE_FLOW_PRE_PUSH_RUNNING") == "1" {
+		prepushObserveTracker(home, abs, stdin, stderr)
+	}
 	mode := planbuild.ResolveRepo(abs)
 	change := changeFlag
 	if change == "" {
@@ -260,6 +306,40 @@ func runChangesPrepush(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// prepushObserveTracker runs a read-only advisory tracker grade when the hook's
+// stdin shows the checked-out change branch being pushed to a branch ref. It
+// skips workstreams and the declared integration branch and never opens a ledger row.
+func prepushObserveTracker(home, root string, stdin io.Reader, stderr io.Writer) {
+	branch := planbuild.Branch(root)
+	if branch == "" || stdin == nil {
+		return
+	}
+	if trackerGateIsIntegration(root) || trackerGateWorkstream(root) {
+		return
+	}
+	head, ok := coverageGit(root, "rev-parse", "--verify", "HEAD")
+	if !ok {
+		return
+	}
+	head = strings.TrimSpace(head)
+	scanner := bufio.NewScanner(stdin)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 4 {
+			continue
+		}
+		localRef, localOID, remoteRef := fields[0], fields[1], fields[2]
+		if !strings.HasPrefix(remoteRef, "refs/heads/") || localOID != head {
+			continue
+		}
+		if localRef != "HEAD" && localRef != "@" && localRef != "refs/heads/"+branch {
+			continue
+		}
+		trackerGateGrade(home, "pr-review", root, "", strings.NewReader(""), io.Discard, stderr)
+		return
+	}
 }
 
 // prepushFindings is the predicate doctor reads too.

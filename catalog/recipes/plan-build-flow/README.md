@@ -24,7 +24,7 @@ objective refutations (see the odd mode below):
 |------|-----------|--------------------------|
 | **none** | no plan, no delta, no change folder — a small change | nothing; only the diff refutations R-a and R-b apply |
 | **light** | a plan alone, or a delta alone | the plan grammar (`## Specs`, `## Tasks`), every `Commit` cell an ancestor of `HEAD` and, when there is a delta, its promotion |
-| **standard** | a plan and a delta | the plan grammar, `## Log` with `L1`, one `## Verification` row per `S#`, a command that resolves, promotion parity, and every `Commit` cell an ancestor of `HEAD` |
+| **standard** | a plan and a delta | the plan grammar, `## Log` with `L1`, a passing verify receipt for HEAD (`ai-specs verify`), promotion parity, and every `Commit` cell an ancestor of `HEAD` |
 
 Direct "implement this" requests still write the artifacts the change needs
 first. Whether a change needs a plan at all is ODD's Task Size: understood
@@ -91,7 +91,7 @@ adds, modifies or removes an observable rule. `<change>` is the branch name's
 last path segment after stripping any prefix, so `feat/thing` and `fix/thing`
 both pair with the plan `odd/tasks/thing.md`. `ai-specs specs promote` composes
 `odd/changes/<slug>/specs/<domain>/spec.md` into
-`odd/specs/<domain>/spec.md`; `openspec/specs/**` is neither read nor written. `ai-specs gates premerge` pairs the change from the branch and grades only
+`odd/specs/<domain>/spec.md`. `ai-specs gates premerge` pairs the change from the branch and grades only
 what the folder and the delta say: every `odd/changes/<slug>/specs/` delta must
 be promoted, and an archived dated folder is required only when the change still
 carries `odd/changes/<slug>/`. It never reads `odd/tasks/<change>.md`: ODD owns
@@ -130,28 +130,21 @@ and agents may still read `context`, `rules.*` and `ai_specs_guidance`; the
 witness) in `openspec` mode and must be kept intact; in `odd` mode the same
 declaration is the `[tracking]` table of `ai-specs/ai-specs.toml`.
 
-### Verification commands
+### Verify receipt
 
-One rule survives, graded from Standard up over the change's own
-`## Verification` rows: every command a row records must resolve here — a `./`-
-or `/`-prefixed path must exist and be a regular file, a bare word must be found
-on `PATH`. A change with no rows, or with no command in any row, is exempt: that
-is the proportional-ceremony rule (S12), not a bypass. The blocker names the plan
-that records it:
+A standard change is graded by the verify receipt of its committed HEAD. Run
+`ai-specs verify --root <root>` on the commit: it runs every declared test command
+(`[project].test_command`, and the subrepo `[project.test_commands]`) with `sh -c`
+in its scope directory and records each exit code as
+`<git-common-dir>/ai-specs/verify/<head_sha>.json`. The gate passes only when that
+receipt exists for HEAD, every command exits `0`, and the declared commands are the
+ones the receipt records. Otherwise the blocker names the fix:
+`run \`ai-specs verify --root <root>\``.
 
-```text
-openspec/changes/archive/<slug>/tasks.md: verification for S1 names command "./nope.sh" which does not exist: record the real command
-```
-
-Every `## Verification` row of a Standard change must also name the
-command it ran in backticks: a verdict without a command records no run, so
-`- **S1: PASS** — nothing executed` blocks with `verification for S1 must name
-the command it ran in backticks: record "- **S1: PASS** — `go test ./...`"`.
-The row must record exactly one command with no prose before it and no bare
-second backticked value; a row recording `exit 1`, `exit 2` or `failed` blocks as
-a failing run; an `N/A` row with a reason is exempt; and two rows for the same
-`S#` block naming the id. A standard change — a plan plus a delta — also
-requires `## Log` with `L1`; light keeps it optional.
+`ai-specs verify` refuses, writing nothing, when no test command is declared, the
+declaration is invalid, there is no git HEAD, or tracked changes are uncommitted: a
+receipt certifies a commit. The `## Verification` rows and `verify-report.md` are no
+longer graded, and a row records nothing the gate reads. See `docs/verify-receipt.md`.
 
 ## PR and merge gates
 
@@ -161,16 +154,17 @@ requires `## Log` with `L1`; light keeps it optional.
   accepted, but they are not required. Every
   archive is graded by that grammar whatever its folder is called, and it must
   hold the plan or the delta: an empty folder blocks.
-- **Verify before archive:** a standard change records its evidence in the
-  plan's `## Verification` section — one row per declared `S#`, each `PASS`
-  naming the command it ran in backticks. The legacy `verify-report.md` is only
-  read when the plan has no `## Verification` section, and in openspec mode a
-  standard change without that section is blocked until a dedicated
-  `verify-report.md` exists. Light is advisory only.
-- **Promote canonical specs before archiving:** Standard deltas under
-  `openspec/changes/<slug>/specs/<domain>/spec.md` are composed into
-  `openspec/specs/<domain>/spec.md` by the promotion helper
-  `ai-specs specs promote <slug> --root <planning-root>`. ADDED
+- **Verify before archive:** a standard change is verified on its committed HEAD:
+  `ai-specs verify --root <root>` records the receipt before `changes finish`, and
+  again on the archive commit before the pull request, because a receipt binds one
+  HEAD. Light is advisory only.
+- **Promote canonical specs before archiving:** Deltas are composed into the
+  canonical spec tree by the promotion helper
+  `ai-specs specs promote <slug> --root <planning-root>` — in `odd` mode from
+  `odd/changes/<slug>/specs/<domain>/spec.md` into `odd/specs/<domain>/spec.md`,
+  and in `openspec` mode (Standard deltas) from
+  `openspec/changes/<slug>/specs/<domain>/spec.md` into
+  `openspec/specs/<domain>/spec.md`. ADDED
   requirements are appended, MODIFIED requirements replace the full canonical
   block with the exact same requirement name, unrelated canonical requirements
   and sections survive, a missing canonical domain is created from the delta, and
@@ -179,7 +173,9 @@ requires `## Log` with `L1`; light keeps it optional.
   without writing; a destructive REMOVED delta blocks unless the removal was
   explicitly approved, then re-run with `--allow-removed`. Only the promoter
   writes canonical specs; the guardian only validates them and never mutates
-  `openspec/specs/`. Light changes and changes with no deltas are unaffected.
+  `odd/specs/` (in `odd` mode) or `openspec/specs/` (in `openspec` mode). In
+  `openspec` mode, Light changes and changes with no deltas are unaffected; in
+  `odd` mode, any unpromoted delta blocks pre-merge regardless of change size.
 - **Two enforcement points:** in `openspec` mode run the pre-archive gate
   (`--stage pre-archive`) before archive-tail and run the pre-merge guardian
   again after archive; `odd` mode grades the tree at pre-merge only. Both points
@@ -217,9 +213,8 @@ requires `## Log` with `L1`; light keeps it optional.
   state, and writes nothing. Tracker item closure itself is recorded by
   `ai-specs worktree-cleanup` after the merge. Plan Build's artifact guardian is
   tracker-free.
-- **Verification commands resolve:** every command a standard change records in
-  `## Verification` must resolve on disk (see above). `config.yaml` is neither
-  required nor graded.
+- **Verify receipt:** a standard change is graded by the verify receipt of HEAD (see
+  "Verify receipt" above). `config.yaml` is neither required nor graded.
 - **Objective refutations (R-a, R-b, R-c):** a change with no folder and no
   archive passes unless its diff contradicts the declaration, graded at the
   pre-merge guardian and in CI, in both modes and without reading the ODD plan. **R-a** blocks when the branch changes
@@ -231,9 +226,12 @@ requires `## Log` with `L1`; light keeps it optional.
   high_risk_paths` of `ai-specs/ai-specs.toml` — an opt-in array of path patterns
   read by the CLI and deliberately not declared in the recipe schema, so write it
   by hand; a trailing `/**` covers a prefix and anything else matches the whole
-  path. In `openspec` the exit is a plan (tier light); in `odd` it is a commit in
-  the range carrying a `Risk: item N (<reason>)` trailer, N in 1..6, which a bare
-  `Risk: none` does not satisfy. The six items, in order: 1 data or irreversible
+  path. In `openspec` the exit is a plan (tier light), enforced at both the write
+  gate and the pre-merge guardian; in `odd` it is a commit in the range carrying
+  a `Risk: item N (<reason>)` trailer, N in 1..6, which a bare `Risk: none` does
+  not satisfy — the write gate never blocks a pending write before a commit can
+  exist, and enforces `Risk:` once a high-risk edit is committed (as does
+  `gates premerge`). The six items, in order: 1 data or irreversible
   effects that cannot be rebuilt (migrations, rewriting or deleting stored data,
   format changes, writing stored data without validation); 2 security (auth,
   permissions, credentials, secrets, guards, sandbox); 3 contracts others
@@ -251,7 +249,7 @@ requires `## Log` with `L1`; light keeps it optional.
   mode refuses it: no tier is derived) and a coherence assertion, never a choice; a value that contradicts the derived tier blocks
   naming the derived tier and both exits, and `--tier full` blocks with the
   migration message. `--base <ref>` pins the diff the refutations grade; without
-  it the guardian uses the project's `[recipes.git-pr-flow.config] base_branch`,
+  it the guardian uses the project's `[recipes.vcs-flow.config] base_branch`,
   tried as `origin/<base>`, `<base>`, then `main` or `master`.
 - **Posture is `advise` unless the project requires it:** `ai-specs changes next
   --root <repo-root>` prints the one next step, the `target:` the answer was
@@ -260,8 +258,8 @@ requires `## Log` with `L1`; light keeps it optional.
   `unknown:` line behind it; `ai-specs changes status` reports the same facts and
   the same exit. The merge-time rules are R3 (the product diff over the size or
   module threshold), R4 (a deleted path the project declares in
-  `high_risk_paths`) and R5 (a plan whose `S#` rows carry no `## Verification`
-  evidence): by default they are advice and never change the exit. A project
+  `high_risk_paths`) and R5 (a plan whose `S#` requirements HEAD does not certify
+  with a verify receipt): by default they are advice and never change the exit. A project
   declares `require = ["merge"]` in `[recipes.plan-build-flow.config]` of
   `ai-specs/ai-specs.toml` to turn them into blockers (exit `2`), and
   `risk_thresholds = { lines = 1000, modules = 5 }` overrides the CLI defaults —
@@ -364,7 +362,7 @@ artifact_store_default = "both"
 
 The value is a persistence preference only: plan-build readiness is always
 proven by file-backed artifacts under the canonical `openspec/changes/<slug>/`
-tree — `tasks.md` and, from standard up, its `## Log` and `## Verification` rows
+tree — `tasks.md` and, from standard up, its `## Log` and a passing verify receipt for HEAD
 — and never by the store selection. Engram MAY mirror artifacts but never replaces
 them; a memory-only presence cannot satisfy any readiness check.
 
@@ -372,6 +370,13 @@ During `ai-specs sync`, the resolved value is materialized into the generated br
 workflow rule. An external session runtime may consume that rule when asked where planning
 artifacts should live; this recipe declares the repository default but does not control that
 runtime's session behavior.
+
+> **Note on `mode = "odd"`:** Even when `mode = "odd"` is configured, `AGENTS.md` still
+> renders `Default artifact store for this project's planning artifacts: \`openspec\`.` without
+> printing the active `mode` key. Three existing contracts pin that behavior:
+> `config.mode` must declare no default (`internal/blackbox/planbuildflow_recipe_port_test.go`),
+> `[provides.brief]` fragments have no `when_config` filtering (`internal/sync/agentsrender.go`),
+> and blackbox/eval tests assert the rendered `Default artifact store` line verbatim.
 
 ## Worktree coexistence
 

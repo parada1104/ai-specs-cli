@@ -66,11 +66,35 @@ func Which(binary string) bool {
 // below can fail without a panic: the provider arm returns its error, and the
 // PATH arm is read-only.
 func CheckRecipe(recipe *schema.Recipe, home string) []Result {
-	out := make([]Result, 0, len(recipe.CliDeps))
-	for _, dep := range recipe.CliDeps {
+	return CheckRecipeFor(recipe, home, nil)
+}
+
+// CheckRecipeFor probes only the deps in force for the effective config: a dep
+// with when_config is skipped unless the config selects it (values missing from
+// the config take the field defaults; see schema.Recipe.CliDepsFor).
+func CheckRecipeFor(recipe *schema.Recipe, home string, values map[string]any) []Result {
+	deps := recipe.CliDepsFor(values)
+	out := make([]Result, 0, len(deps))
+	for _, dep := range deps {
 		out = append(out, CheckOne(dep, recipe.ID, home))
 	}
 	return out
+}
+
+// recipeConfigValues reads a manifest recipe entry's [config] table as the
+// effective-config overlay CheckRecipeFor takes; a missing table yields nil.
+func recipeConfigValues(recipeEntry *toml.Table) map[string]any {
+	cfg, ok := recipeEntry.Table("config")
+	if !ok || cfg == nil {
+		return nil
+	}
+	values := map[string]any{}
+	for _, key := range cfg.Keys() {
+		if v, ok := cfg.Get(key); ok {
+			values[key] = v
+		}
+	}
+	return values
 }
 
 // CheckOne is dep_check._check_one.
@@ -154,7 +178,7 @@ func CheckProject(projectRoot, home string) []Result {
 		// check_project_deps overwrites the recipe id with the MANIFEST key
 		// after probing, so a recipe.toml whose declared id differs from its
 		// directory still reports the key the manifest (and doctor) names.
-		results := CheckRecipe(recipe, home)
+		results := CheckRecipeFor(recipe, home, recipeConfigValues(cfg))
 		for i := range results {
 			results[i].RecipeID = recipeID
 		}

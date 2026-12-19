@@ -315,12 +315,22 @@ func projRecipe(r *Recipe) map[string]any {
 	}
 	deps := make([]any, 0, len(r.CliDeps))
 	for _, d := range r.CliDeps {
-		deps = append(deps, map[string]any{
+		dep := map[string]any{
 			"binary": d.Binary, "purpose": d.Purpose, "required": d.Required,
 			"install_url": d.InstallURL, "version_check": d.VersionCheck,
 			"min_version": d.MinVersion, "installer": d.Installer,
 			"repository": d.Repository, "release_policy": d.ReleasePolicy,
-		})
+		}
+		// when_config is projected only when a dep uses it, so the frozen
+		// records of unconditional recipes stay byte-identical.
+		if len(d.WhenConfig) > 0 {
+			when := map[string]any{}
+			for k, v := range d.WhenConfig {
+				when[k] = v
+			}
+			dep["when_config"] = when
+		}
+		deps = append(deps, dep)
 	}
 
 	return map[string]any{
@@ -389,10 +399,12 @@ func TestDifferentialAgainstPython(t *testing.T) {
 		}
 		corpus = append(corpus, matches...)
 	}
-	if len(corpus) < 20 {
+	if len(corpus) < 18 { // 18 since ROB-8 merged playwright-mcp into playwright-ui-flow and ROB-7 retired session-context
 		t.Fatalf("clean corpus unexpectedly small: %d", len(corpus))
 	}
-	if len(corpus) != len(golden.Clean) {
+	// A regeneration run must reach writeSchemaGolden even when the frozen oracle
+	// still lists recipes the tree no longer ships (e.g. the retired VCS ids).
+	if len(corpus) != len(golden.Clean) && os.Getenv(updateGoldenEnv) == "" {
 		t.Fatalf("tree holds %d clean recipes, frozen oracle %d; regenerate the bundle", len(corpus), len(golden.Clean))
 	}
 	for _, path := range corpus {
@@ -563,7 +575,7 @@ func TestDifferentialAgainstPython(t *testing.T) {
 
 	t.Logf("differential: clean corpus %d recipes ok both sides; fixtures %d byte-identical (%d ok, %d error)",
 		cleanCount, okCount+errCount, okCount, errCount)
-	if cleanCount < 20 || okCount+errCount < 25 {
+	if cleanCount < 18 || okCount+errCount < 25 {
 		t.Fatalf("differential coverage unexpectedly small: clean=%d fixtures=%d", cleanCount, okCount+errCount)
 	}
 }

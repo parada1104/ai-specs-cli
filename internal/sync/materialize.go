@@ -247,7 +247,8 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	}
 
 	manifestMCP := mcpReadServers(manifest)
-	recipeMCP, err := BuildRecipeMCP(catalogDir, enabledIDs, manifestMCP, &cliHome, stderr)
+	mcpRecipeIDs, manifestMCP := playwrightMCPInputs(enabledIDs, manifest, manifestMCP, stderr)
+	recipeMCP, err := BuildRecipeMCPFor(catalogDir, mcpRecipeIDs, manifest, manifestMCP, &cliHome, stderr)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
@@ -319,6 +320,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		resolvedHooks = append(resolvedHooks, hooks...)
 	}
 
+	mcpStripServerMeta(recipeMCP)
 	recipeMCPDocument, err := mcpJSONDumpsIndent2(recipeMCP)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
@@ -414,7 +416,7 @@ func stampReconcileDefaults(manifestPath, catalogDir string, enabledIDs []string
 	if err != nil {
 		manifest = nil
 	}
-	for _, entry := range PlanReconcileStamps(catalogDir, enabledIDs) {
+	for _, entry := range PlanReconcileStampsForManifest(catalogDir, enabledIDs, manifest) {
 		ordered, err := materializeStampOrdered(entry)
 		if err != nil {
 			warnReconcileStampFailure(stderr, catalogDir, entry.ID, err)

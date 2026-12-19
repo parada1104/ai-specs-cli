@@ -79,58 +79,33 @@ func TestChangeDirRefusesInvalidSlugsAndEscapingSymlinks(t *testing.T) {
 	}
 }
 
-func TestTrackerNoneReasonReadsTheFirstNonEmptyLine(t *testing.T) {
-	root := t.TempDir()
-	folder := filepath.Join(root, "openspec", "changes", "demo")
-	trackerMkdir(t, folder)
-	writeFile(t, filepath.Join(folder, "tracker.none"), "\n  no card for this spike  \nsecond line\n")
+func TestEvidencePayloadSupportsNeutralKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  string
+		id   string
+	}{
+		{"item_id", "item_id", "ITEM-7"},
+		{"issue_id", "issue_id", "ROB-42"},
+		{"work_package_id", "work_package_id", "579"},
+		{"legacy card_id", "card_id", "6aa703fdcf61a90ec702d58b"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			folder := filepath.Join(root, "openspec", "changes", "demo")
+			trackerMkdir(t, folder)
+			writeFile(t, filepath.Join(folder, "proposal.md"),
+				"## Tracker\n- **"+tc.key+"**: `"+tc.id+"`\n- pr: `https://example/pr/1`\n")
 
-	reason, present, err := trackerNoneReason(root, "demo")
-	if err != nil || !present || reason != "no card for this spike" {
-		t.Fatalf("reason = %q, present = %v, err = %v", reason, present, err)
-	}
-}
-
-func TestTrackerNoneReasonAbsentAndFallback(t *testing.T) {
-	root := t.TempDir()
-	folder := filepath.Join(root, "openspec", "changes", "demo")
-	trackerMkdir(t, folder)
-
-	if _, present, err := trackerNoneReason(root, "demo"); err != nil || present {
-		t.Fatalf("absent tracker.none: present = %v, err = %v", present, err)
-	}
-
-	writeFile(t, filepath.Join(folder, "tracker.none"), "\n \n")
-	reason, present, err := trackerNoneReason(root, "demo")
-	if err != nil || !present || reason != "tracker.none" {
-		t.Fatalf("empty tracker.none: reason = %q, present = %v, err = %v", reason, present, err)
-	}
-}
-
-func TestTrackerNoneReasonNeverCreatesOrDeletesTheFile(t *testing.T) {
-	root := t.TempDir()
-	if _, _, _ = trackerNoneReason(root, "demo"); true {
-		path := filepath.Join(root, "openspec", "changes", "demo", "tracker.none")
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("tracker.none was created: %v", err)
-		}
-	}
-	folder := filepath.Join(root, "openspec", "changes", "demo")
-	trackerMkdir(t, folder)
-	writeFile(t, filepath.Join(folder, "tracker.none"), "reason\n")
-	_, _, _ = trackerNoneReason(root, "demo")
-	if _, err := os.Stat(filepath.Join(folder, "tracker.none")); err != nil {
-		t.Fatalf("tracker.none was removed: %v", err)
-	}
-}
-
-func TestTrackerNoneReasonInvalidUTF8Propagates(t *testing.T) {
-	root := t.TempDir()
-	folder := filepath.Join(root, "openspec", "changes", "demo")
-	trackerMkdir(t, folder)
-	writeFile(t, filepath.Join(folder, "tracker.none"), "reason \xff\n")
-	if _, _, err := trackerNoneReason(root, "demo"); err == nil {
-		t.Fatal("invalid UTF-8 must propagate")
+			got, err := EvidencePayload(root, "demo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `{"local": "", "remote": "", "code": "` + tc.id + `", "git": "` + tc.id + `"}`
+			if string(got.JSON()) != want {
+				t.Fatalf("JSON = %s, want %s", got.JSON(), want)
+			}
+		})
 	}
 }
 
@@ -175,7 +150,7 @@ func TestEvidencePayloadEmptyCases(t *testing.T) {
 	writeFile(t, filepath.Join(folder, "tracker.none"), "exempt\n")
 
 	empty := `{"local": "", "remote": "", "code": "", "git": ""}`
-	for _, slug := range []string{"", "demo", "absent"} {
+	for _, slug := range []string{"", "absent"} {
 		got, err := EvidencePayload(root, slug)
 		if err != nil {
 			t.Fatalf("slug %q: %v", slug, err)
@@ -183,6 +158,15 @@ func TestEvidencePayloadEmptyCases(t *testing.T) {
 		if string(got.JSON()) != empty {
 			t.Errorf("slug %q: JSON = %s, want %s", slug, got.JSON(), empty)
 		}
+	}
+	// tracker.none is no longer treated as an exemption by EvidencePayload.
+	got, err := EvidencePayload(root, "demo")
+	if err != nil {
+		t.Fatalf("slug demo: %v", err)
+	}
+	want := `{"local": "", "remote": "", "code": "abc", "git": ""}`
+	if string(got.JSON()) != want {
+		t.Errorf("slug demo: JSON = %s, want %s", got.JSON(), want)
 	}
 }
 

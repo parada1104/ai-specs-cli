@@ -32,8 +32,9 @@ import (
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
-// GitPRRecipeID is the recipe whose config declares the project base branch.
-const GitPRRecipeID = "git-pr-flow"
+// VCSRecipeID is the recipe whose config declares the project base branch for
+// every VCS provider (github, gitlab, bitbucket).
+const VCSRecipeID = "vcs-flow"
 
 // WorktreeFlowRecipeID is the recipe whose config declares the integration branch.
 const WorktreeFlowRecipeID = "worktree-flow"
@@ -94,7 +95,7 @@ func HighRiskPaths(root, base string) []string {
 }
 
 // BaseRef is the ref the diff is graded against: --base when given, otherwise
-// the manifest's [recipes.git-pr-flow.config] base_branch (default development)
+// the manifest's [recipes.vcs-flow.config] base_branch (default development)
 // as it resolves here, trying origin/<base>, <base>, then the common integration
 // branch names. Empty when nothing resolves.
 func BaseRef(root string, flag *string) string {
@@ -103,7 +104,7 @@ func BaseRef(root string, flag *string) string {
 	}
 	base := "development"
 	if manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root)); err == nil {
-		if _, _, cfg := config.RecipeConfigState(manifest, GitPRRecipeID); cfg != nil {
+		if _, _, cfg := config.RecipeConfigState(manifest, VCSRecipeID); cfg != nil {
 			if value, ok := config.LookupNestedConfig(cfg, "base_branch"); ok {
 				if declared, isString := value.(string); isString && declared != "" {
 					base = declared

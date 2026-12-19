@@ -1,384 +1,31 @@
 {
  "clean": {
-  "catalog/recipes/bitbucket-pr-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "Use a PR-based merge workflow; all changes to `{config.base_branch}` go through a pull request."
-     },
-     {
-      "key": null,
-      "text": "VCS/PR provider: Bitbucket (bb CLI). Use bb for all PR operations."
-     },
-     {
-      "key": null,
-      "text": "Do not push directly to `{config.base_branch}`; always open a PR from a feature branch."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
-     }
-    ]
-   },
-   "capabilities": [
-    "vcs-pr-flow"
-   ],
-   "cli_deps": [
-    {
-     "binary": "bb",
-     "install_url": "https://bb-cli.github.io",
-     "installer": "",
-     "min_version": "1.4.1",
-     "purpose": "Create and manage Bitbucket pull requests",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "bb --version"
-    }
-   ],
-   "commands": [
-    {
-     "id": "bb-pr-create",
-     "path": "commands/bb-pr-create.md"
-    }
-   ],
-   "config": {
-    "extra": {},
-    "fields": {
-     "auto_switch_account": {
-      "default": false,
-      "enum": null,
-      "help_text": "PHP bb-cli has no `bb auth switch`. Leave false; a mismatch blocks and the user must run `bb auth save`. See https://bb-cli.github.io/authentication",
-      "type": "bool",
-      "validation": {}
-     },
-     "base_branch": {
-      "default": "development",
-      "enum": null,
-      "help_text": "Integration/base branch for PRs (e.g. main or development). PRs target this branch.",
-      "type": "string",
-      "validation": {}
-     },
-     "expected_owner": {
-      "default": "",
-      "enum": null,
-      "help_text": "Bitbucket workspace or user that should own the remote (multi-account). Leave empty to skip.",
-      "type": "string",
-      "validation": {}
-     }
-    },
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Bitbucket PR and merge flow for feature branches (via bb CLI)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/bitbucket-pr-flow/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "bitbucket-pr-flow",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "Bitbucket PR Flow",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "bitbucket-merge-workflow",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "vcs",
-    "bitbucket"
-   ],
-   "templates": [],
-   "version": "1.3.0"
-  },
-  "catalog/recipes/git-pr-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "Use a PR-based merge workflow; all changes to `{config.base_branch}` go through a pull request."
-     },
-     {
-      "key": null,
-      "text": "VCS/PR provider: GitHub (gh CLI). Use gh for all PR operations."
-     },
-     {
-      "key": null,
-      "text": "Do not push directly to `{config.base_branch}`; always open a PR from a feature branch."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
-     },
-     {
-      "key": null,
-      "text": "After a merged PR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
-     }
-    ]
-   },
-   "capabilities": [
-    "vcs-pr-flow"
-   ],
-   "cli_deps": [
-    {
-     "binary": "gh",
-     "install_url": "https://cli.github.com/",
-     "installer": "",
-     "min_version": "2.0.0",
-     "purpose": "Create and manage GitHub pull requests",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "gh --version"
-    }
-   ],
-   "commands": [
-    {
-     "id": "pr-create",
-     "path": "commands/pr-create.md"
-    }
-   ],
-   "config": {
-    "extra": {},
-    "fields": {
-     "auto_switch_account": {
-      "default": false,
-      "enum": null,
-      "help_text": "If true, try gh auth switch when the active account does not match expected_owner. Requires gh CLI: https://cli.github.com/",
-      "type": "bool",
-      "validation": {}
-     },
-     "base_branch": {
-      "default": "main",
-      "enum": null,
-      "help_text": "Integration/base branch for PRs (e.g. main or development). PRs target this branch.",
-      "type": "string",
-      "validation": {}
-     },
-     "expected_owner": {
-      "default": "",
-      "enum": null,
-      "help_text": "GitHub org or user that should own the remote (for multi-account gh). Leave empty to skip owner checks. See: gh auth status / gh auth switch.",
-      "type": "string",
-      "validation": {}
-     }
-    },
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "GitHub PR and merge flow for feature branches (via gh CLI)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/git-pr-flow/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "git-pr-flow",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "Git PR Flow",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "git-merge-workflow",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "vcs",
-    "github"
-   ],
-   "templates": [],
-   "version": "1.5.0"
-  },
-  "catalog/recipes/gitlab-mr-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "Use a MR-based merge workflow; all changes to `{config.base_branch}` go through a merge request."
-     },
-     {
-      "key": null,
-      "text": "VCS/MR provider: GitLab (glab CLI). Use glab for all MR operations."
-     },
-     {
-      "key": null,
-      "text": "Do not push directly to `{config.base_branch}`; always open an MR from a feature branch."
-     },
-     {
-      "key": null,
-      "text": "After a merged MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
-     },
-     {
-      "key": null,
-      "text": "After a merged MR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
-     }
-    ]
-   },
-   "capabilities": [
-    "vcs-pr-flow"
-   ],
-   "cli_deps": [
-    {
-     "binary": "glab",
-     "install_url": "https://gitlab.com/gitlab-org/cli#installation",
-     "installer": "",
-     "min_version": "1.0.0",
-     "purpose": "Create and manage GitLab merge requests",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "glab --version"
-    },
-    {
-     "binary": "jq",
-     "install_url": "https://jqlang.github.io/jq/download/",
-     "installer": "",
-     "min_version": "",
-     "purpose": "Parse GitLab API JSON responses in the MR flow",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": ""
-    }
-   ],
-   "commands": [
-    {
-     "id": "mr-create",
-     "path": "commands/mr-create.md"
-    }
-   ],
-   "config": {
-    "extra": {},
-    "fields": {
-     "auto_switch_account": {
-      "default": false,
-      "enum": null,
-      "help_text": "If true, prefer re-auth when the active glab account does not match expected_owner. Install: https://gitlab.com/gitlab-org/cli#installation",
-      "type": "bool",
-      "validation": {}
-     },
-     "base_branch": {
-      "default": "development",
-      "enum": null,
-      "help_text": "Integration/base branch for MRs (e.g. main or development). MRs target this branch.",
-      "type": "string",
-      "validation": {}
-     },
-     "expected_owner": {
-      "default": "",
-      "enum": null,
-      "help_text": "GitLab group or user that should own the remote (multi-account). Leave empty to skip. See: glab auth status — https://gitlab.com/gitlab-org/cli",
-      "type": "string",
-      "validation": {}
-     }
-    },
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "GitLab MR and merge flow for feature branches (via glab CLI)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/gitlab-mr-flow/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "gitlab-mr-flow",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "GitLab MR Flow",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "gitlab-merge-workflow",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "vcs",
-    "gitlab"
-   ],
-   "templates": [],
-   "version": "1.4.0"
-  },
   "catalog/recipes/jinna-mcp-recipe/recipe.toml": {
    "author": "ai-specs",
    "brief": {
     "mcp_descriptions": [
      {
       "key": "jinna",
-      "text": "Local OpenProject provider MCP server using the direct APIv3 client."
+      "text": "OpenProject's native streamable HTTP MCP endpoint (`${OPENPROJECT_BASE_URL}/mcp`), authenticated with OAuth."
      }
     ],
     "workflow_rules": [
      {
-      "key": "jinna-provider-installation",
-      "text": "Use the local OpenProject provider binary `jinna`; if it is unavailable, use the explicit verified GitHub Release installation flow before configuring its MCP server."
+      "key": "openproject-native-mcp",
+      "text": "OpenProject serves its own streamable HTTP MCP endpoint at `${OPENPROJECT_BASE_URL}/mcp` (OpenProject 17.2+ Enterprise add-on, Community from 18.0; an administrator enables it under Administration > AI > MCP). No local executable is required."
      },
      {
-      "key": "openproject-remote-service",
-      "text": "OpenProject is a remote Self-Hosted service configured through OPENPROJECT_BASE_URL and OPENPROJECT_API_TOKEN; it is not a local executable dependency."
+      "key": "openproject-oauth-client",
+      "text": "Each person authenticates with an OAuth application they create in their OpenProject (Administration > Authentication > OAuth applications, confidential, scope `mcp`, redirect URI `http://localhost:8787/callback`). Its client ID and secret are the only credentials, set in ai-specs.env as OPENPROJECT_OAUTH_CLIENT_ID and OPENPROJECT_OAUTH_CLIENT_SECRET; OPENPROJECT_BASE_URL names the instance."
      },
      {
-      "key": "jinna-mcp-no-fallback",
-      "text": "Use local `jinna mcp` explicitly. Do not proxy, switch, or replay writes through OpenProject's official remote /mcp endpoint automatically."
+      "key": "jinna-mcp-no-replay",
+      "text": "Do not proxy, switch, or replay failed OpenProject writes; a write goes once through the OpenProject MCP endpoint and a failure is reported."
      }
     ]
    },
    "capabilities": [],
-   "cli_deps": [
-    {
-     "binary": "jinna",
-     "install_url": "https://github.com/parada1104/jinna-provider/releases",
-     "installer": "github-release",
-     "min_version": "0.1.0",
-     "purpose": "Run the local OpenProject provider MCP server",
-     "release_policy": "latest-stable",
-     "repository": "parada1104/jinna-provider",
-     "required": true,
-     "version_check": "jinna version"
-    }
-   ],
+   "cli_deps": [],
    "commands": [],
    "config": {
     "extra": {},
@@ -386,7 +33,7 @@
     "tables": {}
    },
    "conflicts_with": [],
-   "description": "Install and configure the local Go provider for OpenProject",
+   "description": "Connect to OpenProject's native streamable MCP endpoint over HTTP with OAuth",
    "docs": [
     {
      "source": "README.md",
@@ -396,7 +43,7 @@
    "hooks": [],
    "id": "jinna-mcp-recipe",
    "init": {
-    "description": "Install the OpenProject provider and configure its local MCP server",
+    "description": "Configure OpenProject's native MCP endpoint and its OAuth client credentials",
     "needs_manifest": true,
     "needs_mcp": [
      "jinna"
@@ -407,25 +54,20 @@
    "mcp": [
     {
      "config": {
-      "args": [
-       "mcp"
-      ],
-      "command": "{dep:jinna}",
       "env": {
-       "OPENPROJECT_API_TOKEN": "$OPENPROJECT_API_TOKEN",
-       "OPENPROJECT_AUTH": "$OPENPROJECT_AUTH",
-       "OPENPROJECT_BASE_URL": "$OPENPROJECT_BASE_URL"
+       "OPENPROJECT_BASE_URL": "$OPENPROJECT_BASE_URL",
+       "OPENPROJECT_OAUTH_CLIENT_ID": "$OPENPROJECT_OAUTH_CLIENT_ID",
+       "OPENPROJECT_OAUTH_CLIENT_SECRET": "$OPENPROJECT_OAUTH_CLIENT_SECRET"
       },
-      "env_allowed": {
-       "OPENPROJECT_AUTH": [
-        "basic",
-        "bearer"
-       ]
+      "oauth": {
+       "client_id": "$OPENPROJECT_OAUTH_CLIENT_ID",
+       "client_secret": "$OPENPROJECT_OAUTH_CLIENT_SECRET",
+       "redirect_uri": "http://localhost:8787/callback",
+       "scope": "mcp"
       },
-      "env_optional": [
-       "OPENPROJECT_AUTH"
-      ],
-      "timeout": 30000
+      "timeout": 30000,
+      "type": "http",
+      "url": "${OPENPROJECT_BASE_URL}/mcp"
      },
      "id": "jinna"
     }
@@ -446,7 +88,7 @@
     "provider"
    ],
    "templates": [],
-   "version": "1.0.0"
+   "version": "2.0.0"
   },
   "catalog/recipes/mcp-gateway/recipe.toml": {
    "author": "ai-specs",
@@ -460,7 +102,7 @@
      "admin_email_env": {
       "default": "METAMCP_ADMIN_EMAIL",
       "enum": null,
-      "help_text": "Managed mode only. NAME of the environment variable holding the MetaMCP administrator email; the value lives in ai-specs.env.",
+      "help_text": "Managed mode only. NAME of the environment variable holding the MetaMCP administrator email; the value lives in the global ai-specs credentials store (ai-specs credentials set <NAME>), and a process or ai-specs.env value of the same name overrides it.",
       "type": "string",
       "validation": {
        "regex": "^[A-Za-z_][A-Za-z0-9_]*$"
@@ -469,7 +111,7 @@
      "admin_password_env": {
       "default": "METAMCP_ADMIN_PASSWORD",
       "enum": null,
-      "help_text": "Managed mode only. NAME of the environment variable holding the MetaMCP administrator password; the value lives in ai-specs.env.",
+      "help_text": "Managed mode only. NAME of the environment variable holding the MetaMCP administrator password; the value lives in the global ai-specs credentials store (ai-specs credentials set <NAME>), and a process or ai-specs.env value of the same name overrides it.",
       "type": "string",
       "validation": {
        "regex": "^[A-Za-z_][A-Za-z0-9_]*$"
@@ -515,15 +157,13 @@
       "validation": {}
      },
      "runtime": {
-      "default": "container",
-      "enum": [
-       "local",
-       "container",
-       "remote"
-      ],
-      "help_text": "Managed mode only. Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container.",
+      "default": null,
+      "enum": null,
+      "help_text": "Managed mode only (leave empty for endpoint mode or for the safe container default in managed mode). Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container.",
       "type": "string",
-      "validation": {}
+      "validation": {
+       "regex": "^(local|container|remote)$"
+      }
      },
      "server_name": {
       "default": "gateway",
@@ -588,7 +228,7 @@
      },
      {
       "key": null,
-      "text": "In openspec mode, do not open a PR until the change's plan parses (`## Specs` and `## Tasks`, plus `## Log` with `L1` from `standard` up), until the delivery evidence the guardian grades — the plan and the delta — is contributed by the change's own diff, and until that evidence is committed; `proposal.md` and `design.md` are optional and honoured when present, and a `standard` change whose plan has no `## Verification` section is blocked until a dedicated `verify-report.md` exists. In odd mode, do not open a PR until the change's deltas are promoted and archived and the objective refutations pass; the plan's shape and verification belong to ODD."
+      "text": "In openspec mode, do not open a PR until the change's plan parses (`## Specs` and `## Tasks`, plus `## Log` with `L1` from `standard` up), until the delivery evidence the guardian grades — the plan and the delta — is contributed by the change's own diff, and until that evidence is committed; `proposal.md` and `design.md` are optional and honoured when present, and a `standard` change is blocked until a passing verify receipt for HEAD exists (`ai-specs verify --root <root>`). In odd mode, do not open a PR until the change's deltas are promoted and archived and the objective refutations pass; the plan's shape and verification belong to ODD."
      },
      {
       "key": null,
@@ -596,7 +236,7 @@
      },
      {
       "key": null,
-      "text": "In openspec mode, before merge on the review branch: run the evidence the plan's `## Verification` records as one row per declared `S#`, graded from `standard` up and advisory for `light` (a `standard` plan with no `## Verification` section still blocks asking for a dedicated `verify-report.md`, while `proposal.md` and `design.md` stay optional; ODD never needs `verify-report.md`), then promote canonical specs so every delta under specs/<domain>/spec.md is composed into openspec/specs/<domain>/spec.md (the promoter is the only writer and the guardian only validates), then pass the pre-archive guardian, then archive the change folder at openspec/changes/archive/YYYY-MM-DD-<slug>/ using a valid ISO calendar date, then run the pre-merge guardian again; an unpromoted or unresolved delta blocks a `standard` change, exact undated archive/<slug>/ is legacy fallback only, ambiguity and malformed or near-match candidates block, and archive is never deferred until after merge. In odd mode, archive before the pull request: `ai-specs changes finish --root .` promotes each delta into `odd/specs/`, verifies its parity while the delta still exists, archives the change folder at `odd/changes/archive/YYYY-MM-DD-<slug>/` and grades the branch, so the merge owes no later step and no rule reads the archive manifest."
+      "text": "In openspec mode, before merge on the review branch: run `ai-specs verify --root <root>` on the committed HEAD so its verify receipt exists, graded from `standard` up and advisory for `light` (`proposal.md` and `design.md` stay optional; ODD grades the receipt only when `[project].test_command` is declared), then promote canonical specs so every delta under specs/<domain>/spec.md is composed into openspec/specs/<domain>/spec.md (the promoter is the only writer and the guardian only validates), then pass the pre-archive guardian, then archive the change folder at openspec/changes/archive/YYYY-MM-DD-<slug>/ using a valid ISO calendar date, then run the pre-merge guardian again; an unpromoted or unresolved delta blocks a `standard` change, exact undated archive/<slug>/ is legacy fallback only, ambiguity and malformed or near-match candidates block, and archive is never deferred until after merge. In odd mode, archive before the pull request: `ai-specs changes finish --root .` promotes each delta into `odd/specs/`, verifies its parity while the delta still exists, archives the change folder at `odd/changes/archive/YYYY-MM-DD-<slug>/` and grades the branch, so the merge owes no later step and no rule reads the archive manifest."
      },
      {
       "key": null,
@@ -700,7 +340,7 @@
    "templates": [],
    "version": "1.8.0"
   },
-  "catalog/recipes/playwright-mcp/recipe.toml": {
+  "catalog/recipes/playwright-ui-flow/recipe.toml": {
    "author": "ai-specs",
    "brief": {
     "mcp_descriptions": [
@@ -709,90 +349,10 @@
       "text": "Interactive browser automation for UI exploration, debugging, and locator discovery."
      }
     ],
-    "workflow_rules": [
-     {
-      "key": "ui-explore-via-mcp",
-      "text": "For interactive UI exploration, debugging, or locator discovery, prefer the Playwright MCP tools over ad-hoc browser drivers."
-     }
-    ]
-   },
-   "capabilities": [],
-   "cli_deps": [
-    {
-     "binary": "npx",
-     "install_url": "https://nodejs.org/en/download",
-     "installer": "",
-     "min_version": "",
-     "purpose": "Run the @playwright/mcp server",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "npx --version"
-    }
-   ],
-   "commands": [],
-   "config": {
-    "extra": {},
-    "fields": {},
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Exploratory browser automation surface via @playwright/mcp (augments playwright-ui-flow)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/playwright-mcp/README.md"
-    }
-   ],
-   "hooks": [],
-   "id": "playwright-mcp",
-   "init": {
-    "description": "Install browsers and select headless/browser via the manifest MCP override",
-    "needs_manifest": false,
-    "needs_mcp": [
-     "playwright"
-    ],
-    "prompt": "init.md"
-   },
-   "license": "MIT",
-   "mcp": [
-    {
-     "config": {
-      "args": [
-       "-y",
-       "@playwright/mcp@latest",
-       "--headless"
-      ],
-      "command": "npx",
-      "timeout": 30000
-     },
-     "id": "playwright"
-    }
-   ],
-   "name": "Playwright MCP",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "playwright-mcp",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "mcp",
-    "browser-automation"
-   ],
-   "templates": [],
-   "version": "1.0.0"
-  },
-  "catalog/recipes/playwright-ui-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
     "useful_commands": [
      {
       "key": null,
-      "text": "Run UI smokes via the command configured at `[recipes.playwright-ui-flow.config].ui_smoke_command` (or `ui_test_command` for the full suite); if unset, discover the project's Playwright script and propose a config value."
+      "text": "UI smoke: {config.ui_smoke_command}; full UI suite: {config.ui_test_command}. When a command is unset, discover the project's Playwright script and propose a `[recipes.playwright-ui-flow.config]` value."
      }
     ],
     "workflow_rules": [
@@ -831,10 +391,17 @@
    "config": {
     "extra": {},
     "fields": {
+     "mcp": {
+      "default": false,
+      "enum": null,
+      "help_text": "Render the Playwright MCP server (`npx -y @playwright/mcp@latest --headless`) for exploration. Tune it with a partial `[mcp.playwright]` override.",
+      "type": "bool",
+      "validation": {}
+     },
      "playwright_config": {
       "default": null,
       "enum": null,
-      "help_text": "Optional path to playwright.config.* when non-standard.",
+      "help_text": "Optional path to playwright.config.* when non-standard; appended as `--config <path>` to the commands shown in AGENTS.md.",
       "type": "string",
       "validation": {}
      },
@@ -856,7 +423,7 @@
     "tables": {}
    },
    "conflicts_with": [],
-   "description": "Playwright UI test/smoke discipline + CLI surface for agents",
+   "description": "Playwright UI test/smoke discipline + CLI surface, with an optional Playwright MCP (mcp = true)",
    "docs": [
     {
      "source": "README.md",
@@ -866,6 +433,10 @@
    "hooks": [
     {
      "action": "validate-config",
+     "event": "on-sync"
+    },
+    {
+     "action": "check-playwright-env",
      "event": "on-sync"
     }
    ],
@@ -877,7 +448,20 @@
     "prompt": "init.md"
    },
    "license": "MIT",
-   "mcp": [],
+   "mcp": [
+    {
+     "config": {
+      "args": [
+       "-y",
+       "@playwright/mcp@latest",
+       "--headless"
+      ],
+      "command": "npx",
+      "timeout": 30000
+     },
+     "id": "playwright"
+    }
+   ],
    "name": "Playwright UI Flow",
    "runtime_hooks": [],
    "skills": [
@@ -892,6 +476,12 @@
      "path": "",
      "source": "bundled",
      "url": ""
+    },
+    {
+     "id": "playwright-mcp",
+     "path": "",
+     "source": "bundled",
+     "url": ""
     }
    ],
    "tags": [
@@ -900,30 +490,10 @@
    "templates": [],
    "version": "1.0.0"
   },
-  "catalog/recipes/session-context/recipe.toml": {
+  "catalog/recipes/tdd-flow/recipe.toml": {
    "author": "ai-specs",
-   "brief": {
-    "conflict_policy": [
-     {
-      "key": "conflict-policy-source-authority",
-      "text": "Current explicit human instruction controls the immediate scope unless it conflicts with safety, secrets, or a higher-authority project rule."
-     },
-     {
-      "key": "conflict-policy-source-hierarchy",
-      "text": "Tracker controls work state; vault controls canonical decisions and handoffs; repo docs and manifests control versioned project contracts. Agent plans are lowest authority until accepted and recorded."
-     }
-    ],
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "A session works on one explicit user request or tracker card; resolve focus from memory and tracker before starting."
-     }
-    ]
-   },
-   "capabilities": [
-    "session-bootstrap",
-    "conflict-policy"
-   ],
+   "brief": null,
+   "capabilities": [],
    "cli_deps": [],
    "commands": [],
    "config": {
@@ -932,102 +502,14 @@
     "tables": {}
    },
    "conflicts_with": [],
-   "description": "Foundational session-start discipline: bootstrap focus from the memory/tracker capabilities and resolve source conflicts (tool-agnostic)",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/session-context/README.md"
-    }
-   ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
-   "id": "session-context",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "Session Context",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "session-bootstrap",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    },
-    {
-     "id": "context-precedence",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "infra"
-   ],
-   "templates": [],
-   "version": "2.0.0"
-  },
-  "catalog/recipes/tdd-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "useful_commands": [
-     {
-      "key": null,
-      "text": "Run tests: `{config.test_command}`"
-     }
-    ],
-    "workflow_rules": [
-     {
-      "key": null,
-      "text": "Follow red-green-refactor discipline: write a failing test first, then implement, then clean up."
-     },
-     {
-      "key": null,
-      "text": "Run the full test suite before committing; do not leave the suite in a failing state."
-     }
-    ]
-   },
-   "capabilities": [
-    "test-runner"
-   ],
-   "cli_deps": [],
-   "commands": [
-    {
-     "id": "tdd",
-     "path": "commands/tdd.md"
-    }
-   ],
-   "config": {
-    "extra": {},
-    "fields": {
-     "test_command": {
-      "default": null,
-      "enum": null,
-      "help_text": "Shell command that runs the project's test suite (e.g. ./tests/validate.sh or npm test). Used by tdd-flow RED/GREEN cycles.",
-      "type": "string",
-      "validation": {}
-     }
-    },
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Red-green-refactor discipline with a configurable test command",
+   "description": "Optional light red-green guidance; the test command lives in [project].test_command",
    "docs": [
     {
      "source": "README.md",
      "target": "ai-specs/recipes/tdd-flow/README.md"
     }
    ],
-   "hooks": [
-    {
-     "action": "validate-config",
-     "event": "on-sync"
-    }
-   ],
+   "hooks": [],
    "id": "tdd-flow",
    "init": null,
    "license": "MIT",
@@ -1046,43 +528,47 @@
     "quality"
    ],
    "templates": [],
-   "version": "1.0.0"
+   "version": "2.0.0"
   },
-  "catalog/recipes/trello-mcp-workflow/recipe.toml": {
+  "catalog/recipes/tracker-flow/recipe.toml": {
    "author": "",
    "brief": {
     "context_sources": [
      {
-      "key": "trello-source-of-truth",
-      "text": "Trello is the source of truth for work state and dependencies."
+      "key": "tracker-source-of-truth",
+      "text": "The tracker bound by `provider` is the source of truth for work state and dependencies."
      }
     ],
     "mcp_descriptions": [
      {
       "key": "trello",
-      "text": "Project tracking via the configured Trello board."
+      "text": "Project tracking via the configured Trello board through Atlassian's official Trello Remote MCP (https://mcp.trello.com/v1, OAuth 2.1; provider = trello)."
+     },
+     {
+      "key": "linear",
+      "text": "Project tracking via the Linear team's issues through the official Linear Remote MCP (https://mcp.linear.app/mcp, OAuth 2.1; provider = linear)."
      }
     ],
     "workflow_rules": [
      {
       "key": null,
-      "text": "Inspect the active Trello card before resuming work and keep card state in sync with actual progress."
+      "text": "Inspect the active tracker item before resuming work and keep item state in sync with actual progress."
      },
      {
       "key": null,
-      "text": "Before apply/production work on a structured change, create or link a Trello card and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first."
+      "text": "Before apply/production work on a structured change, create or link a tracker item and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first."
      },
      {
       "key": null,
-      "text": "On SDD phase transitions, move the card and update its phase label; post a progress comment at milestones."
+      "text": "On SDD phase transitions, move the tracker item and update its phase label; post a progress comment at milestones."
      },
      {
       "key": null,
-      "text": "The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim 'Trello unavailable' when the real gap is a missing recorded link. A missing card is an availability failure only when the MCP/network is genuinely down."
+      "text": "The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim the tracker is unavailable when the real gap is a missing recorded link. A missing item is an availability failure only when the MCP/network is genuinely down."
      },
      {
       "key": null,
-      "text": "Only omit a card by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare."
+      "text": "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip`; this is logged and rare."
      },
      {
       "key": null,
@@ -1090,34 +576,18 @@
      },
      {
       "key": null,
-      "text": "Provider tracker recipes only map native state through `[config.reconcile]`; they never enable, configure, or implement the ledger, and they never grade items."
+      "text": "Provider tracker adapters only map native state; they never enable, configure, or implement the ledger, and they never grade items. Never copy or move boards, cards or issues between providers: a project's existing tracker stays where it is."
      }
     ]
    },
    "capabilities": [
-    "tracker",
-    "trello-session-bootstrap",
-    "trello-card-linking",
-    "trello-state-sync",
-    "trello-progress-comment"
+    "tracker"
    ],
-   "cli_deps": [
-    {
-     "binary": "npx",
-     "install_url": "https://nodejs.org/en/download",
-     "installer": "",
-     "min_version": "8.0.0",
-     "purpose": "Run the Trello MCP server (@delorenj/mcp-server-trello)",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "npx --version"
-    }
-   ],
+   "cli_deps": [],
    "commands": [
     {
-     "id": "trello-workflow",
-     "path": "commands/trello-workflow.md"
+     "id": "tracker-workflow",
+     "path": "commands/tracker-workflow.md"
     }
    ],
    "config": {
@@ -1125,42 +595,145 @@
      "board_isolation": {
       "card_validation_required": true,
       "forbidden_tools": [
-       "trello_get_my_cards",
-       "trello_list_boards"
+       "trelloReadWorkspace",
+       "trelloReadInbox",
+       "trelloWriteInbox",
+       "trelloReadPlanner",
+       "trelloWritePlanner"
       ],
       "restricted_tools": [
-       "trello_set_active_board"
-      ]
+       "trelloReadBoard",
+       "trelloSearch",
+       "trelloWriteBoard",
+       "trelloWriteCard"
+      ],
+      "when_config": {
+       "provider": "trello"
+      }
+     },
+     "reconcile_providers": {
+      "jinna": {
+       "expectations": [
+        {
+         "config_field": "default_status",
+         "event": "delivery",
+         "property": "status"
+        },
+        {
+         "config_field": "review_status",
+         "event": "review",
+         "property": "status"
+        },
+        {
+         "config_field": "done_status",
+         "event": "merge",
+         "property": "status"
+        }
+       ],
+       "max_age_seconds": 900,
+       "scope_field": "project"
+      },
+      "linear": {
+       "expectations": [
+        {
+         "config_field": "default_state",
+         "event": "delivery",
+         "property": "state"
+        },
+        {
+         "config_field": "review_state",
+         "event": "review",
+         "property": "state"
+        },
+        {
+         "config_field": "done_state",
+         "event": "merge",
+         "property": "state"
+        }
+       ],
+       "max_age_seconds": 900,
+       "scope_field": "team_key"
+      },
+      "trello": {
+       "expectations": [
+        {
+         "config_field": "default_list",
+         "event": "delivery",
+         "property": "list"
+        },
+        {
+         "config_field": "review_list",
+         "event": "review",
+         "property": "list"
+        },
+        {
+         "config_field": "done_list",
+         "config_field_when_set": "published_list",
+         "event": "merge",
+         "property": "list"
+        }
+       ],
+       "max_age_seconds": 900,
+       "scope_field": "board_id"
+      }
      }
     },
     "fields": {
      "board_id": {
       "default": null,
       "enum": null,
-      "help_text": "Trello board ID: 24 hex chars (e.g. 69ec097f13e2d38ecd89a557). Not the 8-char shortLink in https://trello.com/b/<shortLink>/.... Tip: trello_get_active_board_info → id, or Board menu → More → Close board URL.",
+      "help_text": "Trello board identifier (required for provider trello): the official Trello MCP (https://mcp.trello.com/v1) accepts an 8-char shortLink (e.g. 7WKHD7dO), a Trello board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>). It does NOT accept a bare 24-hex legacy objectId.",
       "type": "string",
       "validation": {
-       "regex": "^[0-9a-fA-F]{24}$"
+       "regex": "^([A-Za-z0-9]{8}|https://trello\\.com/b/[A-Za-z0-9]{8}([/?].*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$"
       }
      },
      "default_list": {
       "default": "In Progress",
       "enum": null,
-      "help_text": "Default list where new cards land. Must match an existing list name on your Trello board.",
+      "help_text": "Trello provider: default list where new cards land. Must match an existing list name on your Trello board.",
+      "type": "string",
+      "validation": {}
+     },
+     "default_state": {
+      "default": "In Progress",
+      "enum": null,
+      "help_text": "Linear provider: default workflow state when an issue is actively being worked on.",
+      "type": "string",
+      "validation": {}
+     },
+     "default_status": {
+      "default": "In progress",
+      "enum": null,
+      "help_text": "Jinna provider: default OpenProject status when a work package is actively being worked on.",
       "type": "string",
       "validation": {}
      },
      "done_list": {
       "default": "Done",
       "enum": null,
-      "help_text": "List a card must reach when the merge lifecycle event reconciles. Must match an existing list on your Trello board.",
+      "help_text": "Trello provider: list a card must reach when the merge lifecycle event reconciles. Must match an existing list on your Trello board.",
+      "type": "string",
+      "validation": {}
+     },
+     "done_state": {
+      "default": "Done",
+      "enum": null,
+      "help_text": "Linear provider: workflow state an issue must reach when the merge lifecycle event reconciles.",
+      "type": "string",
+      "validation": {}
+     },
+     "done_status": {
+      "default": "Closed",
+      "enum": null,
+      "help_text": "Jinna provider: OpenProject status a work package must reach when the merge lifecycle event reconciles.",
       "type": "string",
       "validation": {}
      },
      "epic_list": {
       "default": "Epic",
       "enum": null,
-      "help_text": "List name for epic-type cards. Must match an existing list on your Trello board (create the list first if needed).",
+      "help_text": "Trello provider: list name for epic-type cards. Must match an existing list on your Trello board (create the list first if needed).",
       "type": "string",
       "validation": {}
      },
@@ -1171,7 +744,7 @@
        "warn",
        "always"
       ],
-      "help_text": "Deprecated compatibility only: the Trello tracker is advisory and never blocks source changes. Legacy off (skip the Tracker checkpoints), warn (report only), or always (strictest verdict). Consulted only when ledger_mode is unset; prefer ledger_mode.",
+      "help_text": "Deprecated compatibility only: the tracker is advisory and never blocks source changes. Legacy off (skip the Tracker checkpoints), warn (report only), or always (strictest verdict). Consulted only when ledger_mode is unset; prefer ledger_mode.",
       "type": "string",
       "validation": {}
      },
@@ -1187,19 +760,62 @@
       "type": "string",
       "validation": {}
      },
+     "project": {
+      "default": "",
+      "enum": null,
+      "help_text": "Optional jinna project identifier (OpenProject project) that scopes the work packages for provider jinna.",
+      "type": "string",
+      "validation": {}
+     },
+     "provider": {
+      "default": "trello",
+      "enum": [
+       "trello",
+       "linear",
+       "jinna"
+      ],
+      "help_text": "Tracker provider: trello (board and lists), linear (team issues via the official remote MCP) or jinna (OpenProject work packages through the jinna MCP of jinna-mcp-recipe). The workflow, tags and tracker ledger are the same for every provider.",
+      "type": "string",
+      "validation": {
+       "regex": "^(trello|linear|jinna)$"
+      }
+     },
      "published_list": {
       "default": null,
       "enum": null,
-      "help_text": "Optional list that means the merge was also published/released (e.g. Published). Leave it unset when the board has no such list: the merge event then reconciles against done_list. No default is invented, and an unset value is never treated as configured.",
+      "help_text": "Trello provider: optional list that means the merge was also published/released (e.g. Published). Leave it unset when the board has no such list: the merge event then reconciles against done_list. No default is invented, and an unset value is never treated as configured.",
       "type": "string",
       "validation": {}
      },
      "review_list": {
       "default": "Review",
       "enum": null,
-      "help_text": "List a card must reach when the review lifecycle event reconciles. Must match an existing list on your Trello board.",
+      "help_text": "Trello provider: list a card must reach when the review lifecycle event reconciles. Must match an existing list on your Trello board.",
       "type": "string",
       "validation": {}
+     },
+     "review_state": {
+      "default": "In Review",
+      "enum": null,
+      "help_text": "Linear provider: workflow state an issue must reach when the review lifecycle event reconciles.",
+      "type": "string",
+      "validation": {}
+     },
+     "review_status": {
+      "default": "In review",
+      "enum": null,
+      "help_text": "Jinna provider: OpenProject status a work package must reach when the review lifecycle event reconciles.",
+      "type": "string",
+      "validation": {}
+     },
+     "team_key": {
+      "default": null,
+      "enum": null,
+      "help_text": "Linear team key (required for provider linear): the uppercase prefix of the team's issue identifiers (e.g. ROB for ROB-14).",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Z][A-Z0-9_]*$"
+      }
      }
     },
     "tables": {
@@ -1242,11 +858,11 @@
     }
    },
    "conflicts_with": [],
-   "description": "Automated Trello board integration for ai-specs SDD workflows",
+   "description": "Provider-neutral tracker integration for ai-specs SDD/ODD workflows (provider = trello | linear | jinna)",
    "docs": [
     {
      "source": "README.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/README.md"
+     "target": "ai-specs/recipes/tracker-flow/README.md"
     }
    ],
    "hooks": [
@@ -1259,11 +875,11 @@
      "event": "on-sync"
     },
     {
-     "action": "link-trello-card",
+     "action": "link-tracker-item",
      "event": "on-sync"
     },
     {
-     "action": "sync-card-state",
+     "action": "sync-item-state",
      "event": "on-sync"
     },
     {
@@ -1271,34 +887,33 @@
      "event": "on-sync"
     }
    ],
-   "id": "trello-mcp-workflow",
+   "id": "tracker-flow",
    "init": {
-    "description": "Configure Trello board and list mappings before sync",
+    "description": "Choose the tracker provider and its project mapping before sync",
     "needs_manifest": true,
-    "needs_mcp": [
-     "trello"
-    ],
+    "needs_mcp": [],
     "prompt": "init.md"
    },
    "license": "",
    "mcp": [
     {
      "config": {
-      "args": [
-       "-y",
-       "@delorenj/mcp-server-trello"
-      ],
-      "command": "npx",
-      "env": {
-       "TRELLO_API_KEY": "$TRELLO_API_KEY",
-       "TRELLO_TOKEN": "$TRELLO_TOKEN"
-      },
-      "timeout": 30000
+      "timeout": 30000,
+      "type": "http",
+      "url": "https://mcp.trello.com/v1"
      },
      "id": "trello"
+    },
+    {
+     "config": {
+      "timeout": 30000,
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp"
+     },
+     "id": "linear"
     }
    ],
-   "name": "Trello MCP Workflow",
+   "name": "Tracker Flow",
    "runtime_hooks": [
     {
      "blocking": false,
@@ -1319,55 +934,54 @@
    ],
    "skills": [
     {
-     "id": "trello-mcp-workflow",
+     "id": "tracker-flow",
      "path": "",
      "source": "bundled",
      "url": ""
     }
    ],
    "tags": [
-    "tracker",
-    "trello"
+    "tracker"
    ],
    "templates": [
     {
      "condition": "not_exists",
      "source": "templates/card-feature.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-feature.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-bug.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-bug.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-spike.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-spike.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-epic.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-epic.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-handoff.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-handoff.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md",
      "update_policy": "auto"
     },
     {
      "condition": "not_exists",
      "source": "templates/card-decision.md",
-     "target": "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-decision.md",
+     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md",
      "update_policy": "auto"
     }
    ],
-   "version": "1.4.0"
+   "version": "2.0.0"
   },
   "catalog/recipes/vault-canonical-store/recipe.toml": {
    "author": "ai-specs",
@@ -1514,6 +1128,174 @@
     }
    ],
    "version": "1.2.0"
+  },
+  "catalog/recipes/vcs-flow/recipe.toml": {
+   "author": "ai-specs",
+   "brief": {
+    "mcp_descriptions": [
+     {
+      "key": "bitbucket",
+      "text": "Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`, OAuth 2.1 DCR) for Bitbucket Cloud pull requests, reviews, comments, and merges."
+     }
+    ],
+    "workflow_rules": [
+     {
+      "key": null,
+      "text": "Use a PR/MR-based merge workflow; all changes to `{config.base_branch}` go through a pull or merge request."
+     },
+     {
+      "key": null,
+      "text": "VCS/PR provider: use the bound provider's CLI or MCP for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`)."
+     },
+     {
+      "key": null,
+      "text": "Do not push directly to `{config.base_branch}`; always open a PR/MR from a feature branch."
+     },
+     {
+      "key": null,
+      "text": "After a merged PR/MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists."
+     },
+     {
+      "key": null,
+      "text": "After a merged PR/MR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`."
+     }
+    ]
+   },
+   "capabilities": [
+    "vcs-pr-flow"
+   ],
+   "cli_deps": [
+    {
+     "binary": "gh",
+     "install_url": "https://cli.github.com/",
+     "installer": "",
+     "min_version": "2.0.0",
+     "purpose": "Create and manage GitHub pull requests",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "gh --version",
+     "when_config": {
+      "provider": "github"
+     }
+    },
+    {
+     "binary": "glab",
+     "install_url": "https://gitlab.com/gitlab-org/cli#installation",
+     "installer": "",
+     "min_version": "1.0.0",
+     "purpose": "Create and manage GitLab merge requests",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "glab --version",
+     "when_config": {
+      "provider": "gitlab"
+     }
+    },
+    {
+     "binary": "jq",
+     "install_url": "https://jqlang.github.io/jq/download/",
+     "installer": "",
+     "min_version": "",
+     "purpose": "Parse GitLab API JSON responses in the MR flow",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "",
+     "when_config": {
+      "provider": "gitlab"
+     }
+    }
+   ],
+   "commands": [
+    {
+     "id": "pr-create",
+     "path": "commands/pr-create.md"
+    }
+   ],
+   "config": {
+    "extra": {},
+    "fields": {
+     "auto_switch_account": {
+      "default": false,
+      "enum": null,
+      "help_text": "GitHub only: if true, try gh auth switch when the active account does not match expected_owner. GitLab and Bitbucket block on a mismatch instead.",
+      "type": "bool",
+      "validation": {}
+     },
+     "base_branch": {
+      "default": "main",
+      "enum": null,
+      "help_text": "Integration/base branch for PRs/MRs (e.g. main or development). PRs/MRs target this branch.",
+      "type": "string",
+      "validation": {}
+     },
+     "expected_owner": {
+      "default": "",
+      "enum": null,
+      "help_text": "Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) that should own the remote in multi-account setups. Leave empty to skip owner checks.",
+      "type": "string",
+      "validation": {}
+     },
+     "provider": {
+      "default": "github",
+      "enum": [
+       "github",
+       "gitlab",
+       "bitbucket"
+      ],
+      "help_text": "VCS host for the PR/MR flow: github (gh), gitlab (glab + jq) or bitbucket (Atlassian Remote MCP v2 over HTTP with OAuth 2.1).",
+      "type": "string",
+      "validation": {
+       "regex": "^(github|gitlab|bitbucket)$"
+      }
+     }
+    },
+    "tables": {}
+   },
+   "conflicts_with": [],
+   "description": "Unified PR/MR and merge flow for feature branches on GitHub, GitLab or Bitbucket (provider = github | gitlab | bitbucket)",
+   "docs": [
+    {
+     "source": "README.md",
+     "target": "ai-specs/recipes/vcs-flow/README.md"
+    }
+   ],
+   "hooks": [
+    {
+     "action": "validate-config",
+     "event": "on-sync"
+    }
+   ],
+   "id": "vcs-flow",
+   "init": null,
+   "license": "MIT",
+   "mcp": [
+    {
+     "config": {
+      "timeout": 30000,
+      "type": "http",
+      "url": "https://mcp.atlassian.com/v2/mcp"
+     },
+     "id": "bitbucket"
+    }
+   ],
+   "name": "VCS Flow",
+   "runtime_hooks": [],
+   "skills": [
+    {
+     "id": "vcs-merge-workflow",
+     "path": "",
+     "source": "bundled",
+     "url": ""
+    }
+   ],
+   "tags": [
+    "vcs"
+   ],
+   "templates": [],
+   "version": "1.0.0"
   },
   "catalog/recipes/worktree-flow/recipe.toml": {
    "author": "ai-specs",

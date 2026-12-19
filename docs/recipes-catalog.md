@@ -7,6 +7,7 @@ config it expects in `ai-specs/ai-specs.toml`. Enable a recipe with
 commands, templates, and docs. Catalog `version` in `recipe list` is
 informational only — no per-recipe pin is required.
 
+- For the **full documentation map**, see [`docs/README.md`](README.md).
 - For the **schema** of `recipe.toml` and `[config]` fields, see
   [`docs/recipe-schema.md`](recipe-schema.md).
 - For the **manifest** side (`[recipes.<id>]`, `[recipes.<id>.config]`,
@@ -39,7 +40,7 @@ redaction. The interactive `ai-specs configure-recipes` wizard remains
 unchanged, and `ai-specs recipe init` remains read-only and does not sync.
 
 The broader evidence MVP covers `worktree-flow` topology grounding without an
-`init.md`, `trello-mcp-workflow` MCP/secrets/init guidance, and
+`init.md`, `tracker-flow` MCP/secrets/init guidance, and
 `plan-build-flow` plain config. Runtime evidence lives in the existing
 `tests/evals/` system as an additive client; deterministic helper tests remain
 the merge gate. An optional Orca/OMP orchestration skill may invoke the
@@ -64,18 +65,14 @@ never touches the foundational layer.
 
 | Recipe | Tier | Focus | Provides capability | Installs MCP | Key config |
 |--------|------|-------|---------------------|--------------|------------|
-| [`session-context`](#session-context) | Foundational | Session-start focus resolution + conflict policy | `session-bootstrap`, `conflict-policy` | — | — (consumes `memory`, `tracker`, `canonical-store`) |
-| [`tdd-flow`](#tdd-flow) | Foundational | Red-green-refactor with a configurable test command | `test-runner` | — | `test_command` |
-| [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface | `ui-browser-testing` | — | `ui_test_command`, `ui_smoke_command`, `playwright_config` |
-| [`playwright-mcp`](#playwright-mcp) | Specific | Exploratory browser automation via `@playwright/mcp` (add-on) | — (augments base) | `playwright` | — (override via `[mcp.playwright]`) |
+| [`tdd-flow`](#tdd-flow) | Foundational | Optional light red-green guidance (one skill) | — | — | — (test command is `[project].test_command`) |
+| [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
-| [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Install and configure the local OpenProject provider | — | `jinna` | OpenProject env references |
+| [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Connect to OpenProject's native streamable MCP over HTTP with OAuth | — | `jinna` | OpenProject OAuth env references |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
-| [`git-pr-flow`](#git-pr-flow) | Specific | Branch → PR → approval-gated merge (GitHub) | `vcs-pr-flow` | — | `base_branch`, `expected_owner`, `auto_switch_account` |
-| [`gitlab-mr-flow`](#gitlab-mr-flow) | Specific | Branch → MR → approval-gated merge (GitLab) | `vcs-pr-flow` | — | `base_branch`, `expected_owner` |
-| [`bitbucket-pr-flow`](#bitbucket-pr-flow) | Specific | Branch → PR → approval-gated merge (Bitbucket) | `vcs-pr-flow` | — | `base_branch`, `expected_owner` |
-| [`trello-mcp-workflow`](#trello-mcp-workflow) | Specific | Trello board integration (tracker) + card-per-change gate | `tracker` (+ 4 trello-* capabilities) | `trello` | **`board_id` (required)**, `default_list`, `epic_list`, `gate_mode` |
+| [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account` |
+| [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear or jinna/OpenProject via `provider`) + item-per-change gate | `tracker` | `trello`, `linear` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `default_list`, `epic_list`, `gate_mode` |
 | [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in a vault MCP | `canonical-store` | `vault-canonical` | `vault_scope`, `decisions_folder`, `sessions_folder` |
 
 ---
@@ -91,84 +88,75 @@ installer on an interactive TTY.
 
 | Recipe | Binary | Purpose | Required |
 |--------|--------|---------|----------|
-| `git-pr-flow` | `gh` | GitHub PR create/merge | yes |
-| `gitlab-mr-flow` | `glab`, `jq` | GitLab MR flow + JSON parsing | yes |
-| `bitbucket-pr-flow` | `bb` | Bitbucket PR create/merge | yes |
-| `trello-mcp-workflow` | `npx` | Trello MCP server runtime | yes |
+| `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab) | PR/MR create/merge; only the selected provider's CLI is checked (`bitbucket` uses Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR — zero CLI prerequisite) | yes |
+| `tracker-flow` | — | Remote HTTP OAuth 2.1 DCR MCP for all three providers (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`, and `jinna-mcp-recipe`); zero CLI / `npx` prerequisites | — |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
-| `tdd-flow` | — | Test command is config-driven | — |
-| `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands | yes |
-| `playwright-mcp` | `npx` | `@playwright/mcp` server runtime | yes |
-| `jinna-mcp-recipe` | `jinna` | Local OpenProject provider MCP server; interactive GitHub Release installer | yes |
+| `tdd-flow` | — | Skill-only; the test command lives in `[project]` | — |
+| `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands; `@playwright/mcp` server runtime when `mcp = true` | yes |
+| `jinna-mcp-recipe` | — | OpenProject native MCP endpoint (HTTP, OAuth); no CLI | — |
 
 
-## session-context
+## session-context (retired)
 
-**Tool-agnostic session-start discipline.** Resolves the active focus from the
-`memory` capability first, then the runtime brief (`AGENTS.md`), and
-cross-checks the `tracker` on every session bootstrap. Bundles the
-canonical conflict-resolution policy used when context sources disagree. Catches
-referential ambiguity ("siguiente card", "continuar", "apply" without a named
-change) and asks one concrete question instead of guessing.
-
-- **Provides:** skills `session-bootstrap`, `context-precedence`; capabilities
-  `session-bootstrap`, `conflict-policy`.
-- **Consumes (by convention):** `memory`, `tracker`, `canonical-store` — bind
-  concrete providers in the manifest.
-- **Config:** none.
-- **Full README:** [`catalog/recipes/session-context/README.md`](../catalog/recipes/session-context/README.md)
-
-```toml
-[recipes.session-context]
-enabled = true
-version = "2.0.0"
-```
+`session-context` was retired into the core bundled skills (ROB-7). `session-bootstrap` and
+`context-precedence` now ship with every project on `ai-specs sync`, without enabling a recipe.
+`ai-specs sync` removes a leftover `[recipes.session-context]` segment from
+`ai-specs/ai-specs.toml` and prints `  ✓ recipe 'session-context' is retired (now core: session-bootstrap, context-precedence); removed it from ai-specs/ai-specs.toml`.
+Drop any `ai-specs recipe add session-context` from your scripts: it is no longer a catalog recipe.
 
 ## tdd-flow
 
-**Red-green-refactor discipline for any project.** Write a failing test (RED),
-make it pass minimally (GREEN), refactor — and record RED/GREEN evidence before
-merge. The test command is *configuration*: the recipe never hardcodes how your
-project runs tests. If `test_command` is unset, the skill asks rather than
-guessing.
+**Optional light red-green guidance (version 2.0.0).** One short skill: when a
+deterministic test exists, write it first, make it pass, then refactor. The test
+command is no longer recipe config; declare it in `[project]` (see
+[`ai-specs-toml.md`](ai-specs-toml.md#project)). The recipe adds no `/tdd`
+command, no brief rules, no config and no capability.
 
-- **Provides:** skill `tdd-flow`, command `/tdd`; capability `test-runner`.
-- **Config:**
-
-  | Key | Type | Required | Default | Description |
-  |-----|------|----------|---------|-------------|
-  | `test_command` | string | no | _(none)_ | Exact command run for every RED/GREEN step. Project-specific — no default. |
-
+- **Provides:** skill `tdd-flow` (bundled).
+- **Config:** none.
 - **Full README:** [`catalog/recipes/tdd-flow/README.md`](../catalog/recipes/tdd-flow/README.md)
+  (includes the migration from 1.0.0)
 
 ```toml
 [recipes.tdd-flow]
 enabled = true
-version = "1.0.0"
 
-[recipes.tdd-flow.config]
+[project]
 test_command = "./tests/run.sh"
 ```
 
+From 1.0.0, `ai-specs sync` moves `[recipes.tdd-flow.config].test_command` to
+`[project].test_command` automatically (see the README).
+
 ## playwright-ui-flow
 
-**Playwright UI test/smoke discipline + CLI surface.** Canonical
-`ui-browser-testing` capability: when to run suites/smokes, CLI-first
-precedence, and evidence before merge. Complements `tdd-flow` (does not
-replace it). Installs no MCP server — add [`playwright-mcp`](#playwright-mcp)
-for exploratory automation.
+**Playwright UI test/smoke discipline + CLI surface, with an optional Playwright
+MCP.** Canonical `ui-browser-testing` capability: when to run suites/smokes,
+CLI-first precedence, and evidence before merge. Complements `tdd-flow` (does
+not replace it). Set `mcp = true` to also render the `playwright` MCP preset for
+exploratory automation. The former `playwright-mcp` recipe is merged here.
 
-- **Provides:** skills `ui-browser-testing`, `playwright-cli`, command
-  `/ui-smoke`; capability `ui-browser-testing`.
+- **Provides:** skills `ui-browser-testing`, `playwright-cli`, `playwright-mcp`,
+  command `/ui-smoke`; capability `ui-browser-testing`; MCP preset `playwright`
+  (only with `mcp = true`).
 - **Config:**
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
   | `ui_test_command` | string | no | _(unset)_ | Full UI suite command (e.g. `npx playwright test`). |
   | `ui_smoke_command` | string | no | _(unset)_ | Fast smoke subset (e.g. `npx playwright test --grep @smoke`). |
-  | `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. |
+  | `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard; rendered as `--config <path>` in AGENTS.md (after `--` for `npm run`; single-quoted when it contains spaces or shell characters). |
+  | `mcp` | bool | no | `false` | Render the `playwright` MCP preset (`npx -y @playwright/mcp@latest --headless`). Dropped with a warning when the managed mcp-gateway runs in a container. |
 
+- **Overrides:** tune the MCP with a partial `[mcp.playwright]` in the manifest
+  (`command` is inherited from the preset). When the preset is not rendered, a
+  partial override without `command` or `url` is skipped with a warning.
+- **Environment checks:** on sync, warnings (never fatal) for a missing `node`,
+  missing Playwright browsers (`npx playwright install`) and a missing
+  `playwright_config` file.
+- **Migration:** `[recipes.playwright-mcp]` is migrated on sync to
+  `[recipes.playwright-ui-flow]` with `mcp = true`.
 - **Full README:** [`catalog/recipes/playwright-ui-flow/README.md`](../catalog/recipes/playwright-ui-flow/README.md)
 
 ```toml
@@ -178,25 +166,7 @@ enabled = true
 [recipes.playwright-ui-flow.config]
 ui_test_command = "npx playwright test"
 ui_smoke_command = "npx playwright test --grep @smoke"
-```
-
-## playwright-mcp
-
-**Exploratory browser automation via `@playwright/mcp`.** Add-on to
-[`playwright-ui-flow`](#playwright-ui-flow): hybrid = enable both. Declares no
-capability of its own (avoids binding ambiguity). Ships MCP preset `playwright`.
-
-- **Provides:** skill `playwright-mcp`, MCP preset `playwright`.
-- **Config:** none in v1 — tune browser/headless via `[mcp.playwright]` in the
-  project manifest.
-- **Full README:** [`catalog/recipes/playwright-mcp/README.md`](../catalog/recipes/playwright-mcp/README.md)
-
-```toml
-[recipes.playwright-ui-flow]
-enabled = true
-
-[recipes.playwright-mcp]
-enabled = true
+mcp = true
 ```
 
 ## mcp-gateway
@@ -214,13 +184,13 @@ generated files.
 |-----|----------|---------|---------|
 | `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
 | `runtime` | no | `container` | Managed only: `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere); absent means `container` |
-| `image` | no | pinned `ghcr.io/metatool-ai/metamcp:2.4.22` | Managed only: docker image for the CLI-managed container; empty/absent means the pinned image, set it to run a locally built MetaMCP |
+| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3` | Managed only: optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support) |
 | `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
 | `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
 | `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
 | `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
-| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email |
-| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password |
+| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email (the value lives in the global `ai-specs credentials` store) |
+| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password (the value lives in the global `ai-specs credentials` store) |
 
 - **Providers:**
 
@@ -269,17 +239,18 @@ connection:
   the project namespace once in the gateway UI and every later sync keeps them,
   because reconciliation only owns `<project>-*` servers and always carries
   foreign members back.
-- `image` selects the docker image for the CLI-managed container (empty means
-  the pinned image). The pinned image cannot complete OAuth authorization from
-  the MetaMCP UI in the system browser; most MCP servers today are OAuth, and
-  the metamcp branch `fix/ui-oauth-wrapped-401` fixes it. To use that build:
-  clone metamcp, `git checkout fix/ui-oauth-wrapped-401`,
+- `image` optionally overrides the docker image for the CLI-managed container
+  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3`,
+  currently published as `linux/arm64`). The pinned fork image already includes
+  system-browser OAuth UI authorization support, so most users do not need to
+  set `image`. To run a custom or locally built MetaMCP (for example on another
+  architecture), run
   `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
   the host arch, matching the compose `platform: linux/<arch>`), set
   `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
-  stopped) `ai-specs gateway up`. Only a configured image is inspected when
-  `gateway up` starts it and pulled when absent locally; a failed pull errors
-  naming the image (build it or clear `image`).
+  stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
+  image is inspected when `gateway up` starts it and pulled when absent
+  locally; a failed pull errors naming the image (build it or clear `image`).
 - `runtime` gates which servers may register: host binaries need to exist on
   disk (`local`), a verified linux artifact mounted over the host path by the
   generated compose (`container`, installed by `gateway up` for the host's own
@@ -301,7 +272,7 @@ connection:
 
 Administration needs a real MetaMCP session: the CLI signs in with the email and
 password whose **variable names** the recipe declares (`admin_email_env`,
-`admin_password_env`), and the values live in `ai-specs.env`. An `sk_mt_...` API
+`admin_password_env`), and the values live in the global `ai-specs credentials` store (`ai-specs credentials set <NAME>`). A process or `ai-specs.env` value of the same name overrides it; projects whose secrets come from CI/CD environment variables are not migrated. An `sk_mt_...` API
 key authenticates MCP endpoints, not the management API. The endpoint API key is
 created in the MetaMCP UI and its value goes into the variable named by
 `auth_env`.
@@ -314,7 +285,8 @@ ai-specs gateway up --recreate --yes  # regenerate the compose and restart a liv
 `gateway up` installs and starts a CLI-managed MetaMCP when the configured local
 URL answers nothing (own compose file under `<AI_SPECS_HOME>/metamcp/`, pinned
 image, generated credentials), creates the administrator and the endpoint API key
-through the API, writes the values into `ai-specs.env` without overwriting what is
+through the API, stores the administrator values in the global `ai-specs credentials`
+store and writes only the endpoint API key into `ai-specs.env`, without overwriting what is
 already set, and offers the first sync. A gateway that already answers is left
 alone, unless `--recreate` is given: it re-runs every validation first (a refusal
 leaves the compose untouched and runs no docker), then regenerates the compose and
@@ -343,21 +315,20 @@ auth_env = "COMPOSIO_CONSUMER_KEY"
 
 ## jinna-mcp-recipe
 
-**Install and configure the local OpenProject provider.** Detects the provider
-binary `jinna`, offers an explicit verified GitHub Release installation when it
-is absent, and materializes the local `jinna mcp` server.
+**Connect to OpenProject's native streamable MCP endpoint over HTTP with OAuth.**
+No local CLI is installed. OpenProject's own MCP server (`${OPENPROJECT_BASE_URL}/mcp`,
+17.2+ Enterprise add-on or 18.0+ Community, enabled under Administration > AI > MCP)
+is registered as the `jinna` preset.
 
-- **Provides:** skill `jinna-mcp-recipe`, local MCP preset `jinna`.
-- **Dependency:** provider binary `jinna` from
-  [`parada1104/jinna-provider`](https://github.com/parada1104/jinna-provider/releases).
-  Existing compatible PATH installations are reused; the interactive dependency
-  flow can install the matching release archive and verify `SHA256SUMS`. The
-  provider declaration uses the constrained `installer = "github-release"` kind.
-- **Configuration:** `OPENPROJECT_BASE_URL`, `OPENPROJECT_API_TOKEN`, and optional
-  `OPENPROJECT_AUTH` are environment references only.
-- **Safety:** `doctor`, `recipe init`, and non-interactive sync never install. The
-  official OpenProject remote `/mcp` endpoint remains a separate operator choice;
-  this recipe never proxies or replays writes between transports.
+- **Provides:** skill `jinna-mcp-recipe`, HTTP MCP preset `jinna` (`type = "http"`, with an `oauth` block).
+- **Backs `tracker-flow`:** with `tracker-flow` `provider = "jinna"`, OpenProject work packages are tracked through this `jinna` MCP server. Enable this recipe separately: tracker-flow ships no jinna MCP. This recipe stays standalone and is not migrated.
+- **Dependency:** none. There is no CLI, installer or `mode` key; a `mode` left in an older manifest is ignored.
+- **Configuration:** `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID` and
+  `OPENPROJECT_OAUTH_CLIENT_SECRET` are environment references only (the client ID
+  and secret of a confidential OAuth application the user creates in OpenProject with
+  scope `mcp` and redirect URI `http://localhost:8787/callback`).
+- **Safety:** `doctor`, `recipe init` and sync never contact OpenProject. The recipe
+  never proxies, automatically switches, or replays failed writes.
 - **Full README:** [`catalog/recipes/jinna-mcp-recipe/README.md`](../catalog/recipes/jinna-mcp-recipe/README.md)
 
 ```toml
@@ -392,9 +363,11 @@ In `openspec` mode it is the sole ceremony/depth classification source (`Light` 
 depth or tier — ODD owns the plan, and ai-specs grades only the spec artifacts and
 the objective refutations.
 
-Delta specifications are promoted before archive: each
+Delta specifications are promoted before archive by `ai-specs specs promote <slug> --root <root>`:
+in `odd` mode each `odd/changes/<slug>/specs/<domain>/spec.md` delta is composed into
+`odd/specs/<domain>/spec.md`; in `openspec` mode each
 `openspec/changes/<slug>/specs/<domain>/spec.md` delta is composed into
-`openspec/specs/<domain>/spec.md` by `ai-specs specs promote <slug> --root <root>`. ADDED
+`openspec/specs/<domain>/spec.md`. ADDED
 requirements are appended, MODIFIED requirements replace the full canonical block
 with the exact same requirement name, unrelated canonical requirements and
 sections survive, and a rerun after an interruption is a no-op. A colliding ADDED
@@ -584,172 +557,125 @@ Declare topology on the project instead (CLI-owned, independent of worktree-flow
 repo_topology = "auto"
 ```
 
-## git-pr-flow
+## vcs-flow
 
-**GitHub branch → PR → merge flow.** Pushes the branch, opens a PR against the
-configured base, and merges *only* after explicit user approval. Uses the `gh` CLI.
-Sibling recipes cover GitLab and Bitbucket; select the host through `[[bindings]]`.
-Long-lived heads (`main` / `development` / `staging` / configured base) are not
-deleted after merge; prefer `release/vX.Y.Z` into `main`. The skill warns when
-repo-wide `delete_branch_on_merge` is enabled.
+**Unified branch → PR/MR → merge flow** for GitHub, GitLab and Bitbucket. One
+recipe replaces the retired `git-pr-flow`, `gitlab-mr-flow` and
+`bitbucket-pr-flow`: `provider` selects the host transport. Merges happen *only* after
+explicit user approval. Long-lived heads (`main` / `development` / `staging` /
+configured base) are not deleted after merge; prefer `release/vX.Y.Z` into `main`.
+Installs an HTTP MCP server (`bitbucket`, `https://mcp.atlassian.com/v2/mcp`) only when
+`provider = "bitbucket"`.
 
-- **Provides:** skill `git-merge-workflow`, command `/pr-create`; capability
-  `vcs-pr-flow`.
+- **Provides:** skill `vcs-merge-workflow` (with per-provider adapters under
+  `adapters/`), command `/pr-create`; capability `vcs-pr-flow`.
 - **Config:**
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
-  | `base_branch` | string | no | `main` | Base branch the PR targets. |
-  | `expected_owner` | string | no | `""` | Account username this repo expects; activates auth preflight when set. |
-  | `auto_switch_account` | boolean | no | `false` | gh only: auto-switch CLI account on mismatch (requires gh ≥ 2.50.0). |
+  | `provider` | enum | no | `github` | `github` (gh), `gitlab` (glab + jq) or `bitbucket` (Atlassian Remote MCP v2 over HTTP with OAuth 2.1). Unknown values are rejected by sync. |
+  | `base_branch` | string | no | `main` | Base branch the PR/MR targets. |
+  | `expected_owner` | string | no | `""` | Account or owner the remote should belong to; activates the auth and owner checks when set. |
+  | `auto_switch_account` | boolean | no | `false` | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block instead. |
 
-- **Full README:** [`catalog/recipes/git-pr-flow/README.md`](../catalog/recipes/git-pr-flow/README.md)
+- **CLI / MCP dependencies:** only the selected provider's transport is required:
+  `gh` ≥ 2.0.0 for `github`; `glab` and `jq` for `gitlab`; for `bitbucket`, no
+  CLI is required — sync provisions the `bitbucket` HTTP MCP server pointing at
+  Atlassian's official Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`) with
+  OAuth 2.1 Dynamic Client Registration (browser login on first use; no API keys
+  or `client_secret` needed). `ai-specs doctor` checks only the configured
+  provider's CLI (`github` / `gitlab`).
+- **Delivery record:** the flow records the PR/MR URL, provider, base branch,
+  approved head SHA and merged SHA with `ai-specs delivery record`.
+- **Full README:** [`catalog/recipes/vcs-flow/README.md`](../catalog/recipes/vcs-flow/README.md)
 
 ```toml
-[recipes.git-pr-flow]
+[recipes.vcs-flow]
 enabled = true
-version = "1.3.0"
+version = "1.0.0"
 
-[recipes.git-pr-flow.config]
-base_branch = "development"
+[recipes.vcs-flow.config]
+provider = "github"
+base_branch = "main"
 expected_owner = ""
 auto_switch_account = false
 
 [[bindings]]
 capability = "vcs-pr-flow"
-recipe = "git-pr-flow"
+recipe = "vcs-flow"
 ```
 
-## gitlab-mr-flow
+Migration: sync rewrites an existing `[recipes.git-pr-flow]`,
+`[recipes.gitlab-mr-flow]` or `[recipes.bitbucket-pr-flow]` entry to
+`[recipes.vcs-flow]` with `provider` set to the old host, keeping `base_branch`
+and `expected_owner`.
 
-**GitLab branch → MR → merge flow.** Uses the `glab` CLI. Sibling of
-[`git-pr-flow`](#git-pr-flow) and [`bitbucket-pr-flow`](#bitbucket-pr-flow).
-Installs no MCP server.
+## tracker-flow
 
-- **Provides:** skill `gitlab-merge-workflow`, command `/mr-create`; capability
-  `vcs-pr-flow`.
+**Provider-neutral tracker integration for the `tracker` capability.** One recipe
+serves three providers through `provider`: `trello` (default, a Trello card),
+`linear` (a Linear issue through the official Linear remote MCP, OAuth) and `jinna`
+(an OpenProject work package through the `jinna` MCP of the separately enabled
+`jinna-mcp-recipe`). The workflow, the tags and the tracker ledger are the same for
+every provider: session bootstrap, item linking, state sync, progress comments and
+ledger checkpoints. Only the adapter changes. Replaces `trello-mcp-workflow`; `ai-specs
+sync` migrates an existing manifest.
+
+- **S5 — no migration between providers.** tracker-flow never migrates or copies
+  existing Trello boards or cards to Linear, to OpenProject, or to any other provider.
+  Switching `provider` starts fresh in the new tracker.
+- **Provides:** skill `tracker-flow` (shared workflow plus `adapters/{trello,linear,jinna}.md`),
+  command `tracker-workflow`, 6 item templates (`card-*.md`), dual runtime hooks
+  (`tracker-card-gate` + `tracker-card-gate-shell`, both served by
+  `ai-specs tracker-card-gate`), capability `tracker`, and an MCP preset for `trello`
+  and for `linear` (the `jinna` provider ships no preset).
 - **Config:**
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
-  | `base_branch` | string | no | `development` | Base branch the MR targets. |
-  | `expected_owner` | string | no | `""` | Account username this repo expects; activates auth preflight when set. |
-  | `auto_switch_account` | boolean | no | `false` | Reserved for API parity; glab has no auth switch — mismatch blocks with guidance. |
+  | `provider` | string | no | `trello` | `trello`, `linear` or `jinna`. |
+  | `board_id` | string | when `provider = trello` | — | Trello board identifier accepted by `https://mcp.trello.com/v1`: 8-char shortLink, board URL (`https://trello.com/b/<shortLink>/...`), or board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). Bare 24-hex legacy objectIds are rejected. |
+  | `team_key` | string | when `provider = linear` | — | Linear team key, uppercase (for example `ROB`). |
+  | `project` | string | no | `""` | OpenProject project for `provider = jinna`. |
+  | `default_list` | string | no | `In Progress` | Trello: list where new cards are created. |
+  | `epic_list` | string | no | `Epic` | Trello: list where epic-type cards are placed. |
+  | `review_list` | string | no | `Review` | Trello: list for the review lifecycle event. |
+  | `done_list` | string | no | `Done` | Trello: list for the merge lifecycle event. |
+  | `published_list` | string | no | — | Trello: optional list meaning released. |
+  | `gate_mode` | string | no | `warn` | Deprecated: consulted only when `ledger_mode` is unset. |
+  | `ledger_mode` | string | no | `ask` | Canonical tracker mode, `always|ask|off|warn`. Checkpoints never block. |
 
-- **Full README:** [`catalog/recipes/gitlab-mr-flow/README.md`](../catalog/recipes/gitlab-mr-flow/README.md)
+- **`required_when`.** `board_id` is required when `provider = trello`, and
+  `team_key` when `provider = linear`. The rule is enforced by `ai-specs sync` and by
+  the merge-config check.
+- **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =
+  `trelloReadWorkspace`, `trelloReadInbox`, `trelloWriteInbox`, `trelloReadPlanner`,
+  `trelloWritePlanner`; `restricted_tools` = `trelloReadBoard`, `trelloSearch`,
+  `trelloWriteBoard`, `trelloWriteCard` (action restrictions in `adapters/trello.md`);
+  `card_validation_required` = `true` (cards must belong to the configured board's
+  canonical ARI). See `adapters/trello.md`.
+- **Reconcile.** Per-provider mappings ship under `[config.reconcile_providers.{trello,linear,jinna}]`.
+- **Setup:** `ai-specs recipe add tracker-flow` then
+  `ai-specs recipe init tracker-flow` (read-only brief), then set `provider` and its
+  key, and run `ai-specs sync`.
+- **Full README:** [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md)
 
 ```toml
-[recipes.gitlab-mr-flow]
+[recipes.tracker-flow]
 enabled = true
-version = "1.2.0"
+version = "2.0.0"
 
-[recipes.gitlab-mr-flow.config]
-base_branch = "development"
-expected_owner = ""
-auto_switch_account = false
-
-[[bindings]]
-capability = "vcs-pr-flow"
-recipe = "gitlab-mr-flow"
+[recipes.tracker-flow.config]
+provider = "linear"
+team_key = "ROB"
 ```
 
-## bitbucket-pr-flow
-
-**Bitbucket branch → PR → merge flow.** Uses PHP [`bb-cli`](https://bb-cli.github.io)
-(Homebrew formula `bb-cli`, binary `bb`). Sibling of
-[`git-pr-flow`](#git-pr-flow) and [`gitlab-mr-flow`](#gitlab-mr-flow).
-Installs no MCP server. On a TTY, missing `bb` may offer `brew install bb-cli`
-on macOS (and Linux with Homebrew); apt-only Linux falls back to the install URL.
-Never install Homebrew formula or cask `bb` (getbb.app).
-
-- **Provides:** skill `bitbucket-merge-workflow`, command `/bb-pr-create`; capability
-  `vcs-pr-flow`.
-- **Config:**
-
-  | Key | Type | Required | Default | Description |
-  |-----|------|----------|---------|-------------|
-  | `base_branch` | string | no | `development` | Base branch the PR targets. |
-  | `expected_owner` | string | no | `""` | Account username this repo expects; activates auth preflight when set. |
-  | `auto_switch_account` | boolean | no | `false` | Reserved for API parity; PHP bb-cli has no auth switch — mismatch blocks with `bb auth save` guidance. |
-
-- **Host CLI:** PHP `bb-cli` `1.4.1+` (`version_check = "bb --version"`,
-  `min_version = "1.4.1"`). Recipe `version = "1.3.0"` is the catalog recipe
-  version, not the host floor.
-- **Identity guard:** `command -v bb` is not enough. Preflight runs
-  `bb --version` and confirms PHP `bb-cli` (plus the PHP `Username:` /
-  redacted `bb auth show` shape). A TypeScript Bitbucket CLI is not PHP
-  `bb-cli` and is blocked with `brew install bb-cli` /
-  https://bb-cli.github.io guidance.
-- **Auth note:** PHP `bb-cli` uses a redacted `bb auth show` capture to
-  inspect credentials (emit only `Username`; never print `AppPassword`;
-  reject missing, empty, or multiple Username lines) and `bb auth save` to
-  remediate (not `bb auth status`, and not a login subcommand).
-- **Post-merge cleanup:** delete the feature remote branch
-  (`git push $REMOTE --delete`). Never remotely delete protected heads
-  (`main`, `master`, `development`, `staging`, configured base/integration).
-
-- **Full README:** [`catalog/recipes/bitbucket-pr-flow/README.md`](../catalog/recipes/bitbucket-pr-flow/README.md)
+A Trello project keeps its existing keys and sets `provider = "trello"`:
 
 ```toml
-[recipes.bitbucket-pr-flow]
-enabled = true
-version = "1.3.0"
-
-[recipes.bitbucket-pr-flow.config]
-base_branch = "development"
-expected_owner = ""
-auto_switch_account = false
-
-[[bindings]]
-capability = "vcs-pr-flow"
-recipe = "bitbucket-pr-flow"
-```
-
-## trello-mcp-workflow
-
-**Concrete Trello provider for the `tracker` capability.** Board-scoped
-integration: card linking, state sync, and progress comments, plus card
-templates (feature, bug, spike, epic, handoff, decision). Enforces board
-isolation — forbids cross-board tools and requires card validation against the
-configured board. Ships an MCP preset for `@delorenj/mcp-server-trello` (needs
-`TRELLO_API_KEY` / `TRELLO_TOKEN` in the environment), a read-only
-`ai-specs recipe init` brief to confirm setup before sync, and a phased
-`tracker-card-gate` (`ledger_mode` = `always|ask|off`, default `ask`; the legacy
-`gate_mode` is deprecated) that reports a missing recorded card link before
-production/PR work: the link is the ledger row `ai-specs changes tracker --link`
-records, never a markdown section.
-
-- **Provides:** skill `trello-mcp-workflow`, command `/trello-workflow`, 6 card
-  templates, an MCP preset, dual runtime hooks (`tracker-card-gate` +
-  `tracker-card-gate-shell`, both served by `ai-specs tracker-card-gate`); capability `tracker` (+ `trello-session-bootstrap`,
-  `trello-card-linking`, `trello-state-sync`, `trello-progress-comment`).
-- **Config:**
-
-  | Key | Type | Required | Default | Description |
-  |-----|------|----------|---------|-------------|
-  | `board_id` | string | **yes** | — | Trello board ID. Validated against `^[0-9a-fA-F]{24}$`. |
-  | `default_list` | string | no | `In Progress` | List where new cards are created. |
-  | `epic_list` | string | no | `Epic` | List where epic-type cards are placed. |
-  | `gate_mode` | string | no | `warn` | Tracker card gate: `off` / `warn` / `always`. |
-
-- **Board isolation** (declared in `recipe.toml`, not overridden per project):
-  `forbidden_tools` = `trello_get_my_cards`, `trello_list_boards`;
-  `restricted_tools` = `trello_set_active_board`;
-  `card_validation_required` = `true` (cards must belong to the configured
-  `board_id`).
-
-- **Setup:** `ai-specs recipe add trello-mcp-workflow` then
-  `ai-specs recipe init trello-mcp-workflow` (read-only brief), then set
-  `board_id` and run `ai-specs sync`.
-- **Full README:** [`catalog/recipes/trello-mcp-workflow/README.md`](../catalog/recipes/trello-mcp-workflow/README.md)
-
-```toml
-[recipes.trello-mcp-workflow]
-enabled = true
-version = "1.4.0"
-
-[recipes.trello-mcp-workflow.config]
-board_id = "69ec097f13e2d38ecd89a557"
+[recipes.tracker-flow.config]
+provider = "trello"
+board_id = "7WKHD7dO"
 gate_mode = "warn"
 ```
 

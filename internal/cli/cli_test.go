@@ -239,11 +239,11 @@ func TestWorktreeGateRoutePinnedContracts(t *testing.T) {
 		}{
 			{"version", []string{"--version"}, 0, "dev\n", ""},
 			{"selftest", []string{"--selftest"}, 0, "ok\n", ""},
-			{"help", []string{"--help"}, 0, "", "usage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root]\nworktree-gate: warning: flag: help requested (failing open)\n"},
+			{"help", []string{"--help"}, 0, "", "usage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n       worktree-gate --ledger [--checkpoint C] [--ledger-mode M] [--ledger-gate-mode H] [--project-root P] [--witness W] [--store S] [--evidence E] [--decide JSON] [--write JSON] [--reconcile F] [--reconcile-event EV]\nworktree-gate: warning: flag: help requested (failing open)\n"},
 			{"explain", []string{"--explain"}, 0, "{\"mode\":\"\",\"tool\":\"\",\"cwd\":\"\",\"gate_mode\":\"\",\"gate_scope\":\"\",\"repo_topology\":\"\",\"candidates\":null,\"cwd_source\":\"\",\"decision\":\"allow\",\"branch\":\"\",\"reason\":\"no-blocking-candidate\"}\n", ""},
 			{"topology-fail-closed", []string{"--resolve-central-root"}, 1, "", "worktree-gate: resolve-central-root: unproven submodule topology\n"},
-			{"gate-parse-fail-open", []string{"--bad-gate-flag"}, 0, "", "flag provided but not defined: -bad-gate-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root]\nworktree-gate: warning: flag provided but not defined: -bad-gate-flag (failing open)\n"},
-			{"cleanup-parse-fail-closed", []string{"--cleanup", "--bad-cleanup-flag"}, 2, "", "flag provided but not defined: -bad-cleanup-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root]\nworktree-cleanup: flag provided but not defined: -bad-cleanup-flag (refusing destructive run)\n"},
+			{"gate-parse-fail-open", []string{"--bad-gate-flag"}, 0, "", "flag provided but not defined: -bad-gate-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n       worktree-gate --ledger [--checkpoint C] [--ledger-mode M] [--ledger-gate-mode H] [--project-root P] [--witness W] [--store S] [--evidence E] [--decide JSON] [--write JSON] [--reconcile F] [--reconcile-event EV]\nworktree-gate: warning: flag provided but not defined: -bad-gate-flag (failing open)\n"},
+			{"cleanup-parse-fail-closed", []string{"--cleanup", "--bad-cleanup-flag"}, 2, "", "flag provided but not defined: -bad-cleanup-flag\nusage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n       worktree-gate --ledger [--checkpoint C] [--ledger-mode M] [--ledger-gate-mode H] [--project-root P] [--witness W] [--store S] [--evidence E] [--decide JSON] [--write JSON] [--reconcile F] [--reconcile-event EV]\nworktree-cleanup: flag provided but not defined: -bad-cleanup-flag (refusing destructive run)\n"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				code, out, errOut := runGateCLI(t, repo, home, "", tc.args)
@@ -280,7 +280,7 @@ func TestWorktreeGateRoutePinnedContracts(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(witness), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(witness, []byte(`{"v":1,"capability":"tracker","state":"bound","recipe_id":"trello-mcp-workflow","candidates":[],"written_at":"2026-09-13T00:00:00Z"}`), 0o600); err != nil {
+	if err := os.WriteFile(witness, []byte(`{"v":1,"capability":"tracker","state":"bound","recipe_id":"tracker-flow","candidates":[],"written_at":"2026-09-13T00:00:00Z"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	storePath := ledger.StorePath(common)
@@ -295,7 +295,7 @@ func TestWorktreeGateRoutePinnedContracts(t *testing.T) {
 		Decisions: []ledger.WorktreeDecision{},
 	})
 	file.Tracker.Items = append(file.Tracker.Items, ledger.Item{
-		ID: "fixture-item", Identity: ident, ItemID: "card-local", ProviderID: "trello-mcp-workflow",
+		ID: "fixture-item", Identity: ident, ItemID: "card-local", ProviderID: "tracker-flow",
 		Decisions: []ledger.Decision{
 			{At: time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC).Format(time.RFC3339), Kind: ledger.DecisionOpen},
 			{At: "2026-09-13T12:30:00Z", Checkpoint: "pre-merge", Kind: ledger.DecisionAdjudicate, Choice: "local"},
@@ -310,7 +310,7 @@ func TestWorktreeGateRoutePinnedContracts(t *testing.T) {
 	}
 	ledgerArgs := []string{"--ledger", "--checkpoint", "pre-merge", "--project-root", ledgerRepo, "--ledger-mode", "ask", "--witness", witness, "--store", storePath, "--evidence", evidence}
 	code, out, errOut := runGateCLI(t, ledgerRepo, home, "", ledgerArgs)
-	assertGatePinned(t, ledgerRepo, code, out, errOut, 0, `{"capability":"tracker","active":true,"checkpoint":"pre-merge","mode":"ask","decision":"allow","reason":"adjudicated","identity":{"common_dir":"<repo>/.git","branch":"main","change":null,"key":"<repo>/.git\u001fmain"},"item":{"id":"fixture-item","identity":{"common_dir":"<repo>/.git","branch":"main","change":""},"status":"open","item_id":"card-local","provider_id":"trello-mcp-workflow","native_type":"","url":"","state":"","provider":null,"exemption":"","conflict":null,"decisions":[{"at":"2026-09-13T12:00:00Z","checkpoint":"","kind":"open","choice":"","note":""},{"at":"2026-09-13T12:30:00Z","checkpoint":"pre-merge","kind":"adjudicate","choice":"local","note":""}]},"conflict":null,"prompt":null,"doctor":{"severity":"OK","name":"tracker-ledger","message":""}}`+"\n", "")
+	assertGatePinned(t, ledgerRepo, code, out, errOut, 0, `{"capability":"tracker","active":true,"checkpoint":"pre-merge","mode":"ask","decision":"allow","reason":"adjudicated","identity":{"common_dir":"<repo>/.git","branch":"main","change":null,"key":"<repo>/.git\u001fmain"},"item":{"id":"fixture-item","identity":{"common_dir":"<repo>/.git","branch":"main","change":""},"status":"open","item_id":"card-local","provider_id":"tracker-flow","native_type":"","url":"","state":"","provider":null,"exemption":"","conflict":null,"decisions":[{"at":"2026-09-13T12:00:00Z","checkpoint":"","kind":"open","choice":"","note":""},{"at":"2026-09-13T12:30:00Z","checkpoint":"pre-merge","kind":"adjudicate","choice":"local","note":""}]},"conflict":null,"prompt":null,"doctor":{"severity":"OK","name":"tracker-ledger","message":""}}`+"\n", "")
 
 	cleanupRepo := newGateFixture(t)
 	enableWorktreeFlow(t, cleanupRepo)

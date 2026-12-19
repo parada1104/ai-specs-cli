@@ -34,14 +34,15 @@ func TestEnvOptionalValidation(t *testing.T) {
 	}
 }
 
-// The shipped jinna recipe declares OPENPROJECT_AUTH optional and nothing else.
-func TestJinnaRecipeDeclaresOnlyAuthOptional(t *testing.T) {
+// The shipped OpenProject recipe declares every variable required (the OAuth
+// client ID and secret, plus the instance base URL).
+func TestJinnaRecipeDeclaresNoOptionalEnv(t *testing.T) {
 	recipe, err := LoadRecipeToml("../../catalog/recipes/jinna-mcp-recipe/recipe.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := recipe.MCP[0].Config["env_optional"]
-	for variable, want := range map[string]bool{"OPENPROJECT_AUTH": true, "OPENPROJECT_BASE_URL": false, "OPENPROJECT_API_TOKEN": false} {
+	for variable, want := range map[string]bool{"OPENPROJECT_OAUTH_CLIENT_ID": false, "OPENPROJECT_OAUTH_CLIENT_SECRET": false, "OPENPROJECT_BASE_URL": false, "OPENPROJECT_AUTH": false} {
 		if got := EnvOptional(cfg, variable); got != want {
 			t.Errorf("EnvOptional(%q) = %v, want %v", variable, got, want)
 		}

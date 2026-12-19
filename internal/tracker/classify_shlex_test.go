@@ -3,7 +3,7 @@ package tracker
 import "testing"
 
 // Python expected values were produced by running the reference segments()
-// implementation in catalog/recipes/trello-mcp-workflow/hooks/tracker-card-gate.sh.
+// implementation in catalog/recipes/tracker-flow/hooks/tracker-card-gate.sh.
 func TestClassifySegments(t *testing.T) {
 	tests := []struct {
 		name string

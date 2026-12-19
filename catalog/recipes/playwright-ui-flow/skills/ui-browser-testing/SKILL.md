@@ -21,7 +21,8 @@ This is the **canonical discipline** skill for the `ui-browser-testing`
 capability. Tool-specific how-to lives in thin adapters:
 
 - `playwright-cli` — run/author suites via CLI
-- `playwright-mcp` — exploratory navigation, debug, locators (when enabled)
+- `playwright-mcp` — exploratory navigation, debug, locators (MCP enabled with
+  `[recipes.playwright-ui-flow.config].mcp = true`)
 
 Defer *how* on a surface to those adapters. Keep *when / whether / evidence*
 here.
@@ -56,7 +57,7 @@ If smoke/suite commands are unset, discover the project's Playwright scripts
 |---|---|
 | Run UI suite / smoke | CLI / configured command |
 | Author or extend UI tests in-repo | CLI (+ repo test files); MCP optional for locator discovery |
-| Exploratory UI navigation / debug | MCP (`playwright-mcp` recipe) when enabled |
+| Exploratory UI navigation / debug | MCP when `[recipes.playwright-ui-flow.config].mcp = true` |
 | Generate locators while writing tests | MCP when enabled; otherwise CLI snapshot/codegen |
 
 When only one surface is enabled, degrade to that surface. Never require MCP
@@ -78,5 +79,6 @@ Before treating UI verification as done:
 
 - Need to run or debug a suite command, install browsers, or use codegen →
   load `playwright-cli`.
-- Need interactive page exploration or locator discovery and
-  `playwright-mcp` is enabled → load `playwright-mcp`.
+- Need interactive page exploration or locator discovery and the MCP is
+  enabled (`[recipes.playwright-ui-flow.config].mcp = true`) → load
+  `playwright-mcp`.

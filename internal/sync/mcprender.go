@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1126,10 +1127,204 @@ func mcpTranslateOpencode(servers *mcpObj) *mcpObj {
 }
 
 func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
-	if agent == "opencode" {
-		return mcpTranslateOpencode(servers)
+	if OmitsMCPOAuth(agent) {
+		// shortcut: the entry needs a literal url and client id these runtimes
+		// cannot read from the environment, so the user adds it by hand
+		// (recipe README); render it once sync can resolve the references.
+		kept := newMCPObj()
+		for _, name := range servers.keys {
+			if cfg, ok := servers.vals[name].(*mcpObj); ok {
+				if _, client := mcpOAuthClient(cfg); client {
+					continue
+				}
+			}
+			kept.set(name, servers.vals[name])
+		}
+		servers = kept
 	}
-	return mcpTranslateGeneric(servers)
+	var out *mcpObj
+	if agent == "opencode" {
+		out = mcpTranslateOpencode(servers)
+	} else {
+		out = mcpTranslateGeneric(servers)
+	}
+	for _, name := range out.keys {
+		src, srcOK := servers.vals[name].(*mcpObj)
+		dst, dstOK := out.vals[name].(*mcpObj)
+		if srcOK && dstOK {
+			mcpApplyOAuth(agent, src, dst)
+		}
+	}
+	return out
+}
+
+// mcpApplyOAuth renders a preset's recipe-neutral `oauth` block (client_id,
+// client_secret, scope, redirect_uri; credentials as `$VAR` references) into
+// each runtime's own pre-registered OAuth client keys and env-reference
+// syntax. An oauth naming no neutral key, or rendering to no key for this
+// runtime, is discarded; a literal client_secret is never written. Entries
+// with oauth for the runtimes OmitsMCPOAuth names (codex, claude, pi) are
+// omitted earlier, in mcpTranslateServers. An HTTP
+// entry carrying oauth also gets its url references in the runtime's syntax.
+func mcpApplyOAuth(agent string, src, dst *mcpObj) {
+	if !src.has("oauth") {
+		return
+	}
+	dst.del("oauth")
+	neutral, ok := mcpOAuthClient(src)
+	if !ok {
+		return
+	}
+	str := func(k string) string {
+		v, _ := neutral.get(k)
+		s, _ := v.(string)
+		return s
+	}
+	ref := func(s, open, close string) string {
+		if name, isRef := mcpEnvVarRefName(s); isRef {
+			return open + name + close
+		}
+		return s
+	}
+	clientID, secret, scope, redirect := str("client_id"), str("client_secret"), str("scope"), str("redirect_uri")
+	if mcpOAuthSecretLiteral(neutral) {
+		secret = ""
+	}
+	var port int
+	var path string
+	if u, err := neturl.Parse(redirect); err == nil && redirect != "" {
+		port, _ = strconv.Atoi(u.Port())
+		path = u.Path
+	}
+	block, key := newMCPObj(), "oauth"
+	setIf := func(k string, v any) {
+		switch x := v.(type) {
+		case string:
+			if x == "" {
+				return
+			}
+		case int:
+			if x == 0 {
+				return
+			}
+		}
+		block.set(k, v)
+	}
+	switch agent {
+	case "cursor":
+		key = "auth"
+		if u, isStr := dst.vals["url"].(string); isStr {
+			dst.set("url", mcpOpencodeBracedVarRe.ReplaceAllString(u, "$${env:${1}}"))
+		}
+		setIf("CLIENT_ID", ref(clientID, "${env:", "}"))
+		setIf("CLIENT_SECRET", ref(secret, "${env:", "}"))
+		if scopes := strings.Fields(scope); len(scopes) > 0 {
+			list := make([]any, len(scopes))
+			for i, s := range scopes {
+				list[i] = s
+			}
+			block.set("scopes", list)
+		}
+	case "opencode":
+		if u, isStr := dst.vals["url"].(string); isStr {
+			dst.set("url", mcpEnvRefsForOpencode(u))
+		}
+		setIf("clientId", ref(clientID, "{env:", "}"))
+		setIf("clientSecret", ref(secret, "{env:", "}"))
+		setIf("scope", scope)
+		setIf("callbackPort", port)
+		setIf("redirectUri", redirect)
+	case "omp":
+		setIf("clientId", ref(clientID, "${", "}"))
+		setIf("clientSecret", ref(secret, "${", "}"))
+		setIf("scope", scope)
+		setIf("redirectUri", redirect)
+		setIf("callbackPort", port)
+		setIf("callbackPath", path)
+	}
+	if block.len() == 0 {
+		return
+	}
+	dst.set(key, block)
+}
+
+// mcpOAuthNotices explains, per server, an oauth block that sync does not
+// write to target as declared. It never echoes a configured value.
+func mcpOAuthNotices(agent string, servers *mcpObj, target string) []string {
+	var out []string
+	for _, name := range servers.keys {
+		cfg, ok := servers.vals[name].(*mcpObj)
+		if !ok || !cfg.has("oauth") {
+			continue
+		}
+		neutral, client := mcpOAuthClient(cfg)
+		switch {
+		case !client:
+			out = append(out, fmt.Sprintf("server %q: oauth names none of %s; block not written to %s",
+				name, strings.Join(mcpOAuthNeutralKeys, ", "), target))
+		case OmitsMCPOAuth(agent):
+			out = append(out, fmt.Sprintf("server %q uses OAuth; not written to %s: %s",
+				name, target, mcpOAuthOmittedBecause[agent]))
+		case mcpOAuthSecretLiteral(neutral):
+			out = append(out, fmt.Sprintf("server %q: oauth client_secret is not a $VAR reference; not written to %s",
+				name, target))
+		}
+	}
+	return out
+}
+
+// mcpOAuthOmittedBecause names the runtimes sync leaves OAuth servers out of,
+// and why: their generated entry could not log in.
+var mcpOAuthOmittedBecause = map[string]string{
+	"codex":  "Codex does not expand environment references in url",
+	"claude": "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`",
+	"pi":     "Pi does not expand environment references in url or oauth; add it by hand",
+}
+
+// OmitsMCPOAuth reports whether sync leaves servers with an OAuth client out
+// of agent's MCP config; doctor uses it so it does not require that file.
+func OmitsMCPOAuth(agent string) bool {
+	_, ok := mcpOAuthOmittedBecause[agent]
+	return ok
+}
+
+// mcpOAuthNeutralKeys are the recipe-neutral oauth keys sync knows how to render.
+var mcpOAuthNeutralKeys = []string{"client_id", "client_secret", "scope", "redirect_uri"}
+
+// mcpOAuthClient returns cfg's neutral oauth block when it names at least one
+// recognized key with a non-empty string value; any other oauth is discarded.
+func mcpOAuthClient(cfg *mcpObj) (*mcpObj, bool) {
+	raw, _ := cfg.get("oauth")
+	neutral, ok := raw.(*mcpObj)
+	if !ok || !mcpOAuthNamesClient(func(k string) any { return neutral.vals[k] }) {
+		return nil, false
+	}
+	return neutral, true
+}
+
+func mcpOAuthNamesClient(get func(string) any) bool {
+	for _, k := range mcpOAuthNeutralKeys {
+		if s, _ := get(k).(string); s != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// HasMCPOAuthClient reports whether a raw oauth value (*toml.Table or plain
+// map) names an OAuth client, so sync omits its server where OmitsMCPOAuth:
+// mcpOAuthClient's rule, shared so doctor counts only the servers written.
+func HasMCPOAuthClient(oauth any) bool {
+	m, ok := toml.PlainValue(oauth).(map[string]any)
+	return ok && mcpOAuthNamesClient(func(k string) any { return m[k] })
+}
+
+// mcpOAuthSecretLiteral reports a client_secret that is not a `$VAR` reference:
+// a literal secret is never copied into a runtime config.
+func mcpOAuthSecretLiteral(neutral *mcpObj) bool {
+	s, _ := neutral.vals["client_secret"].(string)
+	_, isRef := mcpEnvVarRefName(s)
+	return s != "" && !isRef
 }
 
 func mcpIsHTTPType(t any) bool {
@@ -1164,7 +1359,7 @@ func mcpSlimConfigForWrite(cfg *mcpObj) *mcpObj {
 		slim := newMCPObj()
 		slim.set("type", mcpType)
 		slim.set("url", url)
-		for _, k := range []string{"timeout", "enabled", "headers"} {
+		for _, k := range []string{"timeout", "enabled", "headers", "auth", "oauth"} {
 			if v, ok := cfg.get(k); ok && v != nil {
 				slim.set(k, v)
 			}
@@ -1173,11 +1368,28 @@ func mcpSlimConfigForWrite(cfg *mcpObj) *mcpObj {
 	}
 	out := newMCPObj()
 	for _, k := range cfg.keys {
+		if k == "env_optional" {
+			continue
+		}
 		if cfg.vals[k] != nil {
 			out.set(k, cfg.vals[k])
 		}
 	}
 	return out
+}
+
+// mcpStripServerMeta removes recipe-only metadata fields (env_optional) from
+// merged server entries after managed-gateway resolution and before writing
+// recipe-mcp.json or agent configs.
+func mcpStripServerMeta(servers *mcpObj) {
+	if servers == nil {
+		return
+	}
+	for _, name := range servers.keys {
+		if cfg, ok := servers.vals[name].(*mcpObj); ok {
+			mcpObjDelete(cfg, "env_optional")
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -1926,6 +2138,9 @@ func RenderMCPFile(tomlPath, agent, targetPath, mcpKey string, opts RenderMCPOpt
 		return 0
 	}
 
+	for _, notice := range mcpOAuthNotices(agent, servers, targetPath) {
+		fmt.Fprintf(stderr, "    ! %s\n", notice)
+	}
 	translated := mcpTranslateServers(agent, servers)
 	slimmed := newMCPObj()
 	for _, name := range translated.keys {

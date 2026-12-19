@@ -65,7 +65,9 @@ const (
 	routeChangesTracker                     // native: `changes tracker`, the recorded tracker answer (change-ledger-v2 T9)
 	routeGates                              // native: the `gates` family remainder — usage/help/unknown (GO-20 U2e U-B)
 	routeGatesPremerge                      // native: `gates premerge`, port of lib/_internal/premerge_guardian.py (GO-20 U2e U-B)
+	routeVerify                             // native: `verify`, runs the declared test commands and records the HEAD receipt (ROB-10 T3)
 	routeGateway                            // native: the `gateway` family — guided MetaMCP install (metamcp-guided-install T3)
+	routeCredentials                        // native: the `credentials` family — global encrypted secret store (ROB-3)
 	routeTracker                            // native: the `tracker` family remainder — usage/help/unknown (GO-20 U2e U-C)
 	routeTrackerSlug                        // native: `tracker slug`, port of ledger_bridge.change_slug (GO-20 U2e U-C)
 	routeTrackerEvidence                    // native: `tracker evidence`, port of ledger_bridge.evidence_payload (GO-20 U2e U-C)
@@ -79,6 +81,10 @@ const (
 	routeMCPVaultFS                         // native: `mcp vault-fs`, the CLI-served vault filesystem MCP server (T4)
 	routeTrackerCardGate                    // native: `tracker-card-gate`, the CLI-served Tracker card gate (T6)
 	routePlanBuildGate                      // native: `plan-build-gate`, the CLI-served planning gate (T7)
+	routeDelivery                           // native: `delivery`, usage for the delivery/PR ledger section (ROB-6)
+	routeDeliveryRecord                     // native: `delivery record`, upsert a branch's delivery/PR record
+	routeDeliveryShow                       // native: `delivery show`, print a branch's delivery/PR record
+	routeDeliverySync                       // native: `delivery sync`, read-only VCS probe into delivery record
 	routeUnknown                            // unknown command: usage error, exit 2
 )
 
@@ -131,6 +137,7 @@ var native = map[string]route{
 	"tracker-card-gate": {kind: routeTrackerCardGate},
 	"plan-build-gate":   {kind: routePlanBuildGate},
 	"worktree-cleanup":  {kind: routeWorktreeCleanup},
+	"verify":            {kind: routeVerify},
 }
 
 // Route resolves the dispatcher decision for args. Bare invocation (no args)
@@ -279,6 +286,9 @@ func Route(args []string) route {
 	if args[0] == "gateway" {
 		return route{kind: routeGateway}
 	}
+	if args[0] == "credentials" {
+		return route{kind: routeCredentials}
+	}
 	if args[0] == "tracker" {
 		if len(args) > 1 {
 			switch args[1] {
@@ -293,6 +303,19 @@ func Route(args []string) route {
 			}
 		}
 		return route{kind: routeTracker}
+	}
+	if args[0] == "delivery" {
+		if len(args) > 1 {
+			switch args[1] {
+			case "record":
+				return route{kind: routeDeliveryRecord}
+			case "show":
+				return route{kind: routeDeliveryShow}
+			case "sync":
+				return route{kind: routeDeliverySync}
+			}
+		}
+		return route{kind: routeDelivery}
 	}
 	return route{kind: routeUnknown}
 }
@@ -442,7 +465,7 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runChangesFinish(args[2:], stdout, stderr)
 	case routeChangesPrepush:
 		// args[0]=changes, args[1]=prepush: the verb's own grammar sees args[2:].
-		return runChangesPrepush(args[2:], stdout, stderr)
+		return runChangesPrepush(home, args[2:], stdin, stdout, stderr)
 	case routeChangesWorkstream:
 		// args[0]=changes, args[1]=workstream: the verb's own grammar sees args[2:].
 		return runChangesWorkstream(args[2:], stdout, stderr)
@@ -455,6 +478,15 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeChangesTarget:
 		// args[0]=changes, args[1]=target: the verb's own grammar sees args[2:].
 		return runChangesTarget(args[2:], stdout, stderr)
+	case routeDelivery:
+		return runDeliveryDispatch(args[1:], stdout, stderr)
+	case routeDeliveryRecord:
+		// args[0]=delivery, args[1]=record: the verb's own grammar sees args[2:].
+		return runDeliveryRecord(args[2:], stdout, stderr)
+	case routeDeliveryShow:
+		return runDeliveryShow(args[2:], stdout, stderr)
+	case routeDeliverySync:
+		return runDeliverySync(args[2:], stdout, stderr)
 	case routeChangesTracker:
 		// args[0]=changes, args[1]=tracker: the verb's own grammar sees args[2:].
 		// It records the answer through the in-process ledger runner and never
@@ -463,12 +495,18 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeGateway:
 		// args[0]=gateway: the family remainder sees the subcommand slot.
 		return runGatewayDispatch(args[1:], home, stdin, stdout, stderr)
+	case routeCredentials:
+		// args[0]=credentials: the family remainder sees the subcommand slot.
+		return runCredentialsDispatch(args[1:], stdin, stdout, stderr)
 	case routeGates:
 		// args[0]=gates: the family remainder sees the subcommand slot.
 		return runGatesDispatch(args[1:], stdout, stderr)
 	case routeGatesPremerge:
 		// args[0]=gates, args[1]=premerge: the verb's own grammar sees args[2:].
 		return runGatesPremerge(args[2:], stdout, stderr)
+	case routeVerify:
+		// args[0]=verify: the verb's own grammar sees args[1:].
+		return runVerify(args[1:], stdout, stderr)
 	case routeTracker:
 		// args[0]=tracker: the family remainder sees the subcommand slot.
 		return runTrackerDispatch(args[1:], stdout, stderr)

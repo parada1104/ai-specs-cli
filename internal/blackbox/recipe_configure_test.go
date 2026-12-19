@@ -17,9 +17,9 @@ import (
 )
 
 const recipeConfigureTrelloBase = "[project]\nname='fixture'\n\n" +
-	"[recipes.trello-mcp-workflow]\nenabled=true\nversion='1.3.0'\n\n" +
-	"[recipes.trello-mcp-workflow.config]\n" +
-	"board_id = \"69ec097f13e2d38ecd89a557\"\n"
+	"[recipes.tracker-flow]\nenabled=true\nversion='1.3.0'\n\n" +
+	"[recipes.tracker-flow.config]\n" +
+	"board_id = \"7WKHD7dO\"\n"
 
 const recipeConfigureReconcileInline = recipeConfigureTrelloBase +
 	`reconcile = { scope_field = "board_id", max_age_seconds = 900, ` +
@@ -310,10 +310,10 @@ func TestRecipeConfigureSecretLiteralIsRejectedAndEnvReferenceAllowed(t *testing
 
 func TestRecipeConfigureParseAssignmentAcceptsStructuredTable(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureWorktreeManifest(""))
-	report, r := e.configureJSON(t, "trello-mcp-workflow", "--set", recipeConfigureReconcileSet, "--dry-run")
+	report, r := e.configureJSON(t, "tracker-flow", "--set", recipeConfigureReconcileSet, "--dry-run")
 	recipeConfigureWantExit(t, r, 0)
 	recipeConfigureWantAt(t, report, "reconcile", "applied", "changed", 0, "key")
-	report, r = e.configureJSON(t, "trello-mcp-workflow", "--set", "reconcile=not_toml", "--dry-run")
+	report, r = e.configureJSON(t, "tracker-flow", "--set", "reconcile=not_toml", "--dry-run")
 	recipeConfigureWantExit(t, r, 3)
 	if reason, _ := recipeConfigureAt(t, report, "reason").(string); !strings.Contains(reason, "invalid TOML value") {
 		t.Errorf("reason = %q, want it to contain %q", reason, "invalid TOML value")
@@ -387,29 +387,29 @@ func TestRecipeConfigureRecipeSubcommandHelpListsConfigure(t *testing.T) {
 
 func TestRecipeConfigureTrelloInspectSurfacesInitAndSecretEnvNames(t *testing.T) {
 	e := recipeConfigureSetup(t, "[project]\nname='fixture'\n\n"+
-		"[recipes.trello-mcp-workflow]\nenabled=true\nversion='1.3.0'\n\n"+
-		"[recipes.trello-mcp-workflow.config]\n")
-	r := e.configure(t, "trello-mcp-workflow", "--inspect", "--json")
+		"[recipes.tracker-flow]\nenabled=true\nversion='1.3.0'\n\n"+
+		"[recipes.tracker-flow.config]\n")
+	r := e.configure(t, "tracker-flow", "--inspect", "--json")
 	recipeConfigureWantExit(t, r, 0)
 	doc := recipeConfigureDecode(t, r)
 	recipeConfigureWantAt(t, doc, true, "grounding", "init", "present")
-	recipeConfigureWantAt(t, doc, []any{"trello"}, "grounding", "init", "needs_mcp")
-	if envVars := recipeConfigureAt(t, doc, "grounding", "mcp", "env_vars"); !recipeConfigureAnyContains(t, envVars, "TRELLO_API_KEY") {
-		t.Errorf("grounding.mcp.env_vars lacks TRELLO_API_KEY: %v", envVars)
-	}
-	if strings.Contains(r.Stdout, "$TRELLO_API_KEY") {
-		t.Errorf("stdout leaks $TRELLO_API_KEY:\n%s", r.Stdout)
+	// C1: [init] needs_mcp is dropped (it cannot be conditional on provider), and
+	// Atlassian's official Trello Remote MCP uses OAuth 2.1 DCR with no env vars.
+	recipeConfigureWantAt(t, doc, []any{}, "grounding", "init", "needs_mcp")
+	recipeConfigureWantAt(t, doc, []any{}, "grounding", "mcp", "env_vars")
+	if strings.Contains(r.Stdout, "TRELLO_API_KEY") || strings.Contains(r.Stdout, "TRELLO_TOKEN") {
+		t.Errorf("stdout must not reference legacy Trello env vars:\n%s", r.Stdout)
 	}
 }
 
 func TestRecipeConfigureTrelloInspectListsReconcileTableAndNotUnknown(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureTrelloBase+
-		"\n[recipes.trello-mcp-workflow.config.reconcile]\n"+
+		"\n[recipes.tracker-flow.config.reconcile]\n"+
 		"scope_field = \"board_id\"\n"+
 		"max_age_seconds = 900\n\n"+
-		"[[recipes.trello-mcp-workflow.config.reconcile.expectations]]\n"+
+		"[[recipes.tracker-flow.config.reconcile.expectations]]\n"+
 		"event = \"delivery\"\nproperty = \"list\"\nconfig_field = \"default_list\"\n")
-	r := e.configure(t, "trello-mcp-workflow", "--inspect", "--json")
+	r := e.configure(t, "tracker-flow", "--inspect", "--json")
 	recipeConfigureWantExit(t, r, 0)
 	doc := recipeConfigureDecode(t, r)
 	var reconcileType any
@@ -431,24 +431,24 @@ func TestRecipeConfigureTrelloInspectListsReconcileTableAndNotUnknown(t *testing
 
 func TestRecipeConfigureParseAssignmentAcceptsDottedStructuredKey(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureWorktreeManifest(""))
-	report, r := e.configureJSON(t, "trello-mcp-workflow", "--set", "reconcile.max_age_seconds=1200", "--dry-run")
+	report, r := e.configureJSON(t, "tracker-flow", "--set", "reconcile.max_age_seconds=1200", "--dry-run")
 	recipeConfigureWantExit(t, r, 0)
 	recipeConfigureWantAt(t, report, "reconcile.max_age_seconds", "applied", "changed", 0, "key")
-	report, r = e.configureJSON(t, "trello-mcp-workflow", "--set",
+	report, r = e.configureJSON(t, "tracker-flow", "--set",
 		`reconcile.expectations=[{event="merge",property="list",config_field="done_list"}]`, "--dry-run")
 	recipeConfigureWantExit(t, r, 0)
 	recipeConfigureWantAt(t, report,
 		[]any{map[string]any{"event": "merge", "property": "list", "config_field": "done_list"}},
 		"applied", "changed", 0, "to")
-	_, r = e.configureJSON(t, "trello-mcp-workflow", "--set", "reconcile.max_age_seconds=not_a_number", "--dry-run")
+	_, r = e.configureJSON(t, "tracker-flow", "--set", "reconcile.max_age_seconds=not_a_number", "--dry-run")
 	recipeConfigureWantExit(t, r, 3)
-	_, r = e.configureJSON(t, "trello-mcp-workflow", "--set", "not_a_table.thing=1", "--dry-run")
+	_, r = e.configureJSON(t, "tracker-flow", "--set", "not_a_table.thing=1", "--dry-run")
 	recipeConfigureWantExit(t, r, 3)
 }
 
 func TestRecipeConfigureApplyDottedUpdateEditsExistingReconcileTable(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureReconcileInline)
-	report, r := e.configureJSON(t, "trello-mcp-workflow", "--set", "reconcile.max_age_seconds=1200")
+	report, r := e.configureJSON(t, "tracker-flow", "--set", "reconcile.max_age_seconds=1200")
 	recipeConfigureWantExit(t, r, 0)
 	recipeConfigureWantAt(t, report, "ok", "status")
 	recipeConfigureWantAt(t, report, "reconcile.max_age_seconds", "applied", "changed", 0, "key")
@@ -462,7 +462,7 @@ func TestRecipeConfigureApplyDottedUpdateEditsExistingReconcileTable(t *testing.
 
 func TestRecipeConfigureApplyDottedUpdateRejectsWrongTypeWithoutWrite(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureReconcileInline)
-	report, r := e.configureJSON(t, "trello-mcp-workflow", "--set", `reconcile.max_age_seconds="soon"`)
+	report, r := e.configureJSON(t, "tracker-flow", "--set", `reconcile.max_age_seconds="soon"`)
 	recipeConfigureWantExit(t, r, 3)
 	recipeConfigureWantAt(t, report, "rejected", "status")
 	recipeConfigureWantText(t, e.text(t), recipeConfigureReconcileInline)
@@ -470,7 +470,7 @@ func TestRecipeConfigureApplyDottedUpdateRejectsWrongTypeWithoutWrite(t *testing
 
 func TestRecipeConfigureApplyDottedNoopPreservesBytes(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureReconcileInline)
-	report, r := e.configureJSON(t, "trello-mcp-workflow", "--set", "reconcile.max_age_seconds=900")
+	report, r := e.configureJSON(t, "tracker-flow", "--set", "reconcile.max_age_seconds=900")
 	recipeConfigureWantExit(t, r, 0)
 	recipeConfigureWantAt(t, report, "no-op", "status")
 	recipeConfigureWantText(t, e.text(t), recipeConfigureReconcileInline)
@@ -478,7 +478,7 @@ func TestRecipeConfigureApplyDottedNoopPreservesBytes(t *testing.T) {
 
 func TestRecipeConfigureApplyAcceptsStructuredTableKey(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureTrelloBase)
-	report, r := e.configureJSON(t, "trello-mcp-workflow", "--set", recipeConfigureReconcileSet)
+	report, r := e.configureJSON(t, "tracker-flow", "--set", recipeConfigureReconcileSet)
 	recipeConfigureWantExit(t, r, 0)
 	recipeConfigureWantAt(t, report, "ok", "status")
 	// Exact text covers the parsed reconcile table Python compared by value.
@@ -490,7 +490,7 @@ func TestRecipeConfigureApplyAcceptsStructuredTableKey(t *testing.T) {
 
 func TestRecipeConfigureApplyRejectsMalformedStructuredTable(t *testing.T) {
 	e := recipeConfigureSetup(t, recipeConfigureTrelloBase)
-	report, r := e.configureJSON(t, "trello-mcp-workflow", "--set", `reconcile={scope_field="board_id",bogus=1}`)
+	report, r := e.configureJSON(t, "tracker-flow", "--set", `reconcile={scope_field="board_id",bogus=1}`)
 	recipeConfigureWantExit(t, r, 3)
 	recipeConfigureWantAt(t, report, "rejected", "status")
 	recipeConfigureWantText(t, e.text(t), recipeConfigureTrelloBase)

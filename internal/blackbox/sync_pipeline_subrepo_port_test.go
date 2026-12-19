@@ -441,7 +441,8 @@ func TestSpSubPortSyncRedactsLiteralMcpSecretsInAgentsMd(t *testing.T) {
 // --- rich brief ------------------------------------------------------------
 
 const spSubPortRichManifest = "[project]\n" +
-	"name = 'brief-needle-fixture'\n\n" +
+	"name = 'brief-needle-fixture'\n" +
+	"test_command = './tests/run.sh'\n\n" +
 	"[agents]\n" +
 	"enabled = ['claude', 'cursor']\n\n" +
 	"[brief]\n" +
@@ -459,11 +460,11 @@ const spSubPortRichManifest = "[project]\n" +
 	"[mcp.trello]\n" +
 	"command = 'npx'\n" +
 	"args = ['-y', '@trello/mcp']\n\n" +
-	"[recipes.trello-mcp-workflow]\n" +
+	"[recipes.tracker-flow]\n" +
 	"enabled = true\n" +
 	"version = '1.2.0'\n" +
-	"[recipes.trello-mcp-workflow.config]\n" +
-	"board_id = 'aabbcc112233445566778899'\n\n" +
+	"[recipes.tracker-flow.config]\n" +
+	"board_id = '7WKHD7dO'\n\n" +
 	"[recipes.worktree-flow]\n" +
 	"enabled = true\n" +
 	"version = '1.2.2'\n" +
@@ -474,11 +475,6 @@ const spSubPortRichManifest = "[project]\n" +
 	"version = '1.3.0'\n" +
 	"[recipes.git-pr-flow.config]\n" +
 	"base_branch = 'development'\n\n" +
-	"[recipes.tdd-flow]\n" +
-	"enabled = true\n" +
-	"version = '1.0.0'\n" +
-	"[recipes.tdd-flow.config]\n" +
-	"test_command = './tests/run.sh'\n\n" +
 	"[recipes.vault-canonical-store]\n" +
 	"enabled = true\n" +
 	"version = '1.2.0'\n" +
@@ -486,7 +482,7 @@ const spSubPortRichManifest = "[project]\n" +
 	"vault_scope = 'nnodes/proyectos/test-project'\n\n" +
 	"[[bindings]]\n" +
 	"capability = 'tracker'\n" +
-	"recipe = 'trello-mcp-workflow'\n\n" +
+	"recipe = 'tracker-flow'\n\n" +
 	"[[bindings]]\n" +
 	"capability = 'vcs-pr-flow'\n" +
 	"recipe = 'git-pr-flow'\n\n" +
@@ -507,7 +503,7 @@ func TestSpSubPortSyncRendersRichBriefFromManifest(t *testing.T) {
 		"Explicit human instruction controls immediate scope.",
 		"Do not merge without explicit human instruction.",
 		"project tracking through the Roadmap board.",
-		"aabbcc112233445566778899",
+		"7WKHD7dO",
 		"- **Integration branch**: `development`",
 		"./tests/run.sh",
 		"nnodes/proyectos/test-project",
@@ -529,11 +525,10 @@ func TestSpSubPortSyncBriefReflectsWorktreeGateModeAsk(t *testing.T) {
 
 func TestSpSubPortSyncRichBriefIdenticalOnSecondRun(t *testing.T) {
 	e := spSubPortNew(t)
-	e.manifest("[project]\nname = 'brief-idempotency-fixture'\n\n[agents]\nenabled = ['claude']\n\n" +
+	e.manifest("[project]\nname = 'brief-idempotency-fixture'\ntest_command = './tests/validate.sh'\n\n[agents]\nenabled = ['claude']\n\n" +
 		"[brief]\nruntime_flow = [\"Session works on one card.\"]\nworkflow_rules = [\"No merges without instruction.\"]\n\n" +
-		"[recipes.trello-mcp-workflow]\nboard_id = 'idempotency-board-xyz'\n\n" +
-		"[recipes.tdd-flow]\ntest_command = './tests/validate.sh'\n\n" +
-		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'trello-mcp-workflow'\n")
+		"[recipes.tracker-flow]\nboard_id = 'idempotency-board-xyz'\n\n" +
+		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 	e.ok("sync")
 	first := e.read("AGENTS.md")
 	e.ok("sync")

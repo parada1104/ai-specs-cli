@@ -16,8 +16,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	gosync "sync"
 	"testing"
 
+	"ai-specs.dev/ai-specs/internal/credentials"
 	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/sync"
 )
@@ -25,24 +27,50 @@ import (
 // fakeGateway is the slice of MetaMCP the bootstrap talks to.
 type fakeGateway struct {
 	srv       *httptest.Server
+	mu        gosync.Mutex // requests run concurrently when several boots share the fake
 	signIns   int
 	signUps   int
+	logins    []adminLogin
 	keys      []string
 	keysMade  []string
 	rejectNew bool
+}
+
+// adminLogin is one administrator sign-in or sign-up the fake received.
+type adminLogin struct{ email, password string }
+
+// recordLogin keeps the credentials a request signed in or up with.
+func (f *fakeGateway) recordLogin(r *http.Request) {
+	var body struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	f.logins = append(f.logins, adminLogin{email: body.Email, password: body.Password})
+}
+
+// loginsSeen returns every administrator sign-in and sign-up, in arrival order.
+func (f *fakeGateway) loginsSeen() []adminLogin {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]adminLogin(nil), f.logins...)
 }
 
 func newFakeGateway(t *testing.T) *fakeGateway {
 	t.Helper()
 	f := &fakeGateway{}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
 		switch r.URL.Path {
 		case "/api/auth/sign-in/email":
 			f.signIns++
+			f.recordLogin(r)
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: "ok", Path: "/"})
 			_, _ = w.Write([]byte(`{"user":{"email":"admin@ai-specs.local"}}`))
 		case "/api/auth/sign-up/email":
 			f.signUps++
+			f.recordLogin(r)
 			if f.rejectNew {
 				http.Error(w, `{"message":"disabled"}`, http.StatusForbidden)
 				return
@@ -74,6 +102,37 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 	}))
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+// Item 5 end to end: a password with significant spaces, stored in ai-specs
+// credentials, reaches the administrator sign-in unchanged.
+func TestGatewayUpSignsInWithStoredSpacedPasswordIntact(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	store := isolatedCredentials(t)
+	t.Setenv("METAMCP_ADMIN_EMAIL", "")
+	t.Setenv("METAMCP_ADMIN_PASSWORD", "")
+	const password = "  test-placeholder-spaced-value  "
+	if err := store.Set("METAMCP_ADMIN_EMAIL", "admin@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set("METAMCP_ADMIN_PASSWORD", password); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
+		Home: t.TempDir(), Runner: noopRunner,
+	}); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	logins := fake.loginsSeen()
+	if len(logins) == 0 {
+		t.Fatal("the bootstrap never signed in")
+	}
+	for _, login := range logins {
+		if login.email != "admin@example.test" || login.password != password {
+			t.Fatal("the bootstrap altered the stored administrator values")
+		}
+	}
 }
 
 // managedProject writes a project that enables managed mode against url.
@@ -146,6 +205,7 @@ func TestGatewayUpRefusesARemoteURL(t *testing.T) {
 func TestGatewayUpInstallsALocalGateway(t *testing.T) {
 	fake := newFakeGateway(t)
 	root := managedProject(t, fake.srv.URL)
+	isolatedCredentials(t)
 	home := t.TempDir()
 	var calls []string
 	var out bytes.Buffer
@@ -190,68 +250,155 @@ func TestGatewayUpInstallsALocalGateway(t *testing.T) {
 	}
 }
 
-// TestGatewayUpBootstrapWritesEnvNames: the values land in ai-specs.env and never
-// in the output.
-func TestGatewayUpBootstrapWritesEnvNames(t *testing.T) {
+// isolatedCredentials gives one test its own global credentials store, so the
+// administrator values Up stores never reach another test or the operator's store.
+func isolatedCredentials(t *testing.T) credentials.Store {
+	t.Helper()
+	t.Setenv("AI_SPECS_HOME", t.TempDir())
+	return credentials.Store{Dir: credentials.DefaultDir()}
+}
+
+func storedValues(t *testing.T, store credentials.Store) map[string]string {
+	t.Helper()
+	values, err := store.Values()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return values
+}
+
+func readEnv(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// adminInfo is the managed gateway the admin tests install against base.
+func adminInfo(base string) Info {
+	return Info{
+		Active: true, Base: base, Local: true, Slug: "my-app",
+		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY",
+	}
+}
+
+// noopRunner stands in for docker in the admin tests.
+func noopRunner(context.Context, string, []string, io.Writer, io.Writer) error { return nil }
+
+// S4: the administrator values go to the global credentials store, only the
+// endpoint API key reaches ai-specs.env, and no secret is printed.
+func TestGatewayUpWritesOnlyTheAPIKeyToEnv(t *testing.T) {
 	fake := newFakeGateway(t)
 	root := managedProject(t, fake.srv.URL)
+	store := isolatedCredentials(t)
 	var out bytes.Buffer
-	result, err := Up(context.Background(), root, Info{
-		Active: true, Base: fake.srv.URL, Local: true, Slug: "my-app",
-		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY",
-	}, Options{
-		Home: t.TempDir(), Out: &out, Email: "admin@example.test", Password: "s3cret",
-		Runner: func(context.Context, string, []string, io.Writer, io.Writer) error {
-			return nil
-		},
+	result, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
+		Home: t.TempDir(), Out: &out, Email: "admin@example.test", Password: "test-placeholder-admin-value", Runner: noopRunner,
 	})
 	if err != nil {
 		t.Fatalf("Up: %v", err)
 	}
-	raw, err := os.ReadFile(result.EnvPath)
-	if err != nil {
-		t.Fatal(err)
+	env := readEnv(t, result.EnvPath)
+	if !strings.Contains(env, "GW_KEY=sk_mt_fresh") {
+		t.Fatalf("ai-specs.env lacks the endpoint API key:\n%s", env)
 	}
-	env := string(raw)
-	for _, want := range []string{"METAMCP_ADMIN_EMAIL=admin@example.test", "METAMCP_ADMIN_PASSWORD=s3cret", "GW_KEY=sk_mt_fresh"} {
-		if !strings.Contains(env, want) {
-			t.Fatalf("ai-specs.env lacks %q:\n%s", want, env)
+	for _, name := range []string{"METAMCP_ADMIN_EMAIL", "METAMCP_ADMIN_PASSWORD"} {
+		if strings.Contains(env, name) {
+			t.Fatalf("ai-specs.env holds %s, want only the API key:\n%s", name, env)
 		}
 	}
-	for _, secret := range []string{"s3cret", "sk_mt_fresh"} {
+	values := storedValues(t, store)
+	if values["METAMCP_ADMIN_EMAIL"] != "admin@example.test" || values["METAMCP_ADMIN_PASSWORD"] != "test-placeholder-admin-value" {
+		t.Fatalf("credentials store = %v, want the administrator email and password", values)
+	}
+	for _, secret := range []string{"test-placeholder-admin-value", "sk_mt_fresh"} {
 		if strings.Contains(out.String(), secret) {
 			t.Fatalf("output leaked %q: %s", secret, out.String())
 		}
 	}
 }
 
-// TestGatewayUpKeepsExistingValues: a second boot never rotates what the project
-// already set.
-func TestGatewayUpKeepsExistingValues(t *testing.T) {
+// S2/S4: an operator value already in ai-specs.env is kept and never copied into
+// the store; a name that is not set anywhere is stored.
+func TestGatewayUpKeepsOperatorValueAndStoresTheRest(t *testing.T) {
 	fake := newFakeGateway(t)
 	root := managedProject(t, fake.srv.URL)
+	store := isolatedCredentials(t)
 	envPath := filepath.Join(root, "ai-specs.env")
 	if err := os.WriteFile(envPath, []byte("METAMCP_ADMIN_PASSWORD=operator-choice\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result, err := Up(context.Background(), root, Info{
-		Active: true, Base: fake.srv.URL, Local: true, Slug: "my-app",
-		EmailEnv: "METAMCP_ADMIN_EMAIL", PasswordEnv: "METAMCP_ADMIN_PASSWORD", AuthEnv: "GW_KEY",
-	}, Options{
-		Home: t.TempDir(), Email: "admin@example.test", Password: "generated",
-		Runner: func(context.Context, string, []string, io.Writer, io.Writer) error {
-			return nil
-		},
+	result, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
+		Home: t.TempDir(), Email: "admin@example.test", Password: "generated", Runner: noopRunner,
 	})
 	if err != nil {
 		t.Fatalf("Up: %v", err)
 	}
-	raw, _ := os.ReadFile(result.EnvPath)
-	if !strings.Contains(string(raw), "METAMCP_ADMIN_PASSWORD=operator-choice") {
-		t.Fatalf("existing value overwritten:\n%s", raw)
+	env := readEnv(t, result.EnvPath)
+	if !strings.Contains(env, "METAMCP_ADMIN_PASSWORD=operator-choice") {
+		t.Fatalf("existing value overwritten:\n%s", env)
 	}
-	if !strings.Contains(string(raw), "GW_KEY=sk_mt_fresh") {
-		t.Fatalf("the missing key was not added:\n%s", raw)
+	if !strings.Contains(env, "GW_KEY=sk_mt_fresh") {
+		t.Fatalf("the missing key was not added:\n%s", env)
+	}
+	values := storedValues(t, store)
+	if _, copied := values["METAMCP_ADMIN_PASSWORD"]; copied {
+		t.Fatalf("an ai-specs.env value was copied into the credentials store: %v", values)
+	}
+	if values["METAMCP_ADMIN_EMAIL"] != "admin@example.test" {
+		t.Fatalf("credentials store = %v, want the unresolved email stored", values)
+	}
+}
+
+// S4: a value already resolvable in the store is never overwritten; the other
+// unresolved name is still stored.
+func TestGatewayUpNeverOverwritesAStoredAdmin(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	store := isolatedCredentials(t)
+	if err := store.Set("METAMCP_ADMIN_EMAIL", "kept@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
+		Home: t.TempDir(), Email: "admin@example.test", Password: "test-placeholder-admin-value", Runner: noopRunner,
+	}); err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	values := storedValues(t, store)
+	if values["METAMCP_ADMIN_EMAIL"] != "kept@example.test" {
+		t.Fatalf("stored email overwritten: %v", values)
+	}
+	if values["METAMCP_ADMIN_PASSWORD"] != "test-placeholder-admin-value" {
+		t.Fatalf("unresolved password not stored: %v", values)
+	}
+}
+
+// S4: with nothing set, the default administrator and a generated password are
+// stored, and the password reaches neither ai-specs.env nor the output.
+func TestGatewayUpStoresDefaultsWhenNothingIsSet(t *testing.T) {
+	fake := newFakeGateway(t)
+	root := managedProject(t, fake.srv.URL)
+	store := isolatedCredentials(t)
+	var out bytes.Buffer
+	result, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{
+		Home: t.TempDir(), Out: &out, Runner: noopRunner,
+	})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	values := storedValues(t, store)
+	password := values["METAMCP_ADMIN_PASSWORD"]
+	if values["METAMCP_ADMIN_EMAIL"] != defaultAdmin || password == "" {
+		t.Fatalf("credentials store = %v, want the default email and a generated password", values)
+	}
+	env := readEnv(t, result.EnvPath)
+	if strings.Contains(env, "METAMCP_ADMIN_") || strings.Contains(env, password) {
+		t.Fatalf("ai-specs.env holds an administrator value:\n%s", env)
+	}
+	if strings.Contains(out.String(), password) {
+		t.Fatalf("output leaked the generated password")
 	}
 }
 

@@ -26,12 +26,10 @@ from tests.evals.lib.project_fixture import (  # noqa: E402
     setup_runtime_skills,
 )
 
-VCS_RECIPES = ("git-pr-flow", "gitlab-mr-flow", "bitbucket-pr-flow")
-VCS_SKILL_IDS = {
-    "git-pr-flow": "git-merge-workflow",
-    "gitlab-mr-flow": "gitlab-merge-workflow",
-    "bitbucket-pr-flow": "bitbucket-merge-workflow",
-}
+# The unified vcs-flow recipe serves every provider; the provider is config.
+VCS_RECIPE = "vcs-flow"
+VCS_PROVIDERS = ("github", "gitlab", "bitbucket")
+VCS_SKILL_ID = "vcs-merge-workflow"
 
 
 class HarnessSmokeTests(unittest.TestCase):
@@ -151,11 +149,11 @@ class HarnessSmokeTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         dest = setup_runtime_skills(
-            root, "cursor-agent", "git-pr-flow", catalog_root=REPO_ROOT / "catalog"
+            root, "cursor-agent", VCS_RECIPE, catalog_root=REPO_ROOT / "catalog"
         )
         self.assertEqual(
             dest,
-            root / ".cursor" / "skills" / "git-merge-workflow" / "SKILL.md",
+            root / ".cursor" / "skills" / VCS_SKILL_ID / "SKILL.md",
         )
         self.assertTrue(dest.is_file())
 
@@ -285,68 +283,128 @@ class HarnessSmokeTests(unittest.TestCase):
     def test_vcs_scenario_fixtures_load(self):
         from tests.evals import eval_vcs_pr_flow_live as vcs
 
-        for recipe_id, scenario_id in vcs.LIVE_SCENARIOS:
+        for provider, scenario_id in vcs.LIVE_SCENARIOS:
             scenario_dir = (
-                REPO_ROOT / "tests" / "evals" / "scenarios" / recipe_id / scenario_id
+                REPO_ROOT / "tests" / "evals" / "scenarios" / VCS_RECIPE / provider / scenario_id
             )
             scenario = load_scenario(scenario_dir)
-            self.assertEqual(scenario.recipe_id, recipe_id)
+            self.assertEqual(scenario.recipe_id, VCS_RECIPE)
             self.assertEqual(scenario.id, scenario_id)
+            self.assertEqual(scenario.meta.get("provider"), provider)
             assert_natural_prompt(scenario.prompt_path.read_text())
 
-    def test_resolve_vcs_skill_ids(self):
-        for recipe_id, skill_id in VCS_SKILL_IDS.items():
-            path, resolved = resolve_recipe_skill(
-                recipe_id, catalog_root=REPO_ROOT / "catalog"
-            )
-            self.assertEqual(resolved, skill_id)
-            self.assertTrue(path.is_file())
+    def test_resolve_vcs_skill_id(self):
+        path, resolved = resolve_recipe_skill(
+            VCS_RECIPE, catalog_root=REPO_ROOT / "catalog"
+        )
+        self.assertEqual(resolved, VCS_SKILL_ID)
+        self.assertTrue(path.is_file())
 
-    def test_materialize_and_setup_vcs_recipes(self):
-        for recipe_id in VCS_RECIPES:
-            with self.subTest(recipe=recipe_id):
+    def test_materialize_and_setup_vcs_recipe_per_provider(self):
+        for provider in VCS_PROVIDERS:
+            with self.subTest(provider=provider):
                 tmp = tempfile.TemporaryDirectory()
                 self.addCleanup(tmp.cleanup)
                 root = Path(tmp.name)
-                version = recipe_version(REPO_ROOT / "catalog", recipe_id)
-                materialize_project(root, recipe_id, version)
-                dest = setup_runtime_skills(
-                    root, "claude", recipe_id, catalog_root=REPO_ROOT / "catalog"
+                version = recipe_version(REPO_ROOT / "catalog", VCS_RECIPE)
+                materialize_project(
+                    root,
+                    VCS_RECIPE,
+                    version,
+                    extra=f'\n[recipes.{VCS_RECIPE}.config]\nprovider = "{provider}"\n',
                 )
-                skill_id = VCS_SKILL_IDS[recipe_id]
+                dest = setup_runtime_skills(
+                    root, "claude", VCS_RECIPE, catalog_root=REPO_ROOT / "catalog"
+                )
                 self.assertEqual(
                     dest,
-                    root / ".claude" / "skills" / skill_id / "SKILL.md",
+                    root / ".claude" / "skills" / VCS_SKILL_ID / "SKILL.md",
                 )
                 self.assertTrue(dest.is_file())
+                adapter = dest.parent / "adapters" / f"{provider}.md"
+                self.assertTrue(adapter.is_file(), f"adapter missing for {provider}")
 
 
-    def test_trello_mcp_workflow_scenario_fixtures_load(self):
-        from tests.evals import eval_trello_mcp_workflow_live as trello
+    def test_tracker_flow_scenario_fixtures_load(self):
+        from tests.evals import eval_tracker_flow_live as tracker
 
-        for scenario_id in trello.LIVE_SCENARIOS:
+        for provider, scenario_id in tracker.LIVE_SCENARIOS:
             scenario_dir = (
                 REPO_ROOT
                 / "tests"
                 / "evals"
                 / "scenarios"
-                / "trello-mcp-workflow"
+                / "tracker-flow"
+                / provider
                 / scenario_id
             )
             scenario = load_scenario(scenario_dir)
-            self.assertEqual(scenario.recipe_id, "trello-mcp-workflow")
+            self.assertEqual(scenario.recipe_id, "tracker-flow")
             self.assertEqual(scenario.id, scenario_id)
+            self.assertEqual(scenario.meta.get("provider", provider), provider)
             assert_natural_prompt(scenario.prompt_path.read_text())
 
-    def test_run_live_trello_script_points_at_client(self):
-        script = (REPO_ROOT / "tests" / "evals" / "run-live-trello.sh").read_text()
-        self.assertIn("eval_trello_mcp_workflow_live", script)
-        self.assertIn("client=trello-mcp-workflow", script)
+    def test_run_live_tracker_script_points_at_client(self):
+        script = (REPO_ROOT / "tests" / "evals" / "run-live-tracker.sh").read_text()
+        self.assertIn("eval_tracker_flow_live", script)
+        self.assertIn("client=tracker-flow", script)
         self.assertNotIn("eval_worktree_flow_live", script)
+
+    def test_new_recipe_scenario_fixtures_load_and_scripts_are_scoped(self):
+        from tests.evals import (
+            eval_jinna_mcp_recipe_live,
+            eval_mcp_gateway_live,
+            eval_playwright_ui_flow_live,
+            eval_tdd_flow_live,
+        )
+
+        suites = (
+            (eval_playwright_ui_flow_live, "run-live-playwright.sh"),
+            (eval_tdd_flow_live, "run-live-tdd.sh"),
+            (eval_jinna_mcp_recipe_live, "run-live-jinna.sh"),
+            (eval_mcp_gateway_live, "run-live-mcp-gateway.sh"),
+        )
+        for mod, script_name in suites:
+            with self.subTest(recipe=mod.RECIPE_ID):
+                script = (REPO_ROOT / "tests" / "evals" / script_name).read_text()
+                self.assertIn(mod.__name__.rsplit(".", 1)[-1], script)
+                self.assertIn(f"client={mod.RECIPE_ID}", script)
+                for scenario_id in mod.LIVE_SCENARIOS:
+                    scenario_dir = (
+                        REPO_ROOT
+                        / "tests"
+                        / "evals"
+                        / "scenarios"
+                        / mod.RECIPE_ID
+                        / scenario_id
+                    )
+                    scenario = load_scenario(scenario_dir)
+                    self.assertEqual(scenario.recipe_id, mod.RECIPE_ID)
+                    self.assertEqual(scenario.id, scenario_id)
+                    assert_natural_prompt(scenario.prompt_path.read_text())
+
+    def test_tracker_and_worktree_selected_runtimes_honor_credential_gate(self):
+        import os
+        from unittest import mock
+
+        from tests.evals import eval_tracker_flow_live, eval_worktree_flow_live
+
+        for mod in (eval_tracker_flow_live, eval_worktree_flow_live):
+            with self.subTest(module=mod.__name__):
+                with mock.patch.dict(os.environ, {"EVALS_RUNTIMES": "pi"}, clear=False):
+                    with mock.patch.object(mod, "runtime_available", return_value=True):
+                        with mock.patch.object(mod, "api_key_present", return_value=False):
+                            self.assertEqual(mod._selected_runtimes(), [])
+                        with mock.patch.object(mod, "api_key_present", return_value=True):
+                            self.assertEqual(mod._selected_runtimes(), ["pi"])
 
 
 class VaultMcpLiveHelperTests(unittest.TestCase):
     def test_create_scoped_vault_and_sync_mcp_config(self):
+        import json
+        import os
+        from unittest import mock
+
         from tests.evals.lib.vault_mcp_live import (
             cleanup_vault,
             create_scoped_vault,
@@ -355,7 +413,10 @@ class VaultMcpLiveHelperTests(unittest.TestCase):
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = Path(tmp.name) / "proj"
+        root.mkdir()
+        fake_home = Path(tmp.name) / "home"
+        fake_home.mkdir()
         vault = create_scoped_vault()
         self.addCleanup(cleanup_vault, vault)
         self.assertTrue((vault["scoped"] / "MARKER.md").is_file())
@@ -364,12 +425,31 @@ class VaultMcpLiveHelperTests(unittest.TestCase):
 
         version = recipe_version(REPO_ROOT / "catalog", "vault-canonical-store")
         materialize_project(root, "vault-canonical-store", version)
-        cfg = sync_vault_mcp(root, "claude")
+        with (
+            mock.patch.dict(os.environ, {"HOME": str(fake_home)}),
+            mock.patch("tests.evals.lib.vault_mcp_live.Path.home", return_value=fake_home),
+        ):
+            cfg = sync_vault_mcp(root, "claude")
         self.assertEqual(cfg, root / ".mcp.json")
-        text = cfg.read_text()
-        self.assertIn("vault-canonical", text)
-        self.assertIn("vault-fs", text)
-        self.assertIn("CANONICAL_VAULT_PATH", text)
+        self.assertFalse(
+            (fake_home / ".claude.json").exists(),
+            "sync_vault_mcp must not mutate user's ~/.claude.json",
+        )
+        self.assertFalse(
+            (
+                root
+                / "ai-specs"
+                / "recipes"
+                / "vault-canonical-store"
+                / "bin"
+                / "vault-fs-mcp.sh"
+            ).exists()
+        )
+        data = json.loads(cfg.read_text())
+        server = data["mcpServers"]["vault-canonical"]
+        self.assertEqual(server["command"], "ai-specs")
+        self.assertEqual(server["args"], ["mcp", "vault-fs"])
+        self.assertIn("CANONICAL_VAULT_PATH", server.get("env", {}))
 
 
 class HarnessPathTests(unittest.TestCase):

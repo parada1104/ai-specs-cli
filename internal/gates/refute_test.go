@@ -480,18 +480,21 @@ func writeRepo(t *testing.T, files map[string]string) string {
 	return root
 }
 
-// R2 grades the pending write, not only the paths the branch already changed:
-// on a clean branch the first write to a declared high-risk path is refused
-// before it happens.
+// R2 grades the pending write in openspec mode (where a plan can be committed
+// before the high-risk edit); in odd mode the first pending write is allowed so
+// the author can commit with a `Risk: item N (...)` trailer without deadlocking.
 func TestWriteRefutationsGradeThePendingHighRiskTarget(t *testing.T) {
 	root := writeRepo(t, map[string]string{
-		"ai-specs/ai-specs.toml": "[recipes.plan-build-flow.config]\nmode = \"odd\"\n" +
+		"ai-specs/ai-specs.toml": "[recipes.plan-build-flow.config]\nmode = \"openspec\"\n" +
 			"high_risk_paths = [\"src/**\"]\n",
 	})
-	blockers := WriteFactsFor(root, planbuild.ModeOdd, "thing", "src/app.go").Verdict().Blockers
+	blockers := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "src/app.go").Verdict().Blockers
 	if len(blockers) != 1 || blockers[0].Rule != "R2" ||
 		!strings.Contains(blockers[0].Message, "src/app.go") {
 		t.Fatalf("Blockers = %q, want one R2 blocker naming the pending path", blockers)
+	}
+	if oddBlockers := WriteFactsFor(root, planbuild.ModeOdd, "thing", "src/app.go").Verdict().Blockers; len(oddBlockers) != 0 {
+		t.Fatalf("odd Blockers = %q, want none before any commit exists", oddBlockers)
 	}
 }
 
@@ -516,10 +519,10 @@ func TestCheckPrearchiveBlocksACanonicalSpecEditWithoutADelta(t *testing.T) {
 // whatever S16 exempts, and the fact layer is what says the worktree is one.
 func TestWriteRefutationsGradeAHighRiskTargetInAWorkstream(t *testing.T) {
 	root := writeRepo(t, map[string]string{
-		"ai-specs/ai-specs.toml": "[recipes.plan-build-flow.config]\nmode = \"odd\"\n" +
+		"ai-specs/ai-specs.toml": "[recipes.plan-build-flow.config]\nmode = \"openspec\"\n" +
 			"high_risk_paths = [\"docs/**\"]\n",
 	})
-	facts := WriteFactsFor(root, planbuild.ModeOdd, "thing", "docs/deploy.md")
+	facts := WriteFactsFor(root, planbuild.ModeOpenspec, "thing", "docs/deploy.md")
 	if !facts.Workstream {
 		t.Fatalf("Facts = %+v, want the fixture to be a workstream", facts)
 	}
