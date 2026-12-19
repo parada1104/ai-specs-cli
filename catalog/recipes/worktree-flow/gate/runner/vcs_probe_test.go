@@ -277,3 +277,85 @@ printf '%%s\n' '[{"source_branch":"%s","target_branch":"main","sha":"%s","merge_
 		t.Fatalf("InspectDelivery(gitlab) fallback = %+v", res)
 	}
 }
+
+func TestParseGitLabProjectPath(t *testing.T) {
+	cases := []struct {
+		raw      string
+		wantPath string
+		wantName string
+	}{
+		{"git@gitlab.example.test:platform/sub/service.git", "platform/sub/service", "service"},
+		{"ssh://git@gitlab.example.test:2222/platform/sub/service.git", "platform/sub/service", "service"},
+		{"https://gitlab.example.test/platform/service.git", "platform/service", "service"},
+		{"https://oauth2@gitlab.example.test/platform/sub/service", "platform/sub/service", "service"},
+		{"https://gitlab.example.test/onlyone.git", "", ""},
+		{"", "", ""},
+	}
+	for _, tc := range cases {
+		gotPath, gotName := parseGitLabProjectPath(tc.raw)
+		if gotPath != tc.wantPath || gotName != tc.wantName {
+			t.Errorf("parseGitLabProjectPath(%q) = (%q, %q), want (%q, %q)", tc.raw, gotPath, gotName, tc.wantPath, tc.wantName)
+		}
+	}
+}
+
+func TestGitLabEncodedSlashProxyFallback(t *testing.T) {
+	root := initProbeRepo(t, "ssh://git@gitlab.example.test/platform/sub/service.git")
+	binDir := t.TempDir()
+	const branch = "feat/encoded-slash"
+	const headSHA = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	const mergeSHA = "ffffffffffffffffffffffffffffffffffffffff"
+	const mrURL = "https://gitlab.example.test/platform/sub/service/-/merge_requests/42"
+
+	shim := fmt.Sprintf(`if [ "$1" = "mr" ]; then
+  echo "404 Not Found" >&2
+  exit 1
+fi
+[ "$1" = "api" ] || exit 2
+endpoint="$2"
+case "$endpoint" in
+  *%s*) echo "encoded slash rejected" >&2; exit 2 ;;
+  "projects?search=service&simple=true&per_page=100")
+    printf '%%s\n' '[{"id":101,"path_with_namespace":"other/service"},{"id":202,"path_with_namespace":"platform/sub/service"}]'
+    exit 0
+    ;;
+  "projects/202/merge_requests?state=merged&per_page=100&order_by=updated_at&sort=desc"|"projects/202/merge_requests?state=all&per_page=100&order_by=updated_at&sort=desc")
+    printf '%%s\n' '[{"source_branch":"feat/other","target_branch":"main","sha":"0000000000000000000000000000000000000000","merge_commit_sha":"1111111111111111111111111111111111111111","web_url":"https://gitlab.example.test/platform/sub/service/-/merge_requests/1"},{"source_branch":"%s","target_branch":"main","sha":"%s","merge_commit_sha":"%s","web_url":"%s"}]'
+    exit 0
+    ;;
+  *)
+    echo "unexpected endpoint: $endpoint" >&2
+    exit 2
+    ;;
+esac`, "%2F", branch, headSHA, mergeSHA, mrURL)
+	installFakeCLI(t, binDir, "glab", shim)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	oids := vcsMergeCommitsCleanup(root, "gitlab", branch, headSHA)
+	if len(oids) != 1 || oids[0] != mergeSHA {
+		t.Fatalf("vcsMergeCommitsCleanup fallback = %v, want [%s]", oids, mergeSHA)
+	}
+	res, ok := InspectDelivery(root, "gitlab", branch)
+	if !ok {
+		t.Fatal("InspectDelivery(gitlab) numeric project_id fallback returned ok=false")
+	}
+	if res.Provider != "gitlab" || res.PRURL != mrURL || res.BaseBranch != "main" ||
+		res.ApprovedHeadSHA != headSHA || res.MergedSHA != mergeSHA {
+		t.Fatalf("InspectDelivery(gitlab) numeric project_id fallback = %+v", res)
+	}
+
+	// Non-matching project path fails open cleanly.
+	noMatchShim := `if [ "$1" = "mr" ]; then exit 1; fi
+if [ "$1" = "api" ]; then
+  printf '%s\n' '[{"id":101,"path_with_namespace":"other/service"}]'
+  exit 0
+fi
+exit 2`
+	installFakeCLI(t, binDir, "glab", noMatchShim)
+	if got := vcsMergeCommitsCleanup(root, "gitlab", branch, headSHA); len(got) != 0 {
+		t.Fatalf("non-matching project returned %v, want empty", got)
+	}
+	if _, ok := InspectDelivery(root, "gitlab", branch); ok {
+		t.Fatal("non-matching project InspectDelivery returned ok=true, want false")
+	}
+}

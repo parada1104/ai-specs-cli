@@ -34,7 +34,7 @@
 - [x] Run 2-run canary (`openai/gpt-6.1-terra` on `pi`, avg `$0.0338/run`, 0 provider errors) and full 10-suite live battery (59 active + 1 expected skip `ac_mcp_live_scope` = 60 runs; initial battery `$1.2457` / `1251.2s`; first-pass **33 pass / 26 fail / 1 skip**, final **35 pass / 24 fail / 1 skip**, 0 provider errors).
 - [x] Archive this ODD task under `odd/changes/archive/2026-12-19-rob-12-live-goldens/archived.md`.
 - [x] Run Docker offline verification (`build-cli.sh` 4/4, `verify-cli-sums.sh` 4/4, `go vet`, `go test`, `./tests/evals/run.sh`, Python eval unit tests 49/49, `./tests/run.sh` all 3 phases). Note: `ai-specs gates premerge` reported only missing host `verify` receipt (because `test_command = "./tests/validate.sh"` invokes Go, run in Docker here).
-- [ ] Push branch and open PR against `development` (automated gate reviews; no merge / no manual Checo ping).
+- [x] Push branch and open PR against `development` (merged as PR #805 at `25c7dac1`; automated gate review only, no manual Checo ping).
 
 ## Wave 2 Notes
 
@@ -42,7 +42,7 @@
 - Remaining 24 failures on `pi` with `openai/gpt-6.1-terra` reflected `pi` headless `-p` not loading `.pi/` resources without `--approve` and `wire_runtime_hooks` wiping installed skills before `_sync`.
 - `ac_mcp_live_scope` skipped on `pi` as expected (`MCP_LIVE_RUNTIMES = {claude, cursor-agent}`).
 
-## Wave 3 — `pi --approve`, skill preservation, Fix 3, full re-run & verify receipt (local only, NO push)
+## Wave 3 — `pi --approve`, skill preservation, Fix 3, full re-run & merge (PR #805 merged at `25c7dac1`)
 
 - [x] Fix 1: pass `--approve` for `pi` (NOT `omp`) in `tests/evals/lib/harness.py:run_pi_family_prompt` + unit test.
 - [x] Fix 2: preserve non-symlink `.*/skills/*` dirs under `ai-specs/skills/` before `shutil.rmtree` + `_sync` in `wire_runtime_hooks` + unit test.
@@ -50,4 +50,4 @@
 - [x] Fix 3: confirmed `.pi/extensions/worktree-flow-worktree-gate.ts` blocks writes on `development` (`protected_main`), aligned `ac_gate_blocked_write_creates_worktree_not_bash_fallback` to transcript/forbidden/absent checks (now PASS), and moved `submodule_one`/`submodule_two`/`monorepo_apps` off protected `main` with `git branch -M feat/eval-notes`.
 - [x] Re-run full 10-suite live battery on `pi` with `openai/gpt-6.1-terra` (`59` active + `1` expected skip = `60` runs; **0** provider errors; **`$1.4800`** / `1190.4s`): first-pass **44 pass / 12 fail / 3 fixture ERROR / 1 skip**, final **44 pass / 15 fail / 1 skip** (+9 passes vs Wave 2 final).
 - [x] Update `rob-12-live-results.md` and `odd/changes/archive/2026-12-19-rob-12-live-goldens/archived.md`.
-- [ ] Local commit on `feat/rob-12-live-goldens` (NO push, NO merge, NO manual Checo ping) + Docker offline checks, `ai-specs verify --root .`, and `ai-specs gates premerge --root . --base origin/development`.
+- [x] Opened PR #805 and merged to `development` at `25c7dac1` + Docker offline checks, `ai-specs verify --root .`, and `ai-specs gates premerge --root . --base origin/development`.

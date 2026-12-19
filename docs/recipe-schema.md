@@ -409,13 +409,14 @@ when_config = { provider = "github" }
 ```
 
 `when_config` lets one recipe declare per-provider CLIs. With `provider` set to
-`gitlab`, doctor checks `glab` and `jq` and skips `gh` and `bb`. The golden
-projection includes `when_config` only for deps that declare it.
+`gitlab`, doctor checks `glab` and `jq` and skips `gh` (`bitbucket` uses
+Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR and declares no CLI dep).
+The golden projection includes `when_config` only for deps that declare it.
 
 Unknown keys raise `RecipeValidationError`. Detection is always safe: doctor and
 non-TTY paths never install. On an interactive TTY, configure may **offer** opt-in
-installation for known package-manager binaries (`bb` uses the `bb-cli`
-package) and for a validated `github-release` dependency. GitHub release
+installation for known package-manager binaries and for a validated
+`github-release` dependency. GitHub release
 installation is restricted to the recipe's allowlisted repository, target/archive
 contract, checksum verification, and atomic managed cache. Nothing is installed
 without an explicit Yes; `npx` remains guidance-only and `recipe init` remains read-only.

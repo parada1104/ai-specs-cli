@@ -7,6 +7,7 @@ config it expects in `ai-specs/ai-specs.toml`. Enable a recipe with
 commands, templates, and docs. Catalog `version` in `recipe list` is
 informational only — no per-recipe pin is required.
 
+- For the **full documentation map**, see [`docs/README.md`](README.md).
 - For the **schema** of `recipe.toml` and `[config]` fields, see
   [`docs/recipe-schema.md`](recipe-schema.md).
 - For the **manifest** side (`[recipes.<id>]`, `[recipes.<id>.config]`,
@@ -87,7 +88,7 @@ installer on an interactive TTY.
 
 | Recipe | Binary | Purpose | Required |
 |--------|--------|---------|----------|
-| `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab), `bb` (bitbucket) | PR/MR create/merge; only the selected provider's CLI is checked | yes |
+| `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab) | PR/MR create/merge; only the selected provider's CLI is checked (`bitbucket` uses Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR — zero CLI prerequisite) | yes |
 | `tracker-flow` | — | Remote HTTP OAuth 2.1 DCR MCP for all three providers (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`, and `jinna-mcp-recipe`); zero CLI / `npx` prerequisites | — |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |

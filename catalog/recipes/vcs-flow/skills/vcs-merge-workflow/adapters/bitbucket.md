@@ -68,9 +68,11 @@ REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1)
 ```
 
 Parse the workspace segment (`workspaceId`) and repository slug (`repoId`) from
-`git remote get-url "$REMOTE"` (`git@bitbucket.org:<workspace>/<repo>.git` or
-`https://bitbucket.org/<workspace>/<repo>.git`). The shared owner check compares
-`<workspace>` with `expected_owner`.
+`git remote get-url "$REMOTE"` (e.g. `git@bitbucket.org:<workspace>/<repo>.git`,
+`ssh://git@bitbucket.org/<workspace>/<repo>.git`,
+`https://bitbucket.org/<workspace>/<repo>.git`, or
+`https://<user>@bitbucket.org/<workspace>/<repo>.git`). The shared owner check
+compares `<workspace>` with `expected_owner`.
 
 ## Create the PR
 

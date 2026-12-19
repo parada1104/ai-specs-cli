@@ -735,5 +735,53 @@ class WireRuntimeHooksSkillPreservationTests(_Fixture):
         self.assertTrue((linked / "plan-build-flow" / "SKILL.md").is_file())
 
 
+class WriteEvidenceRedactionTests(_Fixture):
+    def test_redacts_secrets_in_stdout_and_stderr_preserving_lines(self) -> None:
+        from tests.evals.lib import harness
+
+        evidence_dir = self.root / "evidence"
+        result = {
+            "model": "test/model",
+            "returncode": 1,
+            "timed_out": False,
+            "elapsed_sec": 0.5,
+            "cost": 0.0,
+            "tokens": None,
+            "result_text": "ok",
+            "stdout": "line1 Authorization: Bearer supersecretvalue123\nline2 api_key=abcdef123456\n",
+            "stderr": "err1 sk-proj-9988776655\nerr2 plain detail\n",
+        }
+        import os
+
+        old = os.environ.get("EVALS_EVIDENCE_DIR")
+        os.environ["EVALS_EVIDENCE_DIR"] = str(evidence_dir)
+        try:
+            path = harness.write_evidence(
+                recipe_id="tracker-flow",
+                scenario_id="s1",
+                runtime="pi",
+                variant="trello",
+                prompt="hello",
+                root=self.root,
+                changed=[],
+                result=result,
+                status="FAIL",
+                error=None,
+            )
+        finally:
+            if old is None:
+                os.environ.pop("EVALS_EVIDENCE_DIR", None)
+            else:
+                os.environ["EVALS_EVIDENCE_DIR"] = old
+
+        self.assertIsNotNone(path)
+        text = path.read_text(encoding="utf-8")
+        self.assertNotIn("supersecretvalue123", text)
+        self.assertNotIn("abcdef123456", text)
+        self.assertNotIn("sk-proj-9988776655", text)
+        self.assertIn("line1 Authorization: Bearer [REDACTED]\nline2 api_key=[REDACTED]\n", text)
+        self.assertIn("err1 [REDACTED]\nerr2 plain detail\n", text)
+
+
 if __name__ == "__main__":
     unittest.main()

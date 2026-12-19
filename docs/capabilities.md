@@ -24,7 +24,7 @@ through the manifest.
 | `tracker` | Work-state tracking (cards/issues/work packages, status, dependencies) | `tracker-flow` (`provider` = `trello`, `linear` or `jinna`); future `jira-*`, `github-issues-*` |
 | `memory` | Operational/session memory (searchable continuity) | the gentle-ai stack (Engram) |
 | `canonical-store` | Durable decisions and handoffs | `vault-canonical-store`; future `notion-*` |
-| `vcs-pr-flow` | Branch → PR/MR → review → merge | `vcs-flow` (`provider` = `github` gh, `gitlab` glab, or `bitbucket` @pilatos bb) |
+| `vcs-pr-flow` | Branch → PR/MR → review → merge | `vcs-flow` (`provider` = `github` gh, `gitlab` glab, or `bitbucket` Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR) |
 | `ui-browser-testing` | Browser UI suites/smokes (+ optional explore surface) | `playwright-ui-flow` (CLI/discipline; optional Playwright MCP with `mcp = true`) |
 | `worktree-isolation` | Per-change git worktrees + post-merge cleanup | `worktree-flow` |
 
@@ -145,8 +145,9 @@ and the ledger write verbs (`changes tracker --link/--skip/--decide/--close`, `c
 target`, `worktree-gate --ledger --write/--decide`) refuse with exit 2.
 - **Ledger store.** One record per work identity (Git common dir + current short
   branch, optionally enriched by the active change slug) at
-  `<git-common-dir>/ai-specs/ledgers/tracker.json`, written atomically, with the
-  pre-split `ledger/state.json` readable as a one-release fallback. A missing file
+  `<git-common-dir>/ai-specs/ledger/state.json` (v2 unified store), written
+  atomically; the legacy `ledgers/tracker.json` stays readable as a read-only
+  predecessor. A missing file
   reads as an empty item set; a corrupt file reads as unevaluable, never as a
   synthesized item. A branch reused after its item closed opens a new item, and two
   open items for one identity are a human conflict, never a silent pick.

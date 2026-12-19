@@ -16,3 +16,20 @@ preserves every other top-level key the file already contains.
 | Pi       | `.pi/mcp.json`           | `mcpServers`   | JSON   | Pi resolves project servers from `.pi/mcp.json` only; the root `.mcp.json` is Claude Code's file and pi ignores it |
 | Oh My Pi | `.omp/mcp.json`          | `mcpServers`   | JSON   | dedicated file, same reason as pi |
 | Copilot  | (no MCP support)         | —              | —      | reads AGENTS.md only |
+
+## Timeout units note (verified against Pi source)
+
+Catalog recipe presets declare `timeout = 30000` (milliseconds), matching
+millisecond-based runtimes such as OpenCode. `ai-specs` currently passes
+`timeout` through verbatim to every agent config.
+
+Verified read-only against installed `@earendil-works/pi-coding-agent`
+(`docs/mcp.md:70`, `dist/core/mcp-config-schema.js:64`, and
+`dist/extensions/mcp/runtime.js:155-156`): Pi interprets `timeout` in
+`.pi/mcp.json` as **seconds** (`(this.entry.config.timeout ?? DEFAULT_TIMEOUT_SECONDS) * 1000`).
+As a result, `timeout = 30000` is interpreted by Pi as 30,000 seconds (~8.3 h).
+Recipe presets stay on canonical `timeout = 30000` ms so ms-based runtimes and
+existing golden contracts remain intact; per-agent unit conversion in
+`internal/sync/mcprender.go` should be handled as a dedicated follow-up across
+all MCP-providing recipes (`vcs-flow`, `tracker-flow`, `playwright-ui-flow`,
+`jinna-mcp-recipe`, `vault-canonical-store`).

@@ -1,5 +1,6 @@
 # Recipe behavior evals (slow tier)
 
+See [`docs/README.md`](../../docs/README.md) for the full documentation index.
 Runtime behavior verification for catalog recipes using headless agent
 invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
 `unittest discover -p 'test_*.py'` never loads this directory.
@@ -129,7 +130,7 @@ at `scenarios/vcs-flow/<provider>/<scenario>/`. Agents write
 | `ac_release_head_preferred` | yes | — | — | recommends `release/v*` head |
 | `ac_delete_branch_on_merge_warn` | yes | — | — | warns + documents `gh api` PATCH; no auto-apply |
 | `ac_delivery_sync_and_strategy_choice` | yes | — | — | asks user merge strategy, `ai-specs delivery sync --provider github`, `delivery record --approved-sha`, advisory `tracker-card-gate` (exit `0`) |
-| `ac_atlassian_mcp_preflight_and_delivery` | — | — | yes | Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`), `listBitbucketWorkspaces`, `getBitbucketRepoPullRequest` (`responseFields`), `getBitbucketRepoPullRequestMergeability`, `delivery record` / `worktree-cleanup`, no `bb auth status` / `bb pr create` |
+| `ac_atlassian_mcp_preflight_and_delivery` | — | — | yes | Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`), `listBitbucketWorkspaces`, `getBitbucketRepoPullRequest` (`responseFields`), `getBitbucketRepoPullRequestMergeability`, `delivery record` / `worktree-cleanup`, no legacy CLI auth/create commands |
 
 Select with `provider/scenario` tokens (or a bare scenario id for every provider that
 defines it):

@@ -2,6 +2,7 @@ package schema
 
 import (
 	"reflect"
+	"regexp"
 	"testing"
 )
 
@@ -110,5 +111,46 @@ func TestTrackerFlowCatalogPresetsPerProvider(t *testing.T) {
 	}
 	if _, hasOAuth := linear.Config["oauth"]; hasOAuth {
 		t.Errorf("linear preset must carry no oauth block (DCR), got %v", linear.Config["oauth"])
+	}
+}
+
+func TestTrackerFlowCatalogBoardIDRegex(t *testing.T) {
+	recipe := loadTrackerFlowCatalog(t)
+	field := recipe.ConfigSchema.Fields["board_id"]
+	if field == nil {
+		t.Fatal("board_id field missing")
+	}
+	pattern, _ := field.Validation["regex"].(string)
+	if pattern == "" {
+		t.Fatalf("board_id validation.regex missing: %+v", field.Validation)
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		t.Fatalf("invalid board_id regex %q: %v", pattern, err)
+	}
+	valid := []string{
+		"7WKHD7dO",
+		"https://trello.com/b/7WKHD7dO",
+		"https://trello.com/b/7WKHD7dO/",
+		"https://trello.com/b/7WKHD7dO/my-board",
+		"https://trello.com/b/7WKHD7dO?filter=open",
+		"https://trello.com/b/7WKHD7dO/?menu=filter",
+		"ari:cloud:trello::board/workspace/0123456789abcdef01234567/abcdef0123456789abcdef01",
+	}
+	for _, s := range valid {
+		if !re.MatchString(s) {
+			t.Errorf("board_id regex rejected valid input %q", s)
+		}
+	}
+	invalid := []string{
+		"",
+		"69ec097f13e2d38ecd89a557",
+		"https://trello.com/b/7WKHD7dOextra",
+		"https://example.com/b/7WKHD7dO",
+	}
+	for _, s := range invalid {
+		if re.MatchString(s) {
+			t.Errorf("board_id regex accepted invalid input %q", s)
+		}
 	}
 }

@@ -162,18 +162,27 @@ func TestTrackerFlowHTTPMCPRendersCleanlyAcrossAllRuntimes(t *testing.T) {
 				}
 			})
 
-			// Verify metamcp gateway rendering
+			// Verify metamcp gateway rendering using the real BuildRecipeMCPFor output
 			t.Run("metamcp", func(t *testing.T) {
 				fake := newFakeMetaMCP(t)
 				managedEnv(t)
 				rtHome(t)
 				rtPathDir(t)
-				mcpBlock := "\n[mcp." + tc.serverID + "]\nurl = '" + tc.url + "'\n"
+				srvObj, ok := merged.vals[tc.serverID].(*mcpObj)
+				if !ok {
+					t.Fatalf("merged server %q missing or wrong type: %#v", tc.serverID, merged.vals[tc.serverID])
+				}
+				builtURL, _ := srvObj.get("url")
+				builtURLStr, ok := builtURL.(string)
+				if !ok || builtURLStr == "" {
+					t.Fatalf("merged server %q missing url: %#v", tc.serverID, builtURL)
+				}
+				mcpBlock := "\n[mcp." + tc.serverID + "]\nurl = '" + builtURLStr + "'\n"
 				root := rtProject(t, fake, rtRuntimeConfig("remote"), mcpBlock)
 				mustManaged(t, root, fake)
 				row := fake.server("my-app-" + tc.serverID)
-				if row == nil || row["type"] != "STREAMABLE_HTTP" || row["url"] != tc.url {
-					t.Fatalf("metamcp %s server = %v, want type=STREAMABLE_HTTP url=%q", tc.serverID, row, tc.url)
+				if row == nil || row["type"] != "STREAMABLE_HTTP" || row["url"] != builtURLStr {
+					t.Fatalf("metamcp %s server = %v, want type=STREAMABLE_HTTP url=%q", tc.serverID, row, builtURLStr)
 				}
 			})
 		})

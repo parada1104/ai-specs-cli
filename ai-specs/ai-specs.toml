@@ -124,8 +124,7 @@ asset_sums = "bin/SHA256SUMS"
 
 # -----------------------------------------------------------------------------
 # MCP servers — distributed by sync-agent to each platform's native format.
-# Environment variables are loaded from .envrc; agents interpolate at runtime
-# (e.g. $TRELLO_API_KEY).
+# Environment variables are loaded from .envrc; agents interpolate at runtime.
 #
 # All current servers come from recipe presets ([[provides.mcp]]):
 #   trello          ← tracker-flow
