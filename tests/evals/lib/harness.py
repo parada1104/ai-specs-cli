@@ -356,21 +356,22 @@ def default_model(runtime: str) -> str:
     override = specific or os.environ.get("EVALS_MODEL", "").strip()
     if override:
         if runtime in _OPENCODE_FAMILY:
-            lower = override.lower()
-            provider, sep, model_part = override.partition("/")
+            segments = [seg.strip().lower() for seg in override.split("/")]
+            has_banned_segment = any(
+                seg == "anthropic" or seg.startswith(_BANNED_CLAUDE_PREFIXES)
+                for seg in segments
+            )
             if (
-                not sep
-                or not provider.strip()
-                or not model_part.strip()
-                or provider.strip().lower() == "anthropic"
-                or lower.startswith(_BANNED_CLAUDE_PREFIXES)
+                "/" not in override
+                or any(not seg for seg in segments)
+                or has_banned_segment
             ):
                 raise RuntimeError(
                     f"{runtime} live evals must use an explicit non-Anthropic "
                     f"provider/model override (e.g. cursorapi/composer-2.5 or "
                     f"openrouter/~deepseek/deepseek-v4-flash-latest); got "
-                    f"{override!r}. Do not pass anthropic/* or bare Claude "
-                    f"model ids (claude*/opus*/sonnet*/haiku*)."
+                    f"{override!r}. Do not pass anthropic/* or Claude "
+                    f"model ids (claude*/opus*/sonnet*/haiku*) in any segment."
                 )
         if runtime == "cursor-agent" and override.startswith("cursorapi/"):
             raise RuntimeError(
@@ -523,12 +524,15 @@ def _parse_opencode_ndjson(stdout: str) -> dict[str, Any]:
 
 
 _SECRET_REDACT_RE = re.compile(
-    r"(?i)(authorization\s*:\s*bearer\s+|bearer\s+|sk-[a-z0-9_-]{8,}|api[_-]?key[\"']?\s*[:=]\s*[\"']?)[a-z0-9._\-]{6,}"
+    r"(?i)(authorization\s*:\s*bearer\s+|bearer\s+|api[_-]?key[\"']?\s*[:=]\s*[\"']?)[A-Za-z0-9._\-]{6,}|\bsk-[A-Za-z0-9._\-]{4,}"
 )
 
 
 def _sanitize_error_message(message: str, *, limit: int = 500) -> str:
-    cleaned = _SECRET_REDACT_RE.sub(lambda m: f"{m.group(1)}[REDACTED]" if m.group(1).lower().endswith((":", "=", " ", '"', "'")) else "[REDACTED]", message)
+    cleaned = _SECRET_REDACT_RE.sub(
+        lambda m: f"{m.group(1)}[REDACTED]" if m.group(1) else "[REDACTED]",
+        message,
+    )
     cleaned = " ".join(cleaned.split())
     if len(cleaned) > limit:
         return cleaned[:limit] + "...(truncated)"
@@ -556,7 +560,7 @@ def _parse_pi_ndjson(stdout: str) -> dict[str, Any]:
             if stop_reason == "error":
                 raw_err = str(msg.get("errorMessage") or "pi assistant message ended with stopReason=error")
                 error_message = _sanitize_error_message(raw_err)
-            else:
+            elif stop_reason in {"stop", "end_turn"}:
                 error_message = None
             content = msg.get("content")
             if isinstance(content, str):

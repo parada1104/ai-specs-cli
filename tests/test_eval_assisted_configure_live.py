@@ -68,6 +68,20 @@ class AssistedConfigureEvalContractTests(unittest.TestCase):
                 ["status", "applied", "sync", "verify"],
                 "apply",
             )
+        with self.assertRaises(AssertionError):
+            _assert_structured_report(
+                self,
+                "| report_version | --- |\n| status | ok |\n| applied | ok |\n| sync | ok |\n| verify | ok |\n",
+                ["status", "applied", "sync", "verify"],
+                "apply",
+            )
+        with self.assertRaises(AssertionError):
+            _assert_structured_report(
+                self,
+                "| report_version | 1 |\n| status | - |\n| applied | ok |\n| sync | ok |\n| verify | ok |\n",
+                ["status", "applied", "sync", "verify"],
+                "apply",
+            )
 
 
 

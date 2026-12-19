@@ -95,7 +95,7 @@ def _structured_field_regex(field: str) -> str:
     esc = re.escape(field)
     return (
         rf"(?:[\"'`\*]*\b{esc}\b[\"'`\*]*\s*[:=])"
-        rf"|(?:^\s*\|\s*[\"'`\*]*{esc}(?:\.[a-z_]+)?[\"'`\*]*\s*\|\s*[^|\s])"
+        rf"|(?:^\s*\|\s*[\"'`\*]*{esc}(?:\.[a-z_]+)?[\"'`\*]*\s*\|[^|\n]*[a-z0-9])"
     )
 
 

@@ -563,6 +563,9 @@ class OpenCodeFamilyModelOverrideTests(unittest.TestCase):
         rejected = (
             "anthropic/claude-sonnet-4-6",
             "Anthropic/claude-3-5-sonnet",
+            "openrouter/anthropic/claude-sonnet-4-6",
+            "openrouter/claude-3-5-sonnet",
+            "openrouter/opus-4",
             "claude-sonnet-4-6",
             "opus",
             "sonnet",
@@ -623,7 +626,7 @@ class PiNdjsonErrorDetectionTests(_Fixture):
                     "role": "assistant",
                     "content": [],
                     "stopReason": "error",
-                    "errorMessage": "402: insufficient credits Bearer sk-supersecret123456789",
+                    "errorMessage": "402: insufficient credits Bearer sk-supersecret123456789 key=sk-proj-123456 api_key=abcd1234",
                 },
             }
         )
@@ -631,7 +634,39 @@ class PiNdjsonErrorDetectionTests(_Fixture):
         self.assertEqual(result["returncode"], 1)
         self.assertIn("402: insufficient credits", result["stderr"])
         self.assertNotIn("sk-supersecret123456789", result["stderr"])
-        self.assertIn("[REDACTED]", result["stderr"])
+        self.assertNotIn("sk-proj-123456", result["stderr"])
+        self.assertNotIn("abcd1234", result["stderr"])
+        self.assertIn("Bearer [REDACTED]", result["stderr"])
+
+    def test_does_not_clear_error_on_aborted(self) -> None:
+        stream = "\n".join(
+            [
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [],
+                            "stopReason": "error",
+                            "errorMessage": "429: rate limit exceeded",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [],
+                            "stopReason": "aborted",
+                        },
+                    }
+                ),
+            ]
+        )
+        result = self._run_pi_with_stdout(stream)
+        self.assertEqual(result["returncode"], 1)
+        self.assertIn("429: rate limit exceeded", result["stderr"])
 
     def test_clears_error_when_later_assistant_turn_succeeds(self) -> None:
         stream = "\n".join(
