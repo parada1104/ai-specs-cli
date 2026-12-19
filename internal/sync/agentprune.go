@@ -10,6 +10,7 @@ package sync
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
@@ -22,6 +23,34 @@ import (
 	"ai-specs.dev/ai-specs/internal/lock"
 	"ai-specs.dev/ai-specs/internal/projectcache"
 )
+
+const (
+	// AntigravityPluginDirRel is the isolated plugin bundle directory ai-specs
+	// manages for Antigravity.
+	AntigravityPluginDirRel = ".agents/plugins/ai-specs"
+	// AntigravityPluginJSONRel is the plugin manifest inside the bundle.
+	AntigravityPluginJSONRel = ".agents/plugins/ai-specs/plugin.json"
+	// AgentPluginKind marks an agent plugin manifest in ai-specs/.ai-specs.lock.
+	AgentPluginKind = "agent-plugin"
+)
+
+// removeEmptyAntigravityPluginDirs removes .agents/plugins/ai-specs (and parent
+// .agents/plugins and .agents) only when each directory is real and empty.
+// User files anywhere else under .agents/ are never touched.
+func removeEmptyAntigravityPluginDirs(target string) {
+	for _, rel := range []string{
+		AntigravityPluginDirRel,
+		".agents/plugins",
+		".agents",
+	} {
+		dir := filepath.Join(target, filepath.FromSlash(rel))
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		_ = os.Remove(dir)
+	}
+}
 
 // retiredAgents lists the known agents [agents].enabled no longer names, in
 // agentPlatformMatrix order. An absent or empty list declares no agent at all —
@@ -80,6 +109,7 @@ type agentLeftoverPlan struct {
 	commands           []retiredCommand
 	mcp                []retiredMCP
 	kept               []string
+	prunePluginTargets []string
 	// dropLinks holds recorded links that are no longer the link ai-specs
 	// wrote: dropping a record only removes deletion authority.
 	dropLinks []string
@@ -172,6 +202,12 @@ func (p *agentLeftoverPlan) agentEvidence(lk *lock.Lock, paths []string, agent s
 				return true
 			}
 		}
+		if agent == "antigravity" {
+			pluginRel := p.rel(filepath.Join(target, filepath.FromSlash(AntigravityPluginJSONRel)))
+			if rec := lk.Managed[pluginRel]; rec["kind"] == AgentPluginKind {
+				return true
+			}
+		}
 		if p.hookMarker(target, agent) {
 			return true
 		}
@@ -209,6 +245,9 @@ func (p *agentLeftoverPlan) hookMarker(target, agent string) bool {
 		return false
 	}
 	content, err := os.ReadFile(path)
+	if agent == "antigravity" {
+		return err == nil && strings.Contains(string(content), `"`+hooksAntigravityKeyPrefix)
+	}
 	return err == nil && strings.Contains(string(content), hooksManagedPrefix)
 }
 
@@ -266,10 +305,49 @@ func (p *agentLeftoverPlan) addAgent(lk *lock.Lock, target, agent string) error 
 		p.links = append(p.links, link)
 		p.planned[agent] = true
 	}
+	if agent == "antigravity" {
+		if err := p.addAntigravityPluginJSON(lk, target); err != nil {
+			return err
+		}
+		p.prunePluginTargets = append(p.prunePluginTargets, target)
+	}
 	if err := p.addCommands(lk, target, agent); err != nil {
 		return err
 	}
 	return p.addMCP(lk, target, agent)
+}
+
+// addAntigravityPluginJSON plans removal of a lock-recorded plugin.json whose
+// content still matches the recorded hash.
+func (p *agentLeftoverPlan) addAntigravityPluginJSON(lk *lock.Lock, target string) error {
+	path := filepath.Join(target, filepath.FromSlash(AntigravityPluginJSONRel))
+	rel := p.rel(path)
+	rec := lk.Managed[rel]
+	if rec["kind"] != AgentPluginKind {
+		return nil
+	}
+	exists, err := pruneHookFile(p.root, target, path)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		p.dropManaged[rel] = true
+		return nil
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	hash, err := lock.Sha256OfFile(path)
+	if err != nil {
+		return err
+	}
+	if recorded, _ := rec["sha256"].(string); recorded == "" || hash != recorded {
+		return nil
+	}
+	p.commands = append(p.commands, retiredCommand{path: path, rel: rel, info: info, hash: hash})
+	p.planned["antigravity"] = true
+	return nil
 }
 
 // addCommands plans the recorded command copies of one retired agent and notes
@@ -463,6 +541,11 @@ func (p *agentLeftoverPlan) apply(out, errW io.Writer) error {
 	if applyErr == nil {
 		applyErr = p.rewriteMCP(out, errW)
 	}
+	if applyErr == nil {
+		for _, target := range p.prunePluginTargets {
+			removeEmptyAntigravityPluginDirs(target)
+		}
+	}
 	// A delete that still fails mid-apply despite the preflight (a race) removed
 	// the artifacts before it, so the lock records exactly what is gone instead
 	// of keeping stale authority over paths that no longer hold a managed file.
@@ -592,11 +675,37 @@ func (p *agentLeftoverPlan) rewriteMCP(out, errW io.Writer) error {
 			if err := p.renderMCP(*item, false, out, errW); err != nil {
 				return err
 			}
+			if item.agent == "antigravity" && mcpConfigEmpty(item.target, item.key) {
+				if err := os.Remove(item.target); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+			}
 		}
 		item.done = true
 		fmt.Fprintf(out, "  ✓ removed retired agent %s MCP record %s\n", item.agent, item.rel)
 	}
 	return nil
+}
+
+// mcpConfigEmpty reports whether path is a JSON object containing only an empty
+// mcpKey object (no user-authored servers or extra top-level keys).
+func mcpConfigEmpty(path, mcpKey string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return false
+	}
+	if len(doc) == 0 {
+		return true
+	}
+	if len(doc) != 1 {
+		return false
+	}
+	servers, ok := doc[mcpKey].(map[string]any)
+	return ok && len(servers) == 0
 }
 
 // accessW_OK and accessX_OK are the access(2) modes from <unistd.h>: the Go

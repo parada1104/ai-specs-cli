@@ -1126,6 +1126,177 @@ func mcpTranslateOpencode(servers *mcpObj) *mcpObj {
 	return out
 }
 
+// mcpTranslateAntigravity renders Antigravity's strict plugin mcp_config.json
+// schema without emitting "variables" (which would disable the entire plugin
+// until manually configured in /plugin). Literal stdio (command/args/env) and
+// Streamable HTTP (url/headers) servers are emitted verbatim. Servers using
+// oauth, legacy sse, or env-var references in url, headers, or stdio.env are
+// omitted (notices are emitted by mcpOAuthNotices / mcpAntigravityNotices).
+func mcpTranslateAntigravity(servers *mcpObj) *mcpObj {
+	out := newMCPObj()
+	for _, name := range servers.keys {
+		cfg, ok := servers.vals[name].(*mcpObj)
+		if !ok {
+			out.set(name, servers.vals[name])
+			continue
+		}
+		if reason := antigravityMCPSkipReason(cfg); reason != "" {
+			continue
+		}
+		mcpType, _ := cfg.get("type")
+		urlVal, _ := cfg.get("url")
+		urlStr, urlIsStr := urlVal.(string)
+		if mcpIsHTTPType(mcpType) && urlIsStr && urlStr != "" {
+			newCfg := newMCPObj()
+			newCfg.set("url", urlStr)
+			if headers, ok := cfg.get("headers"); ok && mcpJSONTruthy(headers) {
+				if ho, ok := headers.(*mcpObj); ok {
+					newHeaders := newMCPObj()
+					for _, k := range ho.keys {
+						newHeaders.set(k, ho.vals[k])
+					}
+					newCfg.set("headers", newHeaders)
+				}
+			}
+			out.set(name, newCfg)
+			continue
+		}
+		newCfg := newMCPObj()
+		if cmd, ok := cfg.get("command"); ok && cmd != nil {
+			newCfg.set("command", cmd)
+		}
+		if args, ok := cfg.get("args"); ok && mcpJSONTruthy(args) {
+			newCfg.set("args", args)
+		}
+		if env, ok := cfg.get("env"); ok && mcpJSONTruthy(env) {
+			if eo, ok := env.(*mcpObj); ok {
+				newEnv := newMCPObj()
+				for _, k := range eo.keys {
+					newEnv.set(k, eo.vals[k])
+				}
+				newCfg.set("env", newEnv)
+			}
+		}
+		out.set(name, newCfg)
+	}
+	return out
+}
+
+var mcpEnvBracedSyntaxRe = regexp.MustCompile(`\{env:([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+func mcpHasEnvRef(s string) bool {
+	return mcpOpencodeBracedVarRe.MatchString(s) ||
+		mcpOpencodeBareVarRe.MatchString(s) ||
+		mcpEnvBracedSyntaxRe.MatchString(s)
+}
+
+func mcpObjHasEnvRef(o *mcpObj) bool {
+	if o == nil {
+		return false
+	}
+	for _, k := range o.keys {
+		if s, ok := o.vals[k].(string); ok && mcpHasEnvRef(s) {
+			return true
+		}
+	}
+	return false
+}
+
+func mcpRawMapHasEnvRef(raw any) bool {
+	switch v := toml.PlainValue(raw).(type) {
+	case map[string]any:
+		for _, item := range v {
+			if s, ok := item.(string); ok && mcpHasEnvRef(s) {
+				return true
+			}
+		}
+	case []any:
+		return len(v) > 0
+	}
+	return false
+}
+
+const antigravityEnvOmitReason = "Antigravity plugin configs do not expand shell env vars without plugin variables (which would disable the plugin until configured); register it manually in ~/.gemini/config/mcp_config.json or use literal values"
+
+func antigravityMCPSkipReason(cfg *mcpObj) string {
+	mcpType, _ := cfg.get("type")
+	typeStr, _ := mcpType.(string)
+	if typeStr == "sse" {
+		return "Antigravity supports Streamable HTTP only; legacy SSE servers are not written"
+	}
+	if mcpIsHTTPType(mcpType) {
+		urlVal, _ := cfg.get("url")
+		if urlStr, ok := urlVal.(string); ok && mcpHasEnvRef(urlStr) {
+			return "env-var reference in url; " + antigravityEnvOmitReason
+		}
+		if headers, ok := cfg.get("headers"); ok && mcpJSONTruthy(headers) {
+			if ho, ok := headers.(*mcpObj); ok && mcpObjHasEnvRef(ho) {
+				return "env-var reference in headers; " + antigravityEnvOmitReason
+			}
+		}
+		return ""
+	}
+	if env, ok := cfg.get("env"); ok && mcpJSONTruthy(env) {
+		switch e := env.(type) {
+		case *mcpObj:
+			if mcpObjHasEnvRef(e) {
+				return "env-var reference in env; " + antigravityEnvOmitReason
+			}
+		case []any:
+			if len(e) > 0 {
+				return "env-var reference in env; " + antigravityEnvOmitReason
+			}
+		}
+	}
+	return ""
+}
+
+// OmitsMCPServerForAgent reports whether sync omits a specific server entry for
+// agent (e.g. OAuth clients, or for Antigravity legacy SSE or env-var
+// references in url, headers, or stdio env).
+func OmitsMCPServerForAgent(agent string, cfg map[string]any) bool {
+	if OmitsMCPOAuth(agent) && HasMCPOAuthClient(cfg["oauth"]) {
+		return true
+	}
+	if agent != "antigravity" {
+		return false
+	}
+	typeStr, _ := cfg["type"].(string)
+	if typeStr == "sse" {
+		return true
+	}
+	if mcpIsHTTPType(typeStr) {
+		if urlStr, ok := cfg["url"].(string); ok && mcpHasEnvRef(urlStr) {
+			return true
+		}
+		if mcpRawMapHasEnvRef(cfg["headers"]) {
+			return true
+		}
+		return false
+	}
+	return mcpRawMapHasEnvRef(cfg["env"]) || mcpRawMapHasEnvRef(cfg["environment"])
+}
+
+func mcpAntigravityNotices(agent string, servers *mcpObj, target string) []string {
+	if agent != "antigravity" {
+		return nil
+	}
+	var out []string
+	for _, name := range servers.keys {
+		cfg, ok := servers.vals[name].(*mcpObj)
+		if !ok {
+			continue
+		}
+		if _, client := mcpOAuthClient(cfg); client {
+			continue // already reported by mcpOAuthNotices
+		}
+		if reason := antigravityMCPSkipReason(cfg); reason != "" {
+			out = append(out, fmt.Sprintf("server %q skipped for %s: %s", name, target, reason))
+		}
+	}
+	return out
+}
+
 func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
 	if OmitsMCPOAuth(agent) {
 		// shortcut: the entry needs a literal url and client id these runtimes
@@ -1143,9 +1314,12 @@ func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
 		servers = kept
 	}
 	var out *mcpObj
-	if agent == "opencode" {
+	switch agent {
+	case "opencode":
 		out = mcpTranslateOpencode(servers)
-	} else {
+	case "antigravity":
+		out = mcpTranslateAntigravity(servers)
+	default:
 		out = mcpTranslateGeneric(servers)
 	}
 	for _, name := range out.keys {
@@ -1276,9 +1450,10 @@ func mcpOAuthNotices(agent string, servers *mcpObj, target string) []string {
 // mcpOAuthOmittedBecause names the runtimes sync leaves OAuth servers out of,
 // and why: their generated entry could not log in.
 var mcpOAuthOmittedBecause = map[string]string{
-	"codex":  "Codex does not expand environment references in url",
-	"claude": "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`",
-	"pi":     "Pi does not expand environment references in url or oauth; add it by hand",
+	"codex":       "Codex does not expand environment references in url",
+	"claude":      "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`",
+	"pi":          "Pi does not expand environment references in url or oauth; add it by hand",
+	"antigravity": "Antigravity plugin configs do not support OAuth client config or shell env-var expansion without plugin variables; register it manually in ~/.gemini/config/mcp_config.json",
 }
 
 // OmitsMCPOAuth reports whether sync leaves servers with an OAuth client out
@@ -2139,6 +2314,9 @@ func RenderMCPFile(tomlPath, agent, targetPath, mcpKey string, opts RenderMCPOpt
 	}
 
 	for _, notice := range mcpOAuthNotices(agent, servers, targetPath) {
+		fmt.Fprintf(stderr, "    ! %s\n", notice)
+	}
+	for _, notice := range mcpAntigravityNotices(agent, servers, targetPath) {
 		fmt.Fprintf(stderr, "    ! %s\n", notice)
 	}
 	translated := mcpTranslateServers(agent, servers)

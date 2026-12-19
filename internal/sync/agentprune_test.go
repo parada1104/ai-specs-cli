@@ -116,7 +116,7 @@ func TestRetiredAgentsOnlyWithoutEnabledList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"copilot", "cursor", "gemini", "omp", "opencode", "pi"}
+	want := []string{"antigravity", "copilot", "cursor", "gemini", "omp", "opencode", "pi"}
 	if strings.Join(retired, ",") != strings.Join(want, ",") {
 		t.Fatalf("retired = %v, want %v", retired, want)
 	}

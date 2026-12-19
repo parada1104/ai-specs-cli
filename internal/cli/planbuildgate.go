@@ -72,7 +72,7 @@ var (
 )
 
 // planBuildGateUsage is the verb's help text, on stdout for --help/-h.
-const planBuildGateUsage = `Usage: ai-specs plan-build-gate [--explain]
+const planBuildGateUsage = `Usage: ai-specs plan-build-gate [--explain] [--format antigravity]
 
 Pre-tool-use hook: read one hook event (JSON) on stdin and grade the write. In
 openspec mode the gate infers the change tier from the artifacts that exist (no
@@ -114,6 +114,7 @@ interactive channel, and block deterministically in headless or CI runs.
 Options:
   --explain           Also report the rules that fired (and, in openspec mode,
                       the inferred tier), or that the target is not graded at all
+  --format <name>     Output format: antigravity (strict protojson, always exit 0)
   --help, -h          Show this help
 
 Exit codes:
@@ -123,8 +124,14 @@ Exit codes:
 
 // runPlanBuildGate grades one pre-tool-use event from stdin.
 func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	format, rest, fmtErr := extractHookFormat(args)
+	if fmtErr != nil {
+		fmt.Fprintf(stderr, "%s: %v\n", planBuildGateName, fmtErr)
+		return 2
+	}
+	antigravity := format == "antigravity"
 	explain := false
-	for _, arg := range args {
+	for _, arg := range rest {
 		switch arg {
 		case "--help", "-h":
 			fmt.Fprint(stdout, planBuildGateUsage)
@@ -137,30 +144,36 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			return 2
 		}
 	}
+	allow := func() int {
+		if antigravity {
+			return writeAntigravityDecision(stdout, "allow", "")
+		}
+		return 0
+	}
 	event, err := io.ReadAll(stdin)
 	if err != nil {
-		return 0
+		return allow()
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return 0
+		return allow()
 	}
 	target, ok := hook.NormalizeEvent(event, cwd)
 	if !ok || target.Path == "" || target.Probe == "" {
-		return 0
+		return allow()
 	}
 	// The target repository is authoritative: no work tree means nothing to gate.
 	if worktreeGateGit(target.Probe, "rev-parse", "--is-inside-work-tree") != "true" {
-		return 0
+		return allow()
 	}
 	toplevel := worktreeGateGit(target.Probe, "rev-parse", "--show-toplevel")
 	if toplevel == "" {
-		return 0
+		return allow()
 	}
 	repoRoot := shared.RealPath(toplevel)
 	abs := target.Path
 	if !planBuildGateUnder(repoRoot, abs) {
-		return 0
+		return allow()
 	}
 	rel := planBuildGateRel(repoRoot, abs)
 	// The execution mode is resolved once.
@@ -169,14 +182,16 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	// tree always is. A planning write never owes the work-start checkpoint either
 	// (Cody, T2 L10): it is not product work.
 	if !gates.GradedPath(rel) {
-		return planBuildGateNotGraded(explain, stderr)
+		planBuildGateNotGraded(explain, stderr)
+		return allow()
 	}
 	// Under artifact_scope = subrepo the superproject owes no ODD artifact: the
 	// change lives in its subrepo, so transversal config and docs work there needs
 	// no plan and no change. Its own planning tree stays graded, so the exemption
 	// never grows an artifact the policy puts elsewhere (S7).
 	if planbuild.ResolveScope(repoRoot).Superproject && !planBuildGatePlanningTree(rel, mode) {
-		return planBuildGateSuperprojectExempt(explain, stderr)
+		planBuildGateSuperprojectExempt(explain, stderr)
+		return allow()
 	}
 	change := ""
 	if name, ok := planbuild.ChangeFromBranch(planbuild.Branch(target.Probe)); ok {
@@ -204,16 +219,36 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	}
 	// Work-start fires before the first production write, and its block keeps
 	// precedence over the refutations below.
-	if facts.Production && !planBuildGateGradeLedger(repoRoot, stdout, stderr) {
-		return 2
+	if facts.Production {
+		var ledgerBuf bytes.Buffer
+		ledgerW := stderr
+		if antigravity {
+			ledgerW = &ledgerBuf
+		}
+		ledgerDecision, ledgerOK := planBuildGateGradeLedgerWithDecision(repoRoot, stdout, ledgerW, antigravity)
+		if !ledgerOK {
+			if antigravity {
+				return writeAntigravityDecision(stdout, ledgerDecision, ledgerBuf.String())
+			}
+			return 2
+		}
 	}
+	var blockBuf bytes.Buffer
 	for _, blocker := range verdict.Blockers {
-		fmt.Fprintf(stderr, "%s: refusing to %s '%s' — %s\n", planBuildGateName, tool, rel, blocker)
+		msg := fmt.Sprintf("%s: refusing to %s '%s' — %s\n", planBuildGateName, tool, rel, blocker)
+		if antigravity {
+			blockBuf.WriteString(msg)
+		} else {
+			fmt.Fprint(stderr, msg)
+		}
 	}
 	if !verdict.Allowed() {
+		if antigravity {
+			return writeAntigravityDecision(stdout, "deny", blockBuf.String())
+		}
 		return 2
 	}
-	return 0
+	return allow()
 }
 
 // planBuildGateNotGraded allows a write the gate never grades, and says so when it
@@ -279,38 +314,51 @@ func planBuildGateRel(root, abs string) string {
 // output did. No mode flag is forwarded: Go resolves env, the witness-bound
 // recipe config and the warn default.
 func planBuildGateGradeLedger(repoRoot string, stdout, stderr io.Writer) bool {
+	_, ok := planBuildGateGradeLedgerWithDecision(repoRoot, stdout, stderr, false)
+	return ok
+}
+
+func planBuildGateGradeLedgerWithDecision(repoRoot string, stdout, stderr io.Writer, nonInteractiveProtoJSON bool) (string, bool) {
 	var out bytes.Buffer
 	rc := runner.Run(planBuildGateLedgerArgs(repoRoot), strings.NewReader(""), &out, io.Discard, "unknown")
 	verdict := out.String()
 	if verdict == "" {
-		return true
+		return "allow", true
 	}
 	decision := planBuildGateField(verdict, "decision")
 	if decision == "" {
-		return true
+		return "allow", true
 	}
 	reason := planBuildGateField(verdict, "reason")
 	active := planBuildGateField(verdict, "active")
 	if rc == 2 || decision == "block" {
 		fmt.Fprintf(stderr, "%s: blocked at %s — %s\n",
 			planBuildGateName, planBuildGateCheckpoint, planBuildGateOr(reason, "missing tracked item"))
-		return false
+		return "deny", false
 	}
 	if decision == "ask" && reason == "identity_unavailable" {
 		// No identity means no durable key for a checkpoint-scoped answer: report
 		// and proceed without inferring a decision.
 		fmt.Fprintf(stderr, "%s: %s cannot be keyed (identity_unavailable); "+
 			"reporting and proceeding without recording a decision.\n", planBuildGateName, planBuildGateCheckpoint)
-		return true
+		return "allow", true
 	}
 	if decision == "ask" {
-		return planBuildGateAsk(repoRoot, verdict, stdout, stderr)
+		if nonInteractiveProtoJSON {
+			fmt.Fprintf(stderr, "%s: %s needs a decision — %s\n",
+				planBuildGateName, planBuildGateCheckpoint, planBuildGateOr(reason, "no primary item"))
+			return "ask", false
+		}
+		if planBuildGateAsk(repoRoot, verdict, stdout, stderr) {
+			return "allow", true
+		}
+		return "deny", false
 	}
 	if active == "1" && decision != "allow" {
 		fmt.Fprintf(stderr, "%s: %s at %s — %s\n",
 			planBuildGateName, decision, planBuildGateCheckpoint, planBuildGateOr(reason, "no primary item"))
 	}
-	return true
+	return "allow", true
 }
 
 // planBuildGateLedgerArgs is the predicate call the shell host made through the

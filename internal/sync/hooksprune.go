@@ -153,6 +153,13 @@ func planRuntimeHookPrune(projectRoot, root string, hooks []any, retired map[str
 			apply = append(apply, func(io.Writer) error { return applyHookShimPrune(projectRoot, root, planned) })
 		}
 	}
+	antigravityWrite, err := planAntigravityHookPrune(projectRoot, root, hooks, retired)
+	if err != nil {
+		return nil, err
+	}
+	if antigravityWrite != nil {
+		apply = append(apply, antigravityWrite)
+	}
 	return func(stderr io.Writer) error {
 		if len(legacy) > 0 {
 			fmt.Fprintf(stderr, "  ! %s: generated hook shims not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)\n", strings.Join(legacy, ", "))
@@ -164,6 +171,87 @@ func planRuntimeHookPrune(projectRoot, root string, hooks []any, retired map[str
 		}
 		return nil
 	}, nil
+}
+
+func planAntigravityHookPrune(projectRoot, root string, hooks []any, retired map[string]bool) (func(io.Writer) error, error) {
+	rel := filepath.ToSlash(filepath.Join(AntigravityPluginDirRel, "hooks.json"))
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	if _, err := pruneHookFile(projectRoot, root, path); err != nil {
+		return nil, err
+	}
+	live := map[string]string{}
+	if !retired["antigravity"] {
+		for _, raw := range hooks {
+			h, _ := raw.(*mcpObj)
+			event, _ := hooksGet(h, "event").(string)
+			native, ok := hooksEventMap[event]["antigravity"].(string)
+			if !ok {
+				continue
+			}
+			id, err := hooksRequirePyStr(h, "id")
+			if err != nil {
+				continue
+			}
+			live[hooksAntigravityKeyPrefix+id] = native
+		}
+	}
+	return func(stderr io.Writer) error {
+		return applyAntigravityHookPrune(projectRoot, root, path, live, retired["antigravity"], stderr)
+	}, nil
+}
+
+func applyAntigravityHookPrune(projectRoot, root, path string, live map[string]string, isRetired bool, stderr io.Writer) error {
+	exists, err := pruneHookFile(projectRoot, root, path)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if isRetired {
+			removeEmptyAntigravityPluginDirs(root)
+		}
+		return nil
+	}
+	doc, invalid, err := loadJSONTarget(path)
+	if err != nil {
+		return err
+	}
+	changed := invalid != nil
+	var dropKeys []string
+	for _, key := range doc.keys {
+		if !strings.HasPrefix(key, hooksAntigravityKeyPrefix) {
+			continue
+		}
+		wantEvent, isLive := live[key]
+		if !isLive {
+			dropKeys = append(dropKeys, key)
+			continue
+		}
+		entry, _ := doc.vals[key].(*mcpObj)
+		if entry == nil || !entry.has(wantEvent) || entry.len() != 1 {
+			dropKeys = append(dropKeys, key)
+		}
+	}
+	for _, key := range dropKeys {
+		doc.del(key)
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	if doc.len() == 0 {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if rel, relErr := filepath.Rel(projectRoot, path); relErr == nil {
+			_ = applyHookShimRecordSweep(projectRoot, []string{filepath.ToSlash(rel)})
+		}
+		removeEmptyAntigravityPluginDirs(root)
+		return nil
+	}
+	if err := backupInvalidJSON(projectRoot, path, invalid, stderr); err != nil {
+		return err
+	}
+	return hooksWriteJSONFile(projectRoot, path, doc)
 }
 
 func planHookBucketPrune(projectRoot, root, rel string, ids map[string]string) (func(io.Writer) error, error) {

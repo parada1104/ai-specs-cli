@@ -80,7 +80,7 @@ const (
 )
 
 // trackerCardGateUsage is the verb's help text, on stdout for --help/-h.
-const trackerCardGateUsage = `Usage: ai-specs tracker-card-gate
+const trackerCardGateUsage = `Usage: ai-specs tracker-card-gate [--format antigravity]
        ai-specs tracker-card-gate --root <project-root>
                                   [--checkpoint pre-merge | --stage pre-merge] [slug]
 
@@ -95,6 +95,7 @@ Options:
   --root <path>       Repository to grade. Required for the direct host mode.
   --checkpoint <name> pre-merge (default)
   --stage <name>      Retained alias for --checkpoint pre-merge
+  --format <name>     Output format: antigravity (strict protojson, always exit 0)
   --help, -h          Show this help
 
 Arguments:
@@ -138,10 +139,30 @@ type trackerGateVerdict struct {
 
 // runTrackerCardGate dispatches the two argv-selected modes.
 func runTrackerCardGate(home string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if trackerGateHostRequest(args) {
-		return runTrackerCardGateHost(home, args, stdin, stdout, stderr)
+	format, rest, fmtErr := extractHookFormat(args)
+	if fmtErr != nil {
+		fmt.Fprintf(stderr, "%s: %v\n", trackerGateName, fmtErr)
+		return 2
 	}
-	return runTrackerCardGateHook(home, stdin, stdout, stderr)
+	antigravity := format == "antigravity"
+	if trackerGateHostRequest(rest) {
+		if antigravity {
+			var advisory bytes.Buffer
+			rc := runTrackerCardGateHost(home, rest, stdin, io.Discard, &advisory)
+			if rc != 0 {
+				fmt.Fprint(stderr, advisory.String())
+				return rc
+			}
+			return writeAntigravityDecision(stdout, "allow", advisory.String())
+		}
+		return runTrackerCardGateHost(home, rest, stdin, stdout, stderr)
+	}
+	if antigravity {
+		var advisory bytes.Buffer
+		runTrackerCardGateHookWithMode(home, stdin, io.Discard, &advisory, true)
+		return writeAntigravityDecision(stdout, "allow", advisory.String())
+	}
+	return runTrackerCardGateHookWithMode(home, stdin, stdout, stderr, false)
 }
 
 // trackerGateHostRequest reports whether argv selects the direct host mode. The
@@ -234,6 +255,10 @@ func runTrackerCardGateHost(home string, args []string, stdin io.Reader, stdout,
 // an unclassifiable event, a missing work tree, or a path that is not product
 // work simply exits 0 without grading.
 func runTrackerCardGateHook(home string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runTrackerCardGateHookWithMode(home, stdin, stdout, stderr, false)
+}
+
+func runTrackerCardGateHookWithMode(home string, stdin io.Reader, stdout, stderr io.Writer, nonInteractiveProtoJSON bool) int {
 	event, err := io.ReadAll(stdin)
 	if err != nil {
 		return 0
@@ -276,7 +301,7 @@ func runTrackerCardGateHook(home string, stdin io.Reader, stdout, stderr io.Writ
 		if !gates.LoadProductScope(repoRoot).Path(rel) {
 			return 0
 		}
-		trackerGateGrade(home, "apply-start", repoRoot, "", stdin, stdout, stderr)
+		trackerGateGradeMode(home, "apply-start", repoRoot, "", stdin, stdout, stderr, nonInteractiveProtoJSON)
 		return 0
 	case "shell":
 		repoRoot, ok := trackerGateResolveRepo(cwd, "")
@@ -289,7 +314,7 @@ func runTrackerCardGateHook(home string, stdin io.Reader, stdout, stderr io.Writ
 				if trackerGateIsIntegration(repoRoot) || trackerGateWorkstream(repoRoot) {
 					continue
 				}
-				trackerGateGrade(home, "pr-review", repoRoot, "", stdin, stdout, stderr)
+				trackerGateGradeMode(home, "pr-review", repoRoot, "", stdin, stdout, stderr, nonInteractiveProtoJSON)
 			}
 		}
 		return 0
@@ -358,6 +383,10 @@ func trackerGateIsIntegration(root string) bool {
 // printed and the caller continues. slug is the optional positional the grammar
 // still accepts; it scopes nothing, because no document is read any more (T10).
 func trackerGateGrade(home, checkpoint, root, slug string, stdin io.Reader, stdout, stderr io.Writer) {
+	trackerGateGradeMode(home, checkpoint, root, slug, stdin, stdout, stderr, false)
+}
+
+func trackerGateGradeMode(home, checkpoint, root, slug string, stdin io.Reader, stdout, stderr io.Writer, nonInteractiveProtoJSON bool) {
 	// The evidence sides the predicate grades come from what the CLI records. The
 	// markdown `## Tracker` text is not one of them (T10): a link is the ledger row
 	// `ai-specs changes tracker --link` writes, so a plan cannot contest it. The
@@ -409,6 +438,11 @@ func trackerGateGrade(home, checkpoint, root, slug string, stdin io.Reader, stdo
 		return
 	}
 	if verdict.Decision == "ask" {
+		if nonInteractiveProtoJSON {
+			conflict := verdict.Prompt != nil && verdict.Prompt.Reason == "conflict"
+			trackerGateAskWithoutTerminal(checkpoint, root, verdict, conflict, stderr)
+			return
+		}
 		trackerGateAsk(home, checkpoint, root, verdict, stdin, stdout, stderr)
 		return
 	}

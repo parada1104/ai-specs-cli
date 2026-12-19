@@ -47,7 +47,7 @@ import (
 // with DEFAULT_AGENTS pre-checked. The catalog picker pre-checks no recipe:
 // session-context retired into the core bundled skills (ROB-7).
 var (
-	initWizardAgents        = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
+	initWizardAgents        = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp", "antigravity"}
 	initWizardDefaultAgents = []string{"claude", "cursor", "opencode"}
 )
 

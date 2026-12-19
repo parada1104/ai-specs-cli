@@ -34,6 +34,11 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 	if ti == nil {
 		ti = map[string]interface{}{}
 	}
+	tc, _ := raw["toolCall"].(map[string]interface{})
+	tcArgs, _ := tc["args"].(map[string]interface{})
+	if tool == "" {
+		tool, _ = tc["name"].(string)
+	}
 	cwd, trusted := eventCwd(raw, processCwd)
 	for _, key := range []string{"file_path", "notebook_path"} {
 		if p, ok := ti[key].(string); ok && p != "" {
@@ -46,6 +51,16 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 			return Event{Mode: "path", Tool: tool, Cwd: cwd, CwdTrusted: trusted,
 				Candidates: []WriteCandidate{{Path: p, Base: base, Source: src}}}
 		}
+	}
+	if p, ok := tcArgs["Path"].(string); ok && p != "" {
+		src := cwdSourceNone
+		base := ""
+		if trusted {
+			src = cwdSourceEvent
+			base = cwd
+		}
+		return Event{Mode: "path", Tool: tool, Cwd: cwd, CwdTrusted: trusted,
+			Candidates: []WriteCandidate{{Path: p, Base: base, Source: src}}}
 	}
 	command := ""
 	for _, key := range []string{"command", "script", "cmd"} {
@@ -60,6 +75,11 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 				command = v
 				break
 			}
+		}
+	}
+	if command == "" {
+		if v, ok := tcArgs["CommandLine"].(string); ok && v != "" {
+			command = v
 		}
 	}
 	if command == "" {
@@ -134,6 +154,13 @@ func eventCwd(raw map[string]interface{}, fallback string) (string, bool) {
 		// legacy Bash c.strip() reference).
 		if trimmed := strings.TrimSpace(c); IsExistingDirectory(trimmed) {
 			return trimmed, true
+		}
+	}
+	if ws, ok := raw["workspacePaths"].([]interface{}); ok && len(ws) > 0 {
+		if first, ok := ws[0].(string); ok {
+			if trimmed := strings.TrimSpace(first); IsExistingDirectory(trimmed) {
+				return trimmed, true
+			}
 		}
 	}
 	return fallback, false

@@ -55,32 +55,36 @@ const hooksCursorJSONArg = `"$(printf %s "$out" | LC_ALL=C awk 'BEGIN{esc["\\"]=
 // A nil value means the harness has no native mapping (warn-and-skip).
 var hooksEventMap = map[string]map[string]any{
 	"pre-tool-use": {
-		"claude":   "PreToolUse",
-		"cursor":   "beforeShellExecution",
-		"opencode": "tool.execute.before",
-		"pi":       "tool_call",
-		"omp":      "tool_call",
+		"claude":      "PreToolUse",
+		"cursor":      "beforeShellExecution",
+		"opencode":    "tool.execute.before",
+		"pi":          "tool_call",
+		"omp":         "tool_call",
+		"antigravity": "PreToolUse",
 	},
 	"post-tool-use": {
-		"claude":   "PostToolUse",
-		"cursor":   "afterShellExecution",
-		"opencode": "tool.execute.after",
-		"pi":       "tool_result",
-		"omp":      "tool_result",
+		"claude":      "PostToolUse",
+		"cursor":      "afterShellExecution",
+		"opencode":    "tool.execute.after",
+		"pi":          "tool_result",
+		"omp":         "tool_result",
+		"antigravity": "PostToolUse",
 	},
 	"session-start": {
-		"claude":   "SessionStart",
-		"cursor":   "sessionStart",
-		"opencode": nil,
-		"pi":       "session_start",
-		"omp":      "session_start",
+		"claude":      "SessionStart",
+		"cursor":      "sessionStart",
+		"opencode":    nil,
+		"pi":          "session_start",
+		"omp":         "session_start",
+		"antigravity": "SessionStart",
 	},
 	"stop": {
-		"claude":   "Stop",
-		"cursor":   "stop",
-		"opencode": nil,
-		"pi":       "agent_end",
-		"omp":      "agent_end",
+		"claude":      "Stop",
+		"cursor":      "stop",
+		"opencode":    nil,
+		"pi":          "agent_end",
+		"omp":         "agent_end",
+		"antigravity": "Stop",
 	},
 }
 
@@ -1127,6 +1131,110 @@ func hooksRenderPiExt(h *mcpObj, dir, extImport, adapter, nativeEvent, guardRoot
 	return path, hooksWriteText(guardRoot, path, b.String())
 }
 
+// hooksAntigravityKeyPrefix prefixes every ai-specs-managed top-level entry in
+// .agents/plugins/ai-specs/hooks.json so pruning removes only ai-specs entries.
+const hooksAntigravityKeyPrefix = "ai-specs-"
+
+// hooksAntigravityOwner is the lock owner recorded for the plugin hooks.json.
+const hooksAntigravityOwner = "ai-specs:hooks:antigravity"
+
+var hooksShellTokens = map[string]bool{
+	"Bash": true, "Shell": true, "Execute": true, "Terminal": true,
+}
+
+// hooksAntigravityMatcher translates recipe matcher tokens (Claude-style) to
+// Antigravity tool names: file-write tokens become write_file|edit_file and
+// shell tokens become run_command.
+func hooksAntigravityMatcher(raw any) string {
+	if !mcpJSONTruthy(raw) {
+		return ""
+	}
+	s, ok := raw.(string)
+	if !ok {
+		return ""
+	}
+	var out []string
+	seen := map[string]bool{}
+	add := func(tok string) {
+		if tok != "" && !seen[tok] {
+			seen[tok] = true
+			out = append(out, tok)
+		}
+	}
+	for _, part := range strings.Split(s, "|") {
+		tok := pyStrip(part)
+		switch {
+		case hooksFileWriteTokens[tok]:
+			add("write_file")
+			add("edit_file")
+		case hooksShellTokens[tok]:
+			add("run_command")
+		default:
+			add(tok)
+		}
+	}
+	return strings.Join(out, "|")
+}
+
+// hooksAntigravityCommand maps a CLI-served hook command to Antigravity's
+// direct `--format antigravity` invocation. Non-CLI-served hooks fall back to
+// their script path.
+func hooksAntigravityCommand(h *mcpObj) (string, error) {
+	if cmd, ok := hooksHookCommand(h); ok {
+		switch {
+		case strings.Contains(cmd, "worktree-gate"):
+			return "ai-specs worktree-gate --format antigravity", nil
+		case strings.Contains(cmd, "plan-build-gate"):
+			return "ai-specs plan-build-gate --format antigravity", nil
+		case strings.Contains(cmd, "tracker-card-gate"):
+			return "ai-specs tracker-card-gate --format antigravity", nil
+		default:
+			return cmd, nil
+		}
+	}
+	return hooksRequireStr(h, "script_path")
+}
+
+// --- Antigravity (plugin hooks.json, protojson stdin/stdout, exit 0) ---------
+
+func hooksRenderAntigravity(h *mcpObj, nativeEvent, projectRoot, guardRoot string, stderr io.Writer) (string, error) {
+	id, err := hooksRequirePyStr(h, "id")
+	if err != nil {
+		return "", err
+	}
+	hookKey := hooksAntigravityKeyPrefix + id
+	command, err := hooksAntigravityCommand(h)
+	if err != nil {
+		return "", err
+	}
+	hooksJSONPath := filepath.Join(projectRoot, ".agents", "plugins", "ai-specs", "hooks.json")
+	doc, invalid, err := loadJSONTarget(hooksJSONPath)
+	if err != nil {
+		return "", err
+	}
+	commandHook := newMCPObj()
+	commandHook.set("type", "command")
+	commandHook.set("command", command)
+
+	hookObj := newMCPObj()
+	if nativeEvent == "PreToolUse" || nativeEvent == "PostToolUse" {
+		entry := newMCPObj()
+		if matcher := hooksAntigravityMatcher(hooksGet(h, "matcher")); matcher != "" {
+			entry.set("matcher", matcher)
+		}
+		entry.set("hooks", []any{commandHook})
+		hookObj.set(nativeEvent, []any{entry})
+	} else {
+		hookObj.set(nativeEvent, []any{commandHook})
+	}
+	doc.set(hookKey, hookObj)
+
+	if err := backupInvalidJSON(guardRoot, hooksJSONPath, invalid, stderr); err != nil {
+		return "", err
+	}
+	return hooksJSONPath, hooksWriteJSONFile(guardRoot, hooksJSONPath, doc)
+}
+
 func hooksShimName(recipe, id string) string { return recipe + "-" + id }
 
 // --- Dispatch ----------------------------------------------------------------
@@ -1210,6 +1318,8 @@ func renderHooksRecording(resolvedHooksPath, agent, projectRoot, guardRoot strin
 			shim, werr = hooksRenderPi(h, shimEvent, projectRoot, guardRoot)
 		case "omp":
 			shim, werr = hooksRenderOmp(h, shimEvent, projectRoot, guardRoot)
+		case "antigravity":
+			shim, werr = hooksRenderAntigravity(h, nativeEvent, projectRoot, guardRoot, stderr)
 		default:
 			hooksWarn(stderr, fmt.Sprintf(
 				"harness '%s' has no runtime-hook renderer (recipe '%s', hook '%s') \u2014 skipped",
@@ -1220,10 +1330,14 @@ func renderHooksRecording(resolvedHooksPath, agent, projectRoot, guardRoot strin
 			return 1
 		}
 		if shim != "" && written != nil {
-			owner, err := hooksManagedID(h)
-			if err != nil {
-				fmt.Fprintf(stderr, "error: %s\n", err)
-				return 1
+			owner := hooksAntigravityOwner
+			if agent != "antigravity" {
+				var err error
+				owner, err = hooksManagedID(h)
+				if err != nil {
+					fmt.Fprintf(stderr, "error: %s\n", err)
+					return 1
+				}
 			}
 			written[shim] = owner
 		}

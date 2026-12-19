@@ -37,7 +37,8 @@ func TestPlatformTable(t *testing.T) {
 		"omp":      {instructionsPath: ".omp/AGENTS.md", skillsDir: ".omp/skills", mcpConfigPath: ".omp/mcp.json", mcpKey: "mcpServers", commandsDir: ".omp/commands"},
 		"codex":    {instructionsPath: "", skillsDir: "", mcpConfigPath: ".codex/config.toml", mcpKey: "mcp_servers", commandsDir: ""},
 		"copilot":  {instructionsPath: ".github/copilot-instructions.md", skillsDir: "", mcpConfigPath: "", mcpKey: "", commandsDir: ""},
-		"gemini":   {instructionsPath: "GEMINI.md", skillsDir: ".gemini/skills", mcpConfigPath: ".gemini/settings.json", mcpKey: "mcpServers", commandsDir: ""},
+		"gemini":      {instructionsPath: "GEMINI.md", skillsDir: ".gemini/skills", mcpConfigPath: ".gemini/settings.json", mcpKey: "mcpServers", commandsDir: ""},
+		"antigravity": {instructionsPath: "", skillsDir: ".agents/plugins/ai-specs/skills", mcpConfigPath: ".agents/plugins/ai-specs/mcp_config.json", mcpKey: "mcpServers", commandsDir: "", pluginJSONPath: ".agents/plugins/ai-specs/plugin.json", hooksConfigPath: ".agents/plugins/ai-specs/hooks.json"},
 	}
 	if len(platform) != len(want) {
 		t.Fatalf("platform has %d agents, want %d", len(platform), len(want))
@@ -50,7 +51,7 @@ func TestPlatformTable(t *testing.T) {
 }
 
 func TestSortedPlatformAgents(t *testing.T) {
-	want := []string{"claude", "codex", "copilot", "cursor", "gemini", "omp", "opencode", "pi"}
+	want := []string{"antigravity", "claude", "codex", "copilot", "cursor", "gemini", "omp", "opencode", "pi"}
 	if got := sortedPlatformAgents(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("sortedPlatformAgents() = %v, want %v", got, want)
 	}
@@ -116,7 +117,7 @@ func TestCheckEnabledAgentsUnsupported(t *testing.T) {
 		{WARN, "mcp", "no [mcp.*] entries declared", "add MCP servers to ai-specs.toml if needed"},
 		{OK, "agents", "enabled: bogus", ""},
 		{ERROR, "agents", "unsupported agent: bogus",
-			"supported: claude, codex, copilot, cursor, gemini, omp, opencode, pi"},
+			"supported: antigravity, claude, codex, copilot, cursor, gemini, omp, opencode, pi"},
 	})
 }
 
