@@ -212,12 +212,6 @@ var (
 // ai-specs/recipes/ must nest under overrides/. Reads catalog/, never writes it.
 func TestExtInitPortCatalogNotExistsTemplateTargetsUseOverrides(t *testing.T) {
 	want := []string{
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md",
 		"ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
 	}
 	files, err := filepath.Glob(filepath.Join(repoRoot, "catalog", "recipes", "*", "recipe.toml"))

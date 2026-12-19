@@ -260,6 +260,11 @@ func planRecipeArtifactPrune(root, home string, enabledIDs []string, hooks []any
 		if !ok || suffix == "overrides" || strings.HasPrefix(suffix, "overrides/") {
 			return ""
 		}
+		// User files are cleaned up by pruneInactiveUserFiles so modified edits
+		// are always preserved with a notice even when a recipe is disabled.
+		if record["kind"] == UserFileKind {
+			return ""
+		}
 		if enabled[id] && (record["kind"] != "gate" || !strings.HasPrefix(suffix, "hooks/") || launchers[rel]) {
 			return ""
 		}
@@ -277,7 +282,7 @@ func planRecipeArtifactPrune(root, home string, enabledIDs []string, hooks []any
 		}
 		// A retired recipe's template/doc target is gone: drop the record, but
 		// never delete a file this unit cannot prove ai-specs wrote.
-		if recipeRetired(record, enabled) && managedTargetAbsent(root, rel) {
+		if record["kind"] != UserFileKind && recipeRetired(record, enabled) && managedTargetAbsent(root, rel) {
 			stale = append(stale, rel)
 		}
 	}

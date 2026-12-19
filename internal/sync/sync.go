@@ -293,16 +293,24 @@ func (r *runner) run(opts options) int {
 	moved, err := config.MigrateRetiredRecipeOverrides(root, "trello-mcp-workflow", config.TrackerRecipeID)
 	switch {
 	case errors.Is(err, config.ErrOverridesBothExist):
-		fmt.Fprintf(r.stderr, "  ! kept ai-specs/recipes/trello-mcp-workflow/overrides: ai-specs/recipes/%s/overrides already exists; merge them by hand\n", config.TrackerRecipeID)
+		fmt.Fprintf(r.stderr, "  ! kept ai-specs/recipes/trello-mcp-workflow/overrides: destination under ai-specs/recipes/%s/ already exists; merge them by hand\n", config.TrackerRecipeID)
 	case moved:
 		// A lock write failure whose rollback also failed still reports the move, then fails the sync.
-		fmt.Fprintf(r.stdout, "  ✓ moved ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/%s/overrides\n", config.TrackerRecipeID)
+		fmt.Fprintf(r.stdout, "  ✓ migrated ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/%s/\n", config.TrackerRecipeID)
 		if err != nil {
 			fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
 			return 1
 		}
 	case err != nil:
-		fmt.Fprintf(r.stderr, "ERROR: cannot move ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/%s/overrides: %v\n", config.TrackerRecipeID, err)
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/%s/: %v\n", config.TrackerRecipeID, err)
+		return 1
+	}
+
+	// B2: migrate legacy ai-specs/recipes/<id>/overrides/templates/* into
+	// ai-specs/recipes/<id>/templates/* before materialization runs, preserving
+	// user edits verbatim and never overwriting conflicting destinations.
+	if err := MigrateLegacyRecipeOverridesTemplates(root, filepath.Join(root, "ai-specs", ".ai-specs.lock"), r.stdout, r.stderr); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
 		return 1
 	}
 
@@ -404,14 +412,13 @@ func (r *runner) run(opts options) int {
 		dropRetiredRecipes(tomlPath, r.stdout, r.stderr)
 	}
 
-	rootTemplate := filepath.Join(r.home, "templates", "gitignore-root.tmpl")
 	if rc := r.runStep("ai-specs/.gitignore", func(out, errW io.Writer) int {
 		return RenderAiSpecsGitignore(tomlPath, aiGitignore, out)
 	}); rc != 0 {
 		return rc
 	}
 	if rc := r.runStep("root .gitignore (agent block)", func(out, errW io.Writer) int {
-		return RefreshRootGitignore(root, rootTemplate, out, errW)
+		return RefreshRootGitignoreEmbedded(root, out, errW)
 	}); rc != 0 {
 		return rc
 	}
@@ -546,6 +553,10 @@ func (r *runner) run(opts options) int {
 	}
 	if err := applyRecipePrune(r.stderr); err != nil {
 		fmt.Fprintf(r.stderr, "ERROR: cannot prune recipe artifacts: %v\n", err)
+		return 1
+	}
+	if err := pruneInactiveUserFiles(root, filepath.Join(root, "ai-specs", ".ai-specs.lock"), materialized.ActiveUserFiles, r.stdout); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot prune inactive user files: %v\n", err)
 		return 1
 	}
 	warned, err := applyCommandPrune(r.stderr)
