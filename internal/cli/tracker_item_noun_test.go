@@ -33,7 +33,7 @@ func TestTrackerItemNounFollowsTheTrackerFlowProvider(t *testing.T) {
 	}{
 		{"trello provider names a card", "[recipes.tracker-flow.config]\nprovider = \"trello\"\n", "card"},
 		{"linear provider names an issue", "[recipes.tracker-flow.config]\nprovider = \"linear\"\n", "issue"},
-		{"jinna provider names a work package", "[recipes.tracker-flow.config]\nprovider = \"jinna\"\n", "work package"},
+		{"jinna provider names a work-package", "[recipes.tracker-flow.config]\nprovider = \"jinna\"\n", "work-package"},
 		{"unset provider takes the trello default", "[recipes.tracker-flow]\nenabled = true\n", "card"},
 	}
 	for _, tc := range cases {

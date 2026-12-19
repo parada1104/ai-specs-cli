@@ -445,6 +445,9 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 			"url":         request.url,
 			"native_type": trackerItemNoun(root, provider),
 		}
+		if tp := trackerItemProvider(root, provider); tp != "" {
+			payload["tracker_provider"] = tp
+		}
 		if request.stateSet {
 			payload["state"] = strings.TrimSpace(request.state)
 		}

@@ -416,7 +416,7 @@ func stampReconcileDefaults(manifestPath, catalogDir string, enabledIDs []string
 	if err != nil {
 		manifest = nil
 	}
-	for _, entry := range PlanReconcileStamps(catalogDir, enabledIDs) {
+	for _, entry := range PlanReconcileStampsForManifest(catalogDir, enabledIDs, manifest) {
 		ordered, err := materializeStampOrdered(entry)
 		if err != nil {
 			warnReconcileStampFailure(stderr, catalogDir, entry.ID, err)

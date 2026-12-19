@@ -682,18 +682,10 @@ func trackerGateProvider(root string) string {
 	return ledger.ReadBinding(ledger.WitnessPath(common)).RecipeID
 }
 
-// trackerGateItemNoun names the provider's item, so every line speaks the noun the
-// bound provider uses instead of assuming a Trello card.
+// trackerGateItemNoun names the provider's item, reusing trackerProviderNoun so
+// trello, linear, jinna, jira, openproject, and tracker-flow share one mapping.
 func trackerGateItemNoun(provider string) string {
-	switch {
-	case strings.Contains(provider, "trello"):
-		return "card"
-	case strings.Contains(provider, "jira"):
-		return "issue"
-	case strings.Contains(provider, "openproject"):
-		return "work package"
-	}
-	return "item"
+	return trackerProviderNoun(provider)
 }
 
 // trackerGateLinkCommand is the command that records a provider item once. The

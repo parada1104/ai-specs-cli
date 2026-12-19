@@ -470,10 +470,10 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 	return append(lines, "")
 }
 
-// sectionTrello is _section_trello(), extended for the tracker-flow providers:
-// trello renders its Board block (provider unset takes the trello default),
-// linear renders its team key when set, and jinna renders nothing.
-func sectionTrello(resolved map[string]any) []string {
+// sectionTracker renders the bound tracker's brief block: trello renders its
+// Board block (provider unset takes the trello default), linear renders its team
+// key when set, and jinna renders its project when set.
+func sectionTracker(resolved map[string]any) []string {
 	recipes := resolvedMap(resolved, "recipes")
 	bindings := resolvedMap(resolved, "bindings")
 
@@ -499,6 +499,12 @@ func sectionTrello(resolved map[string]any) []string {
 			return nil
 		}
 		return []string{"## Linear Tracking", "", "- **Team**: `" + pyStr(teamKey) + "`", ""}
+	case "jinna":
+		project := cfgField(recipes, trackerRecipeID, "project")
+		if !pyTruthy(project) {
+			return nil
+		}
+		return []string{"## Jinna Tracking", "", "- **Project**: `" + pyStr(project) + "`", ""}
 	}
 	return nil
 }
@@ -647,7 +653,7 @@ func renderLines(manifest *toml.Table, resolved map[string]any) []string {
 	lines = append(lines, sectionProject(manifest, resolved)...)
 	lines = append(lines, sectionMCP(manifest, effectiveMCPDescriptions(resolved, brief))...)
 	lines = append(lines, sectionRuntimeFlow(brief, resolved)...)
-	lines = append(lines, sectionTrello(resolved)...)
+	lines = append(lines, sectionTracker(resolved)...)
 	lines = append(lines, sectionContextSources(brief, resolved)...)
 	lines = append(lines, sectionConflictPolicy(brief, resolved)...)
 	lines = append(lines, sectionWorkflowRules(brief, resolved)...)

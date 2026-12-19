@@ -19,23 +19,29 @@ func TestTrackerFlowAddTTYThenSyncNonTrelloProviders(t *testing.T) {
 			provider: "linear", keys: "j\r", // trello -> linear
 			fields: []PTYStage{
 				{Marker: "Configure anyway?", Payload: "y\r"}, // npx is absent from the hermetic PATH
+				{Marker: "tracker-flow.default_state", Payload: "\r"},
+				{Marker: "tracker-flow.done_state", Payload: "\r"},
 				{Marker: "tracker-flow.gate_mode", Payload: "\r"},
 				{Marker: "tracker-flow.ledger_mode", Payload: "\r"},
+				{Marker: "tracker-flow.review_state", Payload: "\r"},
 				{Marker: "tracker-flow.team_key (required", Payload: "\r"}, // empty is rejected...
 				{Marker: "This field is required.", Payload: "ROB\r"},      // ...then answered
 			},
 			want:     []string{`team_key = "ROB"`, `provider = "linear"`},
-			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "tracker-flow.project"},
+			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "tracker-flow.project", "default_status", "review_status", "done_status"},
 		},
 		{
 			provider: "jinna", keys: "jj\r", // trello -> linear -> jinna
 			fields: []PTYStage{
+				{Marker: "tracker-flow.default_status", Payload: "\r"},
+				{Marker: "tracker-flow.done_status", Payload: "\r"},
 				{Marker: "tracker-flow.gate_mode", Payload: "\r"},
 				{Marker: "tracker-flow.ledger_mode", Payload: "\r"},
 				{Marker: "tracker-flow.project", Payload: "\r"},
+				{Marker: "tracker-flow.review_status", Payload: "\r"},
 			},
 			want:     []string{`provider = "jinna"`},
-			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "team_key"},
+			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "team_key", "default_state", "review_state", "done_state"},
 		},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {

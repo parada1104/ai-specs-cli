@@ -17,6 +17,7 @@ import (
 	"unicode"
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // legacyTrackerRecipeID mirrors ledger_bridge.LEGACY_RECIPE_ID.
@@ -74,35 +75,17 @@ func trackerDeclared(root string) bool {
 	return false
 }
 
-// trackerRecipeID mirrors ledger_bridge.recipe_id: the witness-bound recipe id,
-// with the legacy literal fallback for a missing, corrupt, unknown-version,
-// wrong-capability, or id-less witness.
+// trackerRecipeID reads the witness-bound recipe id via the single authoritative
+// ledger.ReadBinding reader (through shared.ReadTrackerBinding), falling back to
+// legacyTrackerRecipeID when the witness is missing, corrupt, wrong-version,
+// wrong-capability, or id-less.
 func trackerRecipeID(root string) string {
 	common := trackerCommonDir(root)
 	if common == "" {
 		return legacyTrackerRecipeID
 	}
-	raw, err := os.ReadFile(filepath.Join(common, "ai-specs", "ledger", "witness.json"))
-	if err != nil {
-		return legacyTrackerRecipeID
-	}
-	var data map[string]any
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return legacyTrackerRecipeID
-	}
-	if data == nil {
-		return legacyTrackerRecipeID
-	}
-	v, _ := data["v"].(float64)
-	if v != 1 {
-		return legacyTrackerRecipeID
-	}
-	if capability, _ := data["capability"].(string); capability != "tracker" {
-		return legacyTrackerRecipeID
-	}
-	bound, _ := data["recipe_id"].(string)
-	if trimmed := strings.TrimSpace(bound); trimmed != "" {
-		return trimmed
+	if bound := strings.TrimSpace(shared.ReadTrackerBinding(common).RecipeID); bound != "" {
+		return bound
 	}
 	return legacyTrackerRecipeID
 }
@@ -128,25 +111,19 @@ func (d *Doctor) trackerRecipeEnabled(recipeID string) bool {
 	return isBool && enabled
 }
 
-// trackerWitnessState mirrors doctor._tracker_witness_state.
+// trackerWitnessState reads the validated tracker witness state via
+// shared.ReadTrackerBinding (validating v==1 and capability=="tracker").
+// Returns "" when the witness is missing, corrupt, or invalid.
 func trackerWitnessState(root string) string {
-	witness := trackerWitnessPath(trackerCommonDir(root))
-	if witness == "" || !isFile(witness) {
+	common := trackerCommonDir(root)
+	if common == "" {
 		return ""
 	}
-	raw, err := os.ReadFile(witness)
-	if err != nil {
+	binding := shared.ReadTrackerBinding(common)
+	if binding.Reason == "witness-missing" {
 		return ""
 	}
-	var data map[string]any
-	if err := json.Unmarshal(raw, &data); err != nil {
-		return ""
-	}
-	if data == nil {
-		return ""
-	}
-	state, _ := data["state"].(string)
-	return state
+	return binding.State
 }
 
 // trackerLedgerInPlay determines ledger relevance; unlike the Python original

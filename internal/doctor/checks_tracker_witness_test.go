@@ -14,8 +14,12 @@ func gitRootWithWitness(t *testing.T, state string) string {
 	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
 		t.Skipf("git init unavailable: %v: %s", err, out)
 	}
+	recipeID := ""
+	if state == "bound" {
+		recipeID = "tracker-flow"
+	}
 	writeFile(t, filepath.Join(root, ".git", "ai-specs", "ledger", "witness.json"),
-		`{"candidates":[],"capability":"tracker","recipe_id":"","state":"`+state+`","v":1,"written_at":"2026-11-14T07:01:50Z"}`)
+		`{"candidates":[],"capability":"tracker","recipe_id":"`+recipeID+`","state":"`+state+`","v":1,"written_at":"2026-11-14T07:01:50Z"}`)
 	t.Setenv("WORKTREE_GATE_BIN", "")
 	return root
 }
@@ -105,5 +109,27 @@ func TestTrackerLedgerBoundWitnessWithRecipeEnabledAddsNoUnboundWarn(t *testing.
 		if c.Severity == WARN {
 			t.Fatalf("bound witness produced a WARN: %+v", c)
 		}
+	}
+}
+
+func TestTrackerWitnessStateValidatesVersionAndCapability(t *testing.T) {
+	cases := []struct {
+		name    string
+		witness string
+		want    string
+	}{
+		{"valid bound", `{"v":1,"capability":"tracker","state":"bound","recipe_id":"tracker-flow","candidates":[]}`, "bound"},
+		{"valid unbound", `{"v":1,"capability":"tracker","state":"unbound","recipe_id":"","candidates":[]}`, "unbound"},
+		{"wrong version rejected", `{"v":2,"capability":"tracker","state":"bound","recipe_id":"tracker-flow","candidates":[]}`, ""},
+		{"wrong capability rejected", `{"v":1,"capability":"other","state":"bound","recipe_id":"tracker-flow","candidates":[]}`, ""},
+		{"bound without recipe rejected", `{"v":1,"capability":"tracker","state":"bound","recipe_id":"","candidates":[]}`, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := docGTWitnessRoot(t, docGTFixtureManifest, tc.witness)
+			if got := trackerWitnessState(root); got != tc.want {
+				t.Fatalf("trackerWitnessState = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

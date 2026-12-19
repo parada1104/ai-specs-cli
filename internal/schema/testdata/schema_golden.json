@@ -629,7 +629,76 @@
       ],
       "restricted_tools": [
        "trello_set_active_board"
-      ]
+      ],
+      "when_config": {
+       "provider": "trello"
+      }
+     },
+     "reconcile_providers": {
+      "jinna": {
+       "expectations": [
+        {
+         "config_field": "default_status",
+         "event": "delivery",
+         "property": "status"
+        },
+        {
+         "config_field": "review_status",
+         "event": "review",
+         "property": "status"
+        },
+        {
+         "config_field": "done_status",
+         "event": "merge",
+         "property": "status"
+        }
+       ],
+       "max_age_seconds": 900,
+       "scope_field": "project"
+      },
+      "linear": {
+       "expectations": [
+        {
+         "config_field": "default_state",
+         "event": "delivery",
+         "property": "state"
+        },
+        {
+         "config_field": "review_state",
+         "event": "review",
+         "property": "state"
+        },
+        {
+         "config_field": "done_state",
+         "event": "merge",
+         "property": "state"
+        }
+       ],
+       "max_age_seconds": 900,
+       "scope_field": "team_key"
+      },
+      "trello": {
+       "expectations": [
+        {
+         "config_field": "default_list",
+         "event": "delivery",
+         "property": "list"
+        },
+        {
+         "config_field": "review_list",
+         "event": "review",
+         "property": "list"
+        },
+        {
+         "config_field": "done_list",
+         "config_field_when_set": "published_list",
+         "event": "merge",
+         "property": "list"
+        }
+       ],
+       "max_age_seconds": 900,
+       "scope_field": "board_id"
+      }
      }
     },
     "fields": {
@@ -649,10 +718,38 @@
       "type": "string",
       "validation": {}
      },
+     "default_state": {
+      "default": "In Progress",
+      "enum": null,
+      "help_text": "Linear provider: default workflow state when an issue is actively being worked on.",
+      "type": "string",
+      "validation": {}
+     },
+     "default_status": {
+      "default": "In progress",
+      "enum": null,
+      "help_text": "Jinna provider: default OpenProject status when a work package is actively being worked on.",
+      "type": "string",
+      "validation": {}
+     },
      "done_list": {
       "default": "Done",
       "enum": null,
       "help_text": "Trello provider: list a card must reach when the merge lifecycle event reconciles. Must match an existing list on your Trello board.",
+      "type": "string",
+      "validation": {}
+     },
+     "done_state": {
+      "default": "Done",
+      "enum": null,
+      "help_text": "Linear provider: workflow state an issue must reach when the merge lifecycle event reconciles.",
+      "type": "string",
+      "validation": {}
+     },
+     "done_status": {
+      "default": "Closed",
+      "enum": null,
+      "help_text": "Jinna provider: OpenProject status a work package must reach when the merge lifecycle event reconciles.",
       "type": "string",
       "validation": {}
      },
@@ -717,6 +814,20 @@
       "default": "Review",
       "enum": null,
       "help_text": "Trello provider: list a card must reach when the review lifecycle event reconciles. Must match an existing list on your Trello board.",
+      "type": "string",
+      "validation": {}
+     },
+     "review_state": {
+      "default": "In Review",
+      "enum": null,
+      "help_text": "Linear provider: workflow state an issue must reach when the review lifecycle event reconciles.",
+      "type": "string",
+      "validation": {}
+     },
+     "review_status": {
+      "default": "In review",
+      "enum": null,
+      "help_text": "Jinna provider: OpenProject status a work package must reach when the review lifecycle event reconciles.",
       "type": "string",
       "validation": {}
      },
