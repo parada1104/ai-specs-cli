@@ -685,7 +685,7 @@
       "help_text": "Trello board identifier (required for provider trello): the official Trello MCP (https://mcp.trello.com/v1) accepts an 8-char shortLink (e.g. 7WKHD7dO), a Trello board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>). It does NOT accept a bare 24-hex legacy objectId.",
       "type": "string",
       "validation": {
-       "regex": "^([A-Za-z0-9]{8}|https://trello\\.com/b/[A-Za-z0-9]{8}(/.*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$"
+       "regex": "^([A-Za-z0-9]{8}|https://trello\\.com/b/[A-Za-z0-9]{8}([/?].*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$"
       }
      },
      "default_list": {

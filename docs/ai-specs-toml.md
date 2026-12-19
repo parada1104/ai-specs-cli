@@ -515,7 +515,7 @@ Out of scope for this V1 contract (explicitly deferred to future changes):
 ## Environment variables (harness env + direnv)
 
 Enabled recipes may declare MCP env references under `[[provides.mcp]]`
-(e.g. `TRELLO_API_KEY = "$TRELLO_API_KEY"`). Interactive configure / init /
+(e.g. `OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID"`). Interactive configure / init /
 `recipe add` collect values and scaffold:
 
 ```bash

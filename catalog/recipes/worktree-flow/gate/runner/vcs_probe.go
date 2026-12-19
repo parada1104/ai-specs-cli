@@ -2,6 +2,8 @@ package runner
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,15 +62,20 @@ type glabMergeProbe struct{}
 func (glabMergeProbe) provider() string { return "gitlab" }
 
 func (glabMergeProbe) mergeCommits(repoRoot, branch, sha string) []string {
+	var mrs []glabMRRecord
 	cmd := exec.Command("glab", "mr", "list", "--merged", "--source-branch", branch, "--output", "json")
 	cmd.Dir = repoRoot
-	output, err := cmd.Output()
-	if err != nil {
-		return nil
-	}
-	var mrs []glabMRRecord
-	if err := json.Unmarshal(output, &mrs); err != nil {
-		return nil
+	if output, err := cmd.Output(); err == nil {
+		if err := json.Unmarshal(output, &mrs); err != nil {
+			return nil
+		}
+	} else {
+		// Proxies that reject %2F in URL paths break `glab mr list` (often 404);
+		// fall back to resolving the numeric project ID via `glab api`.
+		var ok bool
+		if mrs, ok = glabAPIMergeRequests(repoRoot, "merged", branch); !ok {
+			return nil
+		}
 	}
 	var oids []string
 	for _, mr := range mrs {
@@ -86,6 +93,94 @@ func (glabMergeProbe) mergeCommits(repoRoot, branch, sha string) []string {
 		}
 	}
 	return oids
+}
+
+func parseGitLabProjectPath(remoteURL string) (projectPath, repoName string) {
+	raw := strings.TrimSpace(remoteURL)
+	if raw == "" {
+		return "", ""
+	}
+	var p string
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return "", ""
+		}
+		p = u.Path
+	} else if idx := strings.Index(raw, ":"); idx >= 0 && !strings.Contains(raw[:idx], "/") {
+		// SCP-like SSH form: git@host:group/sub/repo.git
+		p = raw[idx+1:]
+	} else {
+		return "", ""
+	}
+	p = strings.Trim(strings.TrimSuffix(strings.TrimSpace(p), ".git"), "/")
+	if p == "" {
+		return "", ""
+	}
+	parts := strings.Split(p, "/")
+	if len(parts) < 2 {
+		return "", ""
+	}
+	for _, seg := range parts {
+		if seg == "" {
+			return "", ""
+		}
+	}
+	return p, parts[len(parts)-1]
+}
+
+func glabResolveProjectID(repoRoot string) (int, bool) {
+	remoteURL := strings.TrimSpace(git(repoRoot, "remote", "get-url", "origin"))
+	projectPath, repoName := parseGitLabProjectPath(remoteURL)
+	if projectPath == "" || repoName == "" {
+		return 0, false
+	}
+	endpoint := "projects?search=" + url.QueryEscape(repoName) + "&simple=true&per_page=100"
+	cmd := exec.Command("glab", "api", endpoint)
+	cmd.Dir = repoRoot
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, false
+	}
+	var projects []struct {
+		ID                int    `json:"id"`
+		PathWithNamespace string `json:"path_with_namespace"`
+	}
+	if err := json.Unmarshal(out, &projects); err != nil {
+		return 0, false
+	}
+	for _, proj := range projects {
+		if proj.ID > 0 && strings.EqualFold(strings.Trim(proj.PathWithNamespace, "/"), projectPath) {
+			return proj.ID, true
+		}
+	}
+	return 0, false
+}
+
+func glabAPIMergeRequests(repoRoot, state, branch string) ([]glabMRRecord, bool) {
+	id, ok := glabResolveProjectID(repoRoot)
+	if !ok {
+		return nil, false
+	}
+	endpoint := fmt.Sprintf("projects/%d/merge_requests?state=%s&per_page=100",
+		id, url.QueryEscape(state))
+	if strings.Contains(branch, "/") {
+		// Avoid %2F in the query string as well; filter mr.SourceBranch locally.
+		endpoint += "&order_by=updated_at&sort=desc"
+	} else {
+		endpoint += "&source_branch=" + url.QueryEscape(branch)
+	}
+	cmd := exec.Command("glab", "api", endpoint)
+	cmd.Dir = repoRoot
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, false
+	}
+	var mrs []glabMRRecord
+	if err := json.Unmarshal(out, &mrs); err != nil {
+		return nil, false
+	}
+	return mrs, true
 }
 
 type bbPRView struct {
@@ -382,16 +477,21 @@ func inspectGitLabDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) 
 			}
 		}
 	}
-	// Fallback: glab mr view may miss merged MRs; query list filtered by source branch.
+	// Fallback 1: glab mr view may miss merged MRs; query list filtered by source branch.
+	var mrs []glabMRRecord
 	listCmd := exec.Command("glab", "mr", "list", "--all", "--source-branch", branch, "--output", "json")
 	listCmd.Dir = repoRoot
-	out, err := listCmd.Output()
-	if err != nil {
-		return DeliveryProbeResult{}, false
-	}
-	var mrs []glabMRRecord
-	if err := json.Unmarshal(out, &mrs); err != nil {
-		return DeliveryProbeResult{}, false
+	if out, err := listCmd.Output(); err == nil {
+		if err := json.Unmarshal(out, &mrs); err != nil {
+			return DeliveryProbeResult{}, false
+		}
+	} else {
+		// Fallback 2: proxies that reject %2F in project paths break `glab mr list`;
+		// resolve the numeric project ID via `glab api`.
+		var ok bool
+		if mrs, ok = glabAPIMergeRequests(repoRoot, "all", branch); !ok {
+			return DeliveryProbeResult{}, false
+		}
 	}
 	for _, mr := range mrs {
 		if mr.SourceBranch != "" && mr.SourceBranch != branch {

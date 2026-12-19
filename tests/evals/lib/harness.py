@@ -528,11 +528,15 @@ _SECRET_REDACT_RE = re.compile(
 )
 
 
-def _sanitize_error_message(message: str, *, limit: int = 500) -> str:
-    cleaned = _SECRET_REDACT_RE.sub(
+def _redact_secrets(text: str) -> str:
+    return _SECRET_REDACT_RE.sub(
         lambda m: f"{m.group(1)}[REDACTED]" if m.group(1) else "[REDACTED]",
-        message,
+        text,
     )
+
+
+def _sanitize_error_message(message: str, *, limit: int = 500) -> str:
+    cleaned = _redact_secrets(message)
     cleaned = " ".join(cleaned.split())
     if len(cleaned) > limit:
         return cleaned[:limit] + "...(truncated)"
@@ -1297,10 +1301,10 @@ def write_evidence(
             ),
             "",
             "== stdout tail ==",
-            (result.get("stdout") or "")[-4000:],
+            _redact_secrets((result.get("stdout") or "")[-4000:]),
             "",
             "== stderr ==",
-            (result.get("stderr") or "")[-2000:],
+            _redact_secrets((result.get("stderr") or "")[-2000:]),
         ]
     )
     path = out / f"{base_name}.txt"

@@ -305,7 +305,8 @@ no checkpoint, in any mode, opens or mutates an item because a markdown section
 parses. Three writers record lifecycle locally: `ai-specs changes tracker` (the
 link, the skip and the adjudication), the generic machine write surface above,
 and the VCS-boundary `archive-close` writer run by the verified worktree cleanup.
-All three write only `<git-common-dir>/ai-specs/ledgers/tracker.json`, perform no
+All three write only `<git-common-dir>/ai-specs/ledger/state.json` (v2 unified
+store; `ledgers/tracker.json` is a read-only legacy predecessor), perform no
 provider MCP/API call and no network I/O. A grade opens or mutates nothing by
 itself: the one write a host issues on its path is the answer the human just gave
 (the `ask` opt-out). Opening is therefore **not** agent-only.
@@ -349,7 +350,8 @@ change (python3 did not need the CLI); it is fail open, never a block.
 
 The verdict is computed from the durable binding witness at
 `<git-common-dir>/ai-specs/ledger/witness.json` and the per-identity store at
-`<git-common-dir>/ai-specs/ledgers/tracker.json`. Only a `bound` witness activates the
+`<git-common-dir>/ai-specs/ledger/state.json` (v2 unified store;
+`ledgers/tracker.json` is a read-only legacy predecessor). Only a `bound` witness activates the
 ledger; missing, unreadable, or unknown-version witnesses stay dormant
 (`witness-missing`) and never guess a provider. Mode comes from project config at
 `recipes.<witness recipe_id>.config`: the tracker `ledger_mode`

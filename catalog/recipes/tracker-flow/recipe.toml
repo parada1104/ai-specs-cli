@@ -40,7 +40,7 @@ help_text = "Tracker provider: trello (board and lists), linear (team issues via
 required = false
 required_when = { provider = "trello" }
 type = "string"
-validation.regex = '^([A-Za-z0-9]{8}|https://trello\.com/b/[A-Za-z0-9]{8}(/.*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$'
+validation.regex = '^([A-Za-z0-9]{8}|https://trello\.com/b/[A-Za-z0-9]{8}([/?].*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$'
 help_text = "Trello board identifier (required for provider trello): the official Trello MCP (https://mcp.trello.com/v1) accepts an 8-char shortLink (e.g. 7WKHD7dO), a Trello board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>). It does NOT accept a bare 24-hex legacy objectId."
 
 [config.team_key]
@@ -159,9 +159,9 @@ help_text = "Canonical Tracker ledger mode, provider-generic: always (strictest 
 # neutral properties and never grades or sets ledger policy (ledger_mode/gate_mode
 # stay in their own separate config). It declares which config fields a comparison
 # may read: the scope the observation must report, and, per event, the property it
-# declares plus the config field whose value that property must show. The mapping
-# is the trello provider's; other providers declare their own mapping when they
-# reconcile. The Go gate reads the runtime values from the project manifest
+# declares plus the config field whose value that property must show. This
+# table preserves the legacy trello mapping shape; per-provider mappings live
+# under `[config.reconcile_providers.{trello,linear,jinna}]`. The Go gate reads the runtime values from the project manifest
 # (`[recipes.tracker-flow.config]` and this same table in ai-specs/ai-specs.toml),
 # so a project that does not bind the block gets an explicit non-agreeing
 # `unconfigured` result. Go hardcodes no field name, property name, list name, or

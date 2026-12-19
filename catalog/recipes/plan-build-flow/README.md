@@ -371,6 +371,13 @@ workflow rule. An external session runtime may consume that rule when asked wher
 artifacts should live; this recipe declares the repository default but does not control that
 runtime's session behavior.
 
+> **Note on `mode = "odd"`:** Even when `mode = "odd"` is configured, `AGENTS.md` still
+> renders `Default artifact store for this project's planning artifacts: \`openspec\`.` without
+> printing the active `mode` key. Three existing contracts pin that behavior:
+> `config.mode` must declare no default (`internal/blackbox/planbuildflow_recipe_port_test.go`),
+> `[provides.brief]` fragments have no `when_config` filtering (`internal/sync/agentsrender.go`),
+> and blackbox/eval tests assert the rendered `Default artifact store` line verbatim.
+
 ## Worktree coexistence
 
 Implementation defers to `worktree-flow` when enabled. The recipe syncs
