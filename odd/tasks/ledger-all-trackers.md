@@ -27,11 +27,11 @@ Fix the structural defects in `ai-specs-cli`'s unified v2 ledger (`<git-common-d
   - [x] Update `changes tracker --coverage` stale actions to match executable non-deadlock commands.
   - [x] Update `runner.cleanupOnePass` to reconcile open rows without a local branch (close if proven via `delivery`, else report `stale` without closing).
   - [x] Preserve branch-reuse protection when a local branch tip diverges from `delivery.approved_head_sha`.
-- [ ] **S2 — Opening hygiene, workstreams, and `--link` snapshot (P0)**
-  - [ ] Remove `EnsureAutomaticOpen` (`store.go`, `trackercardgate.go`, `changestracker.go`, `changesfinish.go`) per decision `e6970`.
-  - [ ] Guard `prepushObserveTracker`, `--observe-pr`, and `pr_create` with workstream and integration-branch exclusion.
-  - [ ] Add optional `--state <state>` and `--provider-json <json>` flags to `changes tracker --link` with strict JSON-object validation.
-  - [ ] Update existing tests that asserted auto-open behavior and document each change.
+- [x] **S2 — Opening hygiene, workstreams, and `--link` snapshot (P0)**
+  - [x] Remove `EnsureAutomaticOpen` (`store.go`, `trackercardgate.go`, `changestracker.go`, `changesfinish.go`) per decision `e6970`.
+  - [x] Guard `prepushObserveTracker`, `--observe-pr`, and `pr_create` with workstream and integration-branch exclusion.
+  - [x] Add optional `--state <state>` and `--provider-json <json>` flags to `changes tracker --link` with strict JSON-object validation.
+  - [x] Update existing tests that asserted auto-open behavior and document each change.
 - [ ] **S3 — Decouple `tracker-flow` from Trello (P1)** *(Wave 2)*
 - [ ] **S4 — VCS parity (`gh`, `glab`, `bb`) and `delivery` sync (P1)** *(Wave 2)*
 - [ ] **S5 — Compaction, observability, and doc↔CLI drift checks (P2)** *(Wave 3)*

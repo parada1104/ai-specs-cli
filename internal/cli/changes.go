@@ -52,7 +52,8 @@ Subcommands:
                              Print the one next step, its checkpoint and its posture
   target --root <repo-root> [--set <branch> [--reason <text>]]
                              Record, or override, the branch this worktree integrates into
-  tracker --root <repo-root> [--checkpoint <name>] [--link <id> [--url <url>]]
+  tracker --root <repo-root> [--checkpoint <name>]
+          [--link <id> [--url <url>] [--state <state>] [--provider-json <json>]]
           [--skip] [--decide <choice>] [--close [--branch <name>] [--merged-sha <sha>]]
           [--abandon [--branch <name>] --reason <text>]
           [--coverage | --observe-pr] [--json]

@@ -30,8 +30,8 @@ import (
 
 // changesTrackerUsage is the verb's own usage.
 const changesTrackerUsage = `Usage: ai-specs changes tracker --root <repo-root> [--checkpoint <name>]
-                            [--link <item-id> [--url <url>]] [--skip]
-                            [--decide <choice>]
+                            [--link <item-id> [--url <url>] [--state <state>] [--provider-json <json>]]
+                            [--skip] [--decide <choice>]
                             [--close [--branch <name>] [--merged-sha <sha>]]
                             [--abandon [--branch <name>] --reason <text>]
                             [--coverage | --observe-pr] [--json]
@@ -60,20 +60,23 @@ Actions:
   --coverage          Reconcile every local branch and open row against the
                       store: link / skip / no-obligation / missing, plus stale
                       rows and the advisory ceiling. Read-only.
-  --observe-pr        Record a local lifecycle row for proven change work at a
-                      pre-push event, without fabricating a card or opt-out.
+  --observe-pr        Run a read-only advisory pr-review grade for change work
+                      (skips workstreams and the integration branch; never opens
+                      a ledger row).
 
 Options:
-  --root <path>       Resolved repository root. Required.
-  --checkpoint <name> One of work-start, apply-start, pr-review, pre-merge
-                      (default) or archive-close.
-  --url <url>         The provider item's URL; belongs to --link.
-  --branch <name>     Branch whose row --close or --abandon targets.
-  --merged-sha <sha>  Proven merge commit in base; belongs to --close.
-  --reason <text>     Auditable reason for abandoning a row; belongs to --abandon.
-  --json              Print one JSON object: provider, mode, item, url, decision,
-                      reason, recorded, decisions and recommended.
-  --help, -h          Show this help
+  --root <path>            Resolved repository root. Required.
+  --checkpoint <name>      One of work-start, apply-start, pr-review, pre-merge
+                           (default) or archive-close.
+  --url <url>              The provider item's URL; belongs to --link.
+  --state <state>          Optional provider item state snapshot; belongs to --link.
+  --provider-json <json>   Optional JSON object of provider metadata; belongs to --link.
+  --branch <name>          Branch whose row --close or --abandon targets.
+  --merged-sha <sha>       Proven merge commit in base; belongs to --close.
+  --reason <text>          Auditable reason for abandoning a row; belongs to --abandon.
+  --json                   Print one JSON object: provider, mode, item, url, decision,
+                           reason, recorded, decisions and recommended.
+  --help, -h               Show this help
 `
 
 // changesTrackerArgs is the verb's parsed request.
@@ -81,11 +84,15 @@ type changesTrackerArgs struct {
 	root          string
 	checkpoint    string
 	checkpointSet bool
-	link          string
-	linkSet       bool
-	url           string
-	urlSet        bool
-	skip          bool
+	link            string
+	linkSet         bool
+	url             string
+	urlSet          bool
+	state           string
+	stateSet        bool
+	providerJSON    string
+	providerJSONSet bool
+	skip            bool
 	decide        string
 	decideSet     bool
 	close         bool
@@ -176,6 +183,24 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 			request.urlSet, request.url = true, next
 		case strings.HasPrefix(arg, "--url="):
 			request.urlSet, request.url = true, strings.TrimPrefix(arg, "--url=")
+		case arg == "--state":
+			next, stop := value(i, "--state")
+			if stop {
+				return request, 2, true
+			}
+			i++
+			request.stateSet, request.state = true, next
+		case strings.HasPrefix(arg, "--state="):
+			request.stateSet, request.state = true, strings.TrimPrefix(arg, "--state=")
+		case arg == "--provider-json":
+			next, stop := value(i, "--provider-json")
+			if stop {
+				return request, 2, true
+			}
+			i++
+			request.providerJSONSet, request.providerJSON = true, next
+		case strings.HasPrefix(arg, "--provider-json="):
+			request.providerJSONSet, request.providerJSON = true, strings.TrimPrefix(arg, "--provider-json=")
 		case arg == "--skip":
 			if !claim("--skip") {
 				return request, 2, true
@@ -267,6 +292,23 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 	if request.urlSet && !request.linkSet {
 		return usageError("ERROR: --url belongs to --link: a URL describes one linked item")
 	}
+	if request.stateSet && strings.TrimSpace(request.state) == "" {
+		return usageError("ERROR: --state requires a non-empty value")
+	}
+	if request.stateSet && !request.linkSet {
+		return usageError("ERROR: --state belongs to --link")
+	}
+	if request.providerJSONSet && !request.linkSet {
+		return usageError("ERROR: --provider-json belongs to --link")
+	}
+	if request.providerJSONSet {
+		trimmed := strings.TrimSpace(request.providerJSON)
+		var obj map[string]any
+		if trimmed == "" || trimmed == "null" || json.Unmarshal([]byte(trimmed), &obj) != nil || obj == nil {
+			return usageError("ERROR: --provider-json must be a valid JSON object")
+		}
+		request.providerJSON = trimmed
+	}
 	if request.decideSet && request.decide == "" {
 		return usageError("ERROR: --decide requires a value")
 	}
@@ -345,8 +387,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 		return 1
 	}
 	if request.observePR {
-		if !trackerGateWorkstream(root) {
-			trackerGateEnsureLocalRow(home, "pr-review", root, stderr)
+		if !trackerGateIsIntegration(root) && !trackerGateWorkstream(root) {
 			trackerGateGrade(home, "pr-review", root, "", strings.NewReader(""), stdout, stderr)
 		}
 		return 0
@@ -394,22 +435,28 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	provider := trackerGateProvider(root)
 	// One action, one payload, one encode: the answer is a closed vocabulary, so
 	// the shape is chosen first and marshalled once (L3/R2).
-	action, payload := "", map[string]string(nil)
+	action, payload := "", map[string]any(nil)
 	switch {
 	case request.linkSet:
 		action = "link"
-		payload = map[string]string{
+		payload = map[string]any{
 			"kind":        ledger.WriteBind,
 			"item_id":     request.link,
 			"url":         request.url,
 			"native_type": trackerItemNoun(root, provider),
 		}
+		if request.stateSet {
+			payload["state"] = strings.TrimSpace(request.state)
+		}
+		if request.providerJSONSet {
+			payload["provider"] = json.RawMessage(request.providerJSON)
+		}
 	case request.skip:
 		action = "skip"
-		payload = map[string]string{"kind": ledger.DecisionOptOut, "choice": "continue"}
+		payload = map[string]any{"kind": ledger.DecisionOptOut, "choice": "continue"}
 	case request.decideSet:
 		action = "decide"
-		payload = map[string]string{"kind": ledger.DecisionAdjudicate, "choice": request.decide}
+		payload = map[string]any{"kind": ledger.DecisionAdjudicate, "choice": request.decide}
 	}
 	var extra []string
 	if action != "" {
