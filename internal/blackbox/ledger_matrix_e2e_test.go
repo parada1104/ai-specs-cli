@@ -535,17 +535,68 @@ func (e matrixEnv) writeVCSShim(t *testing.T, cli, branch, headSHA, mergedSHA, p
 		})
 		viewJSON, listJSON = string(v), string(l)
 	case "bb":
-		v, _ := json.Marshal(map[string]any{
-			"url": prURL, "source_branch": branch, "destination_branch": "development",
-			"head_sha": headSHA, "merge_commit": mergedSHA,
+		l, _ := json.Marshal(map[string]any{
+			"pullRequests": []map[string]any{
+				{"url": prURL, "source_branch": branch, "destination_branch": "development",
+					"head_sha": headSHA, "merge_commit": mergedSHA},
+			},
 		})
-		l, _ := json.Marshal([]map[string]any{
-			{"url": prURL, "source_branch": branch, "destination_branch": "development",
-				"head_sha": headSHA, "merge_commit": mergedSHA},
-		})
-		viewJSON, listJSON = string(v), string(l)
+		listJSON = string(l)
+		viewJSON = "{}"
 	}
-	script := fmt.Sprintf(`#!/bin/sh
+	var script string
+	switch cli {
+	case "glab":
+		script = fmt.Sprintf(`#!/bin/sh
+if [ "$2" = "view" ]; then
+  printf '%%s\n' '%s'
+  exit 0
+fi
+if [ "$2" = "list" ]; then
+  has_mode=0
+  got_source=""
+  shift 2
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --state|--state=*) echo "ERROR: Unknown flag: --state." >&2; exit 2 ;;
+      --merged|-M|--all|-A) has_mode=1; shift ;;
+      --source-branch|-s) got_source="$2"; shift 2 ;;
+      --output|-F) shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  [ "$has_mode" -eq 1 ] || { echo "missing --merged or --all" >&2; exit 2; }
+  [ "$got_source" = '%s' ] || { echo "bad --source-branch: $got_source" >&2; exit 2; }
+  printf '%%s\n' '%s'
+  exit 0
+fi
+exit 1
+`, viewJSON, branch, listJSON)
+	case "bb":
+		script = fmt.Sprintf(`#!/bin/sh
+if [ "$2" = "view" ]; then
+  case "$3" in
+    ''|*[!0-9]*|0) echo "invalid PR ID: $3" >&2; exit 2 ;;
+  esac
+  exit 2
+fi
+if [ "$2" = "list" ]; then
+  got_source=""
+  shift 2
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --source) got_source="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  [ "$got_source" = '%s' ] || { echo "bad --source: $got_source" >&2; exit 2; }
+  printf '%%s\n' '%s'
+  exit 0
+fi
+exit 1
+`, branch, listJSON)
+	default:
+		script = fmt.Sprintf(`#!/bin/sh
 if [ "$2" = "view" ]; then
   printf '%%s\n' '%s'
   exit 0
@@ -556,6 +607,7 @@ if [ "$2" = "list" ]; then
 fi
 exit 1
 `, viewJSON, listJSON)
+	}
 	p := filepath.Join(e.binDir, cli)
 	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
 		t.Fatalf("write shim %s: %v", p, err)

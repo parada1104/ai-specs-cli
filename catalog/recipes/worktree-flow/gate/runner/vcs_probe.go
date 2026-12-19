@@ -60,7 +60,7 @@ type glabMergeProbe struct{}
 func (glabMergeProbe) provider() string { return "gitlab" }
 
 func (glabMergeProbe) mergeCommits(repoRoot, branch, sha string) []string {
-	cmd := exec.Command("glab", "mr", "list", "--state", "merged", "--output", "json")
+	cmd := exec.Command("glab", "mr", "list", "--merged", "--source-branch", branch, "--output", "json")
 	cmd.Dir = repoRoot
 	output, err := cmd.Output()
 	if err != nil {
@@ -101,7 +101,7 @@ type bbMergeProbe struct{}
 func (bbMergeProbe) provider() string { return "bitbucket" }
 
 func (bbMergeProbe) mergeCommits(repoRoot, branch, sha string) []string {
-	cmd := exec.Command("bb", "pr", "list", "--state", "MERGED", "--json")
+	cmd := exec.Command("bb", "pr", "list", "--state", "MERGED", "--source", branch, "--json")
 	cmd.Dir = repoRoot
 	output, err := cmd.Output()
 	if err != nil {
@@ -130,12 +130,20 @@ func parseBBPRList(raw []byte) ([]bbPRView, bool) {
 	var list []map[string]any
 	if err := json.Unmarshal(raw, &list); err != nil {
 		var wrapped struct {
-			Values []map[string]any `json:"values"`
+			PullRequests []map[string]any `json:"pullRequests"`
+			Values       []map[string]any `json:"values"`
 		}
-		if err2 := json.Unmarshal(raw, &wrapped); err2 != nil || wrapped.Values == nil {
+		if err2 := json.Unmarshal(raw, &wrapped); err2 != nil {
 			return nil, false
 		}
-		list = wrapped.Values
+		switch {
+		case wrapped.PullRequests != nil:
+			list = wrapped.PullRequests
+		case wrapped.Values != nil:
+			list = wrapped.Values
+		default:
+			return nil, false
+		}
 	}
 	out := make([]bbPRView, 0, len(list))
 	for _, item := range list {
@@ -348,17 +356,7 @@ func inspectGitHubDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) 
 	return res, res.PRURL != "" || res.ApprovedHeadSHA != "" || res.MergedSHA != ""
 }
 
-func inspectGitLabDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) {
-	cmd := exec.Command("glab", "mr", "view", branch, "--output", "json")
-	cmd.Dir = repoRoot
-	out, err := cmd.Output()
-	if err != nil {
-		return DeliveryProbeResult{}, false
-	}
-	var mr glabMRRecord
-	if err := json.Unmarshal(out, &mr); err != nil {
-		return DeliveryProbeResult{}, false
-	}
+func glabMRToDelivery(mr glabMRRecord) (DeliveryProbeResult, bool) {
 	merged := strings.TrimSpace(mr.MergeCommitSHA)
 	if merged == "" {
 		merged = strings.TrimSpace(mr.SquashCommitSHA)
@@ -373,38 +371,70 @@ func inspectGitLabDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) 
 	return res, res.PRURL != "" || res.ApprovedHeadSHA != "" || res.MergedSHA != ""
 }
 
-func inspectBitbucketDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) {
-	cmd := exec.Command("bb", "pr", "view", branch, "--json")
+func inspectGitLabDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) {
+	cmd := exec.Command("glab", "mr", "view", branch, "--output", "json")
 	cmd.Dir = repoRoot
-	out, err := cmd.Output()
+	if out, err := cmd.Output(); err == nil {
+		var mr glabMRRecord
+		if err := json.Unmarshal(out, &mr); err == nil {
+			if res, ok := glabMRToDelivery(mr); ok {
+				return res, true
+			}
+		}
+	}
+	// Fallback: glab mr view may miss merged MRs; query list filtered by source branch.
+	listCmd := exec.Command("glab", "mr", "list", "--all", "--source-branch", branch, "--output", "json")
+	listCmd.Dir = repoRoot
+	out, err := listCmd.Output()
 	if err != nil {
 		return DeliveryProbeResult{}, false
 	}
-	var m map[string]any
-	if err := json.Unmarshal(out, &m); err != nil {
+	var mrs []glabMRRecord
+	if err := json.Unmarshal(out, &mrs); err != nil {
+		return DeliveryProbeResult{}, false
+	}
+	for _, mr := range mrs {
+		if mr.SourceBranch != "" && mr.SourceBranch != branch {
+			continue
+		}
+		if res, ok := glabMRToDelivery(mr); ok {
+			return res, true
+		}
+	}
+	return DeliveryProbeResult{}, false
+}
+
+func inspectBitbucketDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) {
+	// Never pass a branch name to `bb pr view` (@pilatos/bitbucket-cli requires
+	// a positive integer PR ID). Always list by --source and decode the wrapper.
+	for _, state := range []string{"OPEN", "MERGED"} {
+		cmd := exec.Command("bb", "pr", "list", "--source", branch, "--state", state, "--json")
+		cmd.Dir = repoRoot
+		out, err := cmd.Output()
+		if err != nil {
+			continue
+		}
 		records, ok := parseBBPRList(out)
 		if !ok || len(records) == 0 {
-			return DeliveryProbeResult{}, false
+			continue
 		}
-		v := records[0]
-		res := DeliveryProbeResult{
-			Provider:        "bitbucket",
-			PRURL:           v.URL,
-			BaseBranch:      v.DestBranch,
-			ApprovedHeadSHA: v.HeadSHA,
-			MergedSHA:       v.MergeSHA,
+		for _, v := range records {
+			if v.SourceBranch != "" && v.SourceBranch != branch {
+				continue
+			}
+			res := DeliveryProbeResult{
+				Provider:        "bitbucket",
+				PRURL:           v.URL,
+				BaseBranch:      v.DestBranch,
+				ApprovedHeadSHA: v.HeadSHA,
+				MergedSHA:       v.MergeSHA,
+			}
+			if res.PRURL != "" || res.ApprovedHeadSHA != "" || res.MergedSHA != "" {
+				return res, true
+			}
 		}
-		return res, res.PRURL != "" || res.ApprovedHeadSHA != "" || res.MergedSHA != ""
 	}
-	v := decodeBBPRMap(m)
-	res := DeliveryProbeResult{
-		Provider:        "bitbucket",
-		PRURL:           v.URL,
-		BaseBranch:      v.DestBranch,
-		ApprovedHeadSHA: v.HeadSHA,
-		MergedSHA:       v.MergeSHA,
-	}
-	return res, res.PRURL != "" || res.ApprovedHeadSHA != "" || res.MergedSHA != ""
+	return DeliveryProbeResult{}, false
 }
 
 // DetectVCSProvider exposes provider detection for `ai-specs delivery sync`.

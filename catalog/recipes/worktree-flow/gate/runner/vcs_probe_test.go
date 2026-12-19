@@ -63,7 +63,7 @@ func TestVCSMergeProbesAllHostsAndStrategies(t *testing.T) {
 			cli:       "bb",
 			originURL: "https://bitbucket.org/acme/repo.git",
 			jsonFmt: func(branch, headSHA, mergeSHA string) string {
-				return fmt.Sprintf(`{"values":[{"source":{"branch":{"name":"%s"},"commit":{"hash":"%s"}},"destination":{"branch":{"name":"main"}},"merge_commit":{"hash":"%s"},"links":{"html":{"href":"https://bitbucket.org/acme/repo/pull-requests/3"}}}]}`, branch, headSHA, mergeSHA)
+				return fmt.Sprintf(`{"pullRequests":[{"source":{"branch":{"name":"%s"},"commit":{"hash":"%s"}},"destination":{"branch":{"name":"main"}},"merge_commit":{"hash":"%s"},"links":{"html":{"href":"https://bitbucket.org/acme/repo/pull-requests/3"}}}]}`, branch, headSHA, mergeSHA)
 			},
 		},
 	}
@@ -99,7 +99,7 @@ func TestVCSMergeProbesAllHostsAndStrategies(t *testing.T) {
 				mergeSHA := strings.TrimSpace(git(root, "rev-parse", "HEAD"))
 
 				binDir := t.TempDir()
-				installFakeCLI(t, binDir, host.cli, `printf '%s\n' '`+host.jsonFmt(branch, headSHA, mergeSHA)+`'`)
+				installFakeCLI(t, binDir, host.cli, strictVCSProbeShim(host.cli, branch, host.jsonFmt(branch, headSHA, mergeSHA)))
 				t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 				if got := detectVCSProvider(root, ""); got != host.provider {
@@ -129,10 +129,54 @@ func TestVCSMergeProbesAllHostsAndStrategies(t *testing.T) {
 	}
 }
 
+func strictVCSProbeShim(cli, wantBranch, listJSON string) string {
+	switch cli {
+	case "glab":
+		return fmt.Sprintf(`[ "$1" = "mr" ] && [ "$2" = "list" ] || exit 2
+has_merged=0
+got_source=""
+shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --state|--state=*) echo "ERROR: Unknown flag: --state." >&2; exit 2 ;;
+    --merged|-M) has_merged=1; shift ;;
+    --source-branch|-s) got_source="$2"; shift 2 ;;
+    --output|-F) shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ "$has_merged" -eq 1 ] || { echo "missing --merged" >&2; exit 2; }
+[ "$got_source" = '%s' ] || { echo "bad --source-branch: $got_source" >&2; exit 2; }
+printf '%%s\n' '%s'`, wantBranch, listJSON)
+	case "bb":
+		return fmt.Sprintf(`if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
+  case "$3" in
+    ''|*[!0-9]*|0) echo "invalid PR ID: $3" >&2; exit 2 ;;
+  esac
+  exit 0
+fi
+[ "$1" = "pr" ] && [ "$2" = "list" ] || exit 2
+got_source=""
+shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --source) got_source="$2"; shift 2 ;;
+    --state|--format) shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ "$got_source" = '%s' ] || { echo "bad --source: $got_source" >&2; exit 2; }
+printf '%%s\n' '%s'`, wantBranch, listJSON)
+	default:
+		return fmt.Sprintf(`printf '%%s\n' '%s'`, listJSON)
+	}
+}
+
 func TestVCSMergeProbeBitbucketFlatShapeAndFailOpen(t *testing.T) {
 	root := initProbeRepo(t, "https://bitbucket.org/acme/repo.git")
 	binDir := t.TempDir()
-	installFakeCLI(t, binDir, "bb", `printf '%s\n' '[{"source_branch":"feat/flat","head_sha":"1111111111111111111111111111111111111111","destination_branch":"main","merge_commit_sha":"2222222222222222222222222222222222222222","url":"https://bitbucket.org/acme/repo/pull-requests/12"}]'`)
+	flatJSON := `[{"source_branch":"feat/flat","head_sha":"1111111111111111111111111111111111111111","destination_branch":"main","merge_commit_sha":"2222222222222222222222222222222222222222","url":"https://bitbucket.org/acme/repo/pull-requests/12"}]`
+	installFakeCLI(t, binDir, "bb", strictVCSProbeShim("bb", "feat/flat", flatJSON))
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	oids := vcsMergeCommitsCleanup(root, "", "feat/flat", "1111111111111111111111111111111111111111")
@@ -144,5 +188,92 @@ func TestVCSMergeProbeBitbucketFlatShapeAndFailOpen(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if got := vcsMergeCommitsCleanup(root, "bitbucket", "feat/flat", "1111111111111111111111111111111111111111"); len(got) != 0 {
 		t.Fatalf("missing bb CLI returned %v, want empty", got)
+	}
+}
+
+func TestInspectBitbucketDeliveryPullRequestsWrapperNeverCallsViewWithBranch(t *testing.T) {
+	root := initProbeRepo(t, "https://bitbucket.org/acme/repo.git")
+	binDir := t.TempDir()
+	const branch = "feat/bb-wrapper"
+	const headSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const mergeSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	const prURL = "https://bitbucket.org/acme/repo/pull-requests/17"
+	shim := fmt.Sprintf(`if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
+  case "$3" in
+    ''|*[!0-9]*|0) echo "bb pr view requires positive integer id, got: $3" >&2; exit 2 ;;
+  esac
+  exit 2
+fi
+[ "$1" = "pr" ] && [ "$2" = "list" ] || exit 2
+got_source=""
+got_state=""
+shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --source) got_source="$2"; shift 2 ;;
+    --state) got_state="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ "$got_source" = '%s' ] || { echo "missing or wrong --source: $got_source" >&2; exit 2; }
+if [ "$got_state" = "OPEN" ]; then
+  printf '%%s\n' '{"pullRequests":[]}'
+  exit 0
+fi
+if [ "$got_state" = "MERGED" ]; then
+  printf '%%s\n' '{"pullRequests":[{"id":17,"source":{"branch":{"name":"%s"},"commit":{"hash":"%s"}},"destination":{"branch":{"name":"main"}},"merge_commit":{"hash":"%s"},"links":{"html":{"href":"%s"}}}]}'
+  exit 0
+fi
+exit 2`, branch, branch, headSHA, mergeSHA, prURL)
+	installFakeCLI(t, binDir, "bb", shim)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	res, ok := InspectDelivery(root, "bitbucket", branch)
+	if !ok {
+		t.Fatal("InspectDelivery(bitbucket) returned ok=false, want true")
+	}
+	if res.Provider != "bitbucket" || res.PRURL != prURL || res.BaseBranch != "main" ||
+		res.ApprovedHeadSHA != headSHA || res.MergedSHA != mergeSHA {
+		t.Fatalf("InspectDelivery(bitbucket) = %+v", res)
+	}
+}
+
+func TestInspectGitLabDeliveryFallbackToList(t *testing.T) {
+	root := initProbeRepo(t, "https://gitlab.com/acme/repo.git")
+	binDir := t.TempDir()
+	const branch = "feat/glab-fallback"
+	const headSHA = "cccccccccccccccccccccccccccccccccccccccc"
+	const mergeSHA = "dddddddddddddddddddddddddddddddddddddddd"
+	const mrURL = "https://gitlab.com/acme/repo/-/merge_requests/23"
+	shim := fmt.Sprintf(`if [ "$1" = "mr" ] && [ "$2" = "view" ]; then
+  echo "no open mr" >&2
+  exit 1
+fi
+[ "$1" = "mr" ] && [ "$2" = "list" ] || exit 2
+has_all=0
+got_source=""
+shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --state|--state=*) echo "ERROR: Unknown flag: --state." >&2; exit 2 ;;
+    --all|-A) has_all=1; shift ;;
+    --source-branch|-s) got_source="$2"; shift 2 ;;
+    --output|-F) shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ "$has_all" -eq 1 ] || { echo "missing --all" >&2; exit 2; }
+[ "$got_source" = '%s' ] || { echo "bad --source-branch: $got_source" >&2; exit 2; }
+printf '%%s\n' '[{"source_branch":"%s","target_branch":"main","sha":"%s","merge_commit_sha":"%s","web_url":"%s"}]'`, branch, branch, headSHA, mergeSHA, mrURL)
+	installFakeCLI(t, binDir, "glab", shim)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	res, ok := InspectDelivery(root, "gitlab", branch)
+	if !ok {
+		t.Fatal("InspectDelivery(gitlab) fallback returned ok=false, want true")
+	}
+	if res.Provider != "gitlab" || res.PRURL != mrURL || res.BaseBranch != "main" ||
+		res.ApprovedHeadSHA != headSHA || res.MergedSHA != mergeSHA {
+		t.Fatalf("InspectDelivery(gitlab) fallback = %+v", res)
 	}
 }

@@ -52,7 +52,7 @@ func TestDeliverySyncAllThreeHostsAndAutoTrackerLink(t *testing.T) {
 			provider:  "bitbucket",
 			cli:       "bb",
 			origin:    "https://bitbucket.org/acme/app.git",
-			jsonOut:   `{"source":{"branch":{"name":"feat/x"},"commit":{"hash":"` + deliveryShaA + `"}},"destination":{"branch":{"name":"development"}},"merge_commit":{"hash":"` + deliveryShaB + `"},"links":{"html":{"href":"https://bitbucket.org/acme/app/pull-requests/9"}}}`,
+			jsonOut:   `{"pullRequests":[{"source":{"branch":{"name":"feat/x"},"commit":{"hash":"` + deliveryShaA + `"}},"destination":{"branch":{"name":"development"}},"merge_commit":{"hash":"` + deliveryShaB + `"},"links":{"html":{"href":"https://bitbucket.org/acme/app/pull-requests/9"}}}]}`,
 			wantURL:   "https://bitbucket.org/acme/app/pull-requests/9",
 			wantItem:  "579",
 			wantMerge: deliveryShaB,
@@ -86,7 +86,41 @@ func TestDeliverySyncAllThreeHostsAndAutoTrackerLink(t *testing.T) {
 			}
 
 			binDir := t.TempDir()
-			installDeliveryShim(t, binDir, tc.cli, `printf '%s\n' '`+tc.jsonOut+`'`)
+			var shimBody string
+			switch tc.cli {
+			case "glab":
+				shimBody = `if [ "$1" = "mr" ] && [ "$2" = "list" ]; then
+  shift 2
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --state|--state=*) echo "ERROR: Unknown flag: --state." >&2; exit 2 ;;
+      *) shift ;;
+    esac
+  done
+fi
+printf '%s\n' '` + tc.jsonOut + `'`
+			case "bb":
+				shimBody = `if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
+  case "$3" in
+    ''|*[!0-9]*|0) echo "invalid PR ID: $3" >&2; exit 2 ;;
+  esac
+  exit 2
+fi
+[ "$1" = "pr" ] && [ "$2" = "list" ] || exit 2
+got_source=""
+shift 2
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --source) got_source="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+[ "$got_source" = "feat/x" ] || { echo "missing or wrong --source: $got_source" >&2; exit 2; }
+printf '%s\n' '` + tc.jsonOut + `'`
+			default:
+				shimBody = `printf '%s\n' '` + tc.jsonOut + `'`
+			}
+			installDeliveryShim(t, binDir, tc.cli, shimBody)
 			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 			var stdout, stderr bytes.Buffer
