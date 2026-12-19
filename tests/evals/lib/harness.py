@@ -516,12 +516,26 @@ def _parse_opencode_ndjson(stdout: str) -> dict[str, Any]:
     return {"result_text": "".join(texts), "cost": cost}
 
 
+_SECRET_REDACT_RE = re.compile(
+    r"(?i)(authorization\s*:\s*bearer\s+|bearer\s+|sk-[a-z0-9_-]{8,}|api[_-]?key[\"']?\s*[:=]\s*[\"']?)[a-z0-9._\-]{6,}"
+)
+
+
+def _sanitize_error_message(message: str, *, limit: int = 500) -> str:
+    cleaned = _SECRET_REDACT_RE.sub(lambda m: f"{m.group(1)}[REDACTED]" if m.group(1).lower().endswith((":", "=", " ", '"', "'")) else "[REDACTED]", message)
+    cleaned = " ".join(cleaned.split())
+    if len(cleaned) > limit:
+        return cleaned[:limit] + "...(truncated)"
+    return cleaned
+
+
 def _parse_pi_ndjson(stdout: str) -> dict[str, Any]:
     texts: list[str] = []
     cost_total: float | None = None
     input_tokens = 0
     output_tokens = 0
     saw_tokens = False
+    error_message: str | None = None
     for line in stdout.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -531,14 +545,21 @@ def _parse_pi_ndjson(stdout: str) -> dict[str, Any]:
         except json.JSONDecodeError:
             continue
         if event.get("type") == "message_end" and event.get("message", {}).get("role") == "assistant":
-            content = event["message"].get("content")
+            msg = event["message"]
+            stop_reason = msg.get("stopReason")
+            if stop_reason == "error":
+                raw_err = str(msg.get("errorMessage") or "pi assistant message ended with stopReason=error")
+                error_message = _sanitize_error_message(raw_err)
+            else:
+                error_message = None
+            content = msg.get("content")
             if isinstance(content, str):
                 texts.append(content)
             elif isinstance(content, list):
                 for block in content:
                     if isinstance(block, dict) and block.get("type") == "text":
                         texts.append(str(block.get("text", "")))
-            usage = event.get("message", {}).get("usage") or event.get("usage") or {}
+            usage = msg.get("usage") or event.get("usage") or {}
             if isinstance(usage, dict):
                 turn_cost = (usage.get("cost") or {}).get("total")
                 if isinstance(turn_cost, (int, float)):
@@ -554,6 +575,8 @@ def _parse_pi_ndjson(stdout: str) -> dict[str, Any]:
     out: dict[str, Any] = {"result_text": "".join(texts), "cost": cost_total}
     if saw_tokens:
         out["tokens"] = {"input": input_tokens, "output": output_tokens}
+    if error_message is not None:
+        out["error_message"] = error_message
     return out
 
 
@@ -719,6 +742,13 @@ def run_pi_family_prompt(
     result["mode"] = mode
     parsed = _parse_pi_ndjson(result["stdout"])
     result.update(parsed)
+    err_msg = result.get("error_message")
+    if err_msg:
+        if result.get("returncode") == 0:
+            result["returncode"] = 1
+        existing_stderr = result.get("stderr") or ""
+        sep = "\n" if existing_stderr and not existing_stderr.endswith("\n") else ""
+        result["stderr"] = f"{existing_stderr}{sep}pi provider error: {err_msg}"
     if not result.get("result_text"):
         result["result_text"] = result["stdout"]
     return result

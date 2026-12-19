@@ -106,6 +106,13 @@ def run_recipe_scenario(
     setup_runtime_commands(
         root, runtime, recipe_id, catalog_root=REPO_ROOT / "catalog"
     )
+    readme_src = REPO_ROOT / "catalog" / "recipes" / recipe_id / "README.md"
+    if readme_src.is_file():
+        import shutil
+
+        readme_dest = root / "ai-specs" / "recipes" / recipe_id / "README.md"
+        readme_dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(readme_src, readme_dest)
 
     init_git_repo(root)
     subprocess.run(["git", "add", "-A"], cwd=root, check=True)

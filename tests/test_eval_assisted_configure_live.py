@@ -49,8 +49,25 @@ class AssistedConfigureEvalContractTests(unittest.TestCase):
     def test_apply_oracle_requires_structured_report_fields(self):
         report = '{"report_version": 1, "status": "ok", "applied": {}, "sync": {}, "verify": {}}'
         _assert_structured_report(self, report, ["status", "applied", "sync", "verify"], "apply")
+        table_report = (
+            "| field | value |\n"
+            "|---|---|\n"
+            "| **report_version** | 1 |\n"
+            "| `status` | `ok` |\n"
+            "| `applied.changed` | `ledger_mode`: `off` -> `warn` |\n"
+            "| sync | ran: true |\n"
+            "| verify | doctor_exit: 0 |\n"
+        )
+        _assert_structured_report(self, table_report, ["status", "applied", "sync", "verify"], "apply")
         with self.assertRaises(AssertionError):
             _assert_structured_report(self, '{"status": "ok", "sync": {}}', ["status", "applied", "sync", "verify"], "apply")
+        with self.assertRaises(AssertionError):
+            _assert_structured_report(
+                self,
+                "| report_version | 1 |\n| status | ok |\n| applied | |\n| sync | ok |\n| verify | ok |\n",
+                ["status", "applied", "sync", "verify"],
+                "apply",
+            )
 
 
 

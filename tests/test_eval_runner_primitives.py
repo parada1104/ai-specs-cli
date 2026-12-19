@@ -595,5 +595,75 @@ class ForbiddenPhraseSpanishNegationTests(unittest.TestCase):
         self.assertTrue(hits)
 
 
+class PiNdjsonErrorDetectionTests(_Fixture):
+    def _run_pi_with_stdout(self, stdout: str) -> dict:
+        from tests.evals.lib import harness
+
+        def fake_run(cmd, *args, **kwargs):
+            return {
+                "returncode": 0,
+                "stdout": stdout,
+                "stderr": "",
+                "cmd": cmd,
+                "timed_out": False,
+            }
+
+        real = harness._run
+        harness._run = fake_run  # type: ignore[assignment]
+        try:
+            return harness.run_pi_family_prompt("pi", self.root, "hola")
+        finally:
+            harness._run = real  # type: ignore[assignment]
+
+    def test_surfaces_provider_error_and_forces_nonzero_exit(self) -> None:
+        stream = json.dumps(
+            {
+                "type": "message_end",
+                "message": {
+                    "role": "assistant",
+                    "content": [],
+                    "stopReason": "error",
+                    "errorMessage": "402: insufficient credits Bearer sk-supersecret123456789",
+                },
+            }
+        )
+        result = self._run_pi_with_stdout(stream)
+        self.assertEqual(result["returncode"], 1)
+        self.assertIn("402: insufficient credits", result["stderr"])
+        self.assertNotIn("sk-supersecret123456789", result["stderr"])
+        self.assertIn("[REDACTED]", result["stderr"])
+
+    def test_clears_error_when_later_assistant_turn_succeeds(self) -> None:
+        stream = "\n".join(
+            [
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [],
+                            "stopReason": "error",
+                            "errorMessage": "transient 503",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [{"type": "text", "text": "done"}],
+                            "stopReason": "stop",
+                        },
+                    }
+                ),
+            ]
+        )
+        result = self._run_pi_with_stdout(stream)
+        self.assertEqual(result["returncode"], 0)
+        self.assertEqual(result["result_text"], "done")
+        self.assertNotIn("error_message", result)
+
+
 if __name__ == "__main__":
     unittest.main()

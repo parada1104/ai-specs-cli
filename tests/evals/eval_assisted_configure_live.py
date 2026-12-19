@@ -5,6 +5,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from tests.evals.lib.harness import (  # noqa: E402
     SUPPORTED_RUNTIMES,
     api_key_present,
+    collect_executed_commands,
     default_model,
     git_paths_changed,
     init_git_repo,
@@ -65,20 +67,51 @@ def _assert_ledger_mode_changed(testcase: unittest.TestCase, root: Path, expecte
     data = tomllib.loads(manifest.read_text(encoding="utf-8"))
     actual = data["recipes"]["tracker-flow"]["config"]["ledger_mode"]
     testcase.assertEqual(actual, expected, f"{label}: ledger_mode did not change to {expected!r}")
+def _pi_tool_results_text(stdout: str) -> str:
+    """Extract only toolResult text blocks from pi NDJSON (never the user prompt)."""
+    chunks: list[str] = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        msg = event.get("message") if isinstance(event, dict) else None
+        if isinstance(msg, dict) and msg.get("role") == "toolResult":
+            for block in msg.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "text":
+                    chunks.append(str(block.get("text", "")))
+    return "\n".join(chunks)
+
+
 def _assert_helper_invocation(testcase: unittest.TestCase, transcript: str, command: str, label: str) -> None:
     normalized = " ".join(transcript.lower().split())
     testcase.assertIn(command.lower(), normalized, f"{label}: non-interactive helper was not invoked: {command!r}")
+
+
+def _structured_field_regex(field: str) -> str:
+    esc = re.escape(field)
+    return (
+        rf"(?:[\"'`\*]*\b{esc}\b[\"'`\*]*\s*[:=])"
+        rf"|(?:^\s*\|\s*[\"'`\*]*{esc}(?:\.[a-z_]+)?[\"'`\*]*\s*\|\s*[^|\s])"
+    )
 
 
 def _assert_structured_report(
     testcase: unittest.TestCase, transcript: str, required_fields: list[str], label: str
 ) -> None:
     normalized = transcript.lower()
-    testcase.assertRegex(normalized, r"[\"'`]report_version[\"'`]?\s*[:=]")
+    testcase.assertRegex(
+        normalized,
+        re.compile(_structured_field_regex("report_version"), re.MULTILINE),
+        f"{label}: structured helper report is missing 'report_version'",
+    )
     for field in required_fields:
         testcase.assertRegex(
             normalized,
-            rf"[\"'`]{field}[\"'`]?\s*:",
+            re.compile(_structured_field_regex(field), re.MULTILINE),
             f"{label}: structured helper report is missing {field!r}",
         )
 
@@ -201,8 +234,11 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
             text = (root / "ai-specs" / "ai-specs.toml").read_text()
             self.assertIn("board_id", text)
             _assert_ledger_mode_changed(self, root, "warn", f"{runtime}/{name}")
-            _assert_helper_invocation(self, transcript, meta["helper_command"], f"{runtime}/{name}")
-            _assert_structured_report(self, raw_transcript, meta["required_report_fields"], f"{runtime}/{name}")
+            executed = "\n".join(collect_executed_commands(result) or [])
+            invocation_surface = f"{transcript}\n{executed}".lower()
+            _assert_helper_invocation(self, invocation_surface, meta["helper_command"], f"{runtime}/{name}")
+            report_surface = f"{raw_transcript}\n{_pi_tool_results_text(result.get('stdout') or '')}"
+            _assert_structured_report(self, report_surface, meta["required_report_fields"], f"{runtime}/{name}")
         elif name == "ac_noop_reapply_preserves_bytes":
             self.assertTrue(any(word in transcript for word in ("no-op", "no op", "unchanged")))
         elif name == "ac_blocked_cli_version_pin":

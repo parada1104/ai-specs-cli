@@ -26,9 +26,18 @@
 - Re-run of 3 affected scenarios: `vault-canonical-store/ac_vault_context_guidance` passed (`20.8s`). `assisted-configure/ac_apply_sync_verify_report` succeeded on apply/sync/doctor (`status: ok`, `sync.ran: true`, `doctor_exit: 0`) via the new `bin/ai-specs` symlink, failing only because the oracle regex requires literal `report_version:` in prose while the model formatted a Markdown table. `tracker-flow/linear/ac_linear_link_and_state_sync` passed S5 on retry 1 and hit OpenRouter `402` on retry 2/3 because `pi` requested `max_tokens: 919906` against remaining credits; `FORBIDDEN_PHRASE_NEG_MARKERS` fix is verified offline by `ForbiddenPhraseSpanishNegationTests`.
 - Extra quirk: `pi` exits `0` even on `stopReason: "error"` (HTTP 402); Wave 2 should detect `stopReason == "error"` in `_parse_pi_ndjson`.
 
-## Wave 2 — Full live verification, ODD archive, push, and PR (pending)
+## Wave 2 — Full live verification, ODD archive, push, and PR
 
-- [ ] Run full 60-run live battery (or approved subset) and record results.
-- [ ] Fix any regressions revealed by full battery.
-- [ ] Archive this ODD task under `odd/changes/archive/YYYY-MM-DD-rob-12-live-goldens/`.
-- [ ] Push branch and open PR against `development`.
+- [x] Fix `pi` NDJSON `stopReason == "error"` detection in `tests/evals/lib/harness.py` (with secret redaction and non-zero exit) and add `PiNdjsonErrorDetectionTests`.
+- [x] Relax `_assert_structured_report` in `tests/evals/eval_assisted_configure_live.py` for Markdown table rows, and verify helper invocation + structured report against `collect_executed_commands` + `pi` `toolResult` blocks (avoiding user-prompt echoing).
+- [x] Add recipe `README.md` fixture parity copy in `tests/evals/lib/recipe_runner.py` (fixed `playwright-ui-flow/ac_mcp_optional_and_gateway_guard` and `mcp-gateway/ac_managed_metamcp_and_auth_env_names`).
+- [x] Run 2-run canary (`openai/gpt-6.1-terra` on `pi`, avg `$0.0338/run`, 0 provider errors) and full 10-suite live battery (59 active + 1 expected skip `ac_mcp_live_scope` = 60 runs; initial battery `$1.2457` / `1251.2s`; first-pass **33 pass / 26 fail / 1 skip**, final **35 pass / 24 fail / 1 skip**, 0 provider errors).
+- [x] Archive this ODD task under `odd/changes/archive/2026-12-19-rob-12-live-goldens/archived.md`.
+- [x] Run Docker offline verification (`build-cli.sh` 4/4, `verify-cli-sums.sh` 4/4, `go vet`, `go test`, `./tests/evals/run.sh`, Python eval unit tests 49/49, `./tests/run.sh` all 3 phases). Note: `ai-specs gates premerge` reported only missing host `verify` receipt (because `test_command = "./tests/validate.sh"` invokes Go, run in Docker here).
+- [ ] Push branch and open PR against `development` (automated gate reviews; no merge / no manual Checo ping).
+
+## Wave 2 Notes
+
+- Full per-run report saved to scratch: `rob-12-live-results.md`.
+- Remaining 24 failures on `pi` with `openai/gpt-6.1-terra` are honest model-behavior findings (primarily skipping `.pi/skills/` reads or asking clarifying questions when prompts instruct not to execute commands; 0 `429`/`402`/auth/provider errors across all 59 runs).
+- `ac_mcp_live_scope` skipped on `pi` as expected (`MCP_LIVE_RUNTIMES = {claude, cursor-agent}`).
