@@ -93,16 +93,23 @@ func TestTrackerFlowProseOffersNoCrossProviderCopy(t *testing.T) {
 func TestTrackerFlowProseSharedSkillIsProviderNeutral(t *testing.T) {
 	skill := tfpFile(t, "skills", "tracker-flow", "SKILL.md")
 	tfpContains(t, "SKILL.md", skill, "tracker item", "`provider`", "adapters/trello.md", "adapters/linear.md", "adapters/jinna.md")
-	tfpLacks(t, "SKILL.md", skill, "trello_get_my_cards", "trello_list_boards", "trello_set_active_board")
+	tfpLacks(t, "SKILL.md", skill, "trello_get_my_cards", "trello_list_boards", "trello_set_active_board",
+		"trelloReadWorkspace", "trelloReadInbox", "trelloWriteInbox", "trelloReadPlanner", "trelloWritePlanner")
 	tfpLacks(t, "command tracker-workflow.md", tfpFile(t, "commands", "tracker-workflow.md"), "bootstrap only", "Required once per session")
 }
 
 // Each adapter names its own MCP surface and reconcile state.
 func TestTrackerFlowProseAdaptersNameTheirMCPAndReconcile(t *testing.T) {
+	tfpContains(t, "adapters/trello.md", tfpFile(t, "skills", "tracker-flow", "adapters", "trello.md"),
+		"https://mcp.trello.com/v1", "OAuth 2.1 DCR", "board_id", "shortLink", "ari:cloud:trello::board/workspace/")
+	tfpLacks(t, "adapters/trello.md", tfpFile(t, "skills", "tracker-flow", "adapters", "trello.md"),
+		"mcp-server-trello", "trello_set_active_board", "trello_get_my_cards", "trello_list_boards")
 	tfpContains(t, "adapters/linear.md", tfpFile(t, "skills", "tracker-flow", "adapters", "linear.md"),
-		"mcp-remote@0.18.3", "https://mcp.linear.app/mcp", "OAuth", "team_key", "ROB-14", "unconfigured")
+		"https://mcp.linear.app/mcp", "OAuth 2.1 DCR", "team_key", "ROB-14", "[config.reconcile_providers.linear]")
+	tfpLacks(t, "adapters/linear.md", tfpFile(t, "skills", "tracker-flow", "adapters", "linear.md"),
+		"mcp-remote", "npx -y")
 	tfpContains(t, "adapters/jinna.md", tfpFile(t, "skills", "tracker-flow", "adapters", "jinna.md"),
-		"jinna-mcp-recipe", "OpenProject", "work package", "unconfigured")
+		"jinna-mcp-recipe", "OpenProject", "work package", "[config.reconcile_providers.jinna]")
 	tfpLacks(t, "adapters/jinna.md", tfpFile(t, "skills", "tracker-flow", "adapters", "jinna.md"), "tracker-flow ships a jinna MCP")
 }
 
@@ -122,12 +129,19 @@ func TestTrackerFlowProseEnvRefsUseDollarVarForm(t *testing.T) {
 	}
 }
 
-// The provider MCP packages are pinned to exact versions.
-func TestTrackerFlowProseMCPPackagesArePinned(t *testing.T) {
+// Both Trello and Linear presets use native Streamable HTTP OAuth 2.1 DCR with no npx or API keys.
+func TestTrackerFlowProseRemoteHTTPPresets(t *testing.T) {
 	recipe := tfpFile(t, "recipe.toml")
 	tfpContains(t, "recipe.toml", recipe,
-		`args = ["-y", "@delorenj/mcp-server-trello@1.8.1"]`,
-		`args = ["-y", "mcp-remote@0.18.3", "https://mcp.linear.app/mcp"]`)
+		`url = "https://mcp.trello.com/v1"`,
+		`url = "https://mcp.linear.app/mcp"`,
+		`type = "http"`)
+	tfpLacks(t, "recipe.toml", recipe,
+		"[[deps.cli]]",
+		"@delorenj/mcp-server-trello",
+		"mcp-remote",
+		"TRELLO_API_KEY",
+		"TRELLO_TOKEN")
 }
 
 // Every worktree-gate command in the shared docs carries the ai-specs prefix; a

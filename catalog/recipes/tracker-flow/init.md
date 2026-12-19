@@ -19,19 +19,20 @@ Las preguntas siguientes dependen del provider elegido.
 ### board_id (provider = trello)
 - **Required**: yes when provider is `trello`
 - **Type**: string
-- **Pregunta**: "¿Cuál es el ID del board de Trello para este proyecto?"
-- **Validación**: 24 caracteres hex (formato Trello).
-- **Hint**: El board ID real son 24 caracteres hex (ej: `69ec097f13e2d38ecd89a557`). **No** es el shortLink de 8 caracteres que aparece en la URL del board (`https://trello.com/b/<shortLink>/...`).
-  - **Opción 1 (MCP Tool)**: Ejecuta `trello_get_active_board_info` — el campo `id` devuelve el board ID real.
-  - **Opción 2 (UI de Trello)**: Board menu → More → Close board... — la URL de la página de cierre contiene el ID real.
-  - **Opción 3 (API directa)**: `curl -s "https://api.trello.com/1/boards/<shortLink>?key=<key>&token=<token>"` — el campo `id` del JSON es el board ID real.
+- **Pregunta**: "¿Cuál es el identificador del board de Trello para este proyecto?"
+- **Validación**: shortLink de 8 caracteres, URL de board (`https://trello.com/b/<shortLink>/...`) o board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). No acepta un objectId legacy de 24 hex pelado.
+- **Hint**: El MCP oficial de Trello (`https://mcp.trello.com/v1`) acepta:
+  - **shortLink de 8 caracteres**: ej. `7WKHD7dO` (el segmento en `https://trello.com/b/<shortLink>/...`).
+  - **URL del board**: ej. `https://trello.com/b/7WKHD7dO/mi-board`.
+  - **board ARI**: ej. `ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`.
+  Trello se autentica con OAuth 2.1 DCR en el primer uso. No hace falta `TRELLO_API_KEY` ni `TRELLO_TOKEN` en `ai-specs.env`.
 
 ### team_key (provider = linear)
 - **Required**: yes when provider is `linear`
 - **Type**: string
 - **Validación**: mayúsculas, `^[A-Z][A-Z0-9_]*$`.
 - **Pregunta**: "¿Cuál es la clave del equipo de Linear (el prefijo de sus issues, ej. ROB para ROB-14)?"
-- **Nota**: Linear se autentica con OAuth en el primer uso. No hace falta ninguna API key en `ai-specs.env`.
+- **Nota**: Linear se autentica con OAuth 2.1 DCR en el primer uso (`https://mcp.linear.app/mcp`). No hace falta ninguna API key en `ai-specs.env` ni `npx`.
 
 ### project (provider = jinna)
 - **Required**: no
@@ -54,11 +55,12 @@ Las preguntas siguientes dependen del provider elegido.
 
 ## MCP Discovery
 
-- `provider = trello`: el preset `trello` de la recipe lo declara `ai-specs sync`; no
-  propongas un bloque `[mcp.trello]`. Las credenciales van en `ai-specs.env`, referenciadas
-  como `$TRELLO_API_KEY` y `$TRELLO_TOKEN`. No escribas secretos en el manifest.
-- `provider = linear`: el preset `linear` lo declara la recipe (`npx -y mcp-remote@0.18.3
-  https://mcp.linear.app/mcp`). No hay variables de entorno que configurar.
+- `provider = trello`: el preset `trello` de la recipe lo declara `ai-specs sync`
+  (HTTP Streamable `https://mcp.trello.com/v1`, OAuth 2.1 DCR); no propongas un bloque
+  `[mcp.trello]`. No hay variables de entorno ni `npx` que configurar.
+- `provider = linear`: el preset `linear` lo declara la recipe (HTTP Streamable
+  `https://mcp.linear.app/mcp`, OAuth 2.1 DCR). No hay variables de entorno ni `npx` que
+  configurar.
 - `provider = jinna`: la recipe no declara MCP. Verifica que `jinna-mcp-recipe` esté
   habilitada y configurada.
 

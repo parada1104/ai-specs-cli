@@ -36,10 +36,10 @@ func TestLedgerMatrixE2E(t *testing.T) {
 	}
 	trackers := []trackerSpec{
 		{
-			provider: "trello", itemID: "69ec097f13e2d38ecd89a557", itemURL: "https://trello.com/c/demo1",
+			provider: "trello", itemID: "7WKHD7dO", itemURL: "https://trello.com/c/demo1",
 			nativeType: "card",
-			manifest:   "provider = \"trello\"\nboard_id = \"69ec097f13e2d38ecd89a557\"\ndefault_list = \"In Progress\"\nreview_list = \"Review\"\ndone_list = \"Done\"\nledger_mode = \"ask\"\n",
-			event:      "delivery", scope: "69ec097f13e2d38ecd89a557", propKey: "list", propVal: "In Progress",
+			manifest:   "provider = \"trello\"\nboard_id = \"7WKHD7dO\"\ndefault_list = \"In Progress\"\nreview_list = \"Review\"\ndone_list = \"Done\"\nledger_mode = \"ask\"\n",
+			event:      "delivery", scope: "7WKHD7dO", propKey: "list", propVal: "In Progress",
 		},
 		{
 			provider: "linear", itemID: "ROB-42", itemURL: "https://linear.app/test/issue/ROB-42",

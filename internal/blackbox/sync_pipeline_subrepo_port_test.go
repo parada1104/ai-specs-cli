@@ -464,7 +464,7 @@ const spSubPortRichManifest = "[project]\n" +
 	"enabled = true\n" +
 	"version = '1.2.0'\n" +
 	"[recipes.tracker-flow.config]\n" +
-	"board_id = 'aabbcc112233445566778899'\n\n" +
+	"board_id = '7WKHD7dO'\n\n" +
 	"[recipes.worktree-flow]\n" +
 	"enabled = true\n" +
 	"version = '1.2.2'\n" +
@@ -503,7 +503,7 @@ func TestSpSubPortSyncRendersRichBriefFromManifest(t *testing.T) {
 		"Explicit human instruction controls immediate scope.",
 		"Do not merge without explicit human instruction.",
 		"project tracking through the Roadmap board.",
-		"aabbcc112233445566778899",
+		"7WKHD7dO",
 		"- **Integration branch**: `development`",
 		"./tests/run.sh",
 		"nnodes/proyectos/test-project",

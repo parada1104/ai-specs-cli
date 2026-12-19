@@ -30,12 +30,12 @@ const trkManifestHead = "# project comment\n" +
 // trkTrelloSection is a realistic trello section: board id, a list override and a
 // sub-table, with the id bare so the rewrite is exercised.
 const trkTrelloSection = "[recipes.trello-mcp-workflow]\nenabled = true\n" +
-	"[recipes.trello-mcp-workflow.config]\nboard_id = '69ec097f13e2d38ecd89a557'\ndefault_list = 'Doing'\n"
+	"[recipes.trello-mcp-workflow.config]\nboard_id = '7WKHD7dO'\ndefault_list = 'Doing'\n"
 
 // trkHandWritten is the same project written by hand with the new id: what a
 // migrated trello section must be indistinguishable from.
 const trkHandWritten = trkManifestHead + "[recipes.tracker-flow]\nenabled = true\n" +
-	"[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '69ec097f13e2d38ecd89a557'\ndefault_list = 'Doing'\n"
+	"[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '7WKHD7dO'\ndefault_list = 'Doing'\n"
 
 // trkNotice is the one line sync prints for a completed manifest migration.
 func trkNotice() string {
@@ -122,7 +122,7 @@ func TestTrackerFlowMigrationRewritesTheTrelloSectionAndMovesOverrides(t *testin
 	if want := trkSyncedAs(t, trkHandWritten); got != want {
 		t.Errorf("migrated manifest syncs to different bytes than the hand-written tracker-flow:\n%s\nwant:\n%s", got, want)
 	}
-	for _, kept := range []string{"board_id = '69ec097f13e2d38ecd89a557'", "default_list = 'Doing'"} {
+	for _, kept := range []string{"board_id = '7WKHD7dO'", "default_list = 'Doing'"} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("migration lost the user key %q:\n%s", kept, got)
 		}
@@ -170,7 +170,7 @@ func TestTrackerFlowMigrationIsIdempotent(t *testing.T) {
 // overrides tree still moves it.
 func TestTrackerFlowMigrationMovesOverridesOnEverySync(t *testing.T) {
 	e := trkEnv(t, trkManifestHead+"[recipes.tracker-flow]\nenabled = true\n"+
-		"[recipes.tracker-flow.config]\nprovider = 'trello'\nboard_id = '69ec097f13e2d38ecd89a557'\n")
+		"[recipes.tracker-flow.config]\nprovider = 'trello'\nboard_id = '7WKHD7dO'\n")
 	trkOverride(t, e, "trello-mcp-workflow", "# left behind\n")
 
 	r := e.sync()
@@ -214,7 +214,7 @@ func TestTrackerFlowMigrationKeepsBothOverridesTreesWhenTheNewOneExists(t *testi
 // fails sync loudly and the tree behind the link is not moved.
 func TestTrackerFlowMigrationRefusesASymlinkedOverridesTree(t *testing.T) {
 	e := trkEnv(t, trkManifestHead+"[recipes.tracker-flow]\nenabled = true\n"+
-		"[recipes.tracker-flow.config]\nprovider = 'trello'\nboard_id = '69ec097f13e2d38ecd89a557'\n")
+		"[recipes.tracker-flow.config]\nprovider = 'trello'\nboard_id = '7WKHD7dO'\n")
 	outside := TempDir(t)
 	realFile := filepath.Join(outside, "templates", "card-bug.md")
 	WriteFile(t, realFile, "# outside\n")
@@ -284,14 +284,14 @@ func TestTrackerFlowMigrationFailsClosedWhenBothIDsDeclared(t *testing.T) {
 // disabled through the rewrite, and the sync leaves the section untouched beyond the
 // migration.
 func TestTrackerFlowMigrationKeepsADisabledTrelloSectionDisabled(t *testing.T) {
-	e := trkEnv(t, trkManifestHead+"[recipes.trello-mcp-workflow]\nenabled = false\n[recipes.trello-mcp-workflow.config]\nboard_id = '69ec097f13e2d38ecd89a557'\n")
+	e := trkEnv(t, trkManifestHead+"[recipes.trello-mcp-workflow]\nenabled = false\n[recipes.trello-mcp-workflow.config]\nboard_id = '7WKHD7dO'\n")
 
 	r := e.sync()
 	if r.Code != 0 {
 		t.Fatalf("sync exit %d, want 0:\n%s", r.Code, r.Output())
 	}
 	want := trkManifestHead + "[recipes.tracker-flow]\nenabled = false\n" +
-		"[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '69ec097f13e2d38ecd89a557'\n"
+		"[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '7WKHD7dO'\n"
 	if got := trkBytes(t, e); got != want {
 		t.Errorf("ai-specs.toml after migration:\n%s\nwant:\n%s", got, want)
 	}
@@ -324,7 +324,7 @@ func TestTrackerFlowMigrationKeepsTrelloOnTrelloAndNeverRendersLinear(t *testing
 	e.mustSync()
 
 	got := trkBytes(t, e)
-	if !strings.Contains(got, "provider = \"trello\"") || !strings.Contains(got, "board_id = '69ec097f13e2d38ecd89a557'") {
+	if !strings.Contains(got, "provider = \"trello\"") || !strings.Contains(got, "board_id = '7WKHD7dO'") {
 		t.Errorf("migrated manifest lost the trello provider or its board:\n%s", got)
 	}
 	mcp := ReadFile(t, e.path(".mcp.json"))

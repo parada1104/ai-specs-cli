@@ -202,7 +202,7 @@ func TestDocGTWorktreeGateGoWithoutBinaryFailsOpen(t *testing.T) {
 // --- tracker-ledger ----------------------------------------------------------
 
 const docGTTrelloManifest = "[recipes.tracker-flow]\nenabled = %s\n" +
-	"[recipes.tracker-flow.config]\nboard_id = \"69ec097f13e2d38ecd89a557\"\n"
+	"[recipes.tracker-flow.config]\nboard_id = \"7WKHD7dO\"\n"
 
 func docGTTrello(enabled string) string {
 	return strings.Replace(docGTTrelloManifest, "%s", enabled, 1)

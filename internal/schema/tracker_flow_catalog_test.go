@@ -88,12 +88,27 @@ func TestTrackerFlowCatalogPresetsPerProvider(t *testing.T) {
 	if got := ids(recipe.McpPresetsFor(map[string]any{"provider": "jinna"})); len(got) != 0 {
 		t.Errorf("jinna ships no preset (jinna-mcp-recipe serves it), got %v", got)
 	}
+	if len(recipe.CliDeps) != 0 {
+		t.Errorf("tracker-flow must declare zero cli_deps (zero npx across all providers), got %+v", recipe.CliDeps)
+	}
+	trello := recipe.MCP[0]
+	if trello.ID != "trello" || trello.Config["type"] != "http" || trello.Config["url"] != "https://mcp.trello.com/v1" || trello.Config["timeout"] != int64(30000) {
+		t.Errorf("trello preset = %+v, want http https://mcp.trello.com/v1 timeout=30000", trello)
+	}
+	if _, hasEnv := trello.Config["env"]; hasEnv {
+		t.Errorf("trello preset must carry no env (OAuth 2.1 DCR), got %v", trello.Config["env"])
+	}
+	if _, hasOAuth := trello.Config["oauth"]; hasOAuth {
+		t.Errorf("trello preset must carry no oauth block (DCR), got %v", trello.Config["oauth"])
+	}
 	linear := recipe.MCP[1]
-	wantArgs := []any{"-y", "mcp-remote@0.18.3", "https://mcp.linear.app/mcp"}
-	if linear.ID != "linear" || linear.Config["command"] != "npx" || !reflect.DeepEqual(linear.Config["args"], wantArgs) {
-		t.Errorf("linear preset = %+v, want npx mcp-remote@0.18.3 https://mcp.linear.app/mcp", linear)
+	if linear.ID != "linear" || linear.Config["type"] != "http" || linear.Config["url"] != "https://mcp.linear.app/mcp" || linear.Config["timeout"] != int64(30000) {
+		t.Errorf("linear preset = %+v, want http https://mcp.linear.app/mcp timeout=30000", linear)
 	}
 	if _, hasEnv := linear.Config["env"]; hasEnv {
-		t.Errorf("linear preset must carry no env (OAuth), got %v", linear.Config["env"])
+		t.Errorf("linear preset must carry no env (OAuth 2.1 DCR), got %v", linear.Config["env"])
+	}
+	if _, hasOAuth := linear.Config["oauth"]; hasOAuth {
+		t.Errorf("linear preset must carry no oauth block (DCR), got %v", linear.Config["oauth"])
 	}
 }

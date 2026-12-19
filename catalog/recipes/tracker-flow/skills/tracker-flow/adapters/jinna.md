@@ -71,11 +71,18 @@ never replay or switch it to another server.
 
 ## Remote reconciliation (jinna)
 
-**jinna reports `unconfigured` until a reconcile mapping ships.** The recipe's
-`[config.reconcile]` block is trello-shaped and declares no OpenProject mapping. A reconcile
-request for a jinna project returns `unconfigured` with an explanatory detail. It is an
-explicit, non-agreeing result and never a default. Rely on the link, the state sync and
-the ledger checkpoints until the mapping ships.
+jinna's reconcile mapping is declared in `[config.reconcile_providers.jinna]` in
+`recipe.toml` and stamped into `[recipes.tracker-flow.config.reconcile]` by
+`ai-specs sync`:
+
+- `scope_field = "project"`, `max_age_seconds = 900`
+- `delivery` → `property = "status"`, `config_field = "default_status"` (default `In progress`)
+- `review` → `property = "status"`, `config_field = "review_status"` (default `In review`)
+- `merge` → `property = "status"`, `config_field = "done_status"` (default `Closed`)
+
+Explicit project values under `[recipes.tracker-flow.config.reconcile]` override the
+recipe default. If `project` or the mapping is absent, reconciliation reports the
+explicit non-agreeing outcome `unconfigured`.
 
 ## Availability
 

@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const spGuardPortTrelloBoard = "aabbccddeeff001122334455"
+const spGuardPortTrelloBoard = "7WKHD7dO"
 
 // spGuardPortEnv is one workspace with its shared home; base doubles as TMPDIR.
 type spGuardPortEnv struct {
@@ -160,14 +160,14 @@ func TestSpGuardPortStandaloneSyncAgentSubrepoGetsBoardID(t *testing.T) {
 		"[agents]\nenabled = ['claude']\n\n" +
 		"[brief]\nintro = \"Subrepo enrichment test.\"\n\n" +
 		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.tracker-flow.config]\nboard_id = 'aabbcc112233ddeeff001122'\n")
+		"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n")
 	mustMkdir(t, e.path("sub/a"))
 	WriteFile(t, e.path("AGENTS.md"), "placeholder\n")
 	e.mustRun("sync")
 
 	e.mustRun("sync-agent", "--all")
 
-	spGuardPortWantIn(t, ReadFile(t, e.path("sub/a/AGENTS.md")), "aabbcc112233ddeeff001122")
+	spGuardPortWantIn(t, ReadFile(t, e.path("sub/a/AGENTS.md")), "7WKHD7dO")
 }
 
 func spGuardPortVCSManifest(name, recipe, version, config string) string {
@@ -207,10 +207,10 @@ func TestSpGuardPortTrelloSectionHasNoRecipeIDParenthetical(t *testing.T) {
 	e := spGuardPortNew(t)
 	agents := e.render("[project]\nname = 'fix7-trello'\n\n[agents]\nenabled = ['claude']\n\n" +
 		"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n" +
-		"[recipes.tracker-flow.config]\nboard_id = 'aabbcc112233445566778899'\n\n" +
+		"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n\n" +
 		"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 
-	spGuardPortWantIn(t, agents, "## Trello Tracking", "aabbcc112233445566778899")
+	spGuardPortWantIn(t, agents, "## Trello Tracking", "7WKHD7dO")
 	spGuardPortWantNotIn(t, agents, "(`tracker-flow`)", "(tracker-flow)")
 }
 

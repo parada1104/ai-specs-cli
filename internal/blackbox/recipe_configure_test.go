@@ -19,7 +19,7 @@ import (
 const recipeConfigureTrelloBase = "[project]\nname='fixture'\n\n" +
 	"[recipes.tracker-flow]\nenabled=true\nversion='1.3.0'\n\n" +
 	"[recipes.tracker-flow.config]\n" +
-	"board_id = \"69ec097f13e2d38ecd89a557\"\n"
+	"board_id = \"7WKHD7dO\"\n"
 
 const recipeConfigureReconcileInline = recipeConfigureTrelloBase +
 	`reconcile = { scope_field = "board_id", max_age_seconds = 900, ` +
@@ -393,14 +393,12 @@ func TestRecipeConfigureTrelloInspectSurfacesInitAndSecretEnvNames(t *testing.T)
 	recipeConfigureWantExit(t, r, 0)
 	doc := recipeConfigureDecode(t, r)
 	recipeConfigureWantAt(t, doc, true, "grounding", "init", "present")
-	// C1: [init] needs_mcp is dropped (it cannot be conditional on provider), so the
-	// grounding reports no init MCP; the MCP env still comes from the bound provider.
+	// C1: [init] needs_mcp is dropped (it cannot be conditional on provider), and
+	// Atlassian's official Trello Remote MCP uses OAuth 2.1 DCR with no env vars.
 	recipeConfigureWantAt(t, doc, []any{}, "grounding", "init", "needs_mcp")
-	if envVars := recipeConfigureAt(t, doc, "grounding", "mcp", "env_vars"); !recipeConfigureAnyContains(t, envVars, "TRELLO_API_KEY") {
-		t.Errorf("grounding.mcp.env_vars lacks TRELLO_API_KEY: %v", envVars)
-	}
-	if strings.Contains(r.Stdout, "$TRELLO_API_KEY") {
-		t.Errorf("stdout leaks $TRELLO_API_KEY:\n%s", r.Stdout)
+	recipeConfigureWantAt(t, doc, []any{}, "grounding", "mcp", "env_vars")
+	if strings.Contains(r.Stdout, "TRELLO_API_KEY") || strings.Contains(r.Stdout, "TRELLO_TOKEN") {
+		t.Errorf("stdout must not reference legacy Trello env vars:\n%s", r.Stdout)
 	}
 }
 

@@ -12,12 +12,11 @@ perform any copy or move of items between Trello and Linear.
 
 ## Prerequisites
 
-- The Linear MCP server is the official remote server, run through `mcp-remote`:
-  `npx -y mcp-remote@0.18.3 https://mcp.linear.app/mcp`. The version is pinned.
-- **Authentication is OAuth on first use.** The first MCP call opens the browser
-  consent flow. No API key is stored in `ai-specs.env`, and Linear needs no key there.
-- `npx` (Node.js 8 or later) is on the PATH. The recipe declares it as a CLI dependency
-  when `provider = "linear"`.
+- The Linear MCP server is Linear's official Streamable HTTP remote server:
+  `https://mcp.linear.app/mcp`. No wrapper process, `npx`, or Node.js runtime is required.
+- **Authentication is OAuth 2.1 DCR on first use.** The first MCP call opens the browser
+  consent flow (PKCE `S256`, Dynamic Client Registration). No API key is stored in `ai-specs.env`,
+  and Linear needs no key there.
 - `team_key` is set in `[recipes.tracker-flow.config]`. It is the uppercase prefix of
   the team's issue identifiers (for example `ROB` for `ROB-14`).
 - Use the Linear MCP tools that the server exposes for: listing teams, reading and
@@ -102,13 +101,18 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
 
 ## Remote reconciliation (Linear)
 
-**Linear reports `unconfigured` until a reconcile mapping ships.** The recipe's
-`[config.reconcile]` block is trello-shaped (its fields read `board_id` and the Trello
-list keys). No Linear mapping is declared yet, so a reconcile request for a Linear project
-returns `unconfigured` with a detail explaining that. That is an explicit,
-non-agreeing result and is never a default. Do not treat it as a failure of the
-workflow. Until the mapping ships, rely on the link, the state sync and the ledger
-checkpoints.
+Linear's reconcile mapping is declared in `[config.reconcile_providers.linear]` in
+`recipe.toml` and stamped into `[recipes.tracker-flow.config.reconcile]` by
+`ai-specs sync`:
+
+- `scope_field = "team_key"`, `max_age_seconds = 900`
+- `delivery` → `property = "state"`, `config_field = "default_state"` (default `In Progress`)
+- `review` → `property = "state"`, `config_field = "review_state"` (default `In Review`)
+- `merge` → `property = "state"`, `config_field = "done_state"` (default `Done`)
+
+Explicit project values under `[recipes.tracker-flow.config.reconcile]` override the
+recipe default. If `team_key` or the mapping is absent, reconciliation reports the
+explicit non-agreeing outcome `unconfigured`.
 
 ## Availability
 

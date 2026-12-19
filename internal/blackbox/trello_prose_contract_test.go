@@ -9,33 +9,39 @@ import (
 	"testing"
 )
 
-// S4 (board guard): the board guard is the single owner of trello_set_active_board.
-// Bootstrap and the other capabilities never call it directly.
-func TestTrelloAdapterBoardGuardIsSoleOwnerOfSetActiveBoard(t *testing.T) {
+// Stateless Atlassian MCP: session board resolution replaces the old stateful
+// trello_set_active_board guard.
+func TestTrelloAdapterUsesStatelessSessionBoardResolution(t *testing.T) {
 	adapter := tfpFile(t, "skills", "tracker-flow", "adapters", "trello.md")
-	guardStart := strings.Index(adapter, "### Board Guard")
-	guardEnd := strings.Index(adapter, "### Card idBoard Validation")
-	bootstrapStart := strings.Index(adapter, "- **Session bootstrap.**")
-	bootstrapEnd := strings.Index(adapter, "- **Item link.**")
-	if guardStart < 0 || guardEnd < guardStart || bootstrapStart < 0 || bootstrapEnd < bootstrapStart {
-		t.Fatalf("trello.md section markers moved: guard=%d..%d bootstrap=%d..%d",
-			guardStart, guardEnd, bootstrapStart, bootstrapEnd)
+	resStart := strings.Index(adapter, "### Session Board Resolution")
+	resEnd := strings.Index(adapter, "### Card Board Validation")
+	if resStart < 0 || resEnd < resStart {
+		t.Fatalf("trello.md section markers moved: resolution=%d..%d", resStart, resEnd)
 	}
-	guard := adapter[guardStart:guardEnd]
-	tfpContains(t, "trello.md board guard", guard, "trello_set_active_board(board_id)")
-	tfpLacks(t, "trello.md bootstrap", adapter[bootstrapStart:bootstrapEnd], "trello_set_active_board(")
-	tfpLacks(t, "trello.md", adapter, "MAY only be called", "explicit session setup", "bootstrap only", "Required once per session")
-	if got, inGuard := strings.Count(adapter, "trello_set_active_board("), strings.Count(guard, "trello_set_active_board("); got != inGuard {
-		t.Errorf("trello.md calls trello_set_active_board( %d times, %d inside the board guard: only the guard may call it", got, inGuard)
-	}
+	resolution := adapter[resStart:resEnd]
+	tfpContains(t, "trello.md session board resolution", resolution,
+		`trelloReadBoard(action="get", boardId=<configured board_id>)`,
+		`trelloReadList(action="list_by_board", boardId=<boardARI>)`,
+		`listsHasMore`)
+	tfpLacks(t, "trello.md", adapter,
+		"trello_set_active_board", "trello_get_active_board_info",
+		"MAY only be called", "explicit session setup", "bootstrap only", "Required once per session")
 }
 
-// Board isolation: the forbidden tools are named as forbidden, never as usable.
+// Board isolation: the forbidden tools and restricted actions are named explicitly.
 func TestTrelloAdapterForbidsCrossBoardTools(t *testing.T) {
 	adapter := tfpFile(t, "skills", "tracker-flow", "adapters", "trello.md")
 	tfpContains(t, "trello.md", adapter,
-		"### Forbidden Tools", "`trello_get_my_cards`", "`trello_list_boards`", "**Forbidden**",
-		"### Restricted Tools", "`trello_set_active_board`", "**Restricted**", "24-hex")
+		"### Forbidden Tools",
+		"`trelloReadWorkspace`", "`trelloReadInbox`", "`trelloWriteInbox`", "`trelloReadPlanner`", "`trelloWritePlanner`",
+		"**Forbidden**",
+		"### Restricted Tools",
+		"`trelloReadBoard`", "`trelloSearch`", "`trelloWriteBoard`", "`trelloWriteCard`",
+		"### Card Board Validation",
+		`trelloReadCard(action="get"`,
+		"boardIds: [<boardARI>]",
+		"shortLink",
+		"ari:cloud:trello::board/workspace/")
 }
 
 // S4 list mapping: lists are named through the configured review_list (default

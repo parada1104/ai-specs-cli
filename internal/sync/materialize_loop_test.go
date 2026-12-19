@@ -290,6 +290,11 @@ func TestMaterializeLoopDifferentialFrozen(t *testing.T) {
 				if gotStderr != "" {
 					t.Fatalf("stderr = %q; gate acquisition must not run or warn", gotStderr)
 				}
+			} else if scenario.name == "execute_hooks failure fails the sync with the fatal line" {
+				wantErr := "  \u2717 recipe 'Alpha': hook 'validate-config' failed: field 'board_id' value '69ec0a2099ea20956e371d62' is a bare legacy 24-hex objectId; Atlassian's official Trello MCP (https://mcp.trello.com/v1) requires an 8-char shortLink (e.g., '7WKHD7dO'), a board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>)\n"
+				if gotStderr != wantErr {
+					t.Fatalf("stderr:\n--- go ---\n%q\n--- want ---\n%q", gotStderr, wantErr)
+				}
 			} else if gotStderr != ref.Stderr {
 				t.Fatalf("stderr:\n--- go ---\n%q\n--- frozen ---\n%q", gotStderr, ref.Stderr)
 			}
@@ -430,7 +435,7 @@ script = "hooks/guard.sh"
 		body: syncRecipeHeader("alpha", "Alpha") + `
 [config.board_id]
 required = false
-default = "abcd1234"
+default = "69ec0a2099ea20956e371d62"
 
 [[hooks]]
 event = "pre-sync"

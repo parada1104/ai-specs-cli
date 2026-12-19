@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// On a terminal: the ROB-15 tree asks the provider, gates npx, asks only that
-// provider's fields, and the next sync exits 0.
+// On a terminal: the ROB-15 tree asks the provider, asks only that
+// provider's fields (no npx gate since all providers use native HTTP OAuth),
+// and the next sync exits 0.
 func TestTrackerFlowAddTTYThenSyncNonTrelloProviders(t *testing.T) {
 	for _, tc := range []struct {
 		provider, keys string
@@ -18,7 +19,6 @@ func TestTrackerFlowAddTTYThenSyncNonTrelloProviders(t *testing.T) {
 		{
 			provider: "linear", keys: "j\r", // trello -> linear
 			fields: []PTYStage{
-				{Marker: "Configure anyway?", Payload: "y\r"}, // npx is absent from the hermetic PATH
 				{Marker: "tracker-flow.default_state", Payload: "\r"},
 				{Marker: "tracker-flow.done_state", Payload: "\r"},
 				{Marker: "tracker-flow.gate_mode", Payload: "\r"},
@@ -28,7 +28,7 @@ func TestTrackerFlowAddTTYThenSyncNonTrelloProviders(t *testing.T) {
 				{Marker: "This field is required.", Payload: "ROB\r"},      // ...then answered
 			},
 			want:     []string{`team_key = "ROB"`, `provider = "linear"`},
-			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "tracker-flow.project", "default_status", "review_status", "done_status"},
+			notAsked: []string{"Configure anyway?", "board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "tracker-flow.project", "default_status", "review_status", "done_status"},
 		},
 		{
 			provider: "jinna", keys: "jj\r", // trello -> linear -> jinna

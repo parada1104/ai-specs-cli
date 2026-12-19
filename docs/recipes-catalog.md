@@ -88,7 +88,7 @@ installer on an interactive TTY.
 | Recipe | Binary | Purpose | Required |
 |--------|--------|---------|----------|
 | `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab), `bb` (bitbucket) | PR/MR create/merge; only the selected provider's CLI is checked | yes |
-| `tracker-flow` | `npx` | Trello MCP server runtime (`provider = trello`) or Linear remote MCP through `mcp-remote` (`provider = linear`); jinna uses the native OpenProject MCP of `jinna-mcp-recipe` (no binary) | yes (per provider) |
+| `tracker-flow` | — | Remote HTTP OAuth 2.1 DCR MCP for all three providers (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`, and `jinna-mcp-recipe`); zero CLI / `npx` prerequisites | — |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
 | `tdd-flow` | — | Skill-only; the test command lives in `[project]` | — |
@@ -630,7 +630,7 @@ sync` migrates an existing manifest.
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
   | `provider` | string | no | `trello` | `trello`, `linear` or `jinna`. |
-  | `board_id` | string | when `provider = trello` | — | Trello board ID, 24 hex characters. |
+  | `board_id` | string | when `provider = trello` | — | Trello board identifier accepted by `https://mcp.trello.com/v1`: 8-char shortLink, board URL (`https://trello.com/b/<shortLink>/...`), or board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). Bare 24-hex legacy objectIds are rejected. |
   | `team_key` | string | when `provider = linear` | — | Linear team key, uppercase (for example `ROB`). |
   | `project` | string | no | `""` | OpenProject project for `provider = jinna`. |
   | `default_list` | string | no | `In Progress` | Trello: list where new cards are created. |
@@ -645,11 +645,12 @@ sync` migrates an existing manifest.
   `team_key` when `provider = linear`. The rule is enforced by `ai-specs sync` and by
   the merge-config check.
 - **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =
-  `trello_get_my_cards`, `trello_list_boards`; `restricted_tools` = `trello_set_active_board`
-  (board guard only); `card_validation_required` = `true` (cards must belong to the
-  configured `board_id`). See `adapters/trello.md`.
-- **Reconcile.** The `[config.reconcile]` mapping is trello-shaped. `linear` and `jinna`
-  report `unconfigured` until a mapping ships.
+  `trelloReadWorkspace`, `trelloReadInbox`, `trelloWriteInbox`, `trelloReadPlanner`,
+  `trelloWritePlanner`; `restricted_tools` = `trelloReadBoard`, `trelloSearch`,
+  `trelloWriteBoard`, `trelloWriteCard` (action restrictions in `adapters/trello.md`);
+  `card_validation_required` = `true` (cards must belong to the configured board's
+  canonical ARI). See `adapters/trello.md`.
+- **Reconcile.** Per-provider mappings ship under `[config.reconcile_providers.{trello,linear,jinna}]`.
 - **Setup:** `ai-specs recipe add tracker-flow` then
   `ai-specs recipe init tracker-flow` (read-only brief), then set `provider` and its
   key, and run `ai-specs sync`.
@@ -670,7 +671,7 @@ A Trello project keeps its existing keys and sets `provider = "trello"`:
 ```toml
 [recipes.tracker-flow.config]
 provider = "trello"
-board_id = "69ec097f13e2d38ecd89a557"
+board_id = "7WKHD7dO"
 gate_mode = "warn"
 ```
 

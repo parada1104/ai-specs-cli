@@ -88,7 +88,7 @@ func TestTrelloConsolidationCardDecisionTemplateMaterializes(t *testing.T) {
 			"[agents]\nenabled = ['claude']\n\n"+
 			"[recipes.tracker-flow]\nenabled = true\nversion = \""+trelloRecipeVersion(t)+"\"\n"+
 			"[recipes.tracker-flow.config]\n"+
-			"board_id = '69ec097f13e2d38ecd89a557'\n")
+			"board_id = '7WKHD7dO'\n")
 	home := isolatedHomeIn(t, base, true)
 
 	result := RunWith(t, root, Options{Home: home}, "sync")

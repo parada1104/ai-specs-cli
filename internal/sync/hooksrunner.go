@@ -25,7 +25,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"unicode"
-	"unicode/utf8"
 
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/projectcache"
@@ -110,8 +109,9 @@ func hooksConfigFieldOrder(path string) ([]string, error) {
 // absent field, or one that belongs to another branch (board_id under provider
 // linear: recipe add leaves trello's board_id = "" behind), is skipped; a
 // present value is stringified with Python str()
-// parity; an 8-character alphanumeric board_id raises the shortLink error; and
-// a configured field.validation.regex must re.fullmatch the value.
+// parity; a bare legacy 24-hex Trello board_id raises a migration error naming
+// the formats accepted by https://mcp.trello.com/v1; and a configured
+// field.validation.regex must re.fullmatch the value.
 func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[string]any) error {
 	if recipe.ConfigSchema == nil {
 		return nil
@@ -134,9 +134,9 @@ func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[strin
 			continue
 		}
 		valueStr := hooksPyStr(value)
-		if key == "board_id" && hooksProviderIsTrello(merged) && hooksIsShortLink(valueStr) {
+		if key == "board_id" && hooksProviderIsTrello(merged) && legacyTrelloBoardIDRe.MatchString(valueStr) {
 			return fmt.Errorf(
-				"recipe '%s': hook 'validate-config' failed: field 'board_id' value '%s' looks like a Trello shortLink; the real board ID is 24 hex characters (e.g., '69ec0a2099ea20956e371d62')",
+				"recipe '%s': hook 'validate-config' failed: field 'board_id' value '%s' is a bare legacy 24-hex objectId; Atlassian's official Trello MCP (https://mcp.trello.com/v1) requires an 8-char shortLink (e.g., '7WKHD7dO'), a board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>)",
 				recipe.Name, valueStr,
 			)
 		}
@@ -229,14 +229,14 @@ func hooksPyStr(value any) string {
 	return config.PyStr(value)
 }
 
-// hooksIsShortLink mirrors `len(value_str) == 8 and value_str.isalnum()`:
-// Python len() counts code points, not bytes.
-func hooksIsShortLink(value string) bool {
-	return utf8.RuneCountInString(value) == 8 && hooksIsAlnum(value)
-}
+// legacyTrelloBoardIDRe matches a bare 24-hex legacy Trello objectId, which
+// Atlassian's official Trello MCP (https://mcp.trello.com/v1) rejects in favor
+// of an 8-char shortLink, a board URL, or a board ARI.
+var legacyTrelloBoardIDRe = regexp.MustCompile(`\A[0-9a-fA-F]{24}\z`)
 
 // hooksIsAlnum mirrors str.isalnum(): at least one character and every
 // character a Unicode letter or number (Python alpha|decimal|digit|numeric).
+// Reused by materialize_loop.go.
 func hooksIsAlnum(value string) bool {
 	if value == "" {
 		return false

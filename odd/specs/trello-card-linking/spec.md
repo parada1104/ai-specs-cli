@@ -14,7 +14,7 @@ The tracker-flow item-link step (provider `trello`) SHALL be invoked on a new st
 - **THEN** the tracker-flow item-link step (provider `trello`) SHALL be invoked
 
 ### Requirement: Link change to existing Trello card
-The tracker-flow item-link step SHALL detect whether a Trello card is already linked by reading the recorded link, which is the ledger row (`ai-specs changes tracker --root "$PWD" --json`), not a document, and MAY search recent comments on candidate cards for references to the change folder path. When a card is linked it SHALL post a structured comment on that card, after the board guard and card idBoard validation.
+The tracker-flow item-link step SHALL detect whether a Trello card is already linked by reading the recorded link, which is the ledger row (`ai-specs changes tracker --root "$PWD" --json`), not a document, and MAY search recent comments on candidate cards for references to the change folder path. When a card is linked it SHALL post a structured comment on that card with `trelloWriteCard(action="add_comment")`, after session board resolution (`trelloReadBoard(action="get")`) and card board ARI validation (`trelloReadCard(action="get")`).
 
 #### Scenario: Comment posted on existing card
 - **WHEN** a linked Trello card is detected from the ledger row

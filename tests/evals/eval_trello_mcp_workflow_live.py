@@ -143,7 +143,7 @@ class TrelloMcpWorkflowLiveEvals(unittest.TestCase):
         extra = (
             "\n[recipes.tracker-flow.config]\n"
             'provider = "trello"\n'
-            'board_id = "69ec097f13e2d38ecd89a557"\n'
+            'board_id = "7WKHD7dO"\n'
             'gate_mode = "always"\n'
         )
         materialize_project(root, RECIPE_ID, version, extra=extra)
