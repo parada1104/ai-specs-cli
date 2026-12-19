@@ -247,17 +247,9 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	}
 
 	manifestMCP := mcpReadServers(manifest)
-	jinnaMode, jinnaEnabled, err := jinnaRecipeMode(manifest)
-	if err != nil {
-		return result, materializeFatal(stderr, err.Error())
-	}
-	mcpRecipeIDs := jinnaFilteredRecipeIDs(enabledIDs, jinnaMode, jinnaEnabled)
-	mcpRecipeIDs, manifestMCP = playwrightMCPInputs(mcpRecipeIDs, manifest, manifestMCP, stderr)
+	mcpRecipeIDs, manifestMCP := playwrightMCPInputs(enabledIDs, manifest, manifestMCP, stderr)
 	recipeMCP, err := BuildRecipeMCPFor(catalogDir, mcpRecipeIDs, manifest, manifestMCP, &cliHome, stderr)
 	if err != nil {
-		return result, materializeFatal(stderr, err.Error())
-	}
-	if err := applyJinnaRecipeMCP(recipeMCP, manifest, stderr); err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
 	managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, cliHome, stdout, stderr)

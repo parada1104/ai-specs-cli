@@ -98,6 +98,31 @@ or `recipe add`, and still listed in `ai-specs.env.example` as
 a variable required by any enabled preset stays required. `env_optional` must be
 a list of non-empty strings.
 
+An HTTP preset (`type = "http"`, with a `url`) may declare `oauth`, a neutral
+table for a pre-registered OAuth client: `client_id` and `client_secret`, each a `$VAR`
+reference to an environment variable, plus `scope` and `redirect_uri` as literals.
+`redirect_uri` must be a literal URL because `callbackPort` and `callbackPath` are read
+from it. The recipe never holds the secret value: a `client_secret` that is not a `$VAR`
+reference is not written to any runtime, and `sync` warns. An `oauth` table with none of
+the four keys is discarded with a warning. `ai-specs sync` renders the block in each
+runtime's own keys and reference syntax:
+
+- cursor (`.cursor/mcp.json`): `auth` with `CLIENT_ID` and `CLIENT_SECRET` as `${env:VAR}`,
+  and `scopes` split from `scope`.
+- opencode (`opencode.json`): `oauth` with `clientId`, `clientSecret`, `scope`,
+  `callbackPort` and `redirectUri`, the references as `{env:VAR}`.
+- omp (`.omp/mcp.json`): `oauth` with `clientId`, `clientSecret`, `scope`, `redirectUri`,
+  `callbackPort` and `callbackPath`, the references as `${VAR}`.
+
+`callbackPort` and `callbackPath` come from `redirect_uri`. Claude Code (`.mcp.json`), Codex
+(`.codex/config.toml`) and Pi (`.pi/mcp.json`) get no entry for a server with `oauth`: `sync`
+leaves the server out of each file and prints one warning per server and target, naming the
+reference that runtime does not expand (Codex: `url`; Claude Code: `oauth`; Pi: `url` and
+`oauth`). When that server is the only one a file would hold, `sync` writes no such file and
+`ai-specs doctor` does not require it.
+An HTTP entry is written without `env`: its `env` table only declares the variables
+listed in `ai-specs.env.example`.
+
 ### `templates`
 
 Array of tables:

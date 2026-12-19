@@ -67,7 +67,7 @@ never touches the foundational layer.
 | [`tdd-flow`](#tdd-flow) | Foundational | Optional light red-green guidance (one skill) | — | — | — (test command is `[project].test_command`) |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
-| [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Install and configure the local OpenProject provider | — | `jinna` | OpenProject env references |
+| [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Connect to OpenProject's native streamable MCP over HTTP with OAuth | — | `jinna` | OpenProject OAuth env references |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
 | [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account` |
@@ -88,12 +88,12 @@ installer on an interactive TTY.
 | Recipe | Binary | Purpose | Required |
 |--------|--------|---------|----------|
 | `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab), `bb` (bitbucket) | PR/MR create/merge; only the selected provider's CLI is checked | yes |
-| `tracker-flow` | `npx` | Trello MCP server runtime (`provider = trello`) or Linear remote MCP through `mcp-remote` (`provider = linear`); jinna uses the `jinna` binary of `jinna-mcp-recipe` | yes (per provider) |
+| `tracker-flow` | `npx` | Trello MCP server runtime (`provider = trello`) or Linear remote MCP through `mcp-remote` (`provider = linear`); jinna uses the native OpenProject MCP of `jinna-mcp-recipe` (no binary) | yes (per provider) |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
 | `tdd-flow` | — | Skill-only; the test command lives in `[project]` | — |
 | `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands; `@playwright/mcp` server runtime when `mcp = true` | yes |
-| `jinna-mcp-recipe` | `jinna` | Local OpenProject provider MCP server; interactive GitHub Release installer | yes |
+| `jinna-mcp-recipe` | — | OpenProject native MCP endpoint (HTTP, OAuth); no CLI | — |
 
 
 ## session-context (retired)
@@ -314,25 +314,20 @@ auth_env = "COMPOSIO_CONSUMER_KEY"
 
 ## jinna-mcp-recipe
 
-**Install and configure the local OpenProject provider.** Detects the provider
-binary `jinna`, offers an explicit verified GitHub Release installation when it
-is absent, and materializes the local `jinna mcp` server.
+**Connect to OpenProject's native streamable MCP endpoint over HTTP with OAuth.**
+No local CLI is installed. OpenProject's own MCP server (`${OPENPROJECT_BASE_URL}/mcp`,
+17.2+ Enterprise add-on or 18.0+ Community, enabled under Administration > AI > MCP)
+is registered as the `jinna` preset.
 
-- **Provides:** skill `jinna-mcp-recipe`, local MCP preset `jinna`.
+- **Provides:** skill `jinna-mcp-recipe`, HTTP MCP preset `jinna` (`type = "http"`, with an `oauth` block).
 - **Backs `tracker-flow`:** with `tracker-flow` `provider = "jinna"`, OpenProject work packages are tracked through this `jinna` MCP server. Enable this recipe separately: tracker-flow ships no jinna MCP. This recipe stays standalone and is not migrated.
-- **Dependency:** provider binary `jinna` from
-  [`parada1104/jinna-provider`](https://github.com/parada1104/jinna-provider/releases).
-  Existing compatible PATH installations are reused; the interactive dependency
-  flow can install the matching release archive and verify `SHA256SUMS`. The
-  provider declaration uses the constrained `installer = "github-release"` kind.
-- **Configuration:** `mode` (`"local"` default, `"remote"` for the official
-  OpenProject `/mcp` HTTP endpoint as `jinna-remote`, or `"both"` for both
-  transports explicitly under distinct names); `OPENPROJECT_BASE_URL`,
-  `OPENPROJECT_API_TOKEN`, and optional `OPENPROJECT_AUTH` are environment
-  references only.
-- **Safety:** `doctor`, `recipe init`, and non-interactive sync never install. The
-  official OpenProject remote `/mcp` endpoint remains a separate operator choice;
-  this recipe never proxies or replays writes between transports.
+- **Dependency:** none. There is no CLI, installer or `mode` key; a `mode` left in an older manifest is ignored.
+- **Configuration:** `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID` and
+  `OPENPROJECT_OAUTH_CLIENT_SECRET` are environment references only (the client ID
+  and secret of a confidential OAuth application the user creates in OpenProject with
+  scope `mcp` and redirect URI `http://localhost:8787/callback`).
+- **Safety:** `doctor`, `recipe init` and sync never contact OpenProject. The recipe
+  never proxies, automatically switches, or replays failed writes.
 - **Full README:** [`catalog/recipes/jinna-mcp-recipe/README.md`](../catalog/recipes/jinna-mcp-recipe/README.md)
 
 ```toml

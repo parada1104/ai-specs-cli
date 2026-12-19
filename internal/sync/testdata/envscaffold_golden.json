@@ -21,7 +21,7 @@
         },
         {
           "path": "ai-specs.env.example",
-          "content": "# ai-specs.env.example — committed template (safe to regenerate).\n# Copy values into ai-specs.env (gitignored). Root .envrc loads it via direnv.\n# Generated from enabled recipes' [[provides.mcp]] env references.\n\nOPENPROJECT_AUTH=basic  # required by envpreset (env-fixture) Optional — `basic` is the provider's effective default when unset; use `bearer` for Bearer tokens\nTRELLO_TOKEN=  # required by envpreset (env-fixture) Trello token — generate from https://trello.com/power-ups/admin (Power-Up → API key page → Token)\n"
+          "content": "# ai-specs.env.example — committed template (safe to regenerate).\n# Copy values into ai-specs.env (gitignored). Root .envrc loads it via direnv.\n# Generated from enabled recipes' [[provides.mcp]] env references.\n\nOPENPROJECT_AUTH=  # required by envpreset (env-fixture)\nTRELLO_TOKEN=  # required by envpreset (env-fixture) Trello token — generate from https://trello.com/power-ups/admin (Power-Up → API key page → Token)\n"
         }
       ]
     }

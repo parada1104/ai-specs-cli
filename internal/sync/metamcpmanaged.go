@@ -126,14 +126,36 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	if err := client.signIn(email, password); err != nil {
 		return true, err
 	}
-	changes, err := reconcileGateway(client, merged, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
+	// A server whose preset carries an OAuth block bypasses the gateway: a
+	// per-user interactive login cannot run there, and an unauthenticated
+	// registration would be wrong. It renders directly in each runtime, as in
+	// unmanaged mode, so it stays out of the gateway's desired set. An oauth
+	// naming no recognized key is discarded, as the direct render does.
+	direct, gatewayed := newMCPObj(), newMCPObj()
+	for _, name := range merged.keys {
+		if cfg, isObj := merged.vals[name].(*mcpObj); isObj && cfg.has("oauth") {
+			if _, client := mcpOAuthClient(cfg); client {
+				direct.set(name, cfg)
+				warnf(stderr, "mcp-gateway: server '%s' uses OAuth; rendered directly in each runtime, not through the gateway", name)
+				continue
+			}
+			warnf(stderr, "mcp-gateway: server '%s': oauth names none of %s; registered through the gateway without it",
+				name, strings.Join(mcpOAuthNeutralKeys, ", "))
+		}
+		gatewayed.set(name, merged.vals[name])
+	}
+	changes, err := reconcileGateway(client, gatewayed, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
 	if err != nil {
 		return true, err
 	}
 
-	// One connection per agent: the project endpoint, and only it.
+	// The project endpoint carries the gateway-held servers; the OAuth servers
+	// render directly beside it.
 	for _, key := range append([]string(nil), merged.keys...) {
 		merged.del(key)
+	}
+	for _, name := range direct.keys {
+		merged.set(name, direct.vals[name])
 	}
 	serverName := gatewayConfigString(cfg, "server_name")
 	if serverName == "" {

@@ -15,12 +15,10 @@ items between providers.
 
 tracker-flow ships **no** jinna MCP server and no `[[provides.mcp]]` preset for this
 provider. The tools come from the `jinna` MCP server of **`jinna-mcp-recipe`**, which is
-a separately enabled recipe. Enable it in the project before using this provider. Its
-`mode` decides the transport:
-
-- `local` (default): the local `jinna mcp` stdio server, through the `jinna` binary.
-- `remote`: the official OpenProject `/mcp` HTTP endpoint, registered as `jinna-remote`.
-- `both`: both servers, registered explicitly. Do not switch writes between them.
+a separately enabled recipe. Enable it in the project before using this provider. It
+registers one HTTP server, `jinna`, for OpenProject's own MCP endpoint
+(`${OPENPROJECT_BASE_URL}/mcp`), authenticated with OAuth. No local CLI or transport mode
+is involved.
 
 `jinna-mcp-recipe` is a standalone MCP recipe. tracker-flow does not migrate it, and it
 keeps its own README and init.
@@ -66,10 +64,10 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
   --write '{"kind":"bind","item_id":"<work-package-id>","url":"<openproject-url>","native_type":"work-package","state":"in-progress","provider":{"status":"<status name>"}}'
 ```
 
-## Modes and writes
+## Writes
 
-Do not replay or switch writes between `jinna` (local) and `jinna-remote`. A write that
-fails on one transport is reported as failed. It is never retried silently on the other.
+A write goes once through the `jinna` server. A write that fails is reported as failed;
+never replay or switch it to another server.
 
 ## Remote reconciliation (jinna)
 

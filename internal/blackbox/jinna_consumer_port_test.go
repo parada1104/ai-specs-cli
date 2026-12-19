@@ -1,35 +1,26 @@
 // Ported from tests/test_jinna_consumer_recipe.py: the standalone consumer
-// lifecycle (init, recipe add, sync, doctor) materializes the local Jinna MCP and
-// keeps the provider passive. The shared lifecycle test only checks the stdout and
-// the .mcp.json env keys; the per-runtime file shapes below have no other reader.
+// lifecycle (init, recipe add, sync, doctor) materializes OpenProject's native
+// HTTP MCP with OAuth and never runs a jinna CLI. The shared lifecycle test only
+// checks the stdout; the per-runtime file shapes below have no other reader.
 package blackbox
 
 import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
+// jinnaConsumerFake is a jinna binary on PATH that records every invocation; the
+// native recipe must never run it.
 const jinnaConsumerFake = `#!/usr/bin/env bash
-printf '%s\n' "$1" >> "$JINNA_FAKE_LOG"
-if [ "${1:-}" = "version" ]; then
-  echo "jinna version 0.1.0"
-  exit 0
-fi
+printf '%s\n' "$*" >> "$JINNA_FAKE_LOG"
 echo "unexpected jinna invocation: $*" >&2
 exit 3
 `
-
-var jinnaConsumerEnv = map[string]string{
-	"OPENPROJECT_BASE_URL":  "https://openproject.example.com",
-	"OPENPROJECT_API_TOKEN": "dummy-token",
-	"OPENPROJECT_AUTH":      "basic",
-}
 
 func jinnaConsumerJSON(t *testing.T, path string) map[string]any {
 	t.Helper()
@@ -43,7 +34,7 @@ func jinnaConsumerJSON(t *testing.T, path string) map[string]any {
 	return doc
 }
 
-func TestJinnaConsumerPortStandaloneLifecycleMaterializesLocalJinnaMcp(t *testing.T) {
+func TestJinnaConsumerPortStandaloneLifecycleMaterializesOpenProjectHTTPMcp(t *testing.T) {
 	dogfood := filepath.Join(repoRoot, "ai-specs", "ai-specs.toml")
 	dogfoodBefore := ReadFile(t, dogfood)
 
@@ -63,9 +54,6 @@ func TestJinnaConsumerPortStandaloneLifecycleMaterializesLocalJinnaMcp(t *testin
 	env := map[string]string{
 		"JINNA_FAKE_LOG": logPath,
 		"PATH":           binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
-	}
-	for key, value := range jinnaConsumerEnv {
-		env[key] = value
 	}
 	options := Options{Home: home, TmpDir: filepath.Join(tmp, "tmp"), Env: env}
 
@@ -100,43 +88,25 @@ func TestJinnaConsumerPortStandaloneLifecycleMaterializesLocalJinnaMcp(t *testin
 		t.Errorf("the Jinna recipe skill was not materialized: %s", skill)
 	}
 
-	for _, rel := range []string{".mcp.json", filepath.Join(".cursor", "mcp.json")} {
-		t.Run(rel, func(t *testing.T) {
-			server := jinnaConsumerServer(t, filepath.Join(consumer, rel), "mcpServers")
-			if server["command"] != "jinna" || !slices.Equal(jinnaConsumerStrings(server["args"]), []string{"mcp"}) || server["timeout"] != float64(30000) {
-				t.Errorf("server = %v", server)
-			}
-			envBlock, _ := server["env"].(map[string]any)
-			for name := range jinnaConsumerEnv {
-				if envBlock[name] != "${"+name+"}" {
-					t.Errorf("env[%s] = %v, want ${%s}", name, envBlock[name], name)
-				}
-			}
-		})
-	}
-
+	t.Run(".mcp.json", func(t *testing.T) {
+		// Claude Code registers jinna with `claude mcp add-json`; sync writes no entry.
+		jinnaOPWantNoEntry(t, filepath.Join(consumer, ".mcp.json"))
+	})
+	t.Run("cursor", func(t *testing.T) {
+		server := jinnaConsumerServer(t, filepath.Join(consumer, ".cursor", "mcp.json"), "mcpServers")
+		if server["url"] != "${env:OPENPROJECT_BASE_URL}/mcp" || server["command"] != nil || server["env"] != nil {
+			t.Errorf("cursor server = %v", server)
+		}
+	})
 	t.Run("opencode.json", func(t *testing.T) {
 		server := jinnaConsumerServer(t, filepath.Join(consumer, "opencode.json"), "mcp")
-		if !slices.Equal(jinnaConsumerStrings(server["command"]), []string{"jinna", "mcp"}) || server["timeout"] != float64(30000) {
-			t.Errorf("server = %v", server)
-		}
-		envBlock, _ := server["environment"].(map[string]any)
-		for name := range jinnaConsumerEnv {
-			if envBlock[name] != "{env:"+name+"}" {
-				t.Errorf("environment[%s] = %v, want {env:%s}", name, envBlock[name], name)
-			}
+		if server["url"] != "{env:OPENPROJECT_BASE_URL}/mcp" || server["command"] != nil || server["environment"] != nil {
+			t.Errorf("opencode server = %v", server)
 		}
 	})
 
-	logged, _ := os.ReadFile(logPath)
-	invocations := strings.Fields(string(logged))
-	if len(invocations) == 0 {
-		t.Fatal("the fake jinna version check never ran")
-	}
-	for _, inv := range invocations {
-		if inv != "version" {
-			t.Errorf("the passive lifecycle must only ask the provider for its version, got %q in %v", inv, invocations)
-		}
+	if logged, _ := os.ReadFile(logPath); len(logged) != 0 {
+		t.Errorf("the native lifecycle must never run the jinna CLI, got %q", logged)
 	}
 
 	if ReadFile(t, dogfood) != dogfoodBefore {
@@ -152,14 +122,4 @@ func jinnaConsumerServer(t *testing.T, path, key string) map[string]any {
 		t.Fatalf("%s has no %s.jinna entry", path, key)
 	}
 	return server
-}
-
-func jinnaConsumerStrings(v any) []string {
-	var out []string
-	items, _ := v.([]any)
-	for _, item := range items {
-		s, _ := item.(string)
-		out = append(out, s)
-	}
-	return out
 }
