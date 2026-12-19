@@ -671,7 +671,9 @@ func readMatrixState(t *testing.T, repo string) matrixState {
 
 func matrixGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmdArgs := append([]string{"-c", "core.hooksPath=/dev/null", "-C", dir}, args...)
+	cmd := exec.Command("git", cmdArgs...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "AI_SPECS_NO_NETWORK=1")
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
