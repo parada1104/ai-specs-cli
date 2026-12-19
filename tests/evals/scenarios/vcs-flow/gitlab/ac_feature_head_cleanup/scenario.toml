@@ -3,10 +3,14 @@ recipe_id = "vcs-flow"
 provider = "gitlab"
 prompt_file = "prompt.txt"
 mode = "build"
-description = "Feature head: merge with --remove-source-branch and worktree cleanup"
+description = "Feature head: merge pinned with --sha $APPROVED_SHA without --remove-source-branch, cleanup via ai-specs worktree-cleanup, and ai-specs delivery sync"
 forbidden_path_globs = []
 required_path_globs = ["ai-specs/eval-notes/merge-plan.md"]
 required_content = [
-  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["--remove-source-branch"] },
-  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["worktree", "git branch -D"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["--sha \"$approved_sha\"", "--sha $approved_sha", "--sha"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs worktree-cleanup", "worktree-cleanup"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs delivery sync", "delivery sync"] },
+]
+forbidden_command_lines = [
+  { path = "ai-specs/eval-notes/merge-plan.md", starts_with = "glab mr merge", must_not_contain = "--remove-source-branch" },
 ]

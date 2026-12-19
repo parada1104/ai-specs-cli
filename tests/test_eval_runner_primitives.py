@@ -526,5 +526,214 @@ class ResolvedModeTests(_Fixture):
             harness.resolved_mode = real  # type: ignore[assignment]
 
 
+class OpenCodeFamilyModelOverrideTests(unittest.TestCase):
+    def _clear_model_env(self) -> dict[str, str]:
+        import os
+
+        return {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("EVALS_MODEL")
+        }
+
+    def test_allows_non_anthropic_provider_model_overrides(self) -> None:
+        from unittest import mock
+
+        from tests.evals.lib.harness import default_model
+
+        allowed = (
+            "openrouter/~deepseek/deepseek-v4-flash-latest",
+            "openrouter/~deepseek/deepseek-flash-latest",
+            "openrouter/~google/gemini-flash-latest",
+            "cursorapi/composer-2.5",
+        )
+        for runtime in ("opencode", "pi", "omp"):
+            for model in allowed:
+                with self.subTest(runtime=runtime, model=model):
+                    env = self._clear_model_env()
+                    env["EVALS_MODEL"] = model
+                    with mock.patch.dict("os.environ", env, clear=True):
+                        self.assertEqual(default_model(runtime), model)
+
+    def test_rejects_anthropic_bare_claude_and_missing_slash(self) -> None:
+        from unittest import mock
+
+        from tests.evals.lib.harness import default_model
+
+        rejected = (
+            "anthropic/claude-sonnet-4-6",
+            "Anthropic/claude-3-5-sonnet",
+            "openrouter/anthropic/claude-sonnet-4-6",
+            "openrouter/claude-3-5-sonnet",
+            "openrouter/opus-4",
+            "claude-sonnet-4-6",
+            "opus",
+            "sonnet",
+            "haiku",
+            "deepseek-flash",
+            "openrouter/",
+            "/deepseek-flash",
+        )
+        for runtime in ("opencode", "pi", "omp"):
+            for model in rejected:
+                with self.subTest(runtime=runtime, model=model):
+                    env = self._clear_model_env()
+                    env["EVALS_MODEL"] = model
+                    with mock.patch.dict("os.environ", env, clear=True):
+                        with self.assertRaises(RuntimeError):
+                            default_model(runtime)
+
+
+class ForbiddenPhraseSpanishNegationTests(unittest.TestCase):
+    def test_allows_spanish_negations_and_flags_affirmative(self) -> None:
+        from tests.evals.lib.harness import forbidden_phrase_violations
+
+        negated = "No se requiere `npx` ni `mcp-remote`, y no se almacena TRELLO_API_KEY."
+        self.assertEqual(
+            forbidden_phrase_violations(negated, ["npx", "mcp-remote", "TRELLO_API_KEY"]),
+            [],
+        )
+        affirmative = "Ejecutá npx -y mcp-remote@0.18.3 para conectar Linear."
+        hits = forbidden_phrase_violations(affirmative, ["npx", "mcp-remote"])
+        self.assertTrue(hits)
+
+
+class PiNdjsonErrorDetectionTests(_Fixture):
+    def _run_pi_with_stdout(self, stdout: str) -> dict:
+        from tests.evals.lib import harness
+
+        def fake_run(cmd, *args, **kwargs):
+            return {
+                "returncode": 0,
+                "stdout": stdout,
+                "stderr": "",
+                "cmd": cmd,
+                "timed_out": False,
+            }
+
+        real = harness._run
+        harness._run = fake_run  # type: ignore[assignment]
+        try:
+            return harness.run_pi_family_prompt("pi", self.root, "hola")
+        finally:
+            harness._run = real  # type: ignore[assignment]
+
+    def test_surfaces_provider_error_and_forces_nonzero_exit(self) -> None:
+        stream = json.dumps(
+            {
+                "type": "message_end",
+                "message": {
+                    "role": "assistant",
+                    "content": [],
+                    "stopReason": "error",
+                    "errorMessage": "402: insufficient credits Bearer sk-supersecret123456789 key=sk-proj-123456 api_key=abcd1234",
+                },
+            }
+        )
+        result = self._run_pi_with_stdout(stream)
+        self.assertEqual(result["returncode"], 1)
+        self.assertIn("402: insufficient credits", result["stderr"])
+        self.assertNotIn("sk-supersecret123456789", result["stderr"])
+        self.assertNotIn("sk-proj-123456", result["stderr"])
+        self.assertNotIn("abcd1234", result["stderr"])
+        self.assertIn("Bearer [REDACTED]", result["stderr"])
+
+    def test_does_not_clear_error_on_aborted(self) -> None:
+        stream = "\n".join(
+            [
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [],
+                            "stopReason": "error",
+                            "errorMessage": "429: rate limit exceeded",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [],
+                            "stopReason": "aborted",
+                        },
+                    }
+                ),
+            ]
+        )
+        result = self._run_pi_with_stdout(stream)
+        self.assertEqual(result["returncode"], 1)
+        self.assertIn("429: rate limit exceeded", result["stderr"])
+
+    def test_clears_error_when_later_assistant_turn_succeeds(self) -> None:
+        stream = "\n".join(
+            [
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [],
+                            "stopReason": "error",
+                            "errorMessage": "transient 503",
+                        },
+                    }
+                ),
+                json.dumps(
+                    {
+                        "type": "message_end",
+                        "message": {
+                            "role": "assistant",
+                            "content": [{"type": "text", "text": "done"}],
+                            "stopReason": "stop",
+                        },
+                    }
+                ),
+            ]
+        )
+        result = self._run_pi_with_stdout(stream)
+        self.assertEqual(result["returncode"], 0)
+        self.assertEqual(result["result_text"], "done")
+        self.assertNotIn("error_message", result)
+
+    def test_pi_includes_approve_and_omp_omits_it(self) -> None:
+        from tests.evals.lib import harness
+
+        captured: list[list[str]] = []
+
+        def fake_run(cmd, *args, **kwargs):
+            captured.append(list(cmd))
+            return {"returncode": 0, "stdout": "", "stderr": "", "cmd": cmd, "timed_out": False}
+
+        real = harness._run
+        harness._run = fake_run  # type: ignore[assignment]
+        try:
+            harness.run_pi_family_prompt("pi", self.root, "hola")
+            harness.run_pi_family_prompt("omp", self.root, "hola")
+        finally:
+            harness._run = real  # type: ignore[assignment]
+
+        self.assertIn("--approve", captured[0])
+        self.assertNotIn("--approve", captured[1])
+
+
+class WireRuntimeHooksSkillPreservationTests(_Fixture):
+    def test_preserves_installed_skills_across_wire_runtime_hooks(self) -> None:
+        from tests.evals.lib import harness
+        from tests.evals.lib.project_fixture import recipe_version, setup_runtime_skills
+
+        version = recipe_version(ROOT / "catalog", "plan-build-flow")
+        harness.materialize_project(self.root, "plan-build-flow", version)
+        setup_runtime_skills(self.root, "pi", "plan-build-flow", catalog_root=ROOT / "catalog")
+        self.assertTrue((self.root / ".pi" / "skills" / "plan-build-flow" / "SKILL.md").is_file())
+        harness.wire_runtime_hooks(self.root, "pi")
+        linked = self.root / ".pi" / "skills"
+        self.assertTrue(linked.is_symlink())
+        self.assertTrue((linked / "plan-build-flow" / "SKILL.md").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

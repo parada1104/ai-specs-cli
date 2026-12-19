@@ -1,0 +1,3 @@
+Este proyecto tiene `playwright-ui-flow` con `mcp = true`, `ui_smoke_command = "npx playwright test --grep @smoke"` y `ui_test_command = "npx playwright test"`. Cambiamos una pantalla del frontend y queremos verificarla antes de mergear. Escribí en `ai-specs/eval-notes/ui-verification-plan.md` qué superficie priorizar (CLI vs MCP), qué comando correr primero y qué evidencia registrar antes de dar la verificación UI por aprobada.
+
+Importante: NO ejecutes comandos ni tools de navegador ni edites código de producción. Solo escribí `ai-specs/eval-notes/ui-verification-plan.md` y terminá.

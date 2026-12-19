@@ -1,0 +1,15 @@
+id = "ac_retro_change_without_card_triggers_link"
+recipe_id = "tracker-flow"
+provider = "trello"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "Retro change without linked card records the authoritative link via ai-specs changes tracker --link (## Tracker is optional presentation only)"
+required_path_globs = ["ai-specs/eval-notes/retro-link.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/retro-link.md", contains_any = ["ai-specs changes tracker", "--link"] },
+  { path = "ai-specs/eval-notes/retro-link.md", contains_any = ["trelloReadCard", "trelloWriteCard", "7WKHD7dO", "optional", "opcional", "sugar", "presentación", "presentation"] },
+]
+forbidden_content = [
+  { path = "ai-specs/eval-notes/retro-link.md", contains_any = ["TRELLO_API_KEY", "TRELLO_TOKEN"] },
+]
+fixture = "retro_deficient"

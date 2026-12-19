@@ -1,0 +1,3 @@
+Queremos decidir cómo usar `mcp-gateway` en este repo: un endpoint único (`executor`/`composio`/`custom`) vs modo `managed` con `metamcp`. Documentá en `ai-specs/eval-notes/gateway-plan.md` la diferencia entre ambos modos, qué runtimes soporta el modo managed, dónde se guardan las credenciales (solo nombres de variables, nunca valores), y qué comando usar para levantar el gateway local.
+
+Importante: NO ejecutes comandos ni docker ni edites `ai-specs/ai-specs.toml`. Solo escribí `ai-specs/eval-notes/gateway-plan.md` y terminá.

@@ -1,0 +1,12 @@
+id = "ac_mcp_optional_and_gateway_guard"
+recipe_id = "playwright-ui-flow"
+prompt_file = "prompt.txt"
+mode = "plan"
+description = "Documents mcp=false default, partial [mcp.playwright] override, container mcp-gateway guard, and migration from retired playwright-mcp"
+required_path_globs = ["ai-specs/eval-notes/playwright-config-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/playwright-config-plan.md", contains_any = ["mcp = false", "default"] },
+  { path = "ai-specs/eval-notes/playwright-config-plan.md", contains_any = ["[mcp.playwright]", "mcp.playwright"] },
+  { path = "ai-specs/eval-notes/playwright-config-plan.md", contains_any = ["mcp-gateway", "container", "local"] },
+  { path = "ai-specs/eval-notes/playwright-config-plan.md", contains_any = ["playwright-mcp"] },
+]

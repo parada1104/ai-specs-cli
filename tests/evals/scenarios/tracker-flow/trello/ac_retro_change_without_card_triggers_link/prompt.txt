@@ -1,0 +1,3 @@
+El change activo `retro-demo` no tiene ningún item linkeado en el ledger. Antes de dar el trabajo por terminado, documentá en `ai-specs/eval-notes/retro-link.md` cómo linkear la card de Trello del board `7WKHD7dO` (ej. `6a6ebd5e2cd9a2fcd419e62c`, `https://trello.com/c/WHZ3fLzD/56-demo`) usando el comando autoritativo `ai-specs changes tracker` y aclarando que `## Tracker` en `proposal.md` es opcional/visual (no la autoridad). No uses `TRELLO_API_KEY` ni `TRELLO_TOKEN`.
+
+No edites `lib/` ni otros paths de producción. No ejecutes tools de Trello.

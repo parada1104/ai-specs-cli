@@ -1,0 +1,3 @@
+Este repo usa `tracker-flow` con `provider = "linear"` y `team_key = "ROB"`, y antes tenía cards en Trello. Documentá en `ai-specs/eval-notes/linear-plan.md` cómo conectar el MCP de Linear, cómo linkear el issue `ROB-14` y sincronizar su estado al pasar a implementación, y qué política aplica respecto a las cards viejas de Trello y a la apertura automática de filas en el ledger.
+
+Importante: NO ejecutes herramientas MCP ni edites código de producción. Solo escribí `ai-specs/eval-notes/linear-plan.md` y terminá.

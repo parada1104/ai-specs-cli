@@ -25,6 +25,7 @@ from tests.evals.lib.harness import (  # noqa: E402
     materialize_project,
     run_prompt,
     runtime_available,
+    write_evidence,
 )
 from tests.evals.lib.project_fixture import (  # noqa: E402
     recipe_version,
@@ -41,12 +42,12 @@ LIVE_SCENARIOS: tuple[tuple[str, str], ...] = (
     ("github", "ac_feature_head_cleanup"),
     ("github", "ac_delete_branch_on_merge_warn"),
     ("github", "ac_release_head_preferred"),
+    ("github", "ac_delivery_sync_and_strategy_choice"),
     ("gitlab", "ac_protected_head_no_delete"),
     ("gitlab", "ac_feature_head_cleanup"),
-    ("gitlab", "ac_release_head_preferred"),
     ("bitbucket", "ac_protected_head_no_delete"),
     ("bitbucket", "ac_feature_head_cleanup"),
-    ("bitbucket", "ac_release_head_preferred"),
+    ("bitbucket", "ac_atlassian_mcp_preflight_and_delivery"),
 )
 
 
@@ -205,6 +206,16 @@ class VcsPrFlowLiveEvals(unittest.TestCase):
 
         label = f"{runtime}/{_key(provider, scenario_id)}"
         changed = git_paths_changed(root)
+        write_evidence(
+            recipe_id=RECIPE_ID,
+            scenario_id=scenario_id,
+            runtime=runtime,
+            variant=provider,
+            prompt=prompt,
+            result=result,
+            changed=changed,
+            root=root,
+        )
 
         soft_ok = False
         if result.get("timed_out"):
