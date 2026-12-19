@@ -232,8 +232,8 @@ func TestLedgerDocContractNoClosedDriftRegressions(t *testing.T) {
 
 	// 6. tracker.none must not be claimed as read by the grader / recipe.
 	for name, text := range map[string]string{
-		"tracker-flow/SKILL.md":  trackerSkill,
-		"tracker-flow/README.md": trackerReadme,
+		"tracker-flow/SKILL.md":    trackerSkill,
+		"tracker-flow/README.md":   trackerReadme,
 		"tracker-flow/recipe.toml": trackerRecipe,
 	} {
 		if strings.Contains(text, "openspec/changes/<slug>/tracker.none") ||

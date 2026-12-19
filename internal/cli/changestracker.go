@@ -85,9 +85,9 @@ Options:
 
 // changesTrackerArgs is the verb's parsed request.
 type changesTrackerArgs struct {
-	root          string
-	checkpoint    string
-	checkpointSet bool
+	root            string
+	checkpoint      string
+	checkpointSet   bool
 	link            string
 	linkSet         bool
 	url             string
@@ -97,21 +97,21 @@ type changesTrackerArgs struct {
 	providerJSON    string
 	providerJSONSet bool
 	skip            bool
-	decide        string
-	decideSet     bool
-	close         bool
-	mergedSHA     string
-	mergedSHASet  bool
-	abandon       bool
-	reason        string
-	reasonSet     bool
-	branch        string
-	branchSet     bool
-	coverage      bool
-	compact       bool
-	dryRun        bool
-	observePR     bool
-	asJSON        bool
+	decide          string
+	decideSet       bool
+	close           bool
+	mergedSHA       string
+	mergedSHASet    bool
+	abandon         bool
+	reason          string
+	reasonSet       bool
+	branch          string
+	branchSet       bool
+	coverage        bool
+	compact         bool
+	dryRun          bool
+	observePR       bool
+	asJSON          bool
 }
 
 // parseChangesTracker is the verb's argument contract, in the family's shape: at
