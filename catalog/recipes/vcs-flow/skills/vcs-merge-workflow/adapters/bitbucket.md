@@ -13,7 +13,7 @@ semver such as `2.2.1`. Other `bb` binaries are not supported by this adapter.
 |------|---------|
 | CLI present | `command -v bb` |
 | Version | `bb --version` (bare semver, e.g. `2.2.1`) |
-| Auth | `bb auth status` |
+| Auth | `bb auth show` |
 | Create PR | `bb pr create --source <branch-name> --destination <base_branch> --title "<title>" --body "<summary and verification>"` |
 | View PR (JSON) | `bb pr view <pr-id> --json` |
 | Comments | `bb pr comments add \| reply \| resolve` |
@@ -25,14 +25,14 @@ Blockers, in order (stop before pushing on any of them):
 
 1. `command -v bb` fails → **Blocker**: `bb` is not installed. Install it with `npm i -g @pilatos/bitbucket-cli` and retry.
 2. `bb --version` does not print a bare semver (for example `2.2.1`) → **Blocker**: the `bb` on PATH is not `@pilatos/bitbucket-cli`. Install that package and retry.
-3. `bb auth status` fails → **Blocker**: `bb` is not authenticated. Run `bb auth status` for the auth state and log in with the `@pilatos/bitbucket-cli` setup flow, then retry.
+3. `bb auth show` fails → **Blocker**: `bb` is not authenticated. Run `bb auth show` for the auth state and log in with the `@pilatos/bitbucket-cli` setup flow, then retry.
 
 ```bash
 # Runtime Preflight: Bitbucket CLI identity and auth
 command -v bb >/dev/null 2>&1 || { echo "**Blocker**: bb is not installed. Run: npm i -g @pilatos/bitbucket-cli"; exit 1; }
 BB_VERSION=$(bb --version 2>&1 | head -1)
 printf '%s\n' "$BB_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "**Blocker**: bb --version printed '$BB_VERSION'; install @pilatos/bitbucket-cli."; exit 1; }
-bb auth status >/dev/null 2>&1 || { echo "**Blocker**: bb is not authenticated. Check: bb auth status"; exit 1; }
+bb auth show >/dev/null 2>&1 || { echo "**Blocker**: bb is not authenticated. Check: bb auth show"; exit 1; }
 ```
 
 There is no account switch in this CLI. When `expected_owner` is set, the owner

@@ -24,24 +24,20 @@ func TestGitlabPortAdapterPinsApprovedShaAndMergesWithIt(t *testing.T) {
 	rcpProsePortWantIn(t, adapter, `APPROVED_SHA=$(glab mr view <mr-iid> --output json | jq -r '.sha')`, `--sha "$APPROVED_SHA"`)
 }
 
-func TestGitlabPortAdapterRemovesSourceBranchOnlyForFeatureHeads(t *testing.T) {
+func TestGitlabPortAdapterOmitsRemoveSourceBranch(t *testing.T) {
 	adapter := vfpAdapter(t, "gitlab")
-	var feature, protected []string
+	var merges []string
 	for _, ln := range vfpActiveLines(adapter) {
 		if !strings.HasPrefix(ln, "glab mr merge") {
 			continue
 		}
 		if strings.Contains(ln, "--remove-source-branch") {
-			feature = append(feature, ln)
-		} else {
-			protected = append(protected, ln)
+			t.Errorf("glab mr merge must not pass --remove-source-branch (SKILL.md owns branch cleanup): %q", ln)
 		}
+		merges = append(merges, ln)
 	}
-	if len(feature) == 0 {
-		t.Error("the feature-head merge must pass --remove-source-branch")
-	}
-	if len(protected) == 0 {
-		t.Error("the protected-head merge line must omit --remove-source-branch")
+	if len(merges) == 0 {
+		t.Error("expected at least one glab mr merge command")
 	}
 }
 

@@ -280,7 +280,7 @@ func TestVcsFlowPortLiveSurfacesCarryNoPhpBbCliOrTypescriptPackageClaims(t *test
 	}
 	for name, text := range surfaces {
 		t.Run(name, func(t *testing.T) {
-			rcpProsePortWantNotIn(t, text, "paulvanderlei", "bb auth show", "bb auth save", "brew install bb-cli", "not PHP bb-cli", "PHP bb-cli", "bb pr show")
+			rcpProsePortWantNotIn(t, text, "paulvanderlei", "bb auth status", "bb auth save", "brew install bb-cli", "not PHP bb-cli", "PHP bb-cli", "bb pr show")
 			if bbprBrewsBareBBText(text) {
 				t.Errorf("%s must not propose brew install bb", name)
 			}

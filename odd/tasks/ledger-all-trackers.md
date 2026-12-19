@@ -15,7 +15,14 @@ Fix the structural defects in `ai-specs-cli`'s unified v2 ledger (`<git-common-d
 - **No auto-open (Robert decision `e6970`):** Remove `EnsureAutomaticOpen` from `pr_create`, `--observe-pr`, and `pre-push` so the ledger matches `odd/specs/tracker-ledger/spec.md` ("Grading/hosts must not auto-open"). All tracker gate hosts remain strictly advisory (exit 0).
 - **Workstream and integration-branch exclusion:** `prepushObserveTracker`, `--observe-pr`, and `pr_create` skip workstreams and the declared integration branch without writing rows or nagging.
 - **Snapshot flags on `--link`:** Add optional `--state <state>` and `--provider-json <json>` (validated as a JSON object) to `changes tracker --link`, keeping existing invocations unchanged.
-- **Deferred to Waves 2–3 (S3–S5):** Separating `recipe_id` from `provider`, provider-scoped `reconcile`/`board_isolation`, VCS probe parity for `glab`/`bb` and `delivery` sync, compaction/observability, and doc↔CLI drift tests.
+- **Wave 2 completed (S3–S4):**
+  - Separated `recipe_id` (`tracker-flow`) from real `provider` (`trello | linear | jinna`) via optional `provider` in `witness.json` (v1 backward-compatible) and optional `tracker_provider` in `tracker.Item` (preserving `provider` map and `provider_id` for v2 backward-compatibility).
+  - Unified `native_type` to `card | issue | work-package` (fixing `"work package"` with space) across `tracker_item_noun.go`, `trackercardgate.go`, and `changesstatus.go` (dynamic noun label instead of fixed `"card"`).
+  - Scoped `[config.board_isolation]` with `when_config = { provider = "trello" }`, added linear/jinna lifecycle state/status fields and `[config.reconcile_providers.{trello,linear,jinna}]` stamped into `[recipes.tracker-flow.config.reconcile]` by `PlanReconcileStampsForManifest`.
+  - Renamed `sectionTrello` → `sectionTracker` (adding `## Jinna Tracking`), guarded Trello `shortLink` error with `hooksProviderIsTrello`, accepted neutral keys (`item_id`, `issue_id`, `work_package_id`, legacy `card_id`) in `internal/tracker` without `tracker.none`, and moved `internal/doctor` onto `shared.ReadTrackerBinding` (`ledger.ReadBinding`).
+  - Added read-only `vcsMergeProbe` (`gh`, `glab`, `bb`) with host auto-detection, branch-reuse guard, and fail-open behavior in `runner/vcs_probe.go` wired into `cleanup.go`; fixed `adapters/bitbucket.md` (`bb auth show`) and `adapters/gitlab.md` (omitted `--remove-source-branch`).
+  - Added optional `tracker_item_id` (explicit `--tracker-item` or auto-resolved from open tracker row) to `delivery`, added `ai-specs delivery sync` (`gh`/`glab`/`bb` read-only probe), and exposed `delivery` in `ai-specs changes status`.
+- **Deferred to Wave 3 (S5):** Compaction, observability (`OverCeiling()`, stale/empty-state reporting in `doctor`/`changes status`), doc↔CLI drift tests, E2E Docker 3×3×4 matrix, ODD archive, `build-cli.sh`/`bin/SHA256SUMS`, `./tests/run.sh`, and PR.
 
 ## Checklist
 
@@ -32,6 +39,16 @@ Fix the structural defects in `ai-specs-cli`'s unified v2 ledger (`<git-common-d
   - [x] Guard `prepushObserveTracker`, `--observe-pr`, and `pr_create` with workstream and integration-branch exclusion.
   - [x] Add optional `--state <state>` and `--provider-json <json>` flags to `changes tracker --link` with strict JSON-object validation.
   - [x] Update existing tests that asserted auto-open behavior and document each change.
-- [ ] **S3 — Decouple `tracker-flow` from Trello (P1)** *(Wave 2)*
-- [ ] **S4 — VCS parity (`gh`, `glab`, `bb`) and `delivery` sync (P1)** *(Wave 2)*
+- [x] **S3 — Decouple `tracker-flow` from Trello (P1)** *(Wave 2)*
+  - [x] Add optional `provider` to `witness.json` (`gate/shared/witness.go`, `gate/ledger/witness.go`, `internal/sync/bindings.go`), keeping v1 witnesses backward-compatible and `gate/shared` provider-neutral.
+  - [x] Add optional `tracker_provider` to `tracker.Item` (`gate/ledger/store.go`, `gate/runner/ledger_cmd.go`, `internal/cli/changestracker.go`) preserving `provider` map and `provider_id` for v2 compatibility, plus backward-compat tests.
+  - [x] Unify `native_type` (`card | issue | work-package`) in `tracker_item_noun.go`, reuse in `trackercardgate.go`, and render provider noun in `changesstatus.go`.
+  - [x] Scope `[config.board_isolation]` with `when_config = { provider = "trello" }` and add per-provider `[config.reconcile_providers.{trello,linear,jinna}]` stamping in `internal/sync/stamps.go` + `materialize.go`.
+  - [x] Rename `sectionTrello` → `sectionTracker` with `## Jinna Tracking` and guard Trello `shortLink` validation in `hooksrunner.go`.
+  - [x] Accept neutral keys (`item_id`, `issue_id`, `work_package_id`, legacy `card_id`) and drop `tracker.none` exemption handling in `internal/tracker`.
+  - [x] Remove duplicated witness reader in `internal/doctor/checks_tracker.go` and delegate to `shared.ReadTrackerBinding` (`ledger.ReadBinding`).
+- [x] **S4 — VCS parity (`gh`, `glab`, `bb`) and `delivery` sync (P1)** *(Wave 2)*
+  - [x] Extract `vcsMergeProbe` (`gh`, `glab`, `bb`) in `gate/runner/vcs_probe.go` with native Go JSON parsing, host detection, branch-reuse guard, and fail-open behavior; wire into `cleanup.go` with unit tests across all 4 merge strategies.
+  - [x] Fix `adapters/bitbucket.md` (`bb auth show`) and `adapters/gitlab.md` (remove `--remove-source-branch`) and update matching blackbox tests.
+  - [x] Add optional `tracker_item_id` (`--tracker-item` / auto-resolve) to `delivery`, implement `ai-specs delivery sync` (`gh`/`glab`/`bb`), and expose `delivery` in `ai-specs changes status`.
 - [ ] **S5 — Compaction, observability, and doc↔CLI drift checks (P2)** *(Wave 3)*

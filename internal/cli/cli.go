@@ -84,6 +84,7 @@ const (
 	routeDelivery                           // native: `delivery`, usage for the delivery/PR ledger section (ROB-6)
 	routeDeliveryRecord                     // native: `delivery record`, upsert a branch's delivery/PR record
 	routeDeliveryShow                       // native: `delivery show`, print a branch's delivery/PR record
+	routeDeliverySync                       // native: `delivery sync`, read-only VCS probe into delivery record
 	routeUnknown                            // unknown command: usage error, exit 2
 )
 
@@ -310,6 +311,8 @@ func Route(args []string) route {
 				return route{kind: routeDeliveryRecord}
 			case "show":
 				return route{kind: routeDeliveryShow}
+			case "sync":
+				return route{kind: routeDeliverySync}
 			}
 		}
 		return route{kind: routeDelivery}
@@ -482,6 +485,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runDeliveryRecord(args[2:], stdout, stderr)
 	case routeDeliveryShow:
 		return runDeliveryShow(args[2:], stdout, stderr)
+	case routeDeliverySync:
+		return runDeliverySync(args[2:], stdout, stderr)
 	case routeChangesTracker:
 		// args[0]=changes, args[1]=tracker: the verb's own grammar sees args[2:].
 		// It records the answer through the in-process ledger runner and never

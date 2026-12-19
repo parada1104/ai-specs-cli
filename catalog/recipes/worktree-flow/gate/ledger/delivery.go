@@ -23,6 +23,7 @@ type DeliveryRecord struct {
 	BaseBranch      string `json:"base_branch"`
 	ApprovedHeadSHA string `json:"approved_head_sha"`
 	MergedSHA       string `json:"merged_sha"`
+	TrackerItemID   string `json:"tracker_item_id,omitempty"`
 	UpdatedAt       string `json:"updated_at"`
 }
 
@@ -39,6 +40,7 @@ type DeliveryUpdate struct {
 	BaseBranch      string
 	ApprovedHeadSHA string
 	MergedSHA       string
+	TrackerItemID   string
 }
 
 // ValidDeliverySHA reports a full commit id: 40 (SHA-1) or 64 (SHA-256) hex characters.
@@ -106,6 +108,11 @@ func RecordDelivery(loc StoreLocation, branch string, update DeliveryUpdate, now
 		setDeliveryField(&row.BaseBranch, update.BaseBranch)
 		setDeliveryField(&row.ApprovedHeadSHA, update.ApprovedHeadSHA)
 		setDeliveryField(&row.MergedSHA, update.MergedSHA)
+		if update.TrackerItemID != "" {
+			row.TrackerItemID = strings.TrimSpace(update.TrackerItemID)
+		} else if row.TrackerItemID == "" {
+			row.TrackerItemID = uniqueOpenTrackerItemID(file.View(), branch)
+		}
 		row.UpdatedAt = rfc3339Stamp(now)
 		if _, err := loc.Save(file, SectionDelivery); err != nil {
 			return err
@@ -141,6 +148,30 @@ func (s DeliverySection) indexOf(branch string) int {
 		}
 	}
 	return -1
+}
+
+// uniqueOpenTrackerItemID resolves the branch's single open tracker item id
+// when one is unambiguously linked in the ledger.
+func uniqueOpenTrackerItemID(view View, branch string) string {
+	found := ""
+	for _, wt := range view.Worktree.Items {
+		if wt.Status != StatusOpen || wt.Identity.Branch != branch {
+			continue
+		}
+		at, ok := view.Tracker.itemAt(wt.ID)
+		if !ok {
+			continue
+		}
+		id := strings.TrimSpace(view.Tracker.Items[at].ItemID)
+		if id == "" {
+			continue
+		}
+		if found != "" && found != id {
+			return ""
+		}
+		found = id
+	}
+	return found
 }
 
 // setDeliveryField writes a provided field and leaves an unprovided one alone.

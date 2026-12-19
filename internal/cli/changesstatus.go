@@ -218,6 +218,7 @@ type statusReport struct {
 	Worktree     []statusFact `json:"worktree,omitempty"`
 	Plan         []statusFact `json:"plan,omitempty"`
 	Tracker      []statusFact `json:"tracker,omitempty"`
+	Delivery     []statusFact `json:"delivery,omitempty"`
 	Review       []statusFact `json:"review,omitempty"`
 	Blockers     []string     `json:"blockers"`
 	Advice       []string     `json:"advice"`
@@ -480,6 +481,7 @@ func collectStatus(root, narrow string) statusReport {
 		ledgerErr, report.needed)
 	report.Plan = statusPlanFacts(facts, verdict, loaded, ledgerErr, report.needed)
 	report.Tracker = statusTrackerFacts(root, loaded.Ident.CommonDir, view, openRow, closedRow)
+	report.Delivery = statusDeliveryFacts(loaded.File.Delivery, branch)
 	for _, needed := range report.needed {
 		report.Unknown = append(report.Unknown, needed.Name+": "+needed.Reason)
 	}
@@ -490,6 +492,7 @@ func collectStatus(root, narrow string) statusReport {
 	}
 	if narrow != "" {
 		report.Worktree, report.Plan, report.Tracker = statusNarrow(narrow, report)
+		report.Delivery = nil
 	}
 	return report
 }
@@ -706,21 +709,28 @@ func statusPlanFacts(facts gates.WriteFacts, verdict gates.Verdict, loaded planl
 // (L8-3): a tracker recipe enabled with no row names the real state, never
 // `not-applicable`.
 func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, closedRow *ledger.Item) []statusFact {
+	enabled := statusTrackerRecipe(root, commonDir)
 	recipe := knownFact("recipe", "none", statusSourceTrackerRecipe)
-	if enabled := statusTrackerRecipe(root, commonDir); enabled != "" {
+	if enabled != "" {
 		recipe = knownFact("recipe", enabled, statusSourceTrackerRecipe)
 	}
 	witness := knownFact("witness", statusWitnessState(commonDir), statusSourceTrackerRecipe)
-	row, card := knownFact("row", "none", statusSourceTracker), knownFact("card", "none", statusSourceTracker)
-	exemption := knownFact("exemption", "none", statusSourceTracker)
-	conflict := knownFact("conflict", "none", statusSourceTracker)
-	optOut := knownFact("opt-out", "none", statusSourceTracker)
 	item := openRow
 	if item == nil {
 		item = closedRow
 	}
+	noun := "item"
+	if item != nil && item.NativeType != "" {
+		noun = strings.ReplaceAll(strings.TrimSpace(item.NativeType), "work package", "work-package")
+	} else if enabled != "" {
+		noun = trackerItemNoun(root, enabled)
+	}
+	row, itemFact := knownFact("row", "none", statusSourceTracker), knownFact(noun, "none", statusSourceTracker)
+	exemption := knownFact("exemption", "none", statusSourceTracker)
+	conflict := knownFact("conflict", "none", statusSourceTracker)
+	optOut := knownFact("opt-out", "none", statusSourceTracker)
 	if item == nil {
-		return []statusFact{recipe, witness, row, card, exemption, conflict, optOut}
+		return []statusFact{recipe, witness, row, itemFact, exemption, conflict, optOut}
 	}
 	state := "closed"
 	if openRow != nil {
@@ -728,7 +738,7 @@ func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, close
 	}
 	row = knownFact("row", state+" "+item.ID, statusSourceTracker)
 	if item.ItemID != "" {
-		card = knownFact("card", strings.TrimSpace(item.ItemID+" "+item.URL), statusSourceTracker)
+		itemFact = knownFact(noun, strings.TrimSpace(item.ItemID+" "+item.URL), statusSourceTracker)
 	}
 	if item.Exemption != "" {
 		exemption = knownFact("exemption", item.Exemption, statusSourceTracker)
@@ -741,7 +751,7 @@ func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, close
 		covered = "yes"
 	}
 	optOut = knownFact("opt-out", covered, statusSourceTracker)
-	return []statusFact{recipe, witness, row, card, exemption, conflict, optOut}
+	return []statusFact{recipe, witness, row, itemFact, exemption, conflict, optOut}
 }
 
 // statusWitnessState names the tracker witness at the common dir: its recorded state,
@@ -892,6 +902,9 @@ func statusLines(report statusReport) string {
 			fmt.Fprintf(&out, "warning:  %s\n", warning)
 		}
 	}
+	if len(report.Delivery) > 0 {
+		fmt.Fprintf(&out, "delivery: %s\n", statusDeliveryLine(report.Delivery))
+	}
 	if len(report.Review) > 0 {
 		fmt.Fprintf(&out, "review:   %s\n", statusFactValue(report.Review, "receipt"))
 	}
@@ -944,19 +957,60 @@ func statusDivergenceLine(facts []statusFact) string {
 	return "product paths diverging: " + divergence
 }
 
+// statusDeliveryFacts exposes the branch's recorded delivery evidence when present.
+func statusDeliveryFacts(section ledger.DeliverySection, branch string) []statusFact {
+	for _, rec := range section.Items {
+		if rec.Branch != branch {
+			continue
+		}
+		facts := []statusFact{
+			knownFact("pr_url", deliveryValue(rec.PRURL), string(ledger.SectionDelivery)),
+			knownFact("provider", deliveryValue(rec.Provider), string(ledger.SectionDelivery)),
+			knownFact("approved_head_sha", deliveryValue(rec.ApprovedHeadSHA), string(ledger.SectionDelivery)),
+			knownFact("merged_sha", deliveryValue(rec.MergedSHA), string(ledger.SectionDelivery)),
+		}
+		if rec.TrackerItemID != "" {
+			facts = append(facts, knownFact("tracker_item_id", rec.TrackerItemID, string(ledger.SectionDelivery)))
+		}
+		return facts
+	}
+	return nil
+}
+
+func statusDeliveryLine(facts []statusFact) string {
+	parts := []string{"pr: " + statusFactValue(facts, "pr_url")}
+	if sha := statusFactValue(facts, "merged_sha"); sha != "none" {
+		parts = append(parts, "merged_sha: "+sha)
+	}
+	if sha := statusFactValue(facts, "approved_head_sha"); sha != "none" {
+		parts = append(parts, "approved_head_sha: "+sha)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // statusTrackerLine renders the tracker capability as one line: `not-applicable` only
 // when the project enables no tracker recipe, otherwise the real state and the fields
 // that carry a value. What to do about a missing binding is T9's, so this line never
 // adds a step of its own.
+func statusTrackerItemFact(facts []statusFact) (label, value string) {
+	for _, candidate := range []string{"card", "issue", "work-package", "item"} {
+		if fact := statusFind(facts, candidate); fact != nil {
+			return candidate, statusFactValue(facts, candidate)
+		}
+	}
+	return "item", "none"
+}
+
 func statusTrackerLine(facts []statusFact) string {
 	row := statusFactValue(facts, "row")
+	label, itemVal := statusTrackerItemFact(facts)
 	if row == "none" {
 		if statusFactValue(facts, "recipe") == "none" {
 			return "not-applicable (no tracker recipe enabled)"
 		}
-		return "no item bound, card: none"
+		return "no item bound, " + label + ": none"
 	}
-	parts := []string{row, "card: " + statusFactValue(facts, "card")}
+	parts := []string{row, label + ": " + itemVal}
 	if exemption := statusFactValue(facts, "exemption"); exemption != "none" {
 		parts = append(parts, "exempt: "+exemption)
 	}
@@ -978,6 +1032,7 @@ func explainStatusFacts(report statusReport, stderr io.Writer) {
 		{string(ledger.SectionWorktree), report.Worktree},
 		{string(ledger.SectionPlan), report.Plan},
 		{string(ledger.SectionTracker), report.Tracker},
+		{string(ledger.SectionDelivery), report.Delivery},
 		{"review", report.Review},
 	}
 	for _, section := range sections {
