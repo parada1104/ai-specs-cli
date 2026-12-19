@@ -17,6 +17,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/runner"
 )
 
 // Coverage states, one per local branch.
@@ -111,6 +112,10 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 		report.Units = append(report.Units, unit)
 	}
 	sort.Slice(report.Units, func(i, j int) bool { return report.Units[i].Branch < report.Units[j].Branch })
+	deliveryByBranch := map[string]ledger.DeliveryRecord{}
+	for _, rec := range file.Delivery.Items {
+		deliveryByBranch[rec.Branch] = rec
+	}
 	seen := map[string]bool{}
 	for _, item := range view.Worktree.Items {
 		branch := item.Identity.Branch
@@ -118,9 +123,22 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 			continue
 		}
 		seen[branch] = true
+		target := integration
+		if override, ok := view.Worktree.TargetFor(ident.CommonDir, branch); ok {
+			target = override.Target
+		}
+		proven := false
+		if rec, ok := deliveryByBranch[branch]; ok && rec.MergedSHA != "" && target != "" {
+			proven = runner.ProveCommitInBase(root, rec.MergedSHA, target).Merged
+		}
+		qRoot, qBranch := trackerGateQuote(root), trackerGateQuote(branch)
+		action := fmt.Sprintf("ai-specs changes tracker --root %s --branch %s --close", qRoot, qBranch)
+		if !proven {
+			action = fmt.Sprintf("ai-specs changes tracker --root %s --branch %s --close --merged-sha <sha> (or --abandon --reason '<reason>')", qRoot, qBranch)
+		}
 		report.Stale = append(report.Stale, trackerCoverageUnit{
 			Branch: branch, State: "stale",
-			Action: fmt.Sprintf("ai-specs changes tracker --root %s --branch %s --close", trackerGateQuote(root), trackerGateQuote(branch)),
+			Action: action,
 		})
 	}
 	sort.Slice(report.Stale, func(i, j int) bool { return report.Stale[i].Branch < report.Stale[j].Branch })

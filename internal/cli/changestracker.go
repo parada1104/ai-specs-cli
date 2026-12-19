@@ -24,13 +24,16 @@ import (
 	"ai-specs.dev/ai-specs/internal/gates"
 	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/runner"
 	"ai-specs.dev/worktree-gate/shared"
 )
 
 // changesTrackerUsage is the verb's own usage.
 const changesTrackerUsage = `Usage: ai-specs changes tracker --root <repo-root> [--checkpoint <name>]
                             [--link <item-id> [--url <url>]] [--skip]
-                            [--decide <choice>] [--close [--branch <name>]]
+                            [--decide <choice>]
+                            [--close [--branch <name>] [--merged-sha <sha>]]
+                            [--abandon [--branch <name>] --reason <text>]
                             [--coverage | --observe-pr] [--json]
 
 Record the tracker answer for this worktree's change, or report the tracker
@@ -49,8 +52,11 @@ Actions:
                       of this lifecycle are not asked again.
   --decide <choice>   Record one reconciliation decision for --checkpoint:
                       local, remote, code, git, exempt or continue.
-  --close             Close the open lifecycle row for --branch (default: the
-                      current branch) only when its local tip is proven merged.
+  --close             Close the open lifecycle row (and targets) for --branch
+                      (default: the current branch) when merge is proven via
+                      local/delivery/VCS evidence or --merged-sha.
+  --abandon           Explicitly close an orphaned or discarded open row (and
+                      targets) without claiming a merge; requires --reason.
   --coverage          Reconcile every local branch and open row against the
                       store: link / skip / no-obligation / missing, plus stale
                       rows and the advisory ceiling. Read-only.
@@ -62,7 +68,9 @@ Options:
   --checkpoint <name> One of work-start, apply-start, pr-review, pre-merge
                       (default) or archive-close.
   --url <url>         The provider item's URL; belongs to --link.
-  --branch <name>     Branch whose row --close targets; belongs to --close.
+  --branch <name>     Branch whose row --close or --abandon targets.
+  --merged-sha <sha>  Proven merge commit in base; belongs to --close.
+  --reason <text>     Auditable reason for abandoning a row; belongs to --abandon.
   --json              Print one JSON object: provider, mode, item, url, decision,
                       reason, recorded, decisions and recommended.
   --help, -h          Show this help
@@ -81,6 +89,11 @@ type changesTrackerArgs struct {
 	decide        string
 	decideSet     bool
 	close         bool
+	mergedSHA     string
+	mergedSHASet  bool
+	abandon       bool
+	reason        string
+	reasonSet     bool
 	branch        string
 	branchSet     bool
 	coverage      bool
@@ -188,6 +201,29 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 				return request, 2, true
 			}
 			request.close = true
+		case arg == "--merged-sha":
+			next, stop := value(i, "--merged-sha")
+			if stop {
+				return request, 2, true
+			}
+			i++
+			request.mergedSHASet, request.mergedSHA = true, next
+		case strings.HasPrefix(arg, "--merged-sha="):
+			request.mergedSHASet, request.mergedSHA = true, strings.TrimPrefix(arg, "--merged-sha=")
+		case arg == "--abandon":
+			if !claim("--abandon") {
+				return request, 2, true
+			}
+			request.abandon = true
+		case arg == "--reason":
+			next, stop := value(i, "--reason")
+			if stop {
+				return request, 2, true
+			}
+			i++
+			request.reasonSet, request.reason = true, next
+		case strings.HasPrefix(arg, "--reason="):
+			request.reasonSet, request.reason = true, strings.TrimPrefix(arg, "--reason=")
 		case arg == "--branch":
 			next, stop := value(i, "--branch")
 			if stop {
@@ -241,8 +277,23 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 	if request.branchSet && request.branch == "" {
 		return usageError("ERROR: --branch requires a non-empty value")
 	}
-	if request.branchSet && !request.close {
-		return usageError("ERROR: --branch belongs to --close")
+	if request.branchSet && !request.close && !request.abandon {
+		return usageError("ERROR: --branch belongs to --close or --abandon")
+	}
+	if request.mergedSHASet && strings.TrimSpace(request.mergedSHA) == "" {
+		return usageError("ERROR: --merged-sha requires a non-empty value")
+	}
+	if request.mergedSHASet && !request.close {
+		return usageError("ERROR: --merged-sha belongs to --close")
+	}
+	if request.reasonSet && strings.TrimSpace(request.reason) == "" {
+		return usageError("ERROR: --reason requires a non-empty value")
+	}
+	if request.reasonSet && !request.abandon {
+		return usageError("ERROR: --reason belongs to --abandon")
+	}
+	if request.abandon && !request.reasonSet {
+		return usageError("ERROR: --abandon requires --reason <text>")
 	}
 	if request.coverage && request.checkpointSet {
 		return usageError("ERROR: --coverage cannot be combined with --checkpoint")
@@ -282,7 +333,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	}
 	// Checked on --root as given: resolving it below would climb to the enclosing
 	// project's top level and hide that this project has no repository of its own.
-	if request.linkSet || request.skip || request.decideSet || request.close || request.observePR {
+	if request.linkSet || request.skip || request.decideSet || request.close || request.abandon || request.observePR {
 		if refusal := shared.EnclosingLedgerRefusal("changes tracker", request.root); refusal != "" {
 			fmt.Fprintln(stderr, refusal)
 			return 2
@@ -305,9 +356,13 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	if request.coverage {
 		return runChangesTrackerCoverage(request, root, stdout, stderr)
 	}
-	// --close requires local merge evidence before retiring a lifecycle row.
+	// --close requires merge evidence before retiring a lifecycle row and its targets.
 	if request.close {
 		return runChangesTrackerClose(request, root, stdout, stderr)
+	}
+	// --abandon closes an orphaned/discarded row explicitly with an auditable reason.
+	if request.abandon {
+		return runChangesTrackerAbandon(request, root, stdout, stderr)
 	}
 	// The declared integration branch owes the ledger nothing (ledger-unbound L7): the
 	// gate grades it allow at every checkpoint, so an answer is refused there rather than
@@ -412,80 +467,117 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	return changesTrackerPrint(stdout, stderr, request.asJSON, report)
 }
 
-// runChangesTrackerClose closes the open lifecycle row for one target branch.
-// It is an explicit human action, never an automatic sweep: no historical row is
-// closed without the user naming it.
-func runChangesTrackerClose(request changesTrackerArgs, root string, stdout, stderr io.Writer) int {
-	target := request.branch
+// resolveChangesTrackerCloseTarget validates the target branch, integration-branch
+// exclusion, git common dir, and active tracker binding for --close and --abandon.
+func resolveChangesTrackerCloseTarget(request changesTrackerArgs, action, root string, stderr io.Writer) (target, commonDir string, ok bool) {
+	target = request.branch
 	if target == "" {
 		target = planbuild.Branch(root)
 	}
 	if target == "" || target != strings.TrimSpace(target) {
-		fmt.Fprintln(stderr, "changes tracker: invalid branch name; refusing close")
-		return 2
+		fmt.Fprintf(stderr, "changes tracker: invalid branch name; refusing %s\n", action)
+		return "", "", false
 	}
 	if _, valid := coverageGit(root, "check-ref-format", "--branch", target); !valid {
-		fmt.Fprintln(stderr, "changes tracker: invalid branch name; refusing close")
-		return 2
+		fmt.Fprintf(stderr, "changes tracker: invalid branch name; refusing %s\n", action)
+		return "", "", false
 	}
 	if integration := gates.IntegrationBranch(root); integration != "" && target == integration {
-		fmt.Fprintf(stderr, "changes tracker: refusing to --close on the integration branch %s: it owes the tracker "+
+		fmt.Fprintf(stderr, "changes tracker: refusing to --%s on the integration branch %s: it owes the tracker "+
 			"ledger nothing, and a row there never closes because cleanup never removes that branch; "+
-			"close the change worktree's row with --branch instead\n", integration)
-		return 2
+			"close the change worktree's row with --branch instead\n", action, integration)
+		return "", "", false
 	}
 	ident := ledger.DeriveIdentity(ledger.IdentityOptions{Dir: root})
 	if ident.CommonDir == "" {
 		fmt.Fprintf(stderr, "changes tracker: no git common dir at '%s'\n", root)
-		return 2
+		return "", "", false
 	}
 	if !ledger.ReadBinding(ledger.WitnessPath(ident.CommonDir)).Active() {
-		fmt.Fprintln(stderr, "changes tracker: --close requires an active tracker binding")
+		fmt.Fprintf(stderr, "changes tracker: --%s requires an active tracker binding\n", action)
+		return "", "", false
+	}
+	return target, ident.CommonDir, true
+}
+
+// runChangesTrackerClose closes the open lifecycle row (and targets) for one target branch.
+// It unifies on runner's merge-proof pipeline (local ancestry, patch-id, squash, tree
+// equivalence, delivery record, VCS probe) and supports stale rows via delivery.merged_sha
+// or explicit --merged-sha <sha>.
+func runChangesTrackerClose(request changesTrackerArgs, root string, stdout, stderr io.Writer) int {
+	target, commonDir, ok := resolveChangesTrackerCloseTarget(request, "close", root, stderr)
+	if !ok {
 		return 2
 	}
-	if _, exists := coverageGit(root, "show-ref", "--verify", "--quiet", "refs/heads/"+target); !exists {
-		file, _, err := ledger.LedgerAt(ident.CommonDir).Load()
-		if err != nil {
-			fmt.Fprintf(stderr, "changes tracker: close failed: %s\n", err)
+	loc := ledger.LedgerAt(commonDir)
+	file, _, err := loc.Load()
+	if err != nil {
+		fmt.Fprintf(stderr, "changes tracker: close failed: %s\n", err)
+		return 2
+	}
+	integration := gates.IntegrationBranch(root)
+	if override, hasOverride := file.Worktree.TargetFor(commonDir, target); hasOverride {
+		integration = override.Target
+	}
+	_, live := coverageGit(root, "show-ref", "--verify", "--quiet", "refs/heads/"+target)
+	if !live && !request.mergedSHASet && len(file.Worktree.OpenItemsForBranch(commonDir, target)) == 0 {
+		return printChangesTrackerCloseReport(request.asJSON, stdout, stderr, "nothing", target)
+	}
+	if integration == "" {
+		fmt.Fprintln(stderr, "changes tracker: cannot verify the integration branch; refusing close")
+		return 2
+	}
+
+	proofChoice, proofNote := "", ""
+	switch {
+	case request.mergedSHASet:
+		resolved, valid := coverageGit(root, "rev-parse", "--verify", "--quiet", request.mergedSHA+"^{commit}")
+		if !valid {
+			fmt.Fprintf(stderr, "changes tracker: --merged-sha %q is not a valid commit; refusing close\n", request.mergedSHA)
 			return 2
 		}
-		if len(file.Worktree.OpenItemsForBranch(ident.CommonDir, target)) != 0 {
-			fmt.Fprintln(stderr, "changes tracker: branch is not proven merged; refusing close")
+		resolved = strings.TrimSpace(resolved)
+		if !runner.ProveCommitInBase(root, resolved, integration).Merged {
+			fmt.Fprintf(stderr, "changes tracker: --merged-sha %s is not an ancestor of %s; refusing close\n", resolved, integration)
 			return 2
 		}
-		if request.asJSON {
-			encoded, _ := json.Marshal(changesTrackerReport{Recorded: "nothing", Branch: target})
-			fmt.Fprintf(stdout, "%s\n", encoded)
+		if live {
+			tip, tipOK := coverageGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/"+target)
+			if tipOK {
+				tip = strings.TrimSpace(tip)
+				if rec, hasDelivery, dErr := ledger.ReadDelivery(loc, target); dErr == nil && hasDelivery && rec.ApprovedHeadSHA != "" && rec.ApprovedHeadSHA != tip {
+					fmt.Fprintf(stderr, "changes tracker: branch %s tip %s diverged from delivery approved_head_sha %s; refusing close to protect reused branch\n",
+						target, tip, rec.ApprovedHeadSHA)
+					return 2
+				}
+			}
+		}
+		proofChoice, proofNote = "merged-sha", "merged_sha="+resolved
+	case !live:
+		if rec, hasDelivery, dErr := ledger.ReadDelivery(loc, target); dErr == nil && hasDelivery && rec.MergedSHA != "" && runner.ProveCommitInBase(root, rec.MergedSHA, integration).Merged {
+			proofChoice, proofNote = "delivery", "merged_sha="+rec.MergedSHA
 		} else {
-			fmt.Fprintln(stdout, "recorded: nothing")
-		}
-		return 0
-	}
-	{
-		integration := gates.IntegrationBranch(root)
-		file, _, err := ledger.LedgerAt(ident.CommonDir).Load()
-		if err != nil {
-			fmt.Fprintf(stderr, "changes tracker: cannot read integration target: %s\n", err)
+			qRoot, qBranch := trackerGateQuote(root), trackerGateQuote(target)
+			fmt.Fprintf(stderr, "changes tracker: branch is not proven merged; refusing close\n"+
+				"  if merged, run: ai-specs changes tracker --root %s --branch %s --close --merged-sha <sha>\n"+
+				"  if abandoned, run: ai-specs changes tracker --root %s --branch %s --abandon --reason '<motivo>'\n",
+				qRoot, qBranch, qRoot, qBranch)
 			return 2
 		}
-		if override, ok := file.Worktree.TargetFor(ident.CommonDir, target); ok {
-			integration = override.Target
-		}
-		if integration == "" {
-			fmt.Fprintln(stderr, "changes tracker: cannot verify the integration branch; refusing close")
+	default:
+		tip, tipOK := coverageGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/"+target)
+		if !tipOK {
+			fmt.Fprintln(stderr, "changes tracker: branch is not proven merged; refusing close")
 			return 2
 		}
-		base := "refs/heads/" + integration
-		if _, exists := coverageGit(root, "show-ref", "--verify", "--quiet", base); !exists {
-			base = "refs/remotes/" + integration
-		}
-		if _, merged := coverageGit(root, "merge-base", "--is-ancestor", "refs/heads/"+target, base); !merged {
+		if !runner.ProveBranchMerged(root, target, strings.TrimSpace(tip), integration).Merged {
 			fmt.Fprintln(stderr, "changes tracker: branch is not proven merged; refusing close")
 			return 2
 		}
 	}
-	outcome, reports, err := ledger.CloseBranchTrackerItem(ledger.LedgerAt(ident.CommonDir), ident.CommonDir,
-		target, ledger.CheckpointArchiveClose, time.Now())
+
+	outcome, reports, err := ledger.CloseBranchItemWithProof(loc, commonDir,
+		target, ledger.CheckpointArchiveClose, proofChoice, proofNote, time.Now())
 	reports.Note(stderr, "changes tracker")
 	if err != nil {
 		fmt.Fprintf(stderr, "changes tracker: close failed: %s\n", err)
@@ -495,8 +587,33 @@ func runChangesTrackerClose(request changesTrackerArgs, root string, stdout, std
 	if outcome.Applied {
 		recorded = "close"
 	}
+	return printChangesTrackerCloseReport(request.asJSON, stdout, stderr, recorded, target)
+}
+
+// runChangesTrackerAbandon explicitly closes an orphaned or discarded open row (and its
+// targets) with an auditable reason, without claiming a merge.
+func runChangesTrackerAbandon(request changesTrackerArgs, root string, stdout, stderr io.Writer) int {
+	target, commonDir, ok := resolveChangesTrackerCloseTarget(request, "abandon", root, stderr)
+	if !ok {
+		return 2
+	}
+	outcome, reports, err := ledger.AbandonBranchItem(ledger.LedgerAt(commonDir), commonDir,
+		target, ledger.CheckpointArchiveClose, request.reason, time.Now())
+	reports.Note(stderr, "changes tracker")
+	if err != nil {
+		fmt.Fprintf(stderr, "changes tracker: abandon failed: %s\n", err)
+		return 2
+	}
+	recorded := "nothing"
+	if outcome.Applied {
+		recorded = "abandon"
+	}
+	return printChangesTrackerCloseReport(request.asJSON, stdout, stderr, recorded, target)
+}
+
+func printChangesTrackerCloseReport(asJSON bool, stdout, stderr io.Writer, recorded, target string) int {
 	report := changesTrackerReport{Recorded: recorded, Branch: target}
-	if request.asJSON {
+	if asJSON {
 		encoded, err := json.Marshal(report)
 		if err != nil {
 			fmt.Fprintf(stderr, "changes tracker: cannot encode the report: %s\n", err)

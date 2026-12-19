@@ -523,15 +523,31 @@ func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRe
 // branch, ignoring any stored change slug: cleanup knows only those two fields. No
 // open row is an idempotent no-op; more than one is a collision that fails closed.
 func CloseBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time) (WriteOutcome, StoreReport, error) {
-	return closeBranchItem(loc, commonDir, branch, checkpoint, now, true)
+	return closeBranchItem(loc, commonDir, branch, checkpoint, "", "", now, true)
+}
+
+// CloseBranchItemWithProof closes the single open item and retires its targets,
+// recording an optional decision choice and note (for example a merged_sha proof).
+func CloseBranchItemWithProof(loc StoreLocation, commonDir, branch, checkpoint, choice, note string, now time.Time) (WriteOutcome, StoreReport, error) {
+	return closeBranchItem(loc, commonDir, branch, checkpoint, choice, note, now, true)
+}
+
+// AbandonBranchItem explicitly closes an orphaned or discarded open item and retires
+// its targets with choice "abandon" and a required audit reason, without claiming a merge.
+func AbandonBranchItem(loc StoreLocation, commonDir, branch, checkpoint, reason string, now time.Time) (WriteOutcome, StoreReport, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return WriteOutcome{}, StoreReport{}, fmt.Errorf("%w: abandon requires a reason", ErrInvalidWrite)
+	}
+	return closeBranchItem(loc, commonDir, branch, checkpoint, "abandon", reason, now, true)
 }
 
 // CloseBranchTrackerItem closes only the tracker lifecycle and leaves targets intact.
 func CloseBranchTrackerItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time) (WriteOutcome, StoreReport, error) {
-	return closeBranchItem(loc, commonDir, branch, checkpoint, now, false)
+	return closeBranchItem(loc, commonDir, branch, checkpoint, "", "", now, false)
 }
 
-func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, now time.Time, retireTargets bool) (WriteOutcome, StoreReport, error) {
+func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint, choice, note string, now time.Time, retireTargets bool) (WriteOutcome, StoreReport, error) {
 	var report StoreReport
 	if !ValidCheckpoint(checkpoint) {
 		return WriteOutcome{}, report, fmt.Errorf("%w: checkpoint %q", ErrInvalidWrite, checkpoint)
@@ -568,7 +584,7 @@ func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint string, no
 			}
 			return nil
 		case 1:
-			if err := file.Worktree.closeItem(matching[0].ID, rfc3339Stamp(now), checkpoint); err != nil {
+			if err := file.Worktree.closeItemWithDecision(matching[0].ID, rfc3339Stamp(now), checkpoint, choice, note); err != nil {
 				return err
 			}
 			saveReport, err := loc.Save(file, SectionWorktree)

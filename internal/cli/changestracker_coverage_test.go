@@ -118,7 +118,7 @@ func TestChangesTrackerCoverageClassifiesEveryStateAndFlagsStaleRows(t *testing.
 		"missing: feat/missing — from the matching branch worktree, run ai-specs changes tracker --root <worktree> --link <item-id> or --skip",
 		"no-obligation: feat/plan-only",
 		"skip: feat/skipped",
-		"stale: feat/gone — verify merge independently before any close: ai-specs changes tracker --root " + trackerGateQuote(root) + " --branch 'feat/gone' --close",
+		"stale: feat/gone — verify merge independently before any close: ai-specs changes tracker --root " + trackerGateQuote(root) + " --branch 'feat/gone' --close --merged-sha <sha> (or --abandon --reason '<reason>')",
 		"coverage: link=1 skip=1 no-obligation=1 missing=1 unknown=0",
 	}, "\n") + "\n"
 	if code != 0 || stdout != want || stderr != "" {

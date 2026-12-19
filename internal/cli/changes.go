@@ -53,7 +53,8 @@ Subcommands:
   target --root <repo-root> [--set <branch> [--reason <text>]]
                              Record, or override, the branch this worktree integrates into
   tracker --root <repo-root> [--checkpoint <name>] [--link <id> [--url <url>]]
-          [--skip] [--decide <choice>] [--close [--branch <name>]]
+          [--skip] [--decide <choice>] [--close [--branch <name>] [--merged-sha <sha>]]
+          [--abandon [--branch <name>] --reason <text>]
           [--coverage | --observe-pr] [--json]
                              Record the tracker answer once, or report the checkpoint
 Run 'ai-specs changes archive --help' for full options.

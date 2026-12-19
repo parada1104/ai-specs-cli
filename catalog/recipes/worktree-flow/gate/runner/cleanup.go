@@ -986,6 +986,13 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		}
 		formatCleanupStatus(out, "removed %s", local.branch)
 	}
+	// Reconcile open ledger rows whose local branch is already gone (for example,
+	// deleted outside worktree-cleanup after merge). Close only when delivery or
+	// VCS evidence bound to delivery.approved_head_sha proves merge into base;
+	// otherwise report the row as stale with the explicit reconciliation commands.
+	if common := RealPath(gitCommon(repoRoot)); common != "" {
+		reconcileStaleLedgerRowsCleanup(repoRoot, common, base, cfg, candidatesFor, out, &failures)
+	}
 	if len(failures) > 0 {
 		msgs := make([]string, 0, len(failures))
 		for _, err := range failures {
@@ -994,6 +1001,76 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		return fmt.Errorf("%s", strings.Join(msgs, "; "))
 	}
 	return nil
+}
+
+func cleanupShellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+func reconcileStaleLedgerRowsCleanup(repoRoot, common, base string, cfg cleanupConfig, candidatesFor func(string) []string, out io.Writer, failures *[]error) {
+	loc := ledger.LedgerAt(common)
+	file, _, err := loc.Load()
+	if err != nil {
+		return
+	}
+	liveLocal := map[string]bool{}
+	for _, local := range localBranchRecordsCleanup(repoRoot) {
+		liveLocal[local.branch] = true
+	}
+	for _, wt := range worktreeRecords(repoRoot) {
+		if wt.branch != "" {
+			liveLocal[wt.branch] = true
+		}
+	}
+	deliveryByBranch := map[string]ledger.DeliveryRecord{}
+	for _, rec := range file.Delivery.Items {
+		deliveryByBranch[rec.Branch] = rec
+	}
+	seen := map[string]bool{}
+	for _, item := range file.Worktree.Items {
+		if item.Status != ledger.StatusOpen || item.Identity.CommonDir != common {
+			continue
+		}
+		branch := item.Identity.Branch
+		if branch == "" || branch == base || isProtectedBranch(cfg.protected, branch) || liveLocal[branch] || seen[branch] {
+			continue
+		}
+		seen[branch] = true
+		candidates := candidatesFor(branch)
+		proofSHA, proofChoice := "", ""
+		if rec, ok := deliveryByBranch[branch]; ok {
+			if rec.MergedSHA != "" && mergeCommitInCandidates(repoRoot, rec.MergedSHA, candidates) {
+				proofSHA, proofChoice = rec.MergedSHA, "delivery"
+			} else if rec.ApprovedHeadSHA != "" {
+				for _, oid := range ghMergeCommitsCleanup(repoRoot, branch, rec.ApprovedHeadSHA) {
+					if mergeCommitInCandidates(repoRoot, oid, candidates) {
+						proofSHA, proofChoice = oid, "vcs"
+						break
+					}
+				}
+			}
+		}
+		if proofSHA != "" {
+			if cfg.dryRun {
+				formatCleanupStatus(out, "would close stale ledger item for %s", branch)
+				continue
+			}
+			outcome, reports, err := ledger.CloseBranchItemWithProof(loc, common, branch, ledger.CheckpointArchiveClose, proofChoice, "merged_sha="+proofSHA, time.Now())
+			reports.Note(out, "worktree-cleanup")
+			if err != nil {
+				cerr := fmt.Errorf("worktree-cleanup: ledger close for stale %q failed: %w", branch, err)
+				formatCleanupStatus(out, "failed %s (%v)", branch, cerr)
+				*failures = append(*failures, cerr)
+				continue
+			}
+			if outcome.Applied {
+				formatCleanupStatus(out, "closed ledger item for %s", branch)
+			}
+			continue
+		}
+		formatCleanupStatus(out, "stale %s (unproven merge; reconcile with: ai-specs changes tracker --root %s --branch %s --close --merged-sha <sha> or --abandon --reason '<reason>')",
+			branch, cleanupShellQuote(repoRoot), cleanupShellQuote(branch))
+	}
 }
 
 // syncBaseCleanup is intentionally separate from candidate deletion. It is
