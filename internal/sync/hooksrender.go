@@ -1216,16 +1216,17 @@ func hooksRenderAntigravity(h *mcpObj, nativeEvent, projectRoot, guardRoot strin
 	commandHook.set("type", "command")
 	commandHook.set("command", command)
 
-	entry := newMCPObj()
+	hookObj := newMCPObj()
 	if nativeEvent == "PreToolUse" || nativeEvent == "PostToolUse" {
+		entry := newMCPObj()
 		if matcher := hooksAntigravityMatcher(hooksGet(h, "matcher")); matcher != "" {
 			entry.set("matcher", matcher)
 		}
+		entry.set("hooks", []any{commandHook})
+		hookObj.set(nativeEvent, []any{entry})
+	} else {
+		hookObj.set(nativeEvent, []any{commandHook})
 	}
-	entry.set("hooks", []any{commandHook})
-
-	hookObj := newMCPObj()
-	hookObj.set(nativeEvent, []any{entry})
 	doc.set(hookKey, hookObj)
 
 	if err := backupInvalidJSON(guardRoot, hooksJSONPath, invalid, stderr); err != nil {

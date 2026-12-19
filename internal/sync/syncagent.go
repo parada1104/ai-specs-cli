@@ -1039,7 +1039,7 @@ func (a *agentRun) syncAntigravityPluginJSON(out, errW io.Writer) int {
 		printChildErr(errW, "mkdir", err)
 		return 1
 	}
-	const content = "{\"name\": \"ai-specs\"}\n"
+	const content = "{\"name\": \"ai-specs\", \"version\": \"1.0.0\"}\n"
 	existing, readErr := os.ReadFile(pluginPath)
 	if readErr != nil || string(existing) != content {
 		if err := os.WriteFile(pluginPath, []byte(content), 0o644); err != nil {
