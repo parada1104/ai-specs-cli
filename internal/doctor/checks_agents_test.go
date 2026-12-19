@@ -32,7 +32,7 @@ func TestPlatformTable(t *testing.T) {
 	want := map[string]platformInfo{
 		"claude":   {instructionsPath: "CLAUDE.md", skillsDir: ".claude/skills", mcpConfigPath: ".mcp.json", mcpKey: "mcpServers", commandsDir: ".claude/commands"},
 		"cursor":   {instructionsPath: "", skillsDir: ".cursor/skills", mcpConfigPath: ".cursor/mcp.json", mcpKey: "mcpServers", commandsDir: ".cursor/commands"},
-		"opencode": {instructionsPath: "", skillsDir: ".opencode/skills", mcpConfigPath: "opencode.json", mcpKey: "mcp", commandsDir: ".opencode/commands", skillsCopy: true},
+		"opencode": {instructionsPath: "", skillsDir: ".opencode/skills", mcpConfigPath: "opencode.json", mcpKey: "mcp", commandsDir: ".opencode/commands", skillsCopy: true, commandsCopy: true},
 		"pi":       {instructionsPath: "", skillsDir: ".pi/skills", mcpConfigPath: ".pi/mcp.json", mcpKey: "mcpServers", commandsDir: ""},
 		"omp":      {instructionsPath: ".omp/AGENTS.md", skillsDir: ".omp/skills", mcpConfigPath: ".omp/mcp.json", mcpKey: "mcpServers", commandsDir: ".omp/commands"},
 		"codex":    {instructionsPath: "", skillsDir: "", mcpConfigPath: ".codex/config.toml", mcpKey: "mcp_servers", commandsDir: ""},
@@ -101,7 +101,7 @@ func TestCheckEnabledAgentsEnabled(t *testing.T) {
 		{OK, "agents", "enabled: claude, pi", ""},
 		{ERROR, "CLAUDE.md", "missing; run ai-specs sync", "ai-specs sync"},
 		{ERROR, ".claude/skills", "missing; run ai-specs sync", "ai-specs sync"},
-		{WARN, ".claude/commands", "directory missing", "ai-specs sync"},
+		{ERROR, ".claude/commands", "missing; run ai-specs sync", "ai-specs sync"},
 		{ERROR, ".pi/skills", "missing; run ai-specs sync", "ai-specs sync"},
 	})
 }

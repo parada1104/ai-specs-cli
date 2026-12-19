@@ -241,7 +241,7 @@ func (r *runner) run(opts options) int {
 	// so a refusal there would already have changed the project (T6 follow-up).
 	fanoutAgents := selectedAgentsFor(tomlPath, agentOptions{selectAll: true})
 	for _, path := range paths {
-		if rc := preflightAgentPaths(root, path, fanoutAgents, r.stderr); rc != 0 {
+		if rc := preflightAgentPaths(root, path, r.home, fanoutAgents, r.stderr); rc != 0 {
 			return 1
 		}
 	}
@@ -386,7 +386,7 @@ func (r *runner) run(opts options) int {
 			fmt.Fprintf(r.stderr, "ERROR: cannot prune recipe artifacts: %v\n", err)
 			return 1
 		}
-		applyCommandPrune, err = planCommandPrune(root, r.home, paths, commands)
+		applyCommandPrune, err = planCommandPrune(root, r.home, paths, fanoutAgents, commands)
 		if err != nil {
 			fmt.Fprintf(r.stderr, "ERROR: cannot prune recipe commands: %v\n", err)
 			return 1

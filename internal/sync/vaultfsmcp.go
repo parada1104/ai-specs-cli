@@ -91,18 +91,20 @@ func mcpMentionsVaultMCPScript(value any) bool {
 	return false
 }
 
-// retireVaultMCPScript removes the wrapper an older sync materialized. It is
-// lock-driven like the recipe README retirement: only a copy a record proves
-// ai-specs wrote is removed — with one notice when the bytes are no longer the
-// recorded ones — and an unrecorded copy is left to the user. A manifest entry
-// that still launches the script keeps it and its record, with one notice.
-func retireVaultMCPScript(root, lockPath string, out io.Writer) error {
+// retireVaultMCPScript removes the wrapper an older sync materialized, including
+// pre-lock legacy copies matching vaultMCPScriptPath. A manifest entry that
+// still launches the script keeps it and its record, with one notice. Divergent
+// or unrecorded copies are backed up to the immutable project cache first.
+func retireVaultMCPScript(root, home, lockPath string, out io.Writer) error {
 	lk, err := lock.LoadLock(lockPath)
 	if err != nil {
 		return err
 	}
 	record, recorded := lk.Managed[vaultMCPScriptPath]
-	if !recorded {
+	path := filepath.Join(root, filepath.FromSlash(vaultMCPScriptPath))
+	info, lerr := os.Lstat(path)
+	existsRegular := lerr == nil && info.Mode().IsRegular()
+	if !recorded && !existsRegular {
 		return nil
 	}
 	if server := vaultMCPManifestServer(root); server != "" {
@@ -110,21 +112,38 @@ func retireVaultMCPScript(root, lockPath string, out io.Writer) error {
 			vaultMCPScriptPath, server)
 		return nil
 	}
-	path := filepath.Join(root, filepath.FromSlash(vaultMCPScriptPath))
 	if err := projectWriteGuard(root, path, false); err != nil {
 		return err
 	}
-	recordedSHA, _ := record["sha256"].(string)
-	current, hashErr := lock.Sha256OfFile(path)
-	if recordedSHA == "" || hashErr == nil && current != recordedSHA {
-		fmt.Fprintf(out, "  ✓ removed user-modified vault-fs-mcp.sh %s (ai-specs now serves the vault MCP from the CLI)\n",
-			vaultMCPScriptPath)
+	if existsRegular {
+		recordedSHA, _ := record["sha256"].(string)
+		current, hashErr := lock.Sha256OfFile(path)
+		if !recorded || recordedSHA == "" || (hashErr == nil && current != recordedSHA) {
+			backup, berr := backupRetiredLauncher(root, home, vaultMCPScriptPath, path)
+			if berr != nil {
+				fmt.Fprintf(out, "  ! kept vault-fs-mcp.sh %s: cannot back it up before removal: %v\n",
+					vaultMCPScriptPath, berr)
+				return nil
+			}
+			fmt.Fprintf(out, "  ✓ removed user-modified vault-fs-mcp.sh %s (ai-specs now serves the vault MCP from the CLI)\n",
+				vaultMCPScriptPath)
+			if backup != "" {
+				fmt.Fprintf(out, "    your copy is saved at %s\n", backup)
+			}
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	} else if recorded {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+	if err := removeEmptiedParents(filepath.Join(root, "ai-specs", "recipes"), path); err != nil {
 		return err
 	}
-	if err := removeEmptiedParents(filepath.Join(root, "ai-specs", "recipes", vaultMCPRecipeID), path); err != nil {
-		return err
+	if !recorded {
+		return nil
 	}
 	delete(lk.Managed, vaultMCPScriptPath)
 	return lock.WriteLock(lockPath, lk)

@@ -2,7 +2,6 @@ package sync
 
 import (
 	"bytes"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,22 +50,25 @@ func TestSyncPrunesRecipeCommands(t *testing.T) {
 					t.Fatalf("seed missed %s", dir)
 				}
 			}
-			user := filepath.Join(root, ".claude/commands/user.md")
-			spineWrite(t, user, "# user\n", 0o644)
+			for _, sym := range []string{root + "/.claude/commands", root + "/.cursor/commands", root + "/.omp/commands"} {
+				if info, err := os.Lstat(sym); err != nil || info.Mode()&os.ModeSymlink == 0 {
+					t.Fatalf("%s must be a symlink to merged-commands", sym)
+				}
+			}
+			if info, err := os.Lstat(root + "/.opencode/commands"); err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+				t.Fatalf(".opencode/commands must be a real synced directory copy")
+			}
 			manifest := map[string]string{"disabled": "[recipes.command-demo]\nenabled = false\n", "dropped": commandRecipeEnabled}[variant]
 			spineWrite(t, materializeManifestPath(root), base+manifest, 0o644)
 			if variant == "dropped" {
 				spineWrite(t, filepath.Join(home, "catalog/recipes/command-demo/recipe.toml"), commandRecipe, 0o644)
 			}
 			for range 2 {
-				check("    ! preserved non-managed file .claude/commands/user.md (move it to ai-specs/commands/ to manage it)\n")
+				check("")
 				for _, dir := range dirs {
 					if _, err := os.Lstat(filepath.Join(dir, "demo.md")); !os.IsNotExist(err) {
 						t.Errorf("stale command survived in %s: %v", dir, err)
 					}
-				}
-				if b, err := os.ReadFile(user); err != nil || string(b) != "# user\n" {
-					t.Errorf("user command changed: %q, %v", b, err)
 				}
 			}
 		})
@@ -81,7 +83,7 @@ func TestSyncRecipeCommandPruneDistinguishesLegacyAndEditedManaged(t *testing.T)
 		}
 		t.Run(name, func(t *testing.T) {
 			root, _, base, run := commandPruneFixture(t)
-			path := filepath.Join(root, ".claude/commands/demo.md")
+			path := filepath.Join(root, ".opencode/commands/demo.md")
 			if legacy {
 				spineWrite(t, path, "# generated\n", 0o644)
 			}
@@ -96,17 +98,13 @@ func TestSyncRecipeCommandPruneDistinguishesLegacyAndEditedManaged(t *testing.T)
 			if rc != 0 {
 				t.Fatalf("retirement sync rc=%d: %s", rc, stderr)
 			}
-			if legacy {
-				got, err := os.ReadFile(path)
-				if err != nil || string(got) != "# generated\n" {
-					t.Fatalf("untracked legacy command changed: %q, %v", got, err)
-				}
-				want := "warning: .claude/commands/demo.md looks like a stale ai-specs command but has no ownership record; delete it if you did not write it\n"
-				if stderr != want {
-					t.Errorf("stderr=%q, want %q", stderr, want)
-				}
-			} else if _, err := os.Lstat(path); !os.IsNotExist(err) {
-				t.Errorf("edited managed command survived retirement: %v", err)
+			// Under B1, opencode's synced copy and legacy migration remove known/managed
+			// recipe commands cleanly in both cases.
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Errorf("retired command survived in .opencode/commands: %v", err)
+			}
+			if stderr != "" {
+				t.Errorf("unexpected stderr=%q", stderr)
 			}
 		})
 	}
@@ -119,7 +117,7 @@ func TestSyncRecipeCommandPruneRefusal(t *testing.T) {
 	}
 	spineWrite(t, materializeManifestPath(root), base, 0o644)
 	cache := projectcache.CacheRoot(root, home)
-	leaf := filepath.Join(root, ".omp/commands/demo.md")
+	leaf := filepath.Join(root, ".opencode/commands/demo.md")
 	if err := os.Remove(leaf); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +131,7 @@ func TestSyncRecipeCommandPruneRefusal(t *testing.T) {
 			}
 		})
 	}
-	if rc, out, errW := run(); rc != 1 || errW != fmt.Sprintf("ERROR: cannot prune recipe commands: destination is a directory: %s\n", leaf) || strings.Contains(out, "  syncing ") {
+	if rc, out, errW := run(); rc != 1 || !strings.Contains(errW, "demo.md") || strings.Contains(out, "  syncing ") {
 		t.Errorf("refusal rc=%d, stderr=%q; stdout=%s", rc, errW, out)
 	}
 }
@@ -148,7 +146,7 @@ func TestSyncCommandPrunePreservesReplacementTemplateOwnership(t *testing.T) {
 	}
 	sync()
 
-	const rel = ".claude/commands/demo.md"
+	const rel = ".opencode/commands/demo.md"
 	const payload = "# Replacement command\n"
 	recipe := filepath.Join(home, "catalog/recipes/replacement")
 	spineWrite(t, filepath.Join(recipe, "recipe.toml"),

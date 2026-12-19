@@ -8,8 +8,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes\n  (no [recipes.*] enabled — skipping)\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -22,25 +22,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -104,7 +88,7 @@
      [
       "file",
       "0o600",
-      "bbff96b653413ec92a9cd1cd5b833798729c5bc0d541bc46e7c2bb75e1963add"
+      "3bc6a413f8e4e762e631174c4f5e271eb84584f0115f86e46c1300d61d20471a"
      ]
     ],
     [
@@ -146,8 +130,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes\n  (no [recipes.*] enabled — skipping)\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -160,25 +144,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -242,7 +210,7 @@
      [
       "file",
       "0o600",
-      "bbff96b653413ec92a9cd1cd5b833798729c5bc0d541bc46e7c2bb75e1963add"
+      "3bc6a413f8e4e762e631174c4f5e271eb84584f0115f86e46c1300d61d20471a"
      ]
     ],
     [

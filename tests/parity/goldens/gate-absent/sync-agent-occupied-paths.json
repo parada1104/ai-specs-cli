@@ -8,9 +8,9 @@
     "sync-agent",
     "--all"
    ],
-   "rc": 1,
-   "stderr": "mkdir: <TEMP>/.pi: File exists\nln: <TEMP>/.pi/skills: Not a directory\nmkdir: <TEMP>/.omp: File exists\nln: <TEMP>/.omp/AGENTS.md: Not a directory\nmkdir: <TEMP>/.omp: File exists\nln: <TEMP>/.omp/skills: Not a directory\nmkdir: <TEMP>/.omp: Not a directory\n",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude pi omp\n  enabled:     claude pi omp\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    \u2713 symlink created <TEMP>/.omp/AGENTS.md \u2192 ../AGENTS.md\n    \u2713 symlink created <TEMP>/.omp/skills \u2192 <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n",
+   "rc": 0,
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude pi omp\n  enabled:     claude pi omp\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
+   "stderr": "mkdir: <TEMP>/.pi: File exists\nln: <TEMP>/.pi/skills: Not a directory\nmkdir: <TEMP>/.omp: File exists\nln: <TEMP>/.omp/AGENTS.md: Not a directory\nmkdir: <TEMP>/.omp: File exists\nln: <TEMP>/.omp/skills: Not a directory\nmkdir: <TEMP>/.omp: File exists\nln: <TEMP>/.omp/commands: Not a directory\n",
    "tree": [
     [
      ".claude",
@@ -23,9 +23,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -81,7 +81,7 @@
      [
       "file",
       "0o600",
-      "3cbb0ced62aa2e4d7fe3c989f0a62f2d19530e8eb95c41547a3e2a911f6e2c5f"
+      "e374c3b5c00c1e7fdd522073df2cdaeb42a4daeb0649561a49888686d2888418"
      ]
     ],
     [

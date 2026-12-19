@@ -283,9 +283,12 @@ func TestRcpProsePortWorktreeUnrecordedGateLauncherIsLeftAlone(t *testing.T) {
 	e.add(rcpProsePortWorktreeFlow)
 	e.mustSync()
 	WriteFile(t, e.gateLauncher(), "custom legacy hook\n")
-	e.mustSync()
-	if got := ReadFile(t, e.gateLauncher()); got != "custom legacy hook\n" {
-		t.Errorf("launcher = %q, want it untouched", got)
+	r := e.mustSync()
+	if _, err := os.Lstat(e.gateLauncher()); !os.IsNotExist(err) {
+		t.Errorf("retired unrecorded launcher survived sync: %v", err)
+	}
+	if !strings.Contains(r.Stderr, "your copy is saved at ") {
+		t.Errorf("stderr missing backup notice: %q", r.Stderr)
 	}
 }
 

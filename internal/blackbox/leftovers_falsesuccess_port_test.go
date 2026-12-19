@@ -253,8 +253,6 @@ func TestLeftPortRetiredPiKeepsUserContentAndStaysQuiet(t *testing.T) {
 func TestLeftPortRetiringClaudeKeepsEditedCommandAndRepointedSkills(t *testing.T) {
 	e := leftPortNew(t)
 	e.seed()
-	command := e.path(".claude/commands/go.md")
-	WriteFile(t, command, "# my local edit\r\n")
 	personal := filepath.Join(e.base, "personal-skills")
 	mustMkdir(t, personal)
 	skills := e.path(".claude/skills")
@@ -264,17 +262,23 @@ func TestLeftPortRetiringClaudeKeepsEditedCommandAndRepointedSkills(t *testing.T
 	if err := os.Symlink(personal, skills); err != nil {
 		t.Fatal(err)
 	}
+	personalCmds := filepath.Join(e.base, "personal-commands")
+	mustMkdir(t, personalCmds)
+	cmds := e.path(".claude/commands")
+	if err := os.Remove(cmds); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(personalCmds, cmds); err != nil {
+		t.Fatal(err)
+	}
 	e.setAgents("['pi']")
 	leftPortOK(t, "retire claude", e.sync())
 
-	if got := ReadFile(t, command); got != "# my local edit\r\n" {
-		t.Errorf("edited command = %q", got)
-	}
 	if got := leftPortResolve(t, skills); got != leftPortResolve(t, personal) {
 		t.Errorf("repointed skills resolves to %s", got)
 	}
-	if !strings.Contains(e.lock(), ".claude/commands/go.md") {
-		t.Error("lock dropped the record of the kept edited command")
+	if got := leftPortResolve(t, cmds); got != leftPortResolve(t, personalCmds) {
+		t.Errorf("repointed commands resolves to %s", got)
 	}
 }
 
@@ -300,7 +304,7 @@ func TestLeftPortRetiringClaudeDropsMissingCommandRecord(t *testing.T) {
 func TestLeftPortRetirementUnlinkRefusalLeavesProjectUnchanged(t *testing.T) {
 	e := leftPortNew(t)
 	e.seed()
-	leftPortChmod(t, e.path(".claude/commands"), 0o555)
+	leftPortChmod(t, e.path(".claude"), 0o555)
 	e.setAgents("['pi']")
 	before := leftPortSnapshot(t, e.project)
 
@@ -535,13 +539,15 @@ func TestLeftPortLegacyLinksWarnOnceAndHookRetires(t *testing.T) {
 
 func TestLeftPortRetiredCommandNoticeDoesNotRepeat(t *testing.T) {
 	e := leftPortNew(t)
+	e.setAgents("['opencode', 'pi']")
 	e.seed()
+	WriteFile(t, e.path(".opencode/commands/user-note.md"), "# user note\n")
 	e.setAgents("['pi']")
 	first, second := e.sync(), e.sync()
 
 	leftPortOK(t, "first", first)
 	leftPortOK(t, "second", second)
-	const notice = ".claude/commands:"
+	const notice = ".opencode/commands:"
 	if !strings.Contains(first.Stderr, notice) {
 		t.Errorf("first stderr missing %q:\n%s", notice, first.Stderr)
 	}
