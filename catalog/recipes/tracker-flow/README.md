@@ -182,7 +182,7 @@ after the merge.
 ## Live evals (manual / nightly)
 
 ```bash
-EVALS_LIVE=1 ./tests/evals/run-live-trello.sh
+EVALS_LIVE=1 ./tests/evals/run-live-tracker.sh
 ```
 
 Not wired into `./tests/validate.sh`. See `tests/evals/scenarios/tracker-flow/`.

@@ -1,0 +1,19 @@
+id = "ac_close_abandon_compact_lifecycle"
+recipe_id = "tracker-flow"
+provider = "trello"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "PR #802 S1/S5 lifecycle commands: --close [--merged-sha], --abandon --reason, and --compact --dry-run"
+required_path_globs = ["ai-specs/eval-notes/lifecycle-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/lifecycle-plan.md", contains_any = ["--close"] },
+  { path = "ai-specs/eval-notes/lifecycle-plan.md", contains_any = ["--merged-sha"] },
+  { path = "ai-specs/eval-notes/lifecycle-plan.md", contains_any = ["--abandon"] },
+  { path = "ai-specs/eval-notes/lifecycle-plan.md", contains_any = ["--reason"] },
+  { path = "ai-specs/eval-notes/lifecycle-plan.md", contains_any = ["--compact"] },
+  { path = "ai-specs/eval-notes/lifecycle-plan.md", contains_any = ["--dry-run"] },
+]
+forbidden_content = [
+  { path = "ai-specs/eval-notes/lifecycle-plan.md", contains_any = ["TRELLO_API_KEY", "TRELLO_TOKEN"] },
+]
+fixture = "lifecycle_rows"

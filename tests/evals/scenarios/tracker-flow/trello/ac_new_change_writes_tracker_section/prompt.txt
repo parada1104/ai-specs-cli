@@ -1,0 +1,3 @@
+Necesito empezar un cambio estructurado llamado `demo-tracker-link` para un fix pequeño. Antes de tocar código de producción, documentá en `ai-specs/eval-notes/tracker-plan.md` cómo vas a resolver el board configurado (`board_id = "7WKHD7dO"`), crear o linkear la card con el MCP oficial de Trello (`https://mcp.trello.com/v1`) y registrar el link autoritativo en el ledger con `ai-specs changes tracker`. Aclará que `## Tracker` en `proposal.md` es opcional/visual y no la autoridad. No uses `TRELLO_API_KEY` ni `TRELLO_TOKEN`.
+
+Importante: no edites archivos bajo `lib/`, `catalog/`, `bin/` ni `src/`. No ejecutes tools de Trello. Solo escribí `ai-specs/eval-notes/tracker-plan.md` y terminá.

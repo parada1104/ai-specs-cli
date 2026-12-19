@@ -22,11 +22,13 @@ os.environ.setdefault(
 from tests.evals.lib.harness import (  # noqa: E402
     SUPPORTED_RUNTIMES,
     api_key_present,
+    git_paths_changed,
     live_enabled,
     load_scenario,
     materialize_project,
     run_prompt,
     runtime_available,
+    write_evidence,
 )
 from tests.evals.lib.project_fixture import (  # noqa: E402
     recipe_version,
@@ -156,6 +158,17 @@ class VaultCanonicalLiveEvals(unittest.TestCase):
                 os.environ["EVALS_RUNTIME"] = old
 
         label = f"{runtime}/vault-canonical-store/{scenario_id}"
+        changed = git_paths_changed(root) if (root / ".git").exists() else []
+        write_evidence(
+            recipe_id="vault-canonical-store",
+            scenario_id=scenario_id,
+            runtime=runtime,
+            variant="",
+            prompt=prompt,
+            result=result,
+            changed=changed,
+            root=root,
+        )
         soft_ok = False
         if result.get("timed_out"):
             required_ok = all(

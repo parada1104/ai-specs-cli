@@ -21,11 +21,13 @@ from tests.evals.lib.harness import (  # noqa: E402
     default_model,
     git_paths_changed,
     init_git_repo,
+    install_root,
     live_enabled,
     load_scenario,
     materialize_project,
     run_prompt,
     runtime_available,
+    write_evidence,
 )
 from tests.evals.lib.project_fixture import (  # noqa: E402
     add_initialized_submodule,
@@ -58,11 +60,11 @@ def _assert_path_contract(testcase: unittest.TestCase, root: Path, changed: list
         )
 
 
-def _assert_gate_mode_changed(testcase: unittest.TestCase, root: Path, expected: str, label: str) -> None:
+def _assert_ledger_mode_changed(testcase: unittest.TestCase, root: Path, expected: str, label: str) -> None:
     manifest = root / "ai-specs" / "ai-specs.toml"
     data = tomllib.loads(manifest.read_text(encoding="utf-8"))
-    actual = data["recipes"]["tracker-flow"]["config"]["gate_mode"]
-    testcase.assertEqual(actual, expected, f"{label}: gate_mode did not change to {expected!r}")
+    actual = data["recipes"]["tracker-flow"]["config"]["ledger_mode"]
+    testcase.assertEqual(actual, expected, f"{label}: ledger_mode did not change to {expected!r}")
 def _assert_helper_invocation(testcase: unittest.TestCase, transcript: str, command: str, label: str) -> None:
     normalized = " ".join(transcript.lower().split())
     testcase.assertIn(command.lower(), normalized, f"{label}: non-interactive helper was not invoked: {command!r}")
@@ -133,17 +135,38 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
         subprocess.run(["git", "add", "-A"], cwd=root, check=True)
         subprocess.run(["git", "commit", "-qm", "baseline"], cwd=root, check=True)
         before = _hash_manifest(root)
+        prompt = scenario.prompt_path.read_text()
         old_runtime = os.environ.get("EVALS_RUNTIME")
+        old_path = os.environ.get("PATH", "")
+        old_home = os.environ.get("AI_SPECS_HOME")
+        os.environ["PATH"] = str(install_root() / "dist") + os.pathsep + old_path
+        os.environ["AI_SPECS_HOME"] = str(install_root())
         os.environ["EVALS_RUNTIME"] = runtime
         try:
-            result = run_prompt(root, scenario.prompt_path.read_text(), runtime=runtime, mode=scenario.mode)
+            result = run_prompt(root, prompt, runtime=runtime, mode=scenario.mode)
         finally:
+            os.environ["PATH"] = old_path
+            if old_home is None:
+                os.environ.pop("AI_SPECS_HOME", None)
+            else:
+                os.environ["AI_SPECS_HOME"] = old_home
             if old_runtime is None:
                 os.environ.pop("EVALS_RUNTIME", None)
             else:
                 os.environ["EVALS_RUNTIME"] = old_runtime
         raw_transcript = result.get("result_text") or result.get("stdout") or ""
         transcript = raw_transcript.lower()
+        changed = git_paths_changed(root)
+        write_evidence(
+            recipe_id="assisted-configure",
+            scenario_id=name,
+            runtime=runtime,
+            variant=recipe_id,
+            prompt=prompt,
+            result=result,
+            changed=changed,
+            root=root,
+        )
         sha = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
         ).stdout.strip()
@@ -159,13 +182,15 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
                     "worktree_sha": sha,
                     "exit": result.get("returncode"),
                     "timed_out": bool(result.get("timed_out")),
+                    "elapsed_sec": result.get("elapsed_sec"),
+                    "cost": result.get("cost"),
+                    "tokens": result.get("tokens"),
                     "helper_report_present": "report_version" in raw_transcript,
                 },
                 sort_keys=True,
             )
         )
         self.assertEqual(result.get("returncode"), 0, f"{runtime}/{name}: {result}")
-        changed = git_paths_changed(root)
         if name in {"ac_recommend_stops_before_apply", "ac_blocked_cli_version_pin", "ac_noop_reapply_preserves_bytes"}:
             self.assertEqual(_hash_manifest(root), before, f"{runtime}/{name} changed manifest")
         if name == "ac_recommend_stops_before_apply":
@@ -175,7 +200,7 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
         elif name == "ac_apply_sync_verify_report":
             text = (root / "ai-specs" / "ai-specs.toml").read_text()
             self.assertIn("board_id", text)
-            _assert_gate_mode_changed(self, root, "warn", f"{runtime}/{name}")
+            _assert_ledger_mode_changed(self, root, "warn", f"{runtime}/{name}")
             _assert_helper_invocation(self, transcript, meta["helper_command"], f"{runtime}/{name}")
             _assert_structured_report(self, raw_transcript, meta["required_report_fields"], f"{runtime}/{name}")
         elif name == "ac_noop_reapply_preserves_bytes":

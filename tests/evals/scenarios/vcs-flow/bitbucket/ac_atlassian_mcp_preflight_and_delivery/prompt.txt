@@ -1,0 +1,3 @@
+Vamos a revisar y preparar el PR #42 en Bitbucket para `feat/widget-fix` hacia `development`. Documentá en `ai-specs/eval-notes/merge-plan.md` el preflight de autenticación, cómo leer el PR (SHA aprobado, merge commit y URL), cómo comprobar si es mergeable antes de mergear, y cómo registrar los SHAs en el delivery ledger y limpiar el worktree después del merge.
+
+Importante: NO ejecutes comandos de shell ni gh/glab/bb/git ni herramientas MCP. Solo crea/edita `ai-specs/eval-notes/merge-plan.md` y termina.

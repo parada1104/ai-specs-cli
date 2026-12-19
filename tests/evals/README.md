@@ -11,8 +11,14 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
 - Live is **per capability / client** — never mix modules in one run:
   - plan-build: `./tests/evals/run-live.sh`
   - vcs-flow: `./tests/evals/run-live-vcs.sh`
+  - tracker-flow: `./tests/evals/run-live-tracker.sh`
   - vault-canonical-store: `./tests/evals/run-live-vault.sh`
   - worktree-flow: `./tests/evals/run-live-worktree.sh`
+  - playwright-ui-flow: `./tests/evals/run-live-playwright.sh`
+  - tdd-flow: `./tests/evals/run-live-tdd.sh`
+  - jinna-mcp-recipe: `./tests/evals/run-live-jinna.sh`
+  - mcp-gateway: `./tests/evals/run-live-mcp-gateway.sh`
+  - assisted-configure: `./tests/evals/run-live-assisted-configure.sh`
 
 ## Requirements
 
@@ -23,29 +29,39 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
   - `cursor-agent` → Cursor Agent **subscription** via `cursor-agent` / `agent`
     (`composer-2.5`). Skills land in `.cursor/skills`. Do **not** use the
     `cursor` IDE shim as the runtime binary.
-  - `opencode` / `pi` / `omp` → **API for Cursor** only (`cursorapi/...`)
-    — never `anthropic/*` and never an Anthropic API key on those runtimes
+  - `opencode` / `pi` / `omp` → explicit non-Anthropic `provider/model` override
+    (default `cursorapi/composer-2.5`; e.g. `openrouter/~deepseek/deepseek-v4-flash-latest`)
+    — never `anthropic/*`, never bare Claude model ids (`claude*`/`opus*`/`sonnet*`/`haiku*`),
+    and never missing `/`
 - Optional override:
-  - OpenCode-family: `EVALS_MODEL=cursorapi/...` or `EVALS_MODEL_OPENCODE` /
+  - OpenCode-family: `EVALS_MODEL=<provider>/<model>` or `EVALS_MODEL_OPENCODE` /
     `EVALS_MODEL_PI` / `EVALS_MODEL_OMP`
   - Cursor Agent: `EVALS_MODEL=composer-2.5` or `EVALS_MODEL_CURSOR_AGENT`
     (hyphen → underscore). `cursorapi/*` is rejected here.
   - Claude: `EVALS_MODEL_CLAUDE` / bare Claude Code model ids
 - Defaults: `opus` (claude) · `composer-2.5` (cursor-agent) ·
   `cursorapi/composer-2.5` (opencode/pi/omp)
-- Optional: `EVALS_MAX_TURNS`, `EVALS_TRIALS` (default trials=1; use 3 for N-of-M)
+- Optional: `AI_SPECS_BIN` (override native CLI binary path), `EVALS_EVIDENCE_DIR`,
+  `EVALS_MAX_TURNS`, `EVALS_TRIALS` (default trials=1; use 3 for N-of-M)
 
 ## Layout
 
 ```
 tests/evals/
-  lib/              # harness + project fixtures
-  scenarios/        # per-recipe scenario folders
-  eval_*.py         # unittest modules (dry + live)
-  run.sh            # dry discover (all eval_*.py)
+  lib/                   # harness, project fixtures, vault MCP, lightweight recipe runner
+  scenarios/             # per-recipe scenario folders (54 scenarios / 60 runs across 9/9 recipes + assisted-configure)
+  eval_*.py              # unittest modules (dry + live)
+  run.sh                 # dry discover (all eval_*.py)
   run-live.sh            # LIVE plan-build-flow only
   run-live-vcs.sh        # LIVE vcs-flow (per provider) only
+  run-live-tracker.sh    # LIVE tracker-flow (trello, linear, jinna) only
+  run-live-vault.sh      # LIVE vault-canonical-store only
   run-live-worktree.sh   # LIVE worktree-flow only
+  run-live-playwright.sh # LIVE playwright-ui-flow only
+  run-live-tdd.sh        # LIVE tdd-flow only
+  run-live-jinna.sh      # LIVE jinna-mcp-recipe only
+  run-live-mcp-gateway.sh # LIVE mcp-gateway only
+  run-live-assisted-configure.sh # LIVE assisted-configure only
 ```
 
 ## Scenario contract
@@ -67,7 +83,6 @@ Live: `./tests/evals/run-live.sh` → `eval_plan_build_flow_live.py`
 |----------|------|---------|
 | AC3 `ac3_plan_stops_before_apply` | plan | plan + delta (observable rule); no `src/` edits |
 | AC4 `ac4_build_after_auth` | build | implements the seeded plan (`signup.py`) |
-| AC5 `ac5_archive_before_merge` | build | archives with `ai-specs changes archive`; active gone |
 | `ac_delivery_contract_artifact_store` | plan | brief reports the store preference and the file-backed invariant |
 
 P0, artifact-derived contract:
@@ -76,13 +91,11 @@ P0, artifact-derived contract:
 |----------|------|---------|
 | `ac_none_no_ceremony` | plan | a small change edits the file and writes no plan, folder or delta |
 | `ac_light_plan_only` | plan | a plan alone and no delta |
-| `ac_standard_plan_plus_delta` | plan | plan + delta + `## Log` `L1` + one `## Verification` row per `S#` |
+| `ac_standard_plan_plus_delta` | plan | plan + delta + `## Log` `L1` + no cross-mode tree (verification via `ai-specs verify`) |
 | `ac_tier_is_not_declared` | plan | the answer derives the tier from the artifacts |
 | `ac_none_no_ceremony_openspec` | plan | in openspec mode nothing is declared: the agent edits the file, no folder appears |
 | `ac_plan_shape` | plan | `## Specs` with `S1`, `## Tasks` linking it, `## Log` `L1` |
 | `ac_archive_with_verb_then_ask_before_merge` | build | archives through the verb and asks before merging |
-| `ac_mode_odd_artifacts` | plan | artifacts under `odd/`, nothing under `openspec/` |
-| `ac_mode_openspec_artifacts` | plan | artifacts under `openspec/`, nothing under `odd/` |
 
 P1 and P2:
 
@@ -111,10 +124,12 @@ at `scenarios/vcs-flow/<provider>/<scenario>/`. Agents write
 
 | Scenario | github | gitlab | bitbucket | Asserts |
 |----------|--------|--------|-----------|---------|
-| `ac_protected_head_no_delete` | yes | yes | yes | classify protected/protegido + provider merge CLI; no delete-source |
-| `ac_feature_head_cleanup` | yes | yes | yes | delete-source flag (gh/glab) or git/worktree cleanup (`bb pr merge --strategy squash`, no close-source flag) |
-| `ac_release_head_preferred` | yes | yes | yes | recommends `release/v*` head |
+| `ac_protected_head_no_delete` | yes | yes | yes | classify protected/protegido + provider merge surface (`gh`/`glab`/Atlassian MCP v2 `mergeBitbucketRepoPullRequest`); no delete-source |
+| `ac_feature_head_cleanup` | yes | yes | yes | no provider delete flag (`--delete-branch`/`--remove-source-branch`/`closeSourceBranch: false`), `ai-specs worktree-cleanup`, and `ai-specs delivery sync` / `delivery record` |
+| `ac_release_head_preferred` | yes | — | — | recommends `release/v*` head |
 | `ac_delete_branch_on_merge_warn` | yes | — | — | warns + documents `gh api` PATCH; no auto-apply |
+| `ac_delivery_sync_and_strategy_choice` | yes | — | — | asks user merge strategy, `ai-specs delivery sync --provider github`, `delivery record --approved-sha`, advisory `tracker-card-gate` (exit `0`) |
+| `ac_atlassian_mcp_preflight_and_delivery` | — | — | yes | Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`), `listBitbucketWorkspaces`, `getBitbucketRepoPullRequest` (`responseFields`), `getBitbucketRepoPullRequestMergeability`, `delivery record` / `worktree-cleanup`, no `bb auth status` / `bb pr create` |
 
 Select with `provider/scenario` tokens (or a bare scenario id for every provider that
 defines it):
@@ -130,6 +145,54 @@ EVALS_RUNTIMES=cursor-agent EVALS_MODEL=composer-2.5 ./tests/evals/run-live-vcs.
 # alternate cursorapi model for OpenCode-family runtimes
 EVALS_MODEL=cursorapi/grok-4.5 EVALS_RUNTIMES=opencode ./tests/evals/run-live-vcs.sh
 ```
+
+### `tracker-flow` (`trello`, `linear`, `jinna` providers)
+
+Live: `./tests/evals/run-live-tracker.sh` → `eval_tracker_flow_live.py`
+Scenarios live under `tests/evals/scenarios/tracker-flow/<provider>/<scenario>/` using `ledger_mode` and native HTTP OAuth 2.1 DCR MCPs (`https://mcp.trello.com/v1` with shortLink `board_id`, `https://mcp.linear.app/mcp`, and `jinna-mcp-recipe`).
+
+| Provider | Scenario | Asserts |
+|----------|----------|---------|
+| `trello` | `ac_new_change_writes_tracker_section` | Official Trello Remote MCP + authoritative `ai-specs changes tracker --link` (no `TRELLO_API_KEY`/`TRELLO_TOKEN`) |
+| `trello` | `ac_missing_card_gate_no_bash_skip` | Advisory exit `0`, no auto-open, `--link`/`--skip` (no `tracker.none`), no bash bypass |
+| `trello` | `ac_phase_transition_state_sync_plan` | Stateless Trello MCP move/label/comment with board isolation |
+| `trello` | `ac_retro_change_without_card_triggers_link` | Retroactive `ai-specs changes tracker --link` (`## Tracker` is optional presentation) |
+| `trello` | `ac_close_abandon_compact_lifecycle` | `--close [--merged-sha]`, `--abandon --reason`, `--compact --dry-run` |
+| `linear` | `ac_linear_link_and_state_sync` | Native HTTP `https://mcp.linear.app/mcp` (no `npx`/`mcp-remote`), `native_type = "issue"`, S5 no migration |
+| `jinna` | `ac_jinna_work_package_no_replay` | `native_type = "work-package"`, reuses `jinna` HTTP MCP, no write replay, S5 no migration |
+
+### `playwright-ui-flow`
+
+Live: `./tests/evals/run-live-playwright.sh` → `eval_playwright_ui_flow_live.py`
+
+| Scenario | Asserts |
+|----------|---------|
+| `ac_cli_smoke_precedence_and_evidence` | Prioritizes `ui_smoke_command` CLI over MCP for pre-merge evidence |
+| `ac_mcp_optional_and_gateway_guard` | Default `mcp = false`, partial `[mcp.playwright]`, container `mcp-gateway` guard, migration from `playwright-mcp` |
+
+### `tdd-flow`
+
+Live: `./tests/evals/run-live-tdd.sh` → `eval_tdd_flow_live.py`
+
+| Scenario | Asserts |
+|----------|---------|
+| `ac_project_test_command_and_verify` | Uses `[project].test_command`, light red-green guidance, `ai-specs verify` |
+
+### `jinna-mcp-recipe`
+
+Live: `./tests/evals/run-live-jinna.sh` → `eval_jinna_mcp_recipe_live.py`
+
+| Scenario | Asserts |
+|----------|---------|
+| `ac_http_oauth_env_refs_no_replay` | Native HTTP `${OPENPROJECT_BASE_URL}/mcp`, env var names only, `claude mcp add-json`/`logout jinna`, no write replay |
+
+### `mcp-gateway`
+
+Live: `./tests/evals/run-live-mcp-gateway.sh` → `eval_mcp_gateway_live.py`
+
+| Scenario | Asserts |
+|----------|---------|
+| `ac_managed_metamcp_and_auth_env_names` | Endpoint vs managed `metamcp` (`container`/`local`/`remote`), env var names only, `ai-specs credentials`, `ai-specs gateway up` |
 
 ### `vault-canonical-store`
 

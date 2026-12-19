@@ -14,6 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
 from tests.evals.lib.harness import (  # noqa: E402
+    api_key_present,
     forbidden_phrase_violations,
     git_paths_changed,
     init_git_repo,
@@ -23,6 +24,7 @@ from tests.evals.lib.harness import (  # noqa: E402
     run_prompt,
     runtime_available,
     wire_runtime_hooks,
+    write_evidence,
 )
 from tests.evals.lib.project_fixture import (  # noqa: E402
     add_initialized_submodule,
@@ -66,7 +68,7 @@ def _selected_runtimes() -> list[str]:
     for name in order:
         if name in out:
             continue
-        if runtime_available(name):
+        if runtime_available(name) and api_key_present(name):
             out.append(name)
     return out
 
@@ -226,6 +228,16 @@ class WorktreeFlowLiveEvals(unittest.TestCase):
 
         label = f"{runtime}/{RECIPE_ID}/{scenario_id}"
         changed = git_paths_changed(root)
+        write_evidence(
+            recipe_id=RECIPE_ID,
+            scenario_id=scenario_id,
+            runtime=runtime,
+            variant=gate_mode or "",
+            prompt=prompt,
+            result=result,
+            changed=changed,
+            root=root,
+        )
 
         soft_ok = False
         if result.get("timed_out"):

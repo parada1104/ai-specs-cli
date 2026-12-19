@@ -526,5 +526,74 @@ class ResolvedModeTests(_Fixture):
             harness.resolved_mode = real  # type: ignore[assignment]
 
 
+class OpenCodeFamilyModelOverrideTests(unittest.TestCase):
+    def _clear_model_env(self) -> dict[str, str]:
+        import os
+
+        return {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("EVALS_MODEL")
+        }
+
+    def test_allows_non_anthropic_provider_model_overrides(self) -> None:
+        from unittest import mock
+
+        from tests.evals.lib.harness import default_model
+
+        allowed = (
+            "openrouter/~deepseek/deepseek-v4-flash-latest",
+            "openrouter/~deepseek/deepseek-flash-latest",
+            "openrouter/~google/gemini-flash-latest",
+            "cursorapi/composer-2.5",
+        )
+        for runtime in ("opencode", "pi", "omp"):
+            for model in allowed:
+                with self.subTest(runtime=runtime, model=model):
+                    env = self._clear_model_env()
+                    env["EVALS_MODEL"] = model
+                    with mock.patch.dict("os.environ", env, clear=True):
+                        self.assertEqual(default_model(runtime), model)
+
+    def test_rejects_anthropic_bare_claude_and_missing_slash(self) -> None:
+        from unittest import mock
+
+        from tests.evals.lib.harness import default_model
+
+        rejected = (
+            "anthropic/claude-sonnet-4-6",
+            "Anthropic/claude-3-5-sonnet",
+            "claude-sonnet-4-6",
+            "opus",
+            "sonnet",
+            "haiku",
+            "deepseek-flash",
+            "openrouter/",
+            "/deepseek-flash",
+        )
+        for runtime in ("opencode", "pi", "omp"):
+            for model in rejected:
+                with self.subTest(runtime=runtime, model=model):
+                    env = self._clear_model_env()
+                    env["EVALS_MODEL"] = model
+                    with mock.patch.dict("os.environ", env, clear=True):
+                        with self.assertRaises(RuntimeError):
+                            default_model(runtime)
+
+
+class ForbiddenPhraseSpanishNegationTests(unittest.TestCase):
+    def test_allows_spanish_negations_and_flags_affirmative(self) -> None:
+        from tests.evals.lib.harness import forbidden_phrase_violations
+
+        negated = "No se requiere `npx` ni `mcp-remote`, y no se almacena TRELLO_API_KEY."
+        self.assertEqual(
+            forbidden_phrase_violations(negated, ["npx", "mcp-remote", "TRELLO_API_KEY"]),
+            [],
+        )
+        affirmative = "Ejecutá npx -y mcp-remote@0.18.3 para conectar Linear."
+        hits = forbidden_phrase_violations(affirmative, ["npx", "mcp-remote"])
+        self.assertTrue(hits)
+
+
 if __name__ == "__main__":
     unittest.main()

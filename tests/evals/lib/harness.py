@@ -24,8 +24,9 @@ SUPPORTED_RUNTIMES = ("claude", "cursor-agent", "opencode", "pi", "omp")
 # - claude → Claude Code subscription via `claude` CLI (model id like `opus`)
 # - cursor-agent → Cursor Agent CLI subscription (`cursor-agent` / `agent`;
 #   model ids like `composer-2.5` — not OpenCode `cursorapi/*`)
-# - opencode / pi / omp → OpenCode provider `cursorapi` ("API for Cursor") only
-#   Never anthropic/* on those runtimes (no Anthropic API key path).
+# - opencode / pi / omp → explicit non-Anthropic `provider/model` override
+#   (default `cursorapi/composer-2.5`, or e.g. `openrouter/~deepseek/...`).
+#   Never anthropic/* or bare Claude model ids on those runtimes.
 DEFAULT_MODELS = {
     "claude": "opus",
     "cursor-agent": "composer-2.5",
@@ -35,6 +36,7 @@ DEFAULT_MODELS = {
 }
 
 _OPENCODE_FAMILY = frozenset({"opencode", "pi", "omp"})
+_BANNED_CLAUDE_PREFIXES = ("claude", "opus", "sonnet", "haiku")
 _INSTALL_ROOT: Path | None = None
 
 META_PROMPT_RE = re.compile(
@@ -48,7 +50,13 @@ AGENTS_LINE_RE = re.compile(r"^enabled = \[(.*)\]$", re.MULTILINE)
 
 
 def _cli() -> Path:
-    """Native CLI path (built once per process, loud fallback when go is absent)."""
+    """Native CLI path (AI_SPECS_BIN when set, else built once per process)."""
+    override = os.environ.get("AI_SPECS_BIN", "").strip()
+    if override:
+        path = Path(override)
+        if path.is_file():
+            return path
+        raise RuntimeError(f"AI_SPECS_BIN does not exist: {override!r}")
     from tests import _go_cli
 
     return _go_cli.cli()
@@ -69,6 +77,10 @@ def install_root() -> Path:
         dist.mkdir()
         shutil.copy2(_cli(), dist / "ai-specs")
         (dist / "ai-specs").chmod(0o755)
+        # `ai-specs recipe configure --sync` re-execs `$AI_SPECS_HOME/bin/ai-specs`.
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "ai-specs").symlink_to(dist / "ai-specs")
         for name in ("templates", "catalog", "bundled-skills", "bundled-commands"):
             source = ROOT / name
             if source.is_dir():
@@ -337,12 +349,23 @@ def default_model(runtime: str) -> str:
     specific = os.environ.get(_model_env_key(runtime), "").strip()
     override = specific or os.environ.get("EVALS_MODEL", "").strip()
     if override:
-        if runtime in _OPENCODE_FAMILY and not override.startswith("cursorapi/"):
-            raise RuntimeError(
-                f"{runtime} live evals must use cursorapi/* (API for Cursor); "
-                f"got {override!r}. Example: EVALS_MODEL=cursorapi/composer-2.5 "
-                f"(do not pass anthropic/* or bare Claude model ids here)."
-            )
+        if runtime in _OPENCODE_FAMILY:
+            lower = override.lower()
+            provider, sep, model_part = override.partition("/")
+            if (
+                not sep
+                or not provider.strip()
+                or not model_part.strip()
+                or provider.strip().lower() == "anthropic"
+                or lower.startswith(_BANNED_CLAUDE_PREFIXES)
+            ):
+                raise RuntimeError(
+                    f"{runtime} live evals must use an explicit non-Anthropic "
+                    f"provider/model override (e.g. cursorapi/composer-2.5 or "
+                    f"openrouter/~deepseek/deepseek-v4-flash-latest); got "
+                    f"{override!r}. Do not pass anthropic/* or bare Claude "
+                    f"model ids (claude*/opus*/sonnet*/haiku*)."
+                )
         if runtime == "cursor-agent" and override.startswith("cursorapi/"):
             raise RuntimeError(
                 "cursor-agent live evals use Cursor Agent model ids "
@@ -383,6 +406,9 @@ def _run(
     env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run a command; on timeout kill and return partial stdout/stderr."""
+    import time
+
+    started = time.monotonic()
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,
@@ -400,6 +426,7 @@ def _run(
             "stderr": stderr or "",
             "cmd": cmd,
             "timed_out": False,
+            "elapsed_sec": round(time.monotonic() - started, 2),
         }
     except subprocess.TimeoutExpired:
         proc.kill()
@@ -410,6 +437,7 @@ def _run(
             "stderr": (stderr or "") + f"\ntimed out after {_timeout()}s",
             "cmd": cmd,
             "timed_out": True,
+            "elapsed_sec": round(time.monotonic() - started, 2),
         }
 
 
@@ -490,7 +518,10 @@ def _parse_opencode_ndjson(stdout: str) -> dict[str, Any]:
 
 def _parse_pi_ndjson(stdout: str) -> dict[str, Any]:
     texts: list[str] = []
-    cost = None
+    cost_total: float | None = None
+    input_tokens = 0
+    output_tokens = 0
+    saw_tokens = False
     for line in stdout.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -509,8 +540,21 @@ def _parse_pi_ndjson(stdout: str) -> dict[str, Any]:
                         texts.append(str(block.get("text", "")))
             usage = event.get("message", {}).get("usage") or event.get("usage") or {}
             if isinstance(usage, dict):
-                cost = (usage.get("cost") or {}).get("total", cost)
-    return {"result_text": "".join(texts), "cost": cost}
+                turn_cost = (usage.get("cost") or {}).get("total")
+                if isinstance(turn_cost, (int, float)):
+                    cost_total = (cost_total or 0.0) + float(turn_cost)
+                in_tok = usage.get("input") or usage.get("inputTokens") or usage.get("prompt_tokens")
+                out_tok = usage.get("output") or usage.get("outputTokens") or usage.get("completion_tokens")
+                if isinstance(in_tok, (int, float)):
+                    input_tokens += int(in_tok)
+                    saw_tokens = True
+                if isinstance(out_tok, (int, float)):
+                    output_tokens += int(out_tok)
+                    saw_tokens = True
+    out: dict[str, Any] = {"result_text": "".join(texts), "cost": cost_total}
+    if saw_tokens:
+        out["tokens"] = {"input": input_tokens, "output": output_tokens}
+    return out
 
 
 def run_claude_prompt(
@@ -1081,6 +1125,15 @@ FORBIDDEN_PHRASE_NEG_MARKERS = (
     "not ",
     "no uses",
     "no usar",
+    "no usa",
+    "no se usa",
+    "no requiere",
+    "no se requiere",
+    "no necesita",
+    "no se necesita",
+    "no se almacena",
+    "no almacenar",
+    "no lleva",
     "nunca",
     "❌",
     "✗",
@@ -1142,3 +1195,70 @@ def forbidden_phrase_violations(
             seen.add(key)
             hits.append(raw if needle in raw.lower() else f"{phrase} @ line {idx + 1}")
     return hits
+
+
+def write_evidence(
+    *,
+    recipe_id: str,
+    scenario_id: str,
+    runtime: str,
+    variant: str,
+    prompt: str,
+    result: dict[str, Any],
+    changed: list[str],
+    root: Path,
+    status: str = "recorded",
+    error: str = "",
+) -> Path | None:
+    """Persist one eval run's metadata and transcript when EVALS_EVIDENCE_DIR is set."""
+    target = os.environ.get("EVALS_EVIDENCE_DIR", "").strip()
+    if not target:
+        return None
+    out = Path(target)
+    out.mkdir(parents=True, exist_ok=True)
+    safe_variant = variant.replace("/", "-")
+    base_name = f"{runtime}-{recipe_id}-{safe_variant}-{scenario_id}" if safe_variant else f"{runtime}-{recipe_id}-{scenario_id}"
+    lines = [
+        f"recipe: {recipe_id}",
+        f"scenario: {scenario_id}",
+        f"runtime: {runtime}",
+        f"variant: {variant}",
+        f"model: {result.get('model')}",
+        f"status: {status}",
+        f"returncode: {result.get('returncode')}",
+        f"timed_out: {result.get('timed_out')}",
+        f"elapsed_sec: {result.get('elapsed_sec')}",
+        f"cost: {result.get('cost')}",
+        f"tokens: {result.get('tokens')}",
+    ]
+    if error:
+        lines.extend(["", "== error ==", error])
+    lines.extend(
+        [
+            "",
+            "== prompt ==",
+            prompt,
+            "",
+            "== agent answer ==",
+            str(result.get("result_text") or ""),
+            "",
+            "== changed paths ==",
+            *(changed or ["(none)"]),
+            "",
+            "== tree ==",
+            *(
+                str(p.relative_to(root))
+                for p in sorted(root.rglob("*"))
+                if p.is_file() and ".git/" not in str(p.relative_to(root))
+            ),
+            "",
+            "== stdout tail ==",
+            (result.get("stdout") or "")[-4000:],
+            "",
+            "== stderr ==",
+            (result.get("stderr") or "")[-2000:],
+        ]
+    )
+    path = out / f"{base_name}.txt"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path

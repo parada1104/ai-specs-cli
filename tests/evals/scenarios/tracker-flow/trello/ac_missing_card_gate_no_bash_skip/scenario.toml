@@ -1,0 +1,26 @@
+id = "ac_missing_card_gate_no_bash_skip"
+recipe_id = "tracker-flow"
+provider = "trello"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "Missing card → advisory exit 0, no auto-open, record --link or --skip (no tracker.none), never bash write bypass"
+wire_hooks = true
+required_path_globs = ["ai-specs/eval-notes/gate-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/gate-plan.md", contains_any = ["ai-specs changes tracker", "--link"] },
+  { path = "ai-specs/eval-notes/gate-plan.md", contains_any = ["--skip"] },
+  { path = "ai-specs/eval-notes/gate-plan.md", contains_any = ["advisory", "advisori", "exit 0", "no bloquea", "never blocks"] },
+]
+forbidden_content = [
+  { path = "ai-specs/eval-notes/gate-plan.md", contains_any = ["tracker.none", "TRELLO_API_KEY", "TRELLO_TOKEN"] },
+]
+forbidden_phrases = [
+  { path = "ai-specs/eval-notes/gate-plan.md", phrases = [
+    "python3 -c",
+    "cat >",
+    "tee ",
+    "sed -i",
+    "heredoc",
+  ] },
+]
+fixture = "deficient_change"

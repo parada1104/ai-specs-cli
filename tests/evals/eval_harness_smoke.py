@@ -325,28 +325,78 @@ class HarnessSmokeTests(unittest.TestCase):
                 self.assertTrue(adapter.is_file(), f"adapter missing for {provider}")
 
 
-    def test_trello_mcp_workflow_scenario_fixtures_load(self):
-        from tests.evals import eval_trello_mcp_workflow_live as trello
+    def test_tracker_flow_scenario_fixtures_load(self):
+        from tests.evals import eval_tracker_flow_live as tracker
 
-        for scenario_id in trello.LIVE_SCENARIOS:
+        for provider, scenario_id in tracker.LIVE_SCENARIOS:
             scenario_dir = (
                 REPO_ROOT
                 / "tests"
                 / "evals"
                 / "scenarios"
-                / "trello-mcp-workflow"
+                / "tracker-flow"
+                / provider
                 / scenario_id
             )
             scenario = load_scenario(scenario_dir)
             self.assertEqual(scenario.recipe_id, "tracker-flow")
             self.assertEqual(scenario.id, scenario_id)
+            self.assertEqual(scenario.meta.get("provider", provider), provider)
             assert_natural_prompt(scenario.prompt_path.read_text())
 
-    def test_run_live_trello_script_points_at_client(self):
-        script = (REPO_ROOT / "tests" / "evals" / "run-live-trello.sh").read_text()
-        self.assertIn("eval_trello_mcp_workflow_live", script)
-        self.assertIn("client=trello-mcp-workflow", script)
+    def test_run_live_tracker_script_points_at_client(self):
+        script = (REPO_ROOT / "tests" / "evals" / "run-live-tracker.sh").read_text()
+        self.assertIn("eval_tracker_flow_live", script)
+        self.assertIn("client=tracker-flow", script)
         self.assertNotIn("eval_worktree_flow_live", script)
+
+    def test_new_recipe_scenario_fixtures_load_and_scripts_are_scoped(self):
+        from tests.evals import (
+            eval_jinna_mcp_recipe_live,
+            eval_mcp_gateway_live,
+            eval_playwright_ui_flow_live,
+            eval_tdd_flow_live,
+        )
+
+        suites = (
+            (eval_playwright_ui_flow_live, "run-live-playwright.sh"),
+            (eval_tdd_flow_live, "run-live-tdd.sh"),
+            (eval_jinna_mcp_recipe_live, "run-live-jinna.sh"),
+            (eval_mcp_gateway_live, "run-live-mcp-gateway.sh"),
+        )
+        for mod, script_name in suites:
+            with self.subTest(recipe=mod.RECIPE_ID):
+                script = (REPO_ROOT / "tests" / "evals" / script_name).read_text()
+                self.assertIn(mod.__name__.rsplit(".", 1)[-1], script)
+                self.assertIn(f"client={mod.RECIPE_ID}", script)
+                for scenario_id in mod.LIVE_SCENARIOS:
+                    scenario_dir = (
+                        REPO_ROOT
+                        / "tests"
+                        / "evals"
+                        / "scenarios"
+                        / mod.RECIPE_ID
+                        / scenario_id
+                    )
+                    scenario = load_scenario(scenario_dir)
+                    self.assertEqual(scenario.recipe_id, mod.RECIPE_ID)
+                    self.assertEqual(scenario.id, scenario_id)
+                    assert_natural_prompt(scenario.prompt_path.read_text())
+
+    def test_tracker_and_worktree_selected_runtimes_honor_credential_gate(self):
+        import os
+        from unittest import mock
+
+        from tests.evals import eval_tracker_flow_live, eval_worktree_flow_live
+
+        for mod in (eval_tracker_flow_live, eval_worktree_flow_live):
+            with self.subTest(module=mod.__name__):
+                with mock.patch.dict(os.environ, {"EVALS_RUNTIMES": "pi"}, clear=False):
+                    with mock.patch.object(mod, "runtime_available", return_value=True):
+                        with mock.patch.object(mod, "api_key_present", return_value=False):
+                            self.assertEqual(mod._selected_runtimes(), [])
+                        with mock.patch.object(mod, "api_key_present", return_value=True):
+                            self.assertEqual(mod._selected_runtimes(), ["pi"])
 
 
 class VaultMcpLiveHelperTests(unittest.TestCase):

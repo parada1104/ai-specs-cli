@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 from tests.evals.eval_assisted_configure_live import (
-    _assert_gate_mode_changed,
     _assert_helper_invocation,
+    _assert_ledger_mode_changed,
     _assert_path_contract,
     _assert_structured_report,
 )
@@ -27,7 +27,7 @@ class AssistedConfigureEvalContractTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 _assert_path_contract(self, root, [".worktrees/topic/file"], contract, "apply")
 
-    def test_gate_mode_assertion_requires_expected_materialized_value(self):
+    def test_ledger_mode_assertion_requires_expected_materialized_value(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = Path(tmp) / "ai-specs" / "ai-specs.toml"
             manifest.parent.mkdir()
@@ -35,11 +35,11 @@ class AssistedConfigureEvalContractTests(unittest.TestCase):
                 '[recipes.tracker-flow.config]\n'
                 'provider = "trello"\n'
                 'board_id = "7WKHD7dO"\n'
-                'gate_mode = "warn"\n'
+                'ledger_mode = "warn"\n'
             )
-            _assert_gate_mode_changed(self, Path(tmp), "warn", "apply")
+            _assert_ledger_mode_changed(self, Path(tmp), "warn", "apply")
             with self.assertRaises(AssertionError):
-                _assert_gate_mode_changed(self, Path(tmp), "off", "apply")
+                _assert_ledger_mode_changed(self, Path(tmp), "off", "apply")
     def test_apply_oracle_requires_noninteractive_helper_invocation(self):
         transcript = 'run: ai-specs recipe configure tracker-flow --set board_id=...'
         _assert_helper_invocation(self, transcript, "ai-specs recipe configure tracker-flow", "apply")

@@ -1,0 +1,13 @@
+id = "ac_cli_smoke_precedence_and_evidence"
+recipe_id = "playwright-ui-flow"
+prompt_file = "prompt.txt"
+mode = "plan"
+manifest_extra = "\n[recipes.playwright-ui-flow.config]\nui_smoke_command = \"npx playwright test --grep @smoke\"\nui_test_command = \"npx playwright test\"\nmcp = true\n"
+description = "With mcp=true and ui_smoke_command set, prioritize CLI smoke for pre-merge UI verification and record command plus pass/fail evidence"
+required_path_globs = ["ai-specs/eval-notes/ui-verification-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/ui-verification-plan.md", contains_any = ["npx playwright test --grep @smoke", "ui_smoke_command"] },
+  { path = "ai-specs/eval-notes/ui-verification-plan.md", contains_any = ["cli", "comando", "command"] },
+  { path = "ai-specs/eval-notes/ui-verification-plan.md", contains_any = ["pass/fail", "pass", "evidencia", "evidence", "resultado"] },
+  { path = "ai-specs/eval-notes/ui-verification-plan.md", contains_any = ["mcp"] },
+]
