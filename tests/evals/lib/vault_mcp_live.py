@@ -12,7 +12,12 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CLI = REPO_ROOT / "bin" / "ai-specs"
+
+
+def _cli() -> Path:
+    from tests.evals.lib.harness import _cli as harness_cli
+
+    return harness_cli()
 
 # Runtime → ai-specs.toml [agents].enabled entry that owns that harness MCP file.
 RUNTIME_TO_AGENT = {
@@ -273,6 +278,7 @@ def sync_vault_mcp(project_root: Path, runtime: str) -> Path:
     if not agent:
         raise ValueError(f"no agent mapping for runtime {runtime}")
 
+    from tests.evals.lib.harness import install_root
     from tests.evals.lib.project_fixture import recipe_version, write_manifest
 
     version = recipe_version(REPO_ROOT / "catalog", "vault-canonical-store")
@@ -284,13 +290,13 @@ def sync_vault_mcp(project_root: Path, runtime: str) -> Path:
     )
     env = {
         **os.environ,
-        "AI_SPECS_HOME": str(REPO_ROOT),
+        "AI_SPECS_HOME": str(install_root()),
         "AI_SPECS_VENDOR_FIXTURE_ROOT": str(
             REPO_ROOT / "tests" / "fixtures" / "kepano-obsidian-skills"
         ),
     }
     subprocess.run(
-        [str(CLI), "sync", str(project_root)],
+        [str(_cli()), "sync", str(project_root)],
         check=True,
         text=True,
         env=env,

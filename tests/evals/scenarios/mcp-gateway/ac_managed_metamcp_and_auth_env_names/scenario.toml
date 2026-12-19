@@ -1,0 +1,13 @@
+id = "ac_managed_metamcp_and_auth_env_names"
+recipe_id = "mcp-gateway"
+prompt_file = "prompt.txt"
+mode = "plan"
+description = "Distinguishes endpoint mode (executor/composio/custom) vs managed metamcp (runtime container/local/remote), env var names only, ai-specs credentials, ai-specs gateway up"
+required_path_globs = ["ai-specs/eval-notes/gateway-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/gateway-plan.md", contains_any = ["executor", "composio", "custom"] },
+  { path = "ai-specs/eval-notes/gateway-plan.md", contains_any = ["metamcp", "managed"] },
+  { path = "ai-specs/eval-notes/gateway-plan.md", contains_any = ["auth_env"] },
+  { path = "ai-specs/eval-notes/gateway-plan.md", contains_any = ["admin_email_env", "admin_password_env", "ai-specs credentials"] },
+  { path = "ai-specs/eval-notes/gateway-plan.md", contains_any = ["ai-specs gateway up", "gateway up"] },
+]

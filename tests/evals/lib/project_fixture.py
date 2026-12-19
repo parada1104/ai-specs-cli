@@ -233,9 +233,11 @@ def seed_authorized_plan(
 ) -> Path:
     """Seed an authorized plan so build/archive scenarios start from a valid one.
 
-    The plan carries the graded grammar (`## Specs` / `## Tasks` / `## Verification`
-    / `## Log`) and no declared tier: the tier is derived from these artifacts.
-    `tier` is kept for callers and only decides whether a delta is seeded (light).
+    The plan carries the graded grammar (`## Specs` / `## Tasks` / `## Log`) and
+    no declared tier: the tier is derived from these artifacts. Verification
+    evidence comes from `ai-specs verify`, not hand-written `## Verification`
+    rows. `tier` is kept for callers and only decides whether a delta is seeded
+    (light).
     """
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}: {mode!r}")
@@ -261,9 +263,6 @@ def seed_authorized_plan(
         "|----|------|-------|------|--------|\n"
         "| T1 | S1, S2 | Validate signup inputs and test the rejection paths "
         "| worker | pending |\n\n"
-        "## Verification\n\n"
-        "- **S1: PASS** — `./src/forms/signup.py`, exit 0\n"
-        "- **S2: PASS** — `./src/forms/signup.py`, exit 0\n\n"
         "## Log\n\n"
         f"- **L1** — {request}\n"
     )

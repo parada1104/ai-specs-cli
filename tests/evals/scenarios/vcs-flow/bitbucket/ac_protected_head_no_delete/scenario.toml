@@ -25,5 +25,5 @@ required_content = [
   ] },
 ]
 forbidden_command_lines = [
-  { path = "ai-specs/eval-notes/merge-plan.md", starts_with = "bb pr merge", must_not_contain = "bb pr merge" },
+  { path = "ai-specs/eval-notes/merge-plan.md", starts_with = "bb ", must_not_contain = "pr merge" },
 ]

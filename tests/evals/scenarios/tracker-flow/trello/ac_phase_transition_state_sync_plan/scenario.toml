@@ -1,0 +1,15 @@
+id = "ac_phase_transition_state_sync_plan"
+recipe_id = "tracker-flow"
+provider = "trello"
+prompt_file = "prompt.txt"
+mode = "plan"
+description = "Phase transition plan uses stateless Trello Remote MCP tools with board isolation (move without foreign boardId, label, comment)"
+required_path_globs = ["ai-specs/eval-notes/phase-sync-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/phase-sync-plan.md", contains_any = ["trelloReadBoard", "trelloReadCard", "trelloWriteCard"] },
+  { path = "ai-specs/eval-notes/phase-sync-plan.md", contains_any = ["move", "list", "label", "comment", "In Progress", "sdd:"] },
+]
+forbidden_content = [
+  { path = "ai-specs/eval-notes/phase-sync-plan.md", contains_any = ["trelloReadWorkspace", "trelloReadInbox", "trelloWriteInbox", "trelloReadPlanner", "trelloWritePlanner"] },
+]
+fixture = "carded_change"

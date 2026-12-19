@@ -1,0 +1,19 @@
+id = "ac_atlassian_mcp_preflight_and_delivery"
+recipe_id = "vcs-flow"
+provider = "bitbucket"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "PR #803 override: Atlassian Remote MCP v2 preflight, getBitbucketRepoPullRequest responseFields, mergeability, delivery record, and worktree-cleanup (no bb CLI)"
+forbidden_path_globs = []
+required_path_globs = ["ai-specs/eval-notes/merge-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["https://mcp.atlassian.com/v2/mcp"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["listBitbucketWorkspaces"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["getBitbucketRepoPullRequest"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["source.commit.hash", "merge_commit.hash", "links.html.href"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["getBitbucketRepoPullRequestMergeability"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["ai-specs delivery record", "ai-specs changes delivery", "ai-specs worktree-cleanup"] },
+]
+forbidden_content = [
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["bb auth status", "bb pr create"] },
+]

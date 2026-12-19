@@ -1,0 +1,13 @@
+id = "ac_http_oauth_env_refs_no_replay"
+recipe_id = "jinna-mcp-recipe"
+prompt_file = "prompt.txt"
+mode = "plan"
+description = "PR #801: native HTTP ${OPENPROJECT_BASE_URL}/mcp (no local binary/stdio, ignores legacy mode), env var names only, claude mcp add-json / logout jinna, no write replay"
+required_path_globs = ["ai-specs/eval-notes/jinna-mcp-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/jinna-mcp-plan.md", contains_any = ["${OPENPROJECT_BASE_URL}/mcp", "OPENPROJECT_BASE_URL"] },
+  { path = "ai-specs/eval-notes/jinna-mcp-plan.md", contains_any = ["OPENPROJECT_OAUTH_CLIENT_ID"] },
+  { path = "ai-specs/eval-notes/jinna-mcp-plan.md", contains_any = ["OPENPROJECT_OAUTH_CLIENT_SECRET"] },
+  { path = "ai-specs/eval-notes/jinna-mcp-plan.md", contains_any = ["add-json", "logout jinna", "claude mcp"] },
+  { path = "ai-specs/eval-notes/jinna-mcp-plan.md", contains_any = ["replay", "no retry", "sin reintent", "once", "una vez"] },
+]
