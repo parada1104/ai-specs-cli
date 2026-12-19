@@ -51,4 +51,9 @@ Fix the structural defects in `ai-specs-cli`'s unified v2 ledger (`<git-common-d
   - [x] Extract `vcsMergeProbe` (`gh`, `glab`, `bb`) in `gate/runner/vcs_probe.go` with native Go JSON parsing, host detection, branch-reuse guard, and fail-open behavior; wire into `cleanup.go` with unit tests across all 4 merge strategies.
   - [x] Fix `adapters/bitbucket.md` (`bb auth show`) and `adapters/gitlab.md` (remove `--remove-source-branch`) and update matching blackbox tests.
   - [x] Add optional `tracker_item_id` (`--tracker-item` / auto-resolve) to `delivery`, implement `ai-specs delivery sync` (`gh`/`glab`/`bb`), and expose `delivery` in `ai-specs changes status`.
-- [ ] **S5 — Compaction, observability, and doc↔CLI drift checks (P2)** *(Wave 3)*
+- [x] **S5 — Compaction, observability, and doc↔CLI drift checks (P2)** *(Wave 3)*
+  - [x] Implement `ledger.Compact` (`gate/ledger/compact.go`) and `ai-specs changes tracker --compact [--dry-run] [--json]` archiving closed rows/targets to `<git-common-dir>/ai-specs/ledger/archive/YYYY-MM.json` under `state.json.lock` with atomic idempotent writes.
+  - [x] Surface `OverCeiling()`, stale open rows, empty `state`, missing `tracker_provider`, and empty `delivery` diagnostics in `--coverage`, `doctor` (`checks_tracker.go`), and `changes status` (`changesstatus.go`).
+  - [x] Fix doc/skill/adapter/config drift (`SKILL.md`, `tracker-workflow.md`, `README.md`, `recipe.toml`, `github.md`, `gitlab.md`, `bitbucket.md`, `ai-specs/ai-specs.toml`, `worktree-gate --help`).
+  - [x] Add `internal/blackbox/ledger_doc_contract_test.go` and hermetic 3×3×4 `internal/blackbox/ledger_matrix_e2e_test.go` passing under Docker `--network none`.
+  - [x] Update canonical specs, archive ODD change (`odd/changes/archive/2026-12-19-ledger-all-trackers/`), and add `CHANGELOG.md` entry under `[Unreleased]`.

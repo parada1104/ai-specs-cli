@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Ledger compaction & observability** (`item:248` S5). Added `ai-specs changes tracker --compact [--dry-run] [--json]` to atomically and idempotently archive closed `worktree`/`tracker` rows and closed `targets` into `<git-common-dir>/ai-specs/ledger/archive/YYYY-MM.json` under `state.json.lock`. Added `OverCeiling()`, stale-row, empty-`state`, missing-`tracker_provider`, and empty-`delivery` diagnostics to `--coverage`, `ai-specs doctor`, and `ai-specs changes status`.
+- **Universal stale-row closure & `delivery sync`** (`item:248` S1/S4). Unified `changes tracker --close` and `worktree-cleanup` on `runner.ProveBranchMerged`/`ProveCommitInBase` (retiring `targets`), added `--close --merged-sha <sha>` and `--abandon --reason <text>`, added read-only `vcsMergeProbe` for `gh`/`glab`/`bb`, and added `ai-specs delivery sync` with automatic `tracker_item_id` linking.
+- **Doc↔CLI contract & hermetic 3×3×4 E2E matrix** (`item:248` S5). Added `ledger_doc_contract_test.go` and `ledger_matrix_e2e_test.go` verifying `trello|linear|jinna × github|gitlab|bitbucket × merge-commit|fast-forward|rebase|squash`, branch-reuse protection, stale reconciliation, compaction, and `--reconcile` offline.
+
 ### Fixed
+- **Ledger auto-open, workstream hygiene, and provider decoupling** (`item:248` S2/S3). Removed `EnsureAutomaticOpen` from `pr_create`, `--observe-pr`, and `pre-push` (decision `e6970`); excluded workstreams and the integration branch from row creation; added `--state` and `--provider-json` to `changes tracker --link`; stored concrete `provider`/`tracker_provider` separately from `recipe_id` and unified `native_type` (`card | issue | work-package`); scoped `[config.board_isolation]` to `trello` and stamped per-provider `[config.reconcile_providers.{trello,linear,jinna}]`; updated `worktree-gate --help` and aligned `tracker-flow`/`vcs-flow` skills and adapters (`ledger/state.json`, no `tracker.none`, advisory exit `0`, no `--remove-source-branch`, `bb auth show`, `ai-specs delivery sync`).
 - **`recipe add tracker-flow` with linear or jinna** (ROB-15). `sync` no longer fails with `field 'board_id' value '' does not match required pattern` when the provider is linear or jinna: `validate-config` skips the fields of another provider, so the `board_id = ""` that `recipe add` writes for the trello default no longer blocks (also after `recipe configure --set provider=linear --set team_key=ROB`). The tree now asks only the chosen provider's fields (trello's list fields and jinna's `project` declare the new `[config.<field>].when_config`), and asks `team_key` as required for linear, refusing an empty answer.
 
 ### Changed

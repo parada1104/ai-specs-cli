@@ -263,3 +263,15 @@ Pinned: `TestMigrateRetiredRecipeOverridesMovesTheTree`, `TestMigrateRetiredReci
 `TestTrackerFlowMigrationKeepsAnUnmodifiedTemplateOwned`, `TestTrackerFlowMigrationKeepsAUserModifiedTemplateBytes`,
 `TestTrackerFlowMigrationKeepsBothOverridesTreesWhenTheNewOneExists`, `TestTrackerFlowMigrationRefusesASymlinkedOverridesTree`
 (`internal/blackbox/tracker_flow_migration_test.go` and `tracker_flow_overrides_ownership_test.go`).
+
+### Requirement: Decoupled provider identity and per-provider reconcile (`item:248` S3)
+
+`witness.json` (backward-compatible v1) and `tracker.Item` carry the concrete provider
+(`trello | linear | jinna`) separately from `recipe_id` (`tracker-flow`). Canonical
+`native_type` values are `card`, `issue`, and `work-package`. `[config.board_isolation]` is
+scoped with `when_config = { provider = "trello" }`, and `[config.reconcile_providers.{trello,linear,jinna}]`
+supplies provider-specific reconciliation mappings stamped into
+`[recipes.tracker-flow.config.reconcile]` by `ai-specs sync`. `internal/doctor` reads
+witness state solely through `shared.ReadTrackerBinding` (`ledger.ReadBinding`).
+Doc↔CLI contract tests verify that documented commands/flags exist in the compiled binary
+and prevent regressions of closed skill/adapter drifts.

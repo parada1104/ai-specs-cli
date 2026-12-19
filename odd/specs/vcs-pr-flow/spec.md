@@ -467,3 +467,15 @@ section, or a rewrite whose bindings do not check MUST fail closed and leave
 - GIVEN a `[[ bindings ]]` entry with `recipe = 'gitlab-mr-flow'`
 - WHEN the migration runs
 - THEN the binding names `vcs-flow`
+
+### Requirement: Read-only VCS merge probes and delivery sync (`item:248` S4)
+
+Cleanup merge detection queries a provider-dispatched read-only `vcsMergeProbe` supporting
+`github` (`gh`), `gitlab` (`glab`), and `bitbucket` (`bb`) with exact head-SHA matching and
+fail-open behavior when a CLI is absent or fails. `ai-specs delivery sync` probes the
+configured VCS CLI read-only and upserts `pr_url`, `provider`, `base_branch`,
+`approved_head_sha`, `merged_sha`, and `tracker_item_id` (explicit `--tracker-item` or
+auto-resolved from the branch's unique open tracker row) into `state.json -> .delivery`.
+`adapters/gitlab.md` MUST NOT pass `--remove-source-branch` on `glab mr merge`,
+`adapters/bitbucket.md` MUST use `bb auth show`, and `adapters/github.md` MUST document
+that `tracker-card-gate` is always advisory (exit `0`).
