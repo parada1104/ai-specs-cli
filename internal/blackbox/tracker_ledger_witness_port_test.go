@@ -355,7 +355,7 @@ func TestTrackerLedgerWitnessRealSyncLeavesTheFourStateWitness(t *testing.T) {
 	WriteFile(t, filepath.Join(workspace, "ai-specs", "ai-specs.toml"),
 		"[project]\nname = 'witness-e2e'\n\n[agents]\nenabled = ['claude']\n\n"+
 			"[recipes.tracker-flow]\nenabled = true\n"+
-			"[recipes.tracker-flow.config]\nboard_id = '69ec097f13e2d38ecd89a557'\n")
+			"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n")
 	tlwGit(t, workspace, "init", "-q")
 	if res := RunWith(t, workspace, opts, "sync"); res.Code != 0 {
 		t.Fatalf("sync exit = %d\n%s", res.Code, res.Output())

@@ -28,7 +28,7 @@ The tracker-flow state-sync step SHALL move the linked Trello card to the list t
 The tracker-flow state-sync step SHALL update the card's phase label to reflect the current SDD phase.
 
 #### Scenario: Labels updated to reflect phase
-- **WHEN** a card is moved to a new list for a phase transition
+- **WHEN** a card is moved to a new list for a phase transition (`trelloWriteCard(action="move")` without a foreign `boardId`)
 - **THEN** the tracker-flow state-sync step SHALL replace the existing phase label with a label corresponding to the new phase
 
 #### Scenario: Label mapping applied
@@ -39,7 +39,7 @@ The tracker-flow state-sync step SHALL update the card's phase label to reflect 
 The tracker-flow state-sync step SHALL post a comment on the card documenting the phase transition.
 
 #### Scenario: Phase change comment posted
-- **WHEN** a card is moved to a new list for a phase transition
+- **WHEN** a card is moved to a new list for a phase transition (`trelloWriteCard(action="move")` without a foreign `boardId`)
 - **THEN** the tracker-flow state-sync step SHALL post a comment documenting the transition (e.g., "Phase changed: design → tasks")
 
 #### Scenario: Comment includes transition metadata

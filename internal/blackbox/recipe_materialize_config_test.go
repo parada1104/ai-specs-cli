@@ -297,7 +297,7 @@ func TestMaterializeConfigMergeConfigCarriesDeclaredReconcileTable(t *testing.T)
 	// A declared [config.reconcile] table passes through the merge unflagged.
 	e := materializeConfigProject(t, "[recipes.reconcile-recipe]\nenabled = true\n"+
 		"[recipes.reconcile-recipe.config]\n"+
-		"board_id = '69ec097f13e2d38ecd89a557'\n"+
+		"board_id = '7WKHD7dO'\n"+
 		"[recipes.reconcile-recipe.config.reconcile]\n"+
 		"scope_field = 'board_id'\n"+
 		"max_age_seconds = 900\n"+

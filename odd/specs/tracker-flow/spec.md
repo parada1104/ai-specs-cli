@@ -53,10 +53,12 @@ pins the adapter files.
 
 ### Requirement: Provider-scoped config keys
 
-Every trello config key keeps its name, type, default and validation (`board_id`, `default_list`,
+Every trello config key keeps its name, type, and default (`board_id`, `default_list`,
 `epic_list`, `review_list`, `done_list`, `published_list`, `board_isolation`, `gate_mode`, `ledger_mode`,
-`[config.reconcile]`), so a migrated trello table is valid verbatim. `board_id` is
-`required_when = { provider = "trello" }`. `team_key` (regex `^[A-Z][A-Z0-9_]*$`) is
+`[config.reconcile]`). `board_id` is `required_when = { provider = "trello" }` and MUST validate as
+an 8-char shortLink, a Trello board URL (`https://trello.com/b/<shortLink>/...`), or a board ARI
+(`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`); bare legacy 24-hex objectIds MUST be
+rejected with a migration error. `team_key` (regex `^[A-Z][A-Z0-9_]*$`) is
 `required_when = { provider = "linear" }`. `project` is an optional jinna project identifier.
 Traces S1: "`tracker-flow` soporta `provider = trello | linear | jinna` manteniendo un único contrato de tags y tracker ledger."
 Traces S2: "Linear integrado como provider de `tracker-flow`."
@@ -73,23 +75,30 @@ Pinned: `TestTrackerFlowCatalogProviderContract`, `TestValidateConfigEnforcesReq
 
 ### Requirement: Per-provider MCP presets and dependencies
 
-The `trello` preset MUST be `npx -y @delorenj/mcp-server-trello@1.8.1` with `TRELLO_API_KEY` and
-`TRELLO_TOKEN` as `$VAR` references, and `when_config = { provider = "trello" }`. The `linear` preset
-MUST be `npx -y mcp-remote@0.18.3 https://mcp.linear.app/mcp` with no env (OAuth, so no API key in
-`ai-specs.env`) and `when_config = { provider = "linear" }`. The `npx` CLI dependency of each provider
-carries the same `when_config`, so only the bound provider's MCP, env variables and CLI are rendered,
-counted and probed.
-Traces S2: "Linear integrado como provider de `tracker-flow`." (decision: official remote MCP through `mcp-remote`, pinned version).
+The `trello` preset MUST be native Streamable HTTP (`type = "http"`, `url = "https://mcp.trello.com/v1"`,
+`timeout = 30000`, no `env` / no `oauth` block) with `when_config = { provider = "trello" }` (OAuth 2.1
+DCR, zero `TRELLO_API_KEY` / `TRELLO_TOKEN` in `ai-specs.env`). The `linear` preset MUST be native
+Streamable HTTP (`type = "http"`, `url = "https://mcp.linear.app/mcp"`, `timeout = 30000`, no `env` /
+no `oauth` block) with `when_config = { provider = "linear" }` (OAuth 2.1 DCR, zero API keys in
+`ai-specs.env`). `tracker-flow` MUST declare zero `[[deps.cli]]` (`npx` / Node.js) entries across all
+three providers (`trello`, `linear`, `jinna`).
+Traces S2: "Linear integrado como provider de `tracker-flow`." (updated to native Streamable HTTP OAuth 2.1 DCR, matching Atlassian's official Trello Remote MCP).
 
-#### Scenario: Linear manifest renders only the linear server
+#### Scenario: Linear manifest renders only the linear HTTP server
 - **GIVEN** a manifest with `provider = "linear"` and `team_key = "ROB"`
 - **WHEN** sync renders the MCP configs
-- **THEN** the `linear` server MUST be rendered with `mcp-remote@0.18.3`
-- **AND** no `trello` server or `TRELLO_*` variable MUST be rendered or required
+- **THEN** the `linear` server MUST be rendered with `type = "http"` and `url = "https://mcp.linear.app/mcp"`
+- **AND** no `trello` server, no `mcp-remote`, no `npx` dependency, and no `TRELLO_*` variable MUST be rendered or required
+
+#### Scenario: Trello manifest renders only the trello HTTP server
+- **GIVEN** a manifest with `provider = "trello"` and a valid `board_id` (shortLink, board URL, or ARI)
+- **WHEN** sync renders the MCP configs
+- **THEN** the `trello` server MUST be rendered with `type = "http"` and `url = "https://mcp.trello.com/v1"`
+- **AND** no `linear` server, no `npx` dependency, and no `TRELLO_*` variable MUST be rendered or required
 
 Pinned: `TestBuildRecipeMCPRendersOnlyTheBoundProviderPreset` (`internal/sync/tracker_flow_when_test.go`),
 `TestTrackerFlowCatalogPresetsPerProvider` (`internal/schema/tracker_flow_catalog_test.go`),
-`TestTrackerFlowProseLinearNeedsNoEnvKey` and `TestTrackerFlowProseMCPPackagesArePinned`
+`TestTrackerFlowProseLinearNeedsNoEnvKey` and `TestTrackerFlowProseRemoteHTTPPresets`
 (`internal/blackbox/tracker_flow_prose_test.go`).
 
 ### Requirement: Jinna provider reuses the jinna MCP
@@ -125,23 +134,24 @@ Pinned: `TestTrackerFlowBriefWorkflowRuleNamesTheTrackerItem` (`internal/blackbo
 `TestTrackerFlowProseSharedSkillIsProviderNeutral` and `TestTrackerFlowProseNoLegacyRecipeIDInLiveSurfaces`
 (`internal/blackbox/tracker_flow_prose_test.go`).
 
-### Requirement: Reconcile mapping ships for trello only
+### Requirement: Per-provider reconcile mappings
 
-The `[config.reconcile]` mapping (scope `board_id`; expectations `delivery`, `review`, `merge` on
-`default_list`, `review_list`, and `done_list` or `published_list`) is the trello provider's mapping.
-Linear and jinna declare no mapping of their own. For them the scope field `board_id` has no value, so a
-reconcile comparison reports the explicit non-agreeing outcome `unconfigured` and never guesses a mapping.
-Each adapter states this.
+`[config.reconcile_providers.{trello,linear,jinna}]` declares each provider's reconcile mapping, and
+`ai-specs sync` stamps the active one into `[recipes.tracker-flow.config.reconcile]`. Trello maps
+`board_id` with `default_list`, `review_list`, and `done_list` (or `published_list` when set). Linear
+maps `team_key` with `default_state`, `review_state`, and `done_state`. Jinna maps `project` with
+`default_status`, `review_status`, and `done_status`. When a mapping or its scope field is absent, a
+reconcile comparison reports the explicit non-agreeing outcome `unconfigured` and never guesses a
+mapping.
 Traces S2: "Linear integrado como provider de `tracker-flow`."
 
-#### Scenario: Linear comparison is unconfigured, never agreed
-- **GIVEN** a manifest with `provider = "linear"` and no `board_id`
+#### Scenario: Missing mapping or scope is unconfigured, never agreed
+- **GIVEN** a manifest with no reconcile mapping or no configured scope value
 - **WHEN** a reconcile comparison is requested
 - **THEN** the outcome MUST be `unconfigured`
 - **AND** it MUST NOT be `agree`
 
 Pinned: `TestLedgerReconcileUnconfiguredIsExplicitNonAgree` (`catalog/recipes/worktree-flow/gate/runner/ledger_reconcile_test.go`).
-This test pins the generic missing-config case; no test pins the linear project outcome by name.
 `TestTrackerFlowProseAdaptersNameTheirMCPAndReconcile` pins the adapter prose.
 
 ### Requirement: Hooks follow the provider

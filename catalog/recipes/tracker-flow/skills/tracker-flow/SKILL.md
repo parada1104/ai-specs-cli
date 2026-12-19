@@ -27,8 +27,8 @@ link/sync/report steps. Provider specifics live in one adapter, selected by
 
 | `provider` | Adapter | Item kind | Transport |
 |------------|---------|-----------|-----------|
-| `trello` (default) | [`adapters/trello.md`](adapters/trello.md) | Trello card | Trello MCP (`@delorenj/mcp-server-trello`) |
-| `linear` | [`adapters/linear.md`](adapters/linear.md) | Linear issue | Official Linear remote MCP through `mcp-remote` (OAuth) |
+| `trello` (default) | [`adapters/trello.md`](adapters/trello.md) | Trello card | Atlassian official Trello Remote MCP (`https://mcp.trello.com/v1`, HTTP, OAuth 2.1 DCR) |
+| `linear` | [`adapters/linear.md`](adapters/linear.md) | Linear issue | Official Linear Remote MCP (`https://mcp.linear.app/mcp`, HTTP, OAuth 2.1 DCR) |
 | `jinna` | [`adapters/jinna.md`](adapters/jinna.md) | OpenProject work package | `jinna` MCP of the separately enabled `jinna-mcp-recipe` |
 
 Read `provider` from `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.toml`
@@ -61,7 +61,7 @@ or perform such a copy.
 | `provider` | all | `trello` (default), `linear` or `jinna`. Selects the adapter. |
 | `ledger_mode` | all | **Canonical** Tracker mode: `always` / `ask` / `off` / `warn` (deprecated). Tracker checkpoints never block: a `block` / `ask` / `needs-item` verdict is reported and the host continues. |
 | `gate_mode` | all | **Deprecated compatibility only**, consulted only when `ledger_mode` is unset. Prefer `ledger_mode`. |
-| `reconcile` | all | Declarative remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). The recipe declares the lifecycle mapping by default (delivery/review/merge); a project `[recipes.tracker-flow.config.reconcile]` block, when present, overrides it. Re-run `ai-specs sync` after recipe changes to propagate defaults. The mapping is trello-shaped today; see "Remote reconciliation" below and each adapter. |
+| `reconcile` | all | Declarative remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). Per-provider mappings live in `[config.reconcile_providers.{trello,linear,jinna}]` and `ai-specs sync` stamps the active one into `[recipes.tracker-flow.config.reconcile]`; an explicit project block overrides it. |
 
 Provider-specific keys (`board_id`, `default_list`, `review_list`, `done_list`,
 `published_list`, `board_isolation`, `team_key`, `project`) are documented in the
@@ -76,8 +76,8 @@ legacy project-local fallback `.recipe/tracker-flow/bootstrap-ready`), or when t
 agent explicitly starts the bootstrap. The marker is written only for provider
 `trello`; other providers bootstrap from config.
 
-1. Run the adapter's provider guard first (for trello, the board guard). If the guard
-   fails and provider calls are skipped, end the bootstrap gracefully.
+1. Run the adapter's provider guard first (for trello, session board resolution). If
+   it fails and provider calls are skipped, end the bootstrap gracefully.
 2. Read the provider settings from `[recipes.tracker-flow.config]`.
 3. Query the tracker for structure (the adapter names the calls: board/team/project
    context and its workflow states or lists).

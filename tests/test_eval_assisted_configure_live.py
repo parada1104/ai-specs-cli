@@ -34,7 +34,7 @@ class AssistedConfigureEvalContractTests(unittest.TestCase):
             manifest.write_text(
                 '[recipes.tracker-flow.config]\n'
                 'provider = "trello"\n'
-                'board_id = "69ec097f13e2d38ecd89a557"\n'
+                'board_id = "7WKHD7dO"\n'
                 'gate_mode = "warn"\n'
             )
             _assert_gate_mode_changed(self, Path(tmp), "warn", "apply")

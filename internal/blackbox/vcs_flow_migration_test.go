@@ -230,7 +230,7 @@ func TestVcsFlowMigrationMigratesVCSAndTrackerInOneSync(t *testing.T) {
 	const vcsSection = "[recipes.gitlab-mr-flow]\nenabled = true\n" +
 		"[recipes.gitlab-mr-flow.config]\nbase_branch = 'main'\nexpected_owner = 'parada1104'\nauto_switch_account = false\n"
 	const trkSection = "[recipes.trello-mcp-workflow]\nenabled = true\n" +
-		"[recipes.trello-mcp-workflow.config]\nboard_id = '69ec097f13e2d38ecd89a557'\ngate_mode = 'warn'\ndefault_list = 'Doing'\n" +
+		"[recipes.trello-mcp-workflow.config]\nboard_id = '7WKHD7dO'\ngate_mode = 'warn'\ndefault_list = 'Doing'\n" +
 		"[recipes.trello-mcp-workflow.config.reconcile]\nscope_field = 'board_id'\nmax_age_seconds = 900\n"
 	e, _ := vfmEnv(t, vfmManifestHead+vcsSection+trkSection)
 
@@ -246,12 +246,12 @@ func TestVcsFlowMigrationMigratesVCSAndTrackerInOneSync(t *testing.T) {
 	got := string(vfmBytes(t, e))
 	handWritten := vfmManifestHead +
 		"[recipes.vcs-flow]\nenabled = true\n[recipes.vcs-flow.config]\nprovider = \"gitlab\"\nbase_branch = 'main'\nexpected_owner = 'parada1104'\nauto_switch_account = false\n" +
-		"[recipes.tracker-flow]\nenabled = true\n[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '69ec097f13e2d38ecd89a557'\ngate_mode = 'warn'\ndefault_list = 'Doing'\n" +
+		"[recipes.tracker-flow]\nenabled = true\n[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '7WKHD7dO'\ngate_mode = 'warn'\ndefault_list = 'Doing'\n" +
 		"[recipes.tracker-flow.config.reconcile]\nscope_field = 'board_id'\nmax_age_seconds = 900\n"
 	if want := trkSyncedAs(t, handWritten); got != want {
 		t.Errorf("combined migration syncs to different bytes than the hand-written vcs-flow + tracker-flow:\n%s\nwant:\n%s", got, want)
 	}
-	for _, kept := range []string{"[recipes.vcs-flow.config]\nprovider = \"gitlab\"\nbase_branch = 'main'\n", "[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '69ec097f13e2d38ecd89a557'\ngate_mode = 'warn'\n"} {
+	for _, kept := range []string{"[recipes.vcs-flow.config]\nprovider = \"gitlab\"\nbase_branch = 'main'\n", "[recipes.tracker-flow.config]\nprovider = \"trello\"\nboard_id = '7WKHD7dO'\ngate_mode = 'warn'\n"} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("combined migration lost or misplaced %q:\n%s", kept, got)
 		}

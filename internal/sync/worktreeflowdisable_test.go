@@ -36,7 +36,7 @@ const trelloAndWorktreeManifest = cliServedManifest + `
 [recipes.tracker-flow]
 enabled = true
 [recipes.tracker-flow.config]
-board_id = '69ec097f13e2d38ecd89a557'
+board_id = '7WKHD7dO'
 `
 
 // worktreeFlowGitHooks are the git hooks worktree-flow generates.

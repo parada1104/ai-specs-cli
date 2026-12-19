@@ -7,7 +7,7 @@ Enable agents to read the Trello board bootstrap marker and detect the active ca
 ## Requirements
 
 ### Requirement: Board reading on session start
-The tracker-flow session-bootstrap step (provider `trello`) SHALL read `board_id` from `[recipes.tracker-flow.config]` in the project's `ai-specs.toml` or from the bootstrap marker, and SHALL query the Trello board via MCP at the start of an agent session. The bootstrap marker is `<AI_SPECS_HOME>/cache/projects/<hash>-<name>/.recipe/tracker-flow/bootstrap-ready`, written by sync's `bootstrap-board` hook with the lines `board_id=`, `default_list=`, and `epic_list=`; the project-local `.recipe/tracker-flow/bootstrap-ready` is only a legacy fallback.
+The tracker-flow session-bootstrap step (provider `trello`) SHALL read `board_id` (8-char shortLink, board URL, or board ARI) from `[recipes.tracker-flow.config]` in the project's `ai-specs.toml` or from the bootstrap marker, and SHALL resolve the canonical board ARI via `trelloReadBoard(action="get", boardId=<configured board_id>)` on Atlassian's official Trello Remote MCP (`https://mcp.trello.com/v1`) at the start of an agent session (paginating via `trelloReadList(action="list_by_board", boardId=<boardARI>)` when `listsHasMore` is true). The bootstrap marker is `<AI_SPECS_HOME>/cache/projects/<hash>-<name>/.recipe/tracker-flow/bootstrap-ready`, written by sync's `bootstrap-board` hook with the lines `board_id=`, `default_list=`, and `epic_list=`; the project-local `.recipe/tracker-flow/bootstrap-ready` is only a legacy fallback.
 
 #### Scenario: Recipe reads board on session start
 - **WHEN** an agent session starts and the `tracker-flow` recipe with `provider = "trello"` is enabled

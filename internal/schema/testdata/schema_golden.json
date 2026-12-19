@@ -542,11 +542,11 @@
     "mcp_descriptions": [
      {
       "key": "trello",
-      "text": "Project tracking via the configured Trello board (provider = trello)."
+      "text": "Project tracking via the configured Trello board through Atlassian's official Trello Remote MCP (https://mcp.trello.com/v1, OAuth 2.1; provider = trello)."
      },
      {
       "key": "linear",
-      "text": "Project tracking via the Linear team's issues through the official Linear MCP (provider = linear)."
+      "text": "Project tracking via the Linear team's issues through the official Linear Remote MCP (https://mcp.linear.app/mcp, OAuth 2.1; provider = linear)."
      }
     ],
     "workflow_rules": [
@@ -583,36 +583,7 @@
    "capabilities": [
     "tracker"
    ],
-   "cli_deps": [
-    {
-     "binary": "npx",
-     "install_url": "https://nodejs.org/en/download",
-     "installer": "",
-     "min_version": "8.0.0",
-     "purpose": "Run the Trello MCP server (@delorenj/mcp-server-trello)",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "npx --version",
-     "when_config": {
-      "provider": "trello"
-     }
-    },
-    {
-     "binary": "npx",
-     "install_url": "https://nodejs.org/en/download",
-     "installer": "",
-     "min_version": "8.0.0",
-     "purpose": "Run the Linear MCP server through mcp-remote (official remote MCP, OAuth)",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "npx --version",
-     "when_config": {
-      "provider": "linear"
-     }
-    }
-   ],
+   "cli_deps": [],
    "commands": [
     {
      "id": "tracker-workflow",
@@ -624,11 +595,17 @@
      "board_isolation": {
       "card_validation_required": true,
       "forbidden_tools": [
-       "trello_get_my_cards",
-       "trello_list_boards"
+       "trelloReadWorkspace",
+       "trelloReadInbox",
+       "trelloWriteInbox",
+       "trelloReadPlanner",
+       "trelloWritePlanner"
       ],
       "restricted_tools": [
-       "trello_set_active_board"
+       "trelloReadBoard",
+       "trelloSearch",
+       "trelloWriteBoard",
+       "trelloWriteCard"
       ],
       "when_config": {
        "provider": "trello"
@@ -705,10 +682,10 @@
      "board_id": {
       "default": null,
       "enum": null,
-      "help_text": "Trello board ID (required for provider trello): 24 hex chars (e.g. 69ec097f13e2d38ecd89a557). Not the 8-char shortLink in https://trello.com/b/<shortLink>/.... Tip: trello_get_active_board_info → id, or Board menu → More → Close board URL.",
+      "help_text": "Trello board identifier (required for provider trello): the official Trello MCP (https://mcp.trello.com/v1) accepts an 8-char shortLink (e.g. 7WKHD7dO), a Trello board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>). It does NOT accept a bare 24-hex legacy objectId.",
       "type": "string",
       "validation": {
-       "regex": "^[0-9a-fA-F]{24}$"
+       "regex": "^([A-Za-z0-9]{8}|https://trello\\.com/b/[A-Za-z0-9]{8}(/.*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$"
       }
      },
      "default_list": {
@@ -921,28 +898,17 @@
    "mcp": [
     {
      "config": {
-      "args": [
-       "-y",
-       "@delorenj/mcp-server-trello@1.8.1"
-      ],
-      "command": "npx",
-      "env": {
-       "TRELLO_API_KEY": "$TRELLO_API_KEY",
-       "TRELLO_TOKEN": "$TRELLO_TOKEN"
-      },
-      "timeout": 30000
+      "timeout": 30000,
+      "type": "http",
+      "url": "https://mcp.trello.com/v1"
      },
      "id": "trello"
     },
     {
      "config": {
-      "args": [
-       "-y",
-       "mcp-remote@0.18.3",
-       "https://mcp.linear.app/mcp"
-      ],
-      "command": "npx",
-      "timeout": 30000
+      "timeout": 30000,
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp"
      },
      "id": "linear"
     }

@@ -29,12 +29,13 @@ confirm `provider` and its mapping before sync.
 
 | `provider` | Item | Config | MCP |
 |---|---|---|---|
-| `trello` (default) | Trello card | `board_id` (24 hex), `default_list`, `review_list`, `done_list` | `trello` preset (`@delorenj/mcp-server-trello`, `TRELLO_*` env) |
-| `linear` | Linear issue (`ROB-14`) | `team_key` | `linear` preset (official remote MCP through `mcp-remote@0.18.3`, OAuth) |
+| `trello` (default) | Trello card | `board_id` (shortLink, board URL, or ARI), `default_list`, `review_list`, `done_list` | `trello` preset (Atlassian official remote MCP `https://mcp.trello.com/v1`, HTTP, OAuth 2.1 DCR) |
+| `linear` | Linear issue (`ROB-14`) | `team_key` | `linear` preset (official remote MCP `https://mcp.linear.app/mcp`, HTTP, OAuth 2.1 DCR) |
 | `jinna` | OpenProject work package | optional `project` | the `jinna` MCP of the separately enabled `jinna-mcp-recipe` |
 
-Only the bound provider's MCP preset renders, and only its `TRELLO_*` variables are
-requested. A Linear project needs no API key.
+Only the bound provider's MCP preset renders. All three providers use zero-secret
+remote HTTP MCP with OAuth (no `TRELLO_*` env vars, no API keys, and no `npx` / Node
+CLI dependency).
 
 **S5: no migration between providers.** tracker-flow never migrates or copies existing
 Trello boards or cards to Linear, to OpenProject, or to any other provider. Switching
@@ -78,7 +79,7 @@ Add configuration under `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.to
 | Field | Required | Default | Description |
 |---|---|---|---|
 | `provider` | No | `trello` | `trello`, `linear` or `jinna`. Selects the adapter and the MCP preset. |
-| `board_id` | When `provider = "trello"` | — | Trello board ID: 24 hex characters. |
+| `board_id` | When `provider = "trello"` | — | Trello board identifier: 8-char shortLink, board URL (`https://trello.com/b/<shortLink>/...`), or board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). Bare 24-hex legacy objectIds are rejected. |
 | `team_key` | When `provider = "linear"` | — | Linear team key, uppercase (for example `ROB`). |
 | `project` | No | `""` | OpenProject project for `provider = "jinna"`. |
 | `default_list` | No | `In Progress` | Trello: list where new cards land. |
@@ -88,7 +89,7 @@ Add configuration under `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.to
 | `published_list` | No | — | Trello: optional list meaning released; leave unset when absent. |
 | `gate_mode` | No | `warn` | **Deprecated compatibility only.** The tracker is advisory and never blocks. Consulted only when `ledger_mode` is unset. |
 | `ledger_mode` | No | `ask` | **Canonical** Tracker mode: `always` / `ask` / `off` / `warn` (deprecated). Tracker checkpoints never block. |
-| `reconcile` | No | — | Remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). It is trello-shaped; linear and jinna report `unconfigured` until a mapping ships. |
+| `reconcile` | No | — | Remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). Per-provider mappings ship under `[config.reconcile_providers.{trello,linear,jinna}]`. |
 
 ### Example
 

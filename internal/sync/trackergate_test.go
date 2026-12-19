@@ -27,7 +27,7 @@ enabled = ['claude', 'cursor', 'opencode', 'pi', 'omp']
 [recipes.tracker-flow]
 enabled = true
 [recipes.tracker-flow.config]
-board_id = '69ec097f13e2d38ecd89a557'
+board_id = '7WKHD7dO'
 `
 
 const trackerGateScriptPath = "ai-specs/recipes/tracker-flow/hooks/tracker-card-gate.sh"

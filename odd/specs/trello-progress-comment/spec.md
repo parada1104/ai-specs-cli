@@ -43,7 +43,7 @@ The comment SHALL carry a `**Status**` line describing the current state of the 
 - **THEN** the comment SHALL include the `**Status**` line
 
 ### Requirement: Link to archived change
-The comment contract SHALL have no archive link: the structured comment is a `## Progress: {phase}` heading followed by the `**Status**` and `**Files Changed**` lines, and the tracker-flow progress-comment step SHALL post it as a single comment on the linked card after card idBoard validation.
+The comment contract SHALL have no archive link: the structured comment is a `## Progress: {phase}` heading followed by the `**Status**` and `**Files Changed**` lines, and the tracker-flow progress-comment step SHALL post it as a single comment on the linked card via `trelloWriteCard(action="add_comment")` after card board ARI validation (`trelloReadCard(action="get")`).
 
 #### Scenario: Structured progress comment posted
 - **WHEN** the progress data is collected
@@ -84,7 +84,7 @@ condition for doctor/gate surfaces, not an availability failure for this capabil
 #### Scenario: MCP unavailable warns and continues
 
 - **GIVEN** a milestone is reached for a change with a recorded card link
-- **AND** `trello_add_comment` fails due to unavailability
+- **AND** `trelloWriteCard(action="add_comment")` fails due to unavailability
 - **WHEN** the tracker-flow progress-comment step runs
 - **THEN** it MUST emit a warning and MUST NOT block local work
 

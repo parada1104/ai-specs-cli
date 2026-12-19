@@ -572,8 +572,9 @@ required_when = { provider = "linear" }
 
 [[provides.mcp]]
 id = "linear"
-command = "npx"
-args = ["-y", "mcp-remote@0.18.3", "https://mcp.linear.app/mcp"]
+type = "http"
+url = "https://mcp.linear.app/mcp"
+timeout = 30000
 when_config = { provider = "linear" }
 ```
 

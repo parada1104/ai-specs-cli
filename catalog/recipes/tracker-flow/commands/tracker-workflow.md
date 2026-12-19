@@ -30,31 +30,34 @@ closed, and exempted only by explicit writes.
 ### trello (default)
 
 - Item kind: Trello **card**. Adapter: `skills/tracker-flow/adapters/trello.md`.
-- Config: `board_id` (24 hex characters, required), `default_list`, `review_list`,
-  `done_list`, optional `published_list`.
-- MCP: `trello` preset (`@delorenj/mcp-server-trello@1.8.1`, `TRELLO_API_KEY` and
-  `TRELLO_TOKEN`).
-- Board isolation applies: never call `trello_get_my_cards` or `trello_list_boards`;
-  `trello_set_active_board` is owned by the board guard only.
-- Observation: `trello_get_card` reads the card before a `--reconcile` comparison; validate
-  `idBoard` first.
+- Config: `board_id` (required: 8-char shortLink, board URL `https://trello.com/b/<shortLink>/...`,
+  or board ARI `ari:cloud:trello::board/workspace/<workspaceId>/<boardId>` — bare 24-hex legacy
+  objectIds are rejected), `default_list`, `review_list`, `done_list`, optional `published_list`.
+- MCP: `trello` preset (Atlassian official Trello Remote MCP, HTTP `https://mcp.trello.com/v1`,
+  OAuth 2.1 DCR; zero API keys or `npx`).
+- Board isolation applies: never call `trelloReadWorkspace`, `trelloReadInbox`,
+  `trelloWriteInbox`, `trelloReadPlanner`, or `trelloWritePlanner`; follow restricted tool
+  action limits in `adapters/trello.md`.
+- Observation: `trelloReadCard(action="get", cardIdOrUrl=...)` reads the card before a
+  `--reconcile` comparison; verify `boardId`/`board.id` equals the configured board ARI first.
 
 ### linear
 
 - Item kind: Linear **issue** (identifier such as `ROB-14`). Adapter:
   `skills/tracker-flow/adapters/linear.md`.
-- Config: `team_key` (required, uppercase, for example `ROB`).
-- MCP: official Linear remote MCP through `mcp-remote@0.18.3`. OAuth on first use. No API
-  key in `ai-specs.env`.
-- Reconcile reports `unconfigured` until a mapping ships.
+- Config: `team_key` (required, uppercase, for example `ROB`), `default_state`, `review_state`,
+  `done_state`.
+- MCP: `linear` preset (official Linear Remote MCP, HTTP `https://mcp.linear.app/mcp`,
+  OAuth 2.1 DCR; zero API keys or `npx`).
+- Reconcile mapping ships under `[config.reconcile_providers.linear]`.
 
 ### jinna
 
 - Item kind: OpenProject **work package**. Adapter: `skills/tracker-flow/adapters/jinna.md`.
-- Config: optional `project`.
+- Config: optional `project`, `default_status`, `review_status`, `done_status`.
 - MCP: the `jinna` server of the separately enabled `jinna-mcp-recipe`. tracker-flow ships
   no jinna MCP.
-- Reconcile reports `unconfigured` until a mapping ships.
+- Reconcile mapping ships under `[config.reconcile_providers.jinna]`.
 
 Switching provider starts fresh in the new tracker. Items are never copied or moved between
 providers.

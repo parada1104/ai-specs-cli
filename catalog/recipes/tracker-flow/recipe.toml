@@ -28,24 +28,6 @@ action = "sync-item-state"
 event = "on-sync"
 action = "comment-verification"
 
-[[deps.cli]]
-binary = "npx"
-purpose = "Run the Trello MCP server (@delorenj/mcp-server-trello)"
-required = true
-install_url = "https://nodejs.org/en/download"
-version_check = "npx --version"
-min_version = "8.0.0"
-when_config = { provider = "trello" }
-
-[[deps.cli]]
-binary = "npx"
-purpose = "Run the Linear MCP server through mcp-remote (official remote MCP, OAuth)"
-required = true
-install_url = "https://nodejs.org/en/download"
-version_check = "npx --version"
-min_version = "8.0.0"
-when_config = { provider = "linear" }
-
 [config.provider]
 required = false
 type = "string"
@@ -58,8 +40,8 @@ help_text = "Tracker provider: trello (board and lists), linear (team issues via
 required = false
 required_when = { provider = "trello" }
 type = "string"
-validation.regex = '^[0-9a-fA-F]{24}$'
-help_text = "Trello board ID (required for provider trello): 24 hex chars (e.g. 69ec097f13e2d38ecd89a557). Not the 8-char shortLink in https://trello.com/b/<shortLink>/.... Tip: trello_get_active_board_info → id, or Board menu → More → Close board URL."
+validation.regex = '^([A-Za-z0-9]{8}|https://trello\.com/b/[A-Za-z0-9]{8}(/.*)?|ari:cloud:trello::board/workspace/[0-9a-fA-F]{24}/[0-9a-fA-F]{24})$'
+help_text = "Trello board identifier (required for provider trello): the official Trello MCP (https://mcp.trello.com/v1) accepts an 8-char shortLink (e.g. 7WKHD7dO), a Trello board URL (https://trello.com/b/<shortLink>/...), or a board ARI (ari:cloud:trello::board/workspace/<workspaceId>/<boardId>). It does NOT accept a bare 24-hex legacy objectId."
 
 [config.team_key]
 required = false
@@ -111,8 +93,8 @@ help_text = "Trello provider: optional list that means the merge was also publis
 
 [config.board_isolation]
 when_config = { provider = "trello" }
-forbidden_tools = ["trello_get_my_cards", "trello_list_boards"]
-restricted_tools = ["trello_set_active_board"]
+forbidden_tools = ["trelloReadWorkspace", "trelloReadInbox", "trelloWriteInbox", "trelloReadPlanner", "trelloWritePlanner"]
+restricted_tools = ["trelloReadBoard", "trelloSearch", "trelloWriteBoard", "trelloWriteCard"]
 card_validation_required = true
 
 [config.default_state]
@@ -291,24 +273,23 @@ text = "The tracker bound by `provider` is the source of truth for work state an
 
 [[provides.brief.mcp_descriptions]]
 key = "trello"
-text = "Project tracking via the configured Trello board (provider = trello)."
+text = "Project tracking via the configured Trello board through Atlassian's official Trello Remote MCP (https://mcp.trello.com/v1, OAuth 2.1; provider = trello)."
 
 [[provides.brief.mcp_descriptions]]
 key = "linear"
-text = "Project tracking via the Linear team's issues through the official Linear MCP (provider = linear)."
+text = "Project tracking via the Linear team's issues through the official Linear Remote MCP (https://mcp.linear.app/mcp, OAuth 2.1; provider = linear)."
 
 [[provides.mcp]]
 id = "trello"
-command = "npx"
-args = ["-y", "@delorenj/mcp-server-trello@1.8.1"]
-env = { TRELLO_API_KEY = "$TRELLO_API_KEY", TRELLO_TOKEN = "$TRELLO_TOKEN" }
+type = "http"
+url = "https://mcp.trello.com/v1"
 timeout = 30000
 when_config = { provider = "trello" }
 
 [[provides.mcp]]
 id = "linear"
-command = "npx"
-args = ["-y", "mcp-remote@0.18.3", "https://mcp.linear.app/mcp"]
+type = "http"
+url = "https://mcp.linear.app/mcp"
 timeout = 30000
 when_config = { provider = "linear" }
 

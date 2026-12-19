@@ -237,7 +237,7 @@ enabled = true
 
 [recipes.tracker-flow.config]
 provider = "trello"
-board_id = "69ec097f13e2d38ecd89a557"
+board_id = "7WKHD7dO"
 gate_mode = "warn"
 EOF
     printf 'package main\n\nfunc main() {}\n' >"$P/src/app.go"

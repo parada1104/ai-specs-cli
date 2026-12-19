@@ -18,7 +18,7 @@ import (
 
 const trelloPortID = "tracker-flow"
 
-const trelloPortBoardID = "69ec097f13e2d38ecd89a557"
+const trelloPortBoardID = "7WKHD7dO"
 
 var trelloPortNoise = regexp.MustCompile("[`*\\s]+")
 
@@ -659,12 +659,12 @@ func TestTrelloPortSkillAndCommandDocumentReconcileObservationSeam(t *testing.T)
 	}
 }
 
-// trello_get_card is a Trello-only tool: the shared skill stays provider-neutral, so the
+// trelloReadCard is a Trello-only tool: the shared skill stays provider-neutral, so the
 // command names it in its trello section and the Trello adapter owns the observation read.
 func TestTrelloPortTrelloOnlyObservationToolLivesInTrelloAdapter(t *testing.T) {
 	surfaces := trelloPortSurfaces(t)
-	trelloPortContains(t, "command", trelloPortNorm(surfaces["command"]), "trello_get_card")
-	trelloPortContains(t, "adapters/trello.md", trelloPortNorm(trelloPortRecipeFile(t, "skills", trelloPortID, "adapters", "trello.md")), "trello_get_card")
+	trelloPortContains(t, "command", trelloPortNorm(surfaces["command"]), "trelloreadcard")
+	trelloPortContains(t, "adapters/trello.md", trelloPortNorm(trelloPortRecipeFile(t, "skills", trelloPortID, "adapters", "trello.md")), "trelloreadcard")
 }
 
 func TestTrelloPortSkillAndCommandDocumentNeedsItemAskPath(t *testing.T) {

@@ -23,7 +23,7 @@ func TestSyncAgentStandaloneLeavesNoRecipeMCPTemp(t *testing.T) {
 		"[project]\nname = 'temp-leak'\nsubrepos = ['sub/a']\n\n"+
 			"[agents]\nenabled = ['claude']\n\n"+
 			"[recipes.tracker-flow]\nenabled = true\nversion = '1.2.0'\n"+
-			"[recipes.tracker-flow.config]\nboard_id = 'aabbccddeeff001122334455'\n\n"+
+			"[recipes.tracker-flow.config]\nboard_id = '7WKHD7dO'\n\n"+
 			"[[bindings]]\ncapability = 'tracker'\nrecipe = 'tracker-flow'\n")
 
 	if r := RunWith(t, ws, opts, "sync"); r.Code != 0 {

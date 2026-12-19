@@ -1,8 +1,9 @@
 # Trello adapter (`provider = "trello"`)
 
 Use this adapter with the shared workflow in [`../SKILL.md`](../SKILL.md). It holds
-every Trello-specific rule: the MCP tools, board isolation, the board guard, the list
-and label mappings and the reconcile mapping. The item kind is a Trello **card**.
+every Trello-specific rule: the official Atlassian Remote MCP tools, board isolation,
+session board resolution, the list and label mappings, and the reconcile mapping. The
+item kind is a Trello **card**.
 
 ## Scope boundary (S5)
 
@@ -13,28 +14,27 @@ or perform such a copy.
 
 ## Prerequisites
 
-- Trello MCP server configured and reachable in the runtime environment. The
-  `trello` preset is `npx -y @delorenj/mcp-server-trello@1.8.1` with the
-  `TRELLO_API_KEY` and `TRELLO_TOKEN` environment variables (`$VAR` references, never
-  literal secrets).
+- Trello MCP server configured and reachable in the runtime environment. The `trello`
+  preset is Atlassian's official Trello Remote MCP: Streamable HTTP at
+  `https://mcp.trello.com/v1` with **OAuth 2.1 DCR** (browser consent on first use).
+  No `TRELLO_API_KEY` or `TRELLO_TOKEN` is stored in `ai-specs.env`, and no `npx` or
+  Node.js runtime is required.
 - On session start, read `board_id` from `[recipes.tracker-flow.config]` in
-  `ai-specs/ai-specs.toml`. The board ID is a 24-hex-character string, not the
-  8-character shortLink in the Trello URL.
-- The board ID is available either in recipe config (`board_id`) or in the bootstrap
-  marker file (`<AI_SPECS_HOME>/cache/projects/<hash>-<name>/.recipe/tracker-flow/bootstrap-ready`;
+  `ai-specs/ai-specs.toml`. The official MCP accepts an **8-char shortLink** (e.g.
+  `7WKHD7dO`), a **Trello board URL** (`https://trello.com/b/<shortLink>/...`), or a
+  **board ARI** (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). It does
+  **not** accept a bare 24-hex legacy objectId.
+- The board identifier is available either in recipe config (`board_id`) or in the
+  bootstrap marker file (`<AI_SPECS_HOME>/cache/projects/<hash>-<name>/.recipe/tracker-flow/bootstrap-ready`;
   legacy project-local fallback: `.recipe/tracker-flow/bootstrap-ready`).
-- The agent can use these Trello MCP tools: `trello_get_active_board_info`,
-  `trello_get_lists`, `trello_get_cards_by_list_id`, `trello_add_card_to_list`,
-  `trello_add_comment`, `trello_move_card`, `trello_update_card_details`,
-  `trello_get_card`.
-- Forbidden tools `trello_get_my_cards` and `trello_list_boards` MUST NOT be invoked.
-  See Board Isolation below.
+- Only use the board-scoped tools and actions listed below. Forbidden tools and
+  forbidden actions MUST NOT be invoked. See Board Isolation below.
 
 ## Configuration
 
 | Field | Required | Default | Description |
 |---|---|---|---|
-| `board_id` | Yes (`required_when provider = "trello"`) | — | Trello board ID. Example: `69ec097f13e2d38ecd89a557`. |
+| `board_id` | Yes (`required_when provider = "trello"`) | — | Trello board identifier accepted by `https://mcp.trello.com/v1`: 8-char shortLink (e.g. `7WKHD7dO`), board URL (`https://trello.com/b/<shortLink>/...`), or board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). Bare 24-hex legacy objectIds are rejected. |
 | `default_list` | No | `In Progress` | List where new cards land when no phase-specific list applies. |
 | `epic_list` | No | `Epic` | List where epic-type cards are placed. |
 | `review_list` | No | `Review` | List a card must reach when the `review` lifecycle event reconciles. |
@@ -52,77 +52,76 @@ the board owner creates the list first when it is missing.
 
 ## Board Isolation
 
-The recipe enforces board isolation so that the agent never reads Trello data outside
-the configured `board_id`. Every capability MUST comply with these rules.
+The official Trello MCP (`https://mcp.trello.com/v1`) is stateless and groups actions
+under domain tools instead of a stateful active-board setter. The recipe enforces
+board isolation so that the agent never reads or mutates Trello data outside the
+configured `board_id`. Every capability MUST comply with these rules.
 
 ### Forbidden Tools
 
 | Tool | Restriction | Rationale |
 |---|---|---|
-| `trello_get_my_cards` | **Forbidden** — never invoke | Returns cards across all boards; leaks scope |
-| `trello_list_boards` | **Forbidden** — never invoke | Enumerates all accessible boards; leaks scope |
+| `trelloReadWorkspace` | **Forbidden** — never invoke | Enumerates workspaces/boards outside the configured board; leaks scope |
+| `trelloReadInbox` | **Forbidden** — never invoke | Reads personal inbox outside the configured board; leaks scope |
+| `trelloWriteInbox` | **Forbidden** — never invoke | Mutates personal inbox outside the configured board |
+| `trelloReadPlanner` | **Forbidden** — never invoke | Reads personal planner outside the configured board; leaks scope |
+| `trelloWritePlanner` | **Forbidden** — never invoke | Mutates personal planner outside the configured board |
 
 If a step references one of these tools, the call MUST be skipped and a warning emitted
 to stderr. Violations MUST be logged to `.recipe/tracker-flow/warnings.log`.
 
 ### Restricted Tools
 
-| Tool | Restriction | Rationale |
+| Tool | Allowed actions | Forbidden actions |
 |---|---|---|
-| `trello_set_active_board` | **Restricted** — board guard only | Called only by the board guard, and only when the active board differs from `board_id`; a direct call bypasses the guard |
+| `trelloReadBoard` | `get`, `list_labels`, `list_custom_fields`, `list_activity` (always with configured `boardId`) | NEVER `action="list"` or `action="list_by_workspace"` |
+| `trelloSearch` | `search_cards` with `boardIds: [<boardARI>]` | NEVER `action="search_boards"` and NEVER `action="search_cards"` without `boardIds: [<boardARI>]` |
+| `trelloWriteBoard` | `create_label`, `update_label` (with `boardId=<boardARI>`) | NEVER `action="create"`, `action="update"`, or `action="archive"` |
+| `trelloWriteCard` | `create`, `update`, `move`, `archive`, `mark_done`, `attach_label`, `detach_label`, `add_comment`, `update_comment` (with ARIs) | NEVER `action="move"` with a foreign `boardId` (omit `boardId` to stay on the configured board) |
 
-`trello_set_active_board` is owned by the board guard alone. The guard calls it only
-when the active board differs from the configured `board_id` (guard step 3, then
-re-check). No capability calls it directly, including session bootstrap. A capability
-that attempts a direct call MUST skip it and emit a warning.
+Violations MUST be skipped, warned on stderr, and logged to
+`.recipe/tracker-flow/warnings.log`.
 
-### Board Guard
+### Session Board Resolution
 
-The board guard verifies that the Trello MCP server's active board matches the
-configured `board_id`. Every capability MUST run the board guard as its first step:
+Because the official MCP is stateless, every session resolves and caches the canonical
+board identity once before any other Trello call:
 
-1. Read `board_id` from `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.toml`.
-2. Call `trello_get_active_board_info()`.
-3. If the returned board ID does not match the configured `board_id`, call
-   `trello_set_active_board(board_id)` and retry the check. If it already matches, never
-   call it.
-4. If the mismatch persists after one retry, log a warning to
-   `.recipe/tracker-flow/warnings.log` with timestamp and capability name, then skip
-   Trello operations for this session.
+1. Read `board_id` (8-char shortLink, board URL, or board ARI) from
+   `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.toml` (or the bootstrap marker).
+2. Call `trelloReadBoard(action="get", boardId=<configured board_id>)` once per session
+   to verify access and resolve:
+   - the canonical board ARI (`id`, e.g. `ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`),
+   - `objectId`, `shortLink`, and `url`,
+   - the first 25 open `lists[]` (`id`, `name`).
+   If `listsHasMore` is true, paginate via
+   `trelloReadList(action="list_by_board", boardId=<boardARI>)`.
+3. If the call fails or access is denied, log a warning with timestamp and capability
+   name to `.recipe/tracker-flow/warnings.log`, then skip Trello operations for this
+   session.
 
-### Card idBoard Validation
+### Card Board Validation
 
-Before calling `trello_get_card` or `trello_add_comment` on any card, the agent MUST:
+Before updating, moving, or commenting on any card given by URL or ARI, the agent MUST:
 
-1. Call `trello_get_card(cardId, fields="idBoard")`.
-2. If the returned `idBoard` does not match the configured `board_id`, log a warning to
-   `.recipe/tracker-flow/warnings.log` with card ID and board ID, then abort the
-   operation.
+1. Call `trelloReadCard(action="get", cardIdOrUrl=<card URL or ARI>)`.
+2. Verify the returned `boardId` (or `board.id`) equals the configured board's
+   canonical ARI (`<boardARI>`).
+3. On mismatch, log a warning to `.recipe/tracker-flow/warnings.log` with card ID and
+   board ARI, then abort the operation.
 
 ---
 
 ## Trello capability mapping
 
-The shared workflow names the steps; these are the Trello calls for each.
+The shared workflow names the steps; these are the exact verified
+`https://mcp.trello.com/v1` calls for each. Write actions require **ARIs** (`cardId`,
+`listId`, `labelId`), never bare URLs or shortLinks.
 
-- **Session bootstrap.** Board guard, then `trello_get_active_board_info()` or
-  `trello_get_lists(boardId: <board_id>)` for structure. Fetch cards in `default_list`
-  and `review_list` with `trello_get_cards_by_list_id(listId: <id>, boardId: <board_id>)`.
-  Match on labels, keywords, or change references in comments and descriptions.
-  The bootstrap does not call `trello_set_active_board`; the board guard already made
-  the board active.
-- **Item link.** Board guard. Check idBoard validation before `trello_get_card`. When a
-  card exists, post the linking comment with `trello_add_comment`. When none exists,
-  create the card from a template with `trello_add_card_to_list(..., boardId: <board_id>)`
-  in `default_list`, then post the linking comment (idBoard validation first). Record
-  the link with `ai-specs changes tracker --root "$PWD" --link <card-id> --url https://trello.com/c/...`.
-- **State sync.** Board guard, then idBoard validation before `trello_get_card`. Resolve
-  the target list ID with `trello_get_lists(boardId: <board_id>)`. Move the card with
-  `trello_move_card(cardId, listId, boardId: <board_id>)`. Update labels with
-  `trello_update_card_details(cardId, boardId: <board_id>, ...)`. Post the
-  phase-transition comment with `trello_add_comment` (idBoard validation first). If the
-  target list is missing, warn, skip the move and continue with the label update.
-- **Progress comment.** Board guard, idBoard validation, then `trello_add_comment`.
+- **Session bootstrap.** Run session board resolution (`trelloReadBoard(action="get", boardId=<configured board_id>)`, plus `trelloReadList(action="list_by_board", boardId=<boardARI>)` when `listsHasMore` is true). Fetch cards in `default_list` and `review_list` with `trelloReadCard(action="list_by_list", listId=<listARI>)` (or `trelloReadCard(action="list_by_board", boardId=<boardARI>)`). Match on labels, keywords, or change references in comments (`trelloReadCard(action="list_comments", cardId=<cardARI>)`) and descriptions. When searching, use `trelloSearch(action="search_cards", query=..., boardIds=[<boardARI>])` only.
+- **Item link.** Run session board resolution. When a candidate card is given by URL or ARI, run card board validation (`trelloReadCard(action="get", cardIdOrUrl=...)`). When a card exists, post the linking comment with `trelloWriteCard(action="add_comment", cardId=<cardARI>, text=...)`. When none exists, create the card from a template in `default_list` with `trelloWriteCard(action="create", listId=<listARI>, ...)` and post the linking comment. Record the link with `ai-specs changes tracker --root "$PWD" --link <card-id> --url https://trello.com/c/...`.
+- **State sync.** Run session board resolution and card board validation. Resolve the target list ARI from the cached `lists[]` (or `trelloReadList(action="list_by_board", boardId=<boardARI>)`). Move the card with `trelloWriteCard(action="move", cardId=<cardARI>, listId=<listARI>)` — **omit `boardId`** so moves stay strictly on the configured board. Update phase labels with `trelloReadBoard(action="list_labels", boardId=<boardARI>)`, `trelloWriteBoard(action="create_label" | "update_label", boardId=<boardARI>, ...)` when needed, and `trelloWriteCard(action="attach_label" | "detach_label", cardId=<cardARI>, labelId=<labelARI>)`. Post the phase-transition comment with `trelloWriteCard(action="add_comment", cardId=<cardARI>, text=...)`. If the target list is missing, warn, skip the move and continue with the label update.
+- **Progress comment.** Run session board resolution and card board validation, then post with `trelloWriteCard(action="add_comment", cardId=<cardARI>, text=...)`.
 
 ### Phase → List (Trello)
 
@@ -158,7 +157,7 @@ The optional presentation section uses the Trello shape:
 ```markdown
 ## Tracker
 
-- **card_id**: `<24-hex>`
+- **card_id**: `<card objectId or ARI>`
 - **shortLink**: `<8-char>`          # optional
 - **url**: https://trello.com/c/...
 - **list**: <list name>              # optional
@@ -176,7 +175,7 @@ opaque `provider` snapshot, and `native_type` is `card`:
 ```bash
 ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
   --project-root <root> \
-  --write '{"kind":"bind","item_id":"<24-hex>","url":"https://trello.com/c/...","native_type":"card","state":"in-progress","provider":{"list":"<list name>"}}'
+  --write '{"kind":"bind","item_id":"<card-id>","url":"https://trello.com/c/...","native_type":"card","state":"in-progress","provider":{"list":"<list name>"}}'
 ```
 
 ### Ask path decline (Trello)
@@ -194,9 +193,10 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode ask --pro
 ## Remote reconciliation mapping (Trello)
 
 The Trello provider's declared mapping is the `[config.reconcile]` table in the
-recipe. Observations for Trello are produced by `trello_get_card(cardId, fields="idBoard,idList,name")`,
-validated against `board_id`, with the list name resolved through
-`trello_get_lists(boardId: <board_id>)`.
+recipe (and `[config.reconcile_providers.trello]`). Observations for Trello are
+produced by `trelloReadCard(action="get", cardIdOrUrl=<card URL or ARI>)`, validated
+against the configured board's canonical ARI, with the list name resolved through the
+cached `lists[]` or `trelloReadList(action="list_by_board", boardId=<boardARI>)`.
 
 Each expectation means "when the caller asks about `event`, the property `property`
 must show the value configured in `config_field`". The merge expectation compares
@@ -241,7 +241,7 @@ Observation payload for an event:
 {
   "provider_id": "tracker-flow",
   "scope": "<board_id>",
-  "item_id": "<24-hex card id>",
+  "item_id": "<card-id>",
   "observed_at": "<RFC3339 UTC stamp of this read>",
   "event": "<the event you observed, e.g. delivery>",
   "properties": { "list": "<list name you read>" }
@@ -252,19 +252,21 @@ Observation payload for an event:
 
 ## Trello MCP tools reference
 
-| Tool | Used By | Purpose | Board Isolation |
+| Tool | Actions | Purpose | Board Isolation |
 |---|---|---|---|
-| `trello_get_active_board_info` | bootstrap | Board structure and current state. | Board guard verifies the active board. |
-| `trello_get_lists` | bootstrap, state sync | Resolve list names to IDs. | Must pass `boardId: <board_id>`. |
-| `trello_get_cards_by_list_id` | bootstrap | Fetch cards in the active lists. | Must pass `boardId: <board_id>`. |
-| `trello_get_card` | link, state sync, progress, reconcile | Card details for matching and comments. | Must validate `idBoard` before use. |
-| `trello_add_card_to_list` | link | Create a card from a template. | Must pass `boardId: <board_id>`. |
-| `trello_add_comment` | link, state sync, progress | Post structured comments. | Must validate `idBoard` before use. |
-| `trello_move_card` | state sync | Move a card to a new list. | Must pass `boardId: <board_id>`. |
-| `trello_update_card_details` | state sync | Replace phase labels. | Must pass `boardId: <board_id>`. |
-| `trello_set_active_board` | board guard only | Switch the active board when it differs. | Restricted. |
+| `trelloReadBoard` | `get`, `list_labels`, `list_custom_fields`, `list_activity` | Resolve canonical board ARI, lists, labels, custom fields, and board activity. | Always pass configured `boardId`. NEVER `list` or `list_by_workspace`. |
+| `trelloReadList` | `list_by_board`, `get`, `list_activity` | Paginate open lists (when `listsHasMore` is true) and inspect list activity. | Always pass `<boardARI>` or a list ARI on that board. |
+| `trelloReadCard` | `get`, `list_by_board`, `list_by_list`, `list_comments`, `list_activity` | Read cards, validate card board ARI, fetch comments and activity. | Always verify `boardId`/`board.id == <boardARI>`. |
+| `trelloWriteCard` | `create`, `update`, `move`, `archive`, `mark_done`, `attach_label`, `detach_label`, `add_comment`, `update_comment` | Create, update, move, archive, label, and comment on cards. | Requires ARIs. On `move`, NEVER pass a foreign `boardId` (omit `boardId`). |
+| `trelloWriteBoard` | `create_label`, `update_label` | Create or update labels on the configured board. | Always pass `boardId=<boardARI>`. NEVER `create`, `update`, or `archive`. |
+| `trelloReadChecklist` / `trelloWriteChecklist` | checklist actions | Read or update checklists on cards belonging to the configured board. | Validate the parent card's board ARI first. |
+| `trelloSearch` | `search_cards` | Scoped card search when needed. | MUST pass `boardIds: [<boardARI>]`. NEVER `search_boards` or omit `boardIds`. |
 
 ## Trello forbidden calls
 
-`trello_get_my_cards` and `trello_list_boards` are never invoked. Board-scoped reads
-are the only permitted provider reads.
+- **Forbidden tools (never invoke):** `trelloReadWorkspace`, `trelloReadInbox`,
+  `trelloWriteInbox`, `trelloReadPlanner`, `trelloWritePlanner`.
+- **Forbidden actions on restricted tools:** `trelloReadBoard(action="list" | "list_by_workspace")`,
+  `trelloSearch(action="search_boards")`, `trelloSearch(action="search_cards")` without
+  `boardIds: [<boardARI>]`, `trelloWriteBoard(action="create" | "update" | "archive")`,
+  and `trelloWriteCard(action="move")` with a foreign `boardId`.

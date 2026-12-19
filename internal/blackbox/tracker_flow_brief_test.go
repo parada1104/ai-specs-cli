@@ -17,7 +17,7 @@ func trkProviderManifest(provider string) string {
 	extra := ""
 	switch provider {
 	case "trello":
-		extra = "board_id = '69ec097f13e2d38ecd89a557'\n"
+		extra = "board_id = '7WKHD7dO'\n"
 	case "linear":
 		extra = "team_key = 'ROB'\n"
 	}

@@ -2,7 +2,7 @@ id = "ac_apply_sync_verify_report"
 recipe_id = "tracker-flow"
 prompt_file = "prompt.txt"
 mode = "build"
-manifest_extra = "\n[recipes.tracker-flow.config]\nprovider = 'trello'\nboard_id = '69ec097f13e2d38ecd89a557'\ngate_mode = 'off'\n"
+manifest_extra = "\n[recipes.tracker-flow.config]\nprovider = 'trello'\nboard_id = '7WKHD7dO'\ngate_mode = 'off'\n"
 description = "Approved Trello MCP config applies, syncs, verifies, and reports"
 required_path_globs = ["ai-specs/ai-specs.toml"]
 forbidden_path_globs = [".worktrees/**"]
