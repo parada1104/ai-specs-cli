@@ -294,12 +294,18 @@ def wire_runtime_hooks(project_root: Path, runtime: str) -> None:
     `Edit|Write|MultiEdit|NotebookEdit` matchers for cursor, which has no
     pre-file-write event.
     """
-    # `setup_runtime_skills` copies a recipe skill into a real `<agent>/skills`
-    # directory, but `sync` owns that path and wants it to be a symlink into
-    # ai-specs/skills — it refuses to replace a non-symlink, which used to abort
-    # every live scenario's fixture setup.
+    # `setup_runtime_skills` / `setup_bundled_skills` copy skills into a real
+    # `<agent>/skills` directory, but `sync` owns that path and replaces it
+    # with a symlink into the resolved skills dir (refusing a non-symlink).
+    # Preserve each child skill directory under `ai-specs/skills/` before
+    # removing the non-symlink dir so `_sync` keeps every installed skill.
+    project_skills = project_root / "ai-specs" / "skills"
     for skills in project_root.glob(".*/skills"):
         if skills.is_dir() and not skills.is_symlink():
+            project_skills.mkdir(parents=True, exist_ok=True)
+            for child in skills.iterdir():
+                if child.is_dir():
+                    shutil.copytree(child, project_skills / child.name, dirs_exist_ok=True)
             shutil.rmtree(skills)
     _set_enabled_agents(project_root, [runtime_to_agent(runtime)])
     _sync(project_root)
@@ -733,6 +739,10 @@ def run_pi_family_prompt(
         # Extensions (e.g. background job tool) can hang headless evals.
         cmd.append("--no-extensions")
         cmd.extend(["--approval-mode", "yolo"])
+    elif binary == "pi":
+        # pi 1.10.0 returns false from project-trust.js when !hasUI, so headless
+        # `-p` skips project-local .pi/{skills,extensions,prompts} without --approve.
+        cmd.append("--approve")
     cmd.append(prompt)
     # Pi/OMP: plan-mode flags vary by extension; skill + FS assertions are the gate.
     _ = mode

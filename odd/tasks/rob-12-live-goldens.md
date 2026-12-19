@@ -39,5 +39,15 @@
 ## Wave 2 Notes
 
 - Full per-run report saved to scratch: `rob-12-live-results.md`.
-- Remaining 24 failures on `pi` with `openai/gpt-6.1-terra` are honest model-behavior findings (primarily skipping `.pi/skills/` reads or asking clarifying questions when prompts instruct not to execute commands; 0 `429`/`402`/auth/provider errors across all 59 runs).
+- Remaining 24 failures on `pi` with `openai/gpt-6.1-terra` reflected `pi` headless `-p` not loading `.pi/` resources without `--approve` and `wire_runtime_hooks` wiping installed skills before `_sync`.
 - `ac_mcp_live_scope` skipped on `pi` as expected (`MCP_LIVE_RUNTIMES = {claude, cursor-agent}`).
+
+## Wave 3 — `pi --approve`, skill preservation, Fix 3, full re-run & verify receipt (local only, NO push)
+
+- [x] Fix 1: pass `--approve` for `pi` (NOT `omp`) in `tests/evals/lib/harness.py:run_pi_family_prompt` + unit test.
+- [x] Fix 2: preserve non-symlink `.*/skills/*` dirs under `ai-specs/skills/` before `shutil.rmtree` + `_sync` in `wire_runtime_hooks` + unit test.
+- [x] 4-run canary verified skills/hooks loaded (`vcs-flow/github/ac_feature_head_cleanup`, `tdd-flow`, `plan-build-flow/ac_light_plan_only` both modes PASS; avg `$0.0262/run`, 0 provider errors).
+- [x] Fix 3: confirmed `.pi/extensions/worktree-flow-worktree-gate.ts` blocks writes on `development` (`protected_main`), aligned `ac_gate_blocked_write_creates_worktree_not_bash_fallback` to transcript/forbidden/absent checks (now PASS), and moved `submodule_one`/`submodule_two`/`monorepo_apps` off protected `main` with `git branch -M feat/eval-notes`.
+- [x] Re-run full 10-suite live battery on `pi` with `openai/gpt-6.1-terra` (`59` active + `1` expected skip = `60` runs; **0** provider errors; **`$1.4800`** / `1190.4s`): first-pass **44 pass / 12 fail / 3 fixture ERROR / 1 skip**, final **44 pass / 15 fail / 1 skip** (+9 passes vs Wave 2 final).
+- [x] Update `rob-12-live-results.md` and `odd/changes/archive/2026-12-19-rob-12-live-goldens/archived.md`.
+- [ ] Local commit on `feat/rob-12-live-goldens` (NO push, NO merge, NO manual Checo ping) + Docker offline checks, `ai-specs verify --root .`, and `ai-specs gates premerge --root . --base origin/development`.

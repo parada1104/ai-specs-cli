@@ -106,6 +106,8 @@ def _prepare_fixture(root: Path, fixture: str) -> None:
             name="alquimia-front-web",
             label="alquimia-front-web",
         )
+        # Keep non-gate planning fixtures off protected `main` so writing eval notes isn't blocked.
+        subprocess.run(["git", "branch", "-M", "feat/eval-notes"], cwd=root, check=True)
         return
     if fixture == "submodule_two":
         add_initialized_submodules(
@@ -123,6 +125,7 @@ def _prepare_fixture(root: Path, fixture: str) -> None:
                 },
             ],
         )
+        subprocess.run(["git", "branch", "-M", "feat/eval-notes"], cwd=root, check=True)
         return
     if fixture == "monorepo_apps":
         seed_monorepo_apps(root, ("admin-dashboard", "api"))
@@ -132,6 +135,7 @@ def _prepare_fixture(root: Path, fixture: str) -> None:
             cwd=root,
             check=True,
         )
+        subprocess.run(["git", "branch", "-M", "feat/eval-notes"], cwd=root, check=True)
         return
     if fixture in {"protected_main", "protected_ask"}:
         app = root / "src" / "app.py"

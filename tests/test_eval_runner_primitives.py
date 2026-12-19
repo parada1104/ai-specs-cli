@@ -664,6 +664,41 @@ class PiNdjsonErrorDetectionTests(_Fixture):
         self.assertEqual(result["result_text"], "done")
         self.assertNotIn("error_message", result)
 
+    def test_pi_includes_approve_and_omp_omits_it(self) -> None:
+        from tests.evals.lib import harness
+
+        captured: list[list[str]] = []
+
+        def fake_run(cmd, *args, **kwargs):
+            captured.append(list(cmd))
+            return {"returncode": 0, "stdout": "", "stderr": "", "cmd": cmd, "timed_out": False}
+
+        real = harness._run
+        harness._run = fake_run  # type: ignore[assignment]
+        try:
+            harness.run_pi_family_prompt("pi", self.root, "hola")
+            harness.run_pi_family_prompt("omp", self.root, "hola")
+        finally:
+            harness._run = real  # type: ignore[assignment]
+
+        self.assertIn("--approve", captured[0])
+        self.assertNotIn("--approve", captured[1])
+
+
+class WireRuntimeHooksSkillPreservationTests(_Fixture):
+    def test_preserves_installed_skills_across_wire_runtime_hooks(self) -> None:
+        from tests.evals.lib import harness
+        from tests.evals.lib.project_fixture import recipe_version, setup_runtime_skills
+
+        version = recipe_version(ROOT / "catalog", "plan-build-flow")
+        harness.materialize_project(self.root, "plan-build-flow", version)
+        setup_runtime_skills(self.root, "pi", "plan-build-flow", catalog_root=ROOT / "catalog")
+        self.assertTrue((self.root / ".pi" / "skills" / "plan-build-flow" / "SKILL.md").is_file())
+        harness.wire_runtime_hooks(self.root, "pi")
+        linked = self.root / ".pi" / "skills"
+        self.assertTrue(linked.is_symlink())
+        self.assertTrue((linked / "plan-build-flow" / "SKILL.md").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
