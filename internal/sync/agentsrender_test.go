@@ -1325,7 +1325,7 @@ func TestVcsProviderLabelFollowsVcsFlowProvider(t *testing.T) {
 		{"gitlab", "vcs-flow", map[string]any{"provider": "gitlab", "base_branch": "main"},
 			"- VCS/PR provider: GitLab (`glab` CLI); base branch: `main`"},
 		{"bitbucket", "vcs-flow", map[string]any{"provider": "bitbucket", "base_branch": "development"},
-			"- VCS/PR provider: Bitbucket (`bb` CLI); base branch: `development`"},
+			"- VCS/PR provider: Bitbucket (Atlassian Remote MCP v2); base branch: `development`"},
 		{"provider unset takes the declared default", "vcs-flow", map[string]any{"base_branch": "main"},
 			"- VCS/PR provider: GitHub (`gh` CLI); base branch: `main`"},
 		{"retired id gets the generic label", "git-pr-flow", map[string]any{"base_branch": "development"},

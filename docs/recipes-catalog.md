@@ -560,10 +560,11 @@ repo_topology = "auto"
 
 **Unified branch → PR/MR → merge flow** for GitHub, GitLab and Bitbucket. One
 recipe replaces the retired `git-pr-flow`, `gitlab-mr-flow` and
-`bitbucket-pr-flow`: `provider` selects the host CLI. Merges happen *only* after
+`bitbucket-pr-flow`: `provider` selects the host transport. Merges happen *only* after
 explicit user approval. Long-lived heads (`main` / `development` / `staging` /
 configured base) are not deleted after merge; prefer `release/vX.Y.Z` into `main`.
-Installs no MCP server.
+Installs an HTTP MCP server (`bitbucket`, `https://mcp.atlassian.com/v2/mcp`) only when
+`provider = "bitbucket"`.
 
 - **Provides:** skill `vcs-merge-workflow` (with per-provider adapters under
   `adapters/`), command `/pr-create`; capability `vcs-pr-flow`.
@@ -571,16 +572,18 @@ Installs no MCP server.
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
-  | `provider` | enum | no | `github` | `github` (gh), `gitlab` (glab + jq) or `bitbucket` (`@pilatos/bitbucket-cli`, bb). Unknown values are rejected by sync. |
+  | `provider` | enum | no | `github` | `github` (gh), `gitlab` (glab + jq) or `bitbucket` (Atlassian Remote MCP v2 over HTTP with OAuth 2.1). Unknown values are rejected by sync. |
   | `base_branch` | string | no | `main` | Base branch the PR/MR targets. |
   | `expected_owner` | string | no | `""` | Account or owner the remote should belong to; activates the auth and owner checks when set. |
   | `auto_switch_account` | boolean | no | `false` | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block instead. |
 
-- **CLI dependencies:** only the selected provider's CLI is checked by
-  `ai-specs doctor`: `gh` ≥ 2.0.0 for `github`; `glab` and `jq` for `gitlab`;
-  `bb` for `bitbucket`, where `bb --version` must print a bare semver
-  (`min_version = "1.4.1"`). Bitbucket is `@pilatos/bitbucket-cli` only
-  (`npm i -g @pilatos/bitbucket-cli`); other `bb` binaries are not supported.
+- **CLI / MCP dependencies:** only the selected provider's transport is required:
+  `gh` ≥ 2.0.0 for `github`; `glab` and `jq` for `gitlab`; for `bitbucket`, no
+  CLI is required — sync provisions the `bitbucket` HTTP MCP server pointing at
+  Atlassian's official Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`) with
+  OAuth 2.1 Dynamic Client Registration (browser login on first use; no API keys
+  or `client_secret` needed). `ai-specs doctor` checks only the configured
+  provider's CLI (`github` / `gitlab`).
 - **Delivery record:** the flow records the PR/MR URL, provider, base branch,
   approved head SHA and merged SHA with `ai-specs delivery record`.
 - **Full README:** [`catalog/recipes/vcs-flow/README.md`](../catalog/recipes/vcs-flow/README.md)

@@ -51,17 +51,18 @@ const (
 const harnessCLILiteracyPointer = "For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), " +
 	"load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills."
 
-// vcsLabel is one _VCS_RECIPE_LABELS entry: (display name, CLI slug).
+// vcsLabel is one _VCS_RECIPE_LABELS entry: (display name, CLI slug or MCP label).
 type vcsLabel struct {
 	name string
 	cli  string
+	mcp  string
 }
 
-// vcsProviderLabels maps the vcs-flow `provider` config value to (display name, CLI slug).
+// vcsProviderLabels maps the vcs-flow `provider` config value to (display name, transport).
 var vcsProviderLabels = map[string]vcsLabel{
 	"github":    {name: "GitHub", cli: "gh"},
 	"gitlab":    {name: "GitLab", cli: "glab"},
-	"bitbucket": {name: "Bitbucket", cli: "bb"},
+	"bitbucket": {name: "Bitbucket", mcp: "Atlassian Remote MCP v2"},
 }
 
 // vcsProviderLabel resolves the bound recipe's label. Only vcs-flow carries a
@@ -457,9 +458,12 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 	}
 	if label != nil {
 		var note string
-		if label.cli == label.name {
+		switch {
+		case label.mcp != "":
+			note = "VCS/PR provider: " + label.name + " (" + label.mcp + ")"
+		case label.cli == label.name:
 			note = "VCS/PR provider: " + label.name
-		} else {
+		default:
 			note = "VCS/PR provider: " + label.name + " (`" + label.cli + "` CLI)"
 		}
 		if pyTruthy(baseBranch) {

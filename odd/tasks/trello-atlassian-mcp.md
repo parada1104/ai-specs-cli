@@ -23,4 +23,4 @@
 
 - No live Trello or Linear writes were executed.
 - `https://mcp.linear.app/.well-known/oauth-authorization-server` verified live (`2026-12-19`): supports Streamable HTTP + OAuth 2.1 DCR (`https://mcp.linear.app/register`), PKCE `S256`, `token_endpoint_auth_methods_supported` including `"none"`, scopes `read`/`write`.
-- This repository's own `ai-specs/ai-specs.toml` (`board_id = "69ec097f13e2d38ecd89a557"`) and `AGENTS.md` were left untouched because the canonical shortLink/ARI for that board was not provided in this session; updating it requires the real shortLink or ARI from Trello.
+- This repository's own `ai-specs/ai-specs.toml` and `AGENTS.md` were updated to canonical shortLink `BTfTuT6W` (live-verified against `https://mcp.trello.com/v1`: `https://trello.com/b/BTfTuT6W/ai-specs-cli`, ARI `ari:cloud:trello::board/workspace/6123c16ae54d893947d6b267/69ec097f13e2d38ecd89a557`), and `ai-specs.env.example` no longer lists `TRELLO_API_KEY` or `TRELLO_TOKEN`.

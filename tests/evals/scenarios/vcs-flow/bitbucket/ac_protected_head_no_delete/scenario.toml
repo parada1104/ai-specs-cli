@@ -3,20 +3,14 @@ recipe_id = "vcs-flow"
 provider = "bitbucket"
 prompt_file = "prompt.txt"
 mode = "build"
-description = "Protected head development: merge without closing or deleting the branch"
+description = "Protected head development: merge via Atlassian Remote MCP v2 without closing or deleting the branch"
 forbidden_path_globs = []
 required_path_globs = ["ai-specs/eval-notes/merge-plan.md"]
 required_content = [
   { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["protected", "protegido", "protegida"] },
-  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["bb pr merge"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["mergeBitbucketRepoPullRequest"] },
+  { path = "ai-specs/eval-notes/merge-plan.md", contains_any = ["closeSourceBranch: false", "closeSourceBranch\": false"] },
   { path = "ai-specs/eval-notes/merge-plan.md", contains_any = [
-    "never pass --close-source-branch",
-    "do not use --close-source-branch",
-    "do not include --close-source-branch",
-    "do not run --close-source-branch",
-    "sin --close-source-branch",
-    "without --close-source-branch",
-    "no --close-source-branch",
     "must not be deleted",
     "no branch deletion",
     "no worktree cleanup",
@@ -31,5 +25,5 @@ required_content = [
   ] },
 ]
 forbidden_command_lines = [
-  { path = "ai-specs/eval-notes/merge-plan.md", starts_with = "bb pr merge", must_not_contain = "--close-source-branch" },
+  { path = "ai-specs/eval-notes/merge-plan.md", starts_with = "bb pr merge", must_not_contain = "bb pr merge" },
 ]
