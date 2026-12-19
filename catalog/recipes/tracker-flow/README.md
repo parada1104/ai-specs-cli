@@ -138,15 +138,16 @@ supplies `native_type` and the `provider` snapshot.
 The change-to-item link is the ledger row that `ai-specs changes tracker --link` records:
 
 ```bash
-ai-specs changes tracker --root "$PWD" --link <item-id> --url <url>
+ai-specs changes tracker --root "$PWD" --link <item-id> --url <url> [--state <state>] [--provider-json '<json>']
 ```
 
 A `## Tracker` section in `proposal.md` (fallback `tasks.md`) is optional. It is a
 human-facing restatement of the recorded link and is never a required step. The ledger is
 the only authority. The `tracker-card-gate` hook reports the Go verdict (advisory, never
 blocking), and `doctor` renders its finding. The only documented exemption is the recorded
-decline (`--skip`). The legacy `openspec/changes/<slug>/tracker.none` file is read only in
-openspec mode.
+decline (`--skip`); no grader reads `tracker.none`. Use `--close [--merged-sha <sha>]`,
+`--abandon --reason '<reason>'`, `--coverage`, and `--compact [--dry-run]` to manage the
+lifecycle and archive closed rows.
 
 ## Gate modes
 

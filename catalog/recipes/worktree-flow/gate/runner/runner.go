@@ -66,7 +66,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, version strin
 	ledgerReconcileEvent := fs.String("reconcile-event", "", "the event the caller asks to compare (recipe-declared expectations for it)")
 
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "usage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root]\n")
+		fmt.Fprintf(stderr, "usage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n")
+		fmt.Fprintf(stderr, "       worktree-gate --ledger [--checkpoint C] [--ledger-mode M] [--ledger-gate-mode H] [--project-root P] [--witness W] [--store S] [--evidence E] [--decide JSON] [--write JSON] [--reconcile F] [--reconcile-event EV]\n")
 	}
 
 	if err := fs.Parse(args); err != nil {

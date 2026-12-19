@@ -481,6 +481,7 @@ func collectStatus(root, narrow string) statusReport {
 		ledgerErr, report.needed)
 	report.Plan = statusPlanFacts(facts, verdict, loaded, ledgerErr, report.needed)
 	report.Tracker = statusTrackerFacts(root, loaded.Ident.CommonDir, view, openRow, closedRow)
+	report.Tracker = append(report.Tracker, statusLedgerHealthFacts(root, loaded.Ident.CommonDir, loaded.File, openRow)...)
 	report.Delivery = statusDeliveryFacts(loaded.File.Delivery, branch)
 	for _, needed := range report.needed {
 		report.Unknown = append(report.Unknown, needed.Name+": "+needed.Reason)
@@ -768,6 +769,83 @@ func statusWitnessState(commonDir string) string {
 	return binding.State
 }
 
+// statusLedgerHealthFacts appends store-level observability facts only when a
+// condition fires (ceiling exceeded, stale open rows, empty state or missing
+// tracker_provider on the active open row, or empty delivery section alongside stale rows).
+// Clean repositories emit nothing extra.
+func statusLedgerHealthFacts(root, commonDir string, file ledger.LedgerFile, openRow *ledger.Item) []statusFact {
+	if commonDir == "" {
+		return nil
+	}
+	var facts []statusFact
+	if file.Tracker.OverCeiling() {
+		facts = append(facts, knownFact("ceiling", "exceeded", statusSourceTracker))
+	}
+	staleBranches := statusStaleBranches(root, commonDir, file.Worktree)
+	if len(staleBranches) > 0 {
+		facts = append(facts, knownFact("stale", fmt.Sprintf("%d (%s)", len(staleBranches), statusJoin(staleBranches)), statusSourceTracker))
+		if len(file.Delivery.Items) == 0 {
+			facts = append(facts, knownFact("delivery_gap", "empty delivery section with stale open row(s)", string(ledger.SectionDelivery)))
+		}
+	}
+	if openRow != nil {
+		if strings.TrimSpace(openRow.State) == "" {
+			facts = append(facts, knownFact("empty_state", openRow.Identity.Branch, statusSourceTracker))
+		}
+		if strings.TrimSpace(openRow.TrackerProvider) == "" {
+			facts = append(facts, knownFact("missing_provider", openRow.Identity.Branch, statusSourceTracker))
+		}
+	}
+	return facts
+}
+
+func statusStaleBranches(root, commonDir string, wt ledger.WorktreeStore) []string {
+	out, ok := coverageGit(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/heads")
+	if !ok {
+		return nil
+	}
+	live := map[string]bool{}
+	for _, b := range strings.Split(out, "\n") {
+		if b = strings.TrimSpace(b); b != "" {
+			live[b] = true
+		}
+	}
+	seen := map[string]bool{}
+	var stale []string
+	for _, item := range wt.Items {
+		if item.Status != ledger.StatusOpen || item.Identity.CommonDir != commonDir {
+			continue
+		}
+		b := item.Identity.Branch
+		if b == "" || live[b] || seen[b] {
+			continue
+		}
+		seen[b] = true
+		stale = append(stale, b)
+	}
+	return stale
+}
+
+func statusLedgerHealthWarnings(facts []statusFact) []string {
+	var warnings []string
+	if statusFactValue(facts, "ceiling") == "exceeded" {
+		warnings = append(warnings, fmt.Sprintf("ledger exceeds advisory ceiling (%d items / %d bytes); run ai-specs changes tracker --compact", ledger.MaxItems, ledger.MaxStoreBytes))
+	}
+	if stale := statusFind(facts, "stale"); stale != nil && stale.Known && stale.Value != "" {
+		warnings = append(warnings, "stale open ledger row(s) with deleted local branch: "+stale.Value+"; run ai-specs changes tracker --coverage")
+	}
+	if empty := statusFind(facts, "empty_state"); empty != nil && empty.Known && empty.Value != "" {
+		warnings = append(warnings, "open tracker row for "+empty.Value+" has empty state; re-link with --state <state>")
+	}
+	if missing := statusFind(facts, "missing_provider"); missing != nil && missing.Known && missing.Value != "" {
+		warnings = append(warnings, "open tracker row for "+missing.Value+" is missing tracker_provider")
+	}
+	if gap := statusFind(facts, "delivery_gap"); gap != nil && gap.Known && gap.Value != "" {
+		warnings = append(warnings, gap.Value+"; run ai-specs delivery sync after creating PR/MRs")
+	}
+	return warnings
+}
+
 // statusTrackerWarning is the visible outage line (S3): the manifest enables a tracker
 // recipe while the witness is not bound, so the ledger records nothing. "" when there
 // is nothing to warn about.
@@ -899,6 +977,9 @@ func statusLines(report statusReport) string {
 	if len(report.Tracker) > 0 {
 		fmt.Fprintf(&out, "tracker:  %s\n", statusTrackerLine(report.Tracker))
 		if warning := statusTrackerWarning(report.Tracker); warning != "" {
+			fmt.Fprintf(&out, "warning:  %s\n", warning)
+		}
+		for _, warning := range statusLedgerHealthWarnings(report.Tracker) {
 			fmt.Fprintf(&out, "warning:  %s\n", warning)
 		}
 	}

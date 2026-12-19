@@ -115,9 +115,16 @@ gh pr create --base <base_branch> --title "<title>" --body "<summary and verific
 ```
 
 The `tracker-card-gate` shell hook grades `gh pr create` at the `pr-review`
-ledger checkpoint. In `always` mode a missing or conflicted tracked item blocks
-the command (exit 2); in `ask` mode it prompts for a checkpoint-scoped opt-out;
-in `warn` mode it only reports. Do not bypass the verdict with shell indirection.
+ledger checkpoint. Every tracker gate verdict is **advisory and always exits `0`**
+(including in `always`, `ask`, and `warn` modes): a missing or conflicted tracked
+item is reported on stderr without blocking `gh pr create`, and it never auto-opens
+a ledger row. Do not bypass the verdict with shell indirection.
+
+After creating or merging the PR, sync the delivery ledger read-only with:
+
+```bash
+ai-specs delivery sync --root <main-repo-root> --branch <branch-name> --provider github
+```
 
 ## Approved SHA and merge
 

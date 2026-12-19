@@ -280,7 +280,7 @@ workflow_rules = [
     "Before apply/production work on a structured change, create or link a tracker item and record the link through the CLI: `ai-specs changes tracker --root <root> --link <id> [--url <url>]`. openspec/** writes are never gated — record the link first.",
     "On SDD phase transitions, move the tracker item and update its phase label; post a progress comment at milestones.",
     "The tracker gate is advisory: a warn/block/ask verdict is a prompt to record the link with `ai-specs changes tracker --link <id>` — never bypass via shell writes, and never claim the tracker is unavailable when the real gap is a missing recorded link. A missing item is an availability failure only when the MCP/network is genuinely down.",
-    "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare.",
+    "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip`; this is logged and rare.",
     "Tracker lifecycle checkpoints are Plan Build-independent: grade them with the tracker gate verb `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge [slug]`; no openspec/ tree is required. Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge — no host grades an archive-close checkpoint.",
     "Provider tracker adapters only map native state; they never enable, configure, or implement the ledger, and they never grade items. Never copy or move boards, cards or issues between providers: a project's existing tracker stays where it is.",
 ]

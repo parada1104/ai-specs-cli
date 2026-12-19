@@ -75,7 +75,7 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
 
 A retried `bind` reports `unchanged`, and a closed row is never reopened (D17). The write
 needs no `openspec/`, SDD or ODD artifact and makes no provider call. State lives in
-`<git-common-dir>/ai-specs/ledgers/tracker.json`.
+`<git-common-dir>/ai-specs/ledger/state.json` (v2 unified store; `ledgers/tracker.json` is a read-only legacy predecessor only).
 
 **Ask path (`ledger_mode = ask`).** At cycle start the gate can return a `needs-item` verdict
 (decision `ask`). The agent's options are to **create or link** the provider item and then
@@ -101,9 +101,13 @@ findings, and let the human choose the resolution. Nothing is resolved by the ag
 ## Ledger and gate commands
 
 ```bash
-ai-specs changes tracker --root "$PWD" --link <item-id> --url <url>   # record the link
-ai-specs changes tracker --root "$PWD" --skip                         # record the decline
-ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug> # lifecycle check
+ai-specs changes tracker --root "$PWD" --link <item-id> --url <url> [--state <state>] [--provider-json '<json>']
+ai-specs changes tracker --root "$PWD" --skip                                            # record the decline
+ai-specs changes tracker --root "$PWD" --coverage                                        # audit local branches and stale rows
+ai-specs changes tracker --root "$PWD" --branch <branch> --close [--merged-sha <sha>]    # close proven merged row
+ai-specs changes tracker --root "$PWD" --branch <branch> --abandon --reason '<reason>'   # abandon orphaned row
+ai-specs changes tracker --root "$PWD" --compact [--dry-run]                             # archive closed rows/targets
+ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>                   # lifecycle check
 ```
 
 The tracker is advisory: a `block`, `ask` or `needs-item` verdict is reported and never

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -308,4 +309,71 @@ func (d *Doctor) checkTrackerLedger() {
 		message = "tracker-ledger: " + reason
 	}
 	d.add(severity, "tracker-ledger", message, trackerLedgerGuidance(reason, severity))
+	d.checkTrackerCoverageHealth(binary)
+}
+
+type doctorCoverageReport struct {
+	Stale []struct {
+		Branch string `json:"branch"`
+	} `json:"stale"`
+	Ceiling         bool     `json:"ceiling"`
+	EmptyState      []string `json:"empty_state"`
+	MissingProvider []string `json:"missing_provider"`
+	DeliveryCount   int      `json:"delivery_count"`
+}
+
+func runTrackerCoverage(binary, root string) (doctorCoverageReport, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "changes", "tracker", "--root", root, "--coverage", "--json")
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = io.Discard
+	if err := cmd.Run(); err != nil || ctx.Err() != nil {
+		return doctorCoverageReport{}, false
+	}
+	var report doctorCoverageReport
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		return doctorCoverageReport{}, false
+	}
+	return report, true
+}
+
+func (d *Doctor) checkTrackerCoverageHealth(binary string) {
+	cov, ok := runTrackerCoverage(binary, d.Root)
+	if !ok {
+		return
+	}
+	if cov.Ceiling {
+		d.add(WARN, "tracker-ledger",
+			"tracker ledger exceeds advisory ceiling (MaxItems=32 or MaxStoreBytes=64KB)",
+			"run ai-specs changes tracker --compact")
+	}
+	if len(cov.Stale) > 0 {
+		names := make([]string, 0, len(cov.Stale))
+		for _, s := range cov.Stale {
+			names = append(names, s.Branch)
+		}
+		if len(names) > 5 {
+			names = append(names[:5], fmt.Sprintf("+%d more", len(names)-5))
+		}
+		d.add(WARN, "tracker-ledger",
+			fmt.Sprintf("%d stale open ledger row(s) whose local branch is gone: %s", len(cov.Stale), strings.Join(names, ", ")),
+			"run ai-specs changes tracker --root . --coverage")
+		if cov.DeliveryCount == 0 {
+			d.add(INFO, "tracker-ledger",
+				"delivery section is empty while stale open ledger row(s) exist",
+				"run ai-specs delivery sync after creating PR/MRs")
+		}
+	}
+	if len(cov.EmptyState) > 0 {
+		d.add(INFO, "tracker-ledger",
+			fmt.Sprintf("%d open tracker row(s) have empty state: %s", len(cov.EmptyState), strings.Join(cov.EmptyState, ", ")),
+			"re-link with ai-specs changes tracker --link <id> --state <state>")
+	}
+	if len(cov.MissingProvider) > 0 {
+		d.add(INFO, "tracker-ledger",
+			fmt.Sprintf("%d open tracker row(s) are missing tracker_provider: %s", len(cov.MissingProvider), strings.Join(cov.MissingProvider, ", ")),
+			"re-link with ai-specs changes tracker --link <id> after ai-specs sync")
+	}
 }

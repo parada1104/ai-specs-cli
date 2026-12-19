@@ -34,6 +34,7 @@ const changesTrackerUsage = `Usage: ai-specs changes tracker --root <repo-root> 
                             [--skip] [--decide <choice>]
                             [--close [--branch <name>] [--merged-sha <sha>]]
                             [--abandon [--branch <name>] --reason <text>]
+                            [--compact [--dry-run]]
                             [--coverage | --observe-pr] [--json]
 
 Record the tracker answer for this worktree's change, or report the tracker
@@ -57,6 +58,8 @@ Actions:
                       local/delivery/VCS evidence or --merged-sha.
   --abandon           Explicitly close an orphaned or discarded open row (and
                       targets) without claiming a merge; requires --reason.
+  --compact           Archive closed worktree/tracker rows and closed targets
+                      into <git-common-dir>/ai-specs/ledger/archive/YYYY-MM.json.
   --coverage          Reconcile every local branch and open row against the
                       store: link / skip / no-obligation / missing, plus stale
                       rows and the advisory ceiling. Read-only.
@@ -74,6 +77,7 @@ Options:
   --branch <name>          Branch whose row --close or --abandon targets.
   --merged-sha <sha>       Proven merge commit in base; belongs to --close.
   --reason <text>          Auditable reason for abandoning a row; belongs to --abandon.
+  --dry-run                Preview --compact counts without writing files.
   --json                   Print one JSON object: provider, mode, item, url, decision,
                            reason, recorded, decisions and recommended.
   --help, -h               Show this help
@@ -104,6 +108,8 @@ type changesTrackerArgs struct {
 	branch        string
 	branchSet     bool
 	coverage      bool
+	compact       bool
+	dryRun        bool
 	observePR     bool
 	asJSON        bool
 }
@@ -263,6 +269,13 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 				return request, 2, true
 			}
 			request.coverage = true
+		case arg == "--compact":
+			if !claim("--compact") {
+				return request, 2, true
+			}
+			request.compact = true
+		case arg == "--dry-run":
+			request.dryRun = true
 		case arg == "--observe-pr":
 			if !claim("--observe-pr") {
 				return request, 2, true
@@ -340,6 +353,12 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 	if request.coverage && request.checkpointSet {
 		return usageError("ERROR: --coverage cannot be combined with --checkpoint")
 	}
+	if request.dryRun && !request.compact {
+		return usageError("ERROR: --dry-run belongs to --compact")
+	}
+	if request.compact && request.checkpointSet {
+		return usageError("ERROR: --compact cannot be combined with --checkpoint")
+	}
 	if request.observePR && (request.checkpointSet || request.asJSON) {
 		return usageError("ERROR: --observe-pr cannot be combined with --checkpoint or --json")
 	}
@@ -375,7 +394,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	}
 	// Checked on --root as given: resolving it below would climb to the enclosing
 	// project's top level and hide that this project has no repository of its own.
-	if request.linkSet || request.skip || request.decideSet || request.close || request.abandon || request.observePR {
+	if request.linkSet || request.skip || request.decideSet || request.close || request.abandon || request.compact || request.observePR {
 		if refusal := shared.EnclosingLedgerRefusal("changes tracker", request.root); refusal != "" {
 			fmt.Fprintln(stderr, refusal)
 			return 2
@@ -396,6 +415,10 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	// local branch; it runs from any checkout, including the integration branch.
 	if request.coverage {
 		return runChangesTrackerCoverage(request, root, stdout, stderr)
+	}
+	// --compact archives closed rows and closed targets to monthly archive files.
+	if request.compact {
+		return runChangesTrackerCompact(request, root, stdout, stderr)
 	}
 	// --close requires merge evidence before retiring a lifecycle row and its targets.
 	if request.close {
@@ -659,6 +682,51 @@ func runChangesTrackerAbandon(request changesTrackerArgs, root string, stdout, s
 		recorded = "abandon"
 	}
 	return printChangesTrackerCloseReport(request.asJSON, stdout, stderr, recorded, target)
+}
+
+// runChangesTrackerCompact moves closed rows and closed targets into monthly archive
+// files under <git-common-dir>/ai-specs/ledger/archive/YYYY-MM.json.
+func runChangesTrackerCompact(request changesTrackerArgs, root string, stdout, stderr io.Writer) int {
+	ident := ledger.DeriveIdentity(ledger.IdentityOptions{Dir: root})
+	if ident.CommonDir == "" {
+		fmt.Fprintf(stderr, "changes tracker: no git common dir at '%s'\n", root)
+		return 2
+	}
+	report, storeReport, err := ledger.Compact(ledger.LedgerAt(ident.CommonDir), request.dryRun, time.Now())
+	storeReport.Note(stderr, "changes tracker")
+	if err != nil {
+		fmt.Fprintf(stderr, "changes tracker: compact failed: %s\n", err)
+		return 2
+	}
+	if request.asJSON {
+		encoded, err := json.Marshal(report)
+		if err != nil {
+			fmt.Fprintf(stderr, "changes tracker: cannot encode the report: %s\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "%s\n", encoded)
+		return 0
+	}
+	if report.DryRun {
+		fmt.Fprintf(stdout, "compact (dry-run): would move worktree=%d tracker=%d targets=%d (keep worktree=%d tracker=%d targets=%d, bytes %d -> %d)\n",
+			report.WorktreeMoved, report.TrackerMoved, report.TargetsMoved,
+			report.WorktreeKept, report.TrackerKept, report.TargetsKept,
+			report.BytesBefore, report.BytesAfter)
+		return 0
+	}
+	if report.WorktreeMoved == 0 && report.TrackerMoved == 0 && report.TargetsMoved == 0 {
+		fmt.Fprintf(stdout, "compact: nothing to archive (worktree=%d tracker=%d targets=%d, bytes=%d)\n",
+			report.WorktreeKept, report.TrackerKept, report.TargetsKept, report.BytesAfter)
+		return 0
+	}
+	fmt.Fprintf(stdout, "compact: moved worktree=%d tracker=%d targets=%d (keep worktree=%d tracker=%d targets=%d, bytes %d -> %d, archives=%d)\n",
+		report.WorktreeMoved, report.TrackerMoved, report.TargetsMoved,
+		report.WorktreeKept, report.TrackerKept, report.TargetsKept,
+		report.BytesBefore, report.BytesAfter, len(report.ArchivesWritten))
+	if report.OverCeiling {
+		fmt.Fprintln(stdout, "warning: ledger still exceeds advisory ceiling after compaction")
+	}
+	return 0
 }
 
 func printChangesTrackerCloseReport(asJSON bool, stdout, stderr io.Writer, recorded, target string) int {

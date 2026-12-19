@@ -12,7 +12,7 @@ in `../SKILL.md` first.
 | Auth | `glab auth status` |
 | Create MR | `glab mr create --source-branch <branch-name> --target-branch <base_branch> --title "<title>" --description "<summary and verification>" --yes` |
 | Approved head | `APPROVED_SHA=$(glab mr view <mr-iid> --output json \| jq -r '.sha')` |
-| Merge (feature) | `glab mr merge <mr-iid> <strategy> --yes --remove-source-branch --sha "$APPROVED_SHA"` |
+| Merge (feature) | `glab mr merge <mr-iid> <strategy> --yes --sha "$APPROVED_SHA"` |
 | Merge (protected) | `glab mr merge <mr-iid> <strategy> --yes --sha "$APPROVED_SHA"` |
 | Merge commit | `glab mr view <mr-iid> --output json \| jq -r '.merge_commit_sha // .squash_commit_sha'` |
 
@@ -100,6 +100,12 @@ glab mr merge <mr-iid> <strategy> --yes --sha "$APPROVED_SHA"
 
 ```bash
 MERGED_SHA=$(glab mr view <mr-iid> --output json | jq -r '.merge_commit_sha // .squash_commit_sha')
+```
+
+Or sync all PR/MR metadata read-only into the delivery ledger:
+
+```bash
+ai-specs delivery sync --root <main-repo-root> --branch <branch-name> --provider gitlab
 ```
 
 ## Notes

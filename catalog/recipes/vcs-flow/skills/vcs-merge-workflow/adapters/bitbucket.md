@@ -87,6 +87,12 @@ the verified `ai-specs worktree-cleanup` step. Never delete a protected head.
 `bb pr view <pr-id>` once the PR is merged; the field name is not verified here. If
 it cannot be read, record only the `pr_url` and report the gap rather than guessing.
 
+You can also probe read-only with:
+
+```bash
+ai-specs delivery sync --root <main-repo-root> --branch <branch-name> --provider bitbucket
+```
+
 ## Notes
 
 - Keep Bitbucket UI "Close source branch" off for protected heads.

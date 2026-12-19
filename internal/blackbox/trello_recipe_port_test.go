@@ -266,7 +266,8 @@ func TestTrelloPortRecipeValidatesWithDualHooksAndGateMode(t *testing.T) {
 	}
 	rules := strings.Join(trelloPortStrings(t, trelloPortTable(t, raw, "provides", "brief"), "workflow_rules"), " ")
 	trelloPortContains(t, "workflow_rules", rules,
-		"ai-specs changes tracker --root <root> --link <id>", "tracker.none")
+		"ai-specs changes tracker --root <root> --link <id>", "ai-specs changes tracker --root <root> --skip")
+	trelloPortLacks(t, "workflow_rules", rules, "tracker.none")
 	trelloPortContains(t, "workflow_rules", strings.ToLower(rules), "never bypass", "phase")
 }
 
@@ -628,7 +629,7 @@ func TestTrelloPortTrackerLifecycleHostIsDocumentedAsPlanBuildIndependent(t *tes
 	}
 	for _, name := range []string{"skill", "README"} {
 		t.Run(name+"-closure", func(t *testing.T) {
-			trelloPortContains(t, name, strings.ToLower(surfaces[name]), "archive-close", "tracker item closure", "openspec")
+			trelloPortContains(t, name, strings.ToLower(surfaces[name]), "archive-close", "tracker item closure")
 		})
 	}
 	// Provider recipes only map native state; they never own the ledger.
@@ -713,8 +714,9 @@ func TestTrelloPortRecipeVersionAndMigrationSurface(t *testing.T) {
 func TestTrelloPortSkillDocContentContract(t *testing.T) {
 	skill := trelloPortRecipeFile(t, "skills", "tracker-flow", "SKILL.md")
 	trelloPortLacks(t, "SKILL.md", skill, "Allow the agent to skip card creation")
-	trelloPortContains(t, "SKILL.md", skill, "## Tracker", "tracker.none", "cache/projects/",
+	trelloPortContains(t, "SKILL.md", skill, "## Tracker", "ledger/state.json", "--compact", "cache/projects/",
 		"New structured change or feature request", "missing a linked tracker item")
+	trelloPortLacks(t, "SKILL.md", skill, "openspec/changes/<slug>/tracker.none")
 	trelloPortContains(t, "SKILL.md", strings.ToLower(skill), "missing link", "availability failure", "do not claim")
 	trelloPortContains(t, "tracker-workflow.md", trelloPortRecipeFile(t, "commands", "tracker-workflow.md"), "## Tracker")
 	boot := trelloPortRead(t, "bundled-skills", "session-bootstrap", "SKILL.md")

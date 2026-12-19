@@ -568,7 +568,7 @@
      },
      {
       "key": null,
-      "text": "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip` (or the tracker.none exemption file with a one-line reason); this is logged and rare."
+      "text": "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip`; this is logged and rare."
      },
      {
       "key": null,
