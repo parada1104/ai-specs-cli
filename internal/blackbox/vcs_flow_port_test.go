@@ -130,7 +130,7 @@ func TestVcsFlowPortRecipeDepsAreConditionalOnProvider(t *testing.T) {
 	}
 	deps, _ := doc.Table("deps")
 	clis, _ := deps.Tables("cli")
-	want := map[string]string{"gh": "github", "glab": "gitlab", "jq": "gitlab", "bb": "bitbucket"}
+	want := map[string]string{"gh": "github", "glab": "gitlab", "jq": "gitlab"}
 	got := map[string]string{}
 	for _, cli := range clis {
 		binary, _ := cli.String("binary")
@@ -152,29 +152,39 @@ func TestVcsFlowPortRecipeDepsAreConditionalOnProvider(t *testing.T) {
 	}
 }
 
-func TestVcsFlowPortBitbucketDepIsPilatosWithBareSemverFloor(t *testing.T) {
+func TestVcsFlowPortBitbucketProvidesAtlassianRemoteMCPv2(t *testing.T) {
 	doc, err := toml.Parse([]byte(rcpProsePortCatalog(t, vfpID, "recipe.toml")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps, _ := doc.Table("deps")
-	clis, _ := deps.Tables("cli")
-	for _, cli := range clis {
-		if binary, _ := cli.String("binary"); binary != "bb" {
-			continue
-		}
-		if got, _ := cli.String("version_check"); got != "bb --version" {
-			t.Errorf("bb version_check = %q, want %q", got, "bb --version")
-		}
-		if got, _ := cli.String("min_version"); got != "1.4.1" {
-			t.Errorf("bb min_version = %q, want 1.4.1", got)
-		}
-		install, _ := cli.String("install_url")
-		rcpProsePortWantIn(t, install, "@pilatos/bitbucket-cli")
-		rcpProsePortWantNotIn(t, install, "bb-cli.github.io")
-		return
+	provides, _ := doc.Table("provides")
+	mcps, _ := provides.Tables("mcp")
+	if len(mcps) != 1 {
+		t.Fatalf("provides.mcp count = %d, want 1 (bitbucket)", len(mcps))
 	}
-	t.Fatal("recipe.toml declares no bb dep")
+	mcp := mcps[0]
+	if id, _ := mcp.String("id"); id != "bitbucket" {
+		t.Errorf("mcp.id = %q, want bitbucket", id)
+	}
+	if typ, _ := mcp.String("type"); typ != "http" {
+		t.Errorf("mcp.type = %q, want http", typ)
+	}
+	if url, _ := mcp.String("url"); url != "https://mcp.atlassian.com/v2/mcp" {
+		t.Errorf("mcp.url = %q, want https://mcp.atlassian.com/v2/mcp", url)
+	}
+	if timeout, _ := mcp.Int64("timeout"); timeout != 30000 {
+		t.Errorf("mcp.timeout = %d, want 30000", timeout)
+	}
+	if _, hasOAuth := mcp.Get("oauth"); hasOAuth {
+		t.Errorf("pure OAuth 2.1 DCR preset must not carry an oauth block")
+	}
+	when, ok := mcp.Table("when_config")
+	if !ok {
+		t.Fatalf("bitbucket MCP preset must declare when_config")
+	}
+	if p, _ := when.String("provider"); p != "bitbucket" {
+		t.Errorf("when_config.provider = %q, want bitbucket", p)
+	}
 }
 
 // --- brief ---
@@ -182,7 +192,7 @@ func TestVcsFlowPortBitbucketDepIsPilatosWithBareSemverFloor(t *testing.T) {
 func TestVcsFlowPortBriefRulesAreProviderNeutralAndKeepCleanup(t *testing.T) {
 	e := vfpSynced(t, "github")
 	agents := ReadFile(t, e.path("AGENTS.md"))
-	rcpProsePortWantIn(t, agents, "use the bound provider's CLI for all PR/MR operations")
+	rcpProsePortWantIn(t, agents, "use the bound provider's CLI or MCP for all PR/MR operations")
 	rcpProsePortWantNotIn(t, agents, "VCS/PR provider: GitHub (gh CLI)", "VCS/PR provider: Bitbucket (bb CLI)", "VCS/PR provider: GitLab (glab CLI)")
 	var ffOnly, cleanup bool
 	for _, line := range strings.Split(agents, "\n") {
@@ -314,13 +324,18 @@ func TestVcsFlowPortGithubAdapterAccountMatchIsGatedOnExpectedOwner(t *testing.T
 	rcpProsePortWantNotIn(t, adapter, "{config.expected_owner}", "{config.auto_switch_account}")
 }
 
-// Sanity: every adapter names its own CLI and remote guard.
-func TestVcsFlowPortEveryAdapterGuardsRemoteAndNamesItsCli(t *testing.T) {
-	cli := map[string]string{"github": "gh", "gitlab": "glab", "bitbucket": "bb"}
+// Sanity: every adapter guards remote; github/gitlab check their CLI and bitbucket checks Remote MCP v2.
+func TestVcsFlowPortEveryAdapterGuardsRemoteAndNamesItsTransport(t *testing.T) {
+	cli := map[string]string{"github": "gh", "gitlab": "glab"}
 	for provider, binary := range cli {
 		t.Run(provider, func(t *testing.T) {
 			adapter := vfpAdapter(t, provider)
 			rcpProsePortWantIn(t, adapter, `[ -n "$REMOTE" ]`, "command -v "+binary)
 		})
 	}
+	t.Run("bitbucket", func(t *testing.T) {
+		adapter := vfpAdapter(t, "bitbucket")
+		rcpProsePortWantIn(t, adapter, `[ -n "$REMOTE" ]`, "https://mcp.atlassian.com/v2/mcp", "listBitbucketWorkspaces")
+		rcpProsePortWantNotIn(t, adapter, "command -v bb")
+	})
 }

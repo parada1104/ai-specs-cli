@@ -3,8 +3,8 @@ name: vcs-merge-workflow
 description: >
   Provider-neutral merge workflow for feature branches created in worktrees.
   Uses the base branch and provider from [recipes.vcs-flow.config] (base_branch,
-  provider). The provider adapter in adapters/ supplies the CLI commands:
-  GitHub (gh), GitLab (glab + jq) or Bitbucket (@pilatos/bitbucket-cli, bb).
+  provider). The provider adapter in adapters/ supplies the transport commands:
+  GitHub (gh), GitLab (glab + jq) or Bitbucket (Atlassian Remote MCP v2, bitbucket).
 license: MIT
 metadata:
   author: ai-specs
@@ -29,14 +29,14 @@ comes from `[recipes.vcs-flow.config]` (`provider`, default `github`). Read the
 matching adapter and follow its command table, preflight, remote owner parsing and
 merge-commit lookup:
 
-| `provider` | Adapter | CLI |
-|------------|---------|-----|
-| `github` (default) | [`adapters/github.md`](adapters/github.md) | `gh` |
-| `gitlab` | [`adapters/gitlab.md`](adapters/gitlab.md) | `glab` + `jq` |
-| `bitbucket` | [`adapters/bitbucket.md`](adapters/bitbucket.md) | `bb` (`@pilatos/bitbucket-cli`) |
+| `provider` | Adapter | Transport |
+|------------|---------|-----------|
+| `github` (default) | [`adapters/github.md`](adapters/github.md) | `gh` CLI |
+| `gitlab` | [`adapters/gitlab.md`](adapters/gitlab.md) | `glab` + `jq` CLI |
+| `bitbucket` | [`adapters/bitbucket.md`](adapters/bitbucket.md) | `bitbucket` MCP (Atlassian Remote MCP v2, `https://mcp.atlassian.com/v2/mcp`) |
 
 Honor any no-push/no-merge rules declared for the project. Stop with the exact
-blocker when the adapter's CLI is missing or unauthenticated.
+blocker when the adapter's CLI or MCP is missing or unauthenticated.
 
 ## Artifact ownership
 
@@ -57,7 +57,7 @@ change tree.
 - Working branch belongs to one focused change.
 - Worktree has no unrelated uncommitted changes.
 - Required verification evidence is complete or the user accepts the gap.
-- The adapter's CLI is installed and authenticated.
+- The adapter's CLI or MCP is installed/connected and authenticated.
 
 ## Runtime Preflight (shared)
 
@@ -101,7 +101,7 @@ if [ -n "$EXPECTED_OWNER" ]; then
 fi
 ```
 
-The adapter preflight (CLI install, authentication, and any account match) runs
+The adapter preflight (CLI install or MCP connection, authentication, and any account match) runs
 before the push. A blocker there stops the flow before anything is pushed.
 
 ## Head branch class
@@ -148,8 +148,8 @@ APPROVED_SHA=$(git rev-parse HEAD)
 ai-specs delivery record --root <main-repo-root> --branch <branch-name> --approved-sha "$APPROVED_SHA"
 ```
 
-   For Bitbucket the approved SHA cannot be read verified; follow the adapter's
-   open verification gap instead of guessing.
+   For Bitbucket, read `source.commit.hash` via `getBitbucketRepoPullRequest`
+   with `responseFields` and confirm it matches `APPROVED_SHA`.
 8. Classify `HEAD_BRANCH` (see **Head branch class**). Before the provider merge
    command, report the Tracker item state with the tracker gate's direct host
    mode. This is Tracker item reporting, not OpenSpec artifact or archive
@@ -225,9 +225,10 @@ Manual deletion is not a substitute for the verified cleanup command.
 
 The delivery section of the change ledger keeps the evidence this flow produced:
 `pr_url`, `provider`, `base_branch`, `approved_head_sha`, `merged_sha`, and optional
-`tracker_item_id`, keyed by branch. Sync it automatically from `gh`, `glab`, or `bb`
+`tracker_item_id`, keyed by branch. Sync it automatically from `gh`, `glab`, or an optional `bb` probe
 (read-only) with `ai-specs delivery sync --root <main-repo-root> --branch <branch-name>`,
-or record individual facts with `ai-specs delivery record` (only the flags you pass are
+or record individual facts (including Bitbucket MCP `links.html.href`, `source.commit.hash`,
+and `merge_commit.hash`) with `ai-specs delivery record` (only the flags you pass are
 changed). Inspect it with
 `ai-specs delivery show --root <main-repo-root> --branch <branch-name> --json`.
 SHAs must be full 40- or 64-character hex; a rejected record leaves the ledger unchanged.
@@ -241,4 +242,4 @@ SHAs must be full 40- or 64-character hex; a rejected record leaves the ledger u
   configured base or integration branch) via hosting-provider branch deletion,
   worktree cleanup, or `git push --delete`.
 - Preserve unrelated changes; stop and ask if cleanup would touch them.
-- If the adapter's CLI is unavailable or unauthenticated, stop with the exact blocker.
+- If the adapter's CLI or MCP is unavailable or unauthenticated, stop with the exact blocker.

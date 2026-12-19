@@ -1166,6 +1166,12 @@
   "catalog/recipes/vcs-flow/recipe.toml": {
    "author": "ai-specs",
    "brief": {
+    "mcp_descriptions": [
+     {
+      "key": "bitbucket",
+      "text": "Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`, OAuth 2.1 DCR) for Bitbucket Cloud pull requests, reviews, comments, and merges."
+     }
+    ],
     "workflow_rules": [
      {
       "key": null,
@@ -1173,7 +1179,7 @@
      },
      {
       "key": null,
-      "text": "VCS/PR provider: use the bound provider's CLI for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`)."
+      "text": "VCS/PR provider: use the bound provider's CLI or MCP for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`)."
      },
      {
       "key": null,
@@ -1234,20 +1240,6 @@
      "when_config": {
       "provider": "gitlab"
      }
-    },
-    {
-     "binary": "bb",
-     "install_url": "https://www.npmjs.com/package/@pilatos/bitbucket-cli",
-     "installer": "",
-     "min_version": "1.4.1",
-     "purpose": "Create and manage Bitbucket pull requests (@pilatos/bitbucket-cli)",
-     "release_policy": "",
-     "repository": "",
-     "required": true,
-     "version_check": "bb --version",
-     "when_config": {
-      "provider": "bitbucket"
-     }
     }
    ],
    "commands": [
@@ -1287,7 +1279,7 @@
        "gitlab",
        "bitbucket"
       ],
-      "help_text": "VCS host for the PR/MR flow: github (gh), gitlab (glab + jq) or bitbucket (@pilatos/bitbucket-cli, bb).",
+      "help_text": "VCS host for the PR/MR flow: github (gh), gitlab (glab + jq) or bitbucket (Atlassian Remote MCP v2 over HTTP with OAuth 2.1).",
       "type": "string",
       "validation": {
        "regex": "^(github|gitlab|bitbucket)$"
@@ -1313,7 +1305,16 @@
    "id": "vcs-flow",
    "init": null,
    "license": "MIT",
-   "mcp": [],
+   "mcp": [
+    {
+     "config": {
+      "timeout": 30000,
+      "type": "http",
+      "url": "https://mcp.atlassian.com/v2/mcp"
+     },
+     "id": "bitbucket"
+    }
+   ],
    "name": "VCS Flow",
    "runtime_hooks": [],
    "skills": [

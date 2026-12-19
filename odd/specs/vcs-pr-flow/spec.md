@@ -22,7 +22,7 @@ and defaults to `github`. The retired recipes `git-pr-flow`, `gitlab-mr-flow` an
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `provider` | string | no | `github` | VCS host: `github` (gh), `gitlab` (glab + jq) or `bitbucket` (`@pilatos/bitbucket-cli`, bb) |
+| `provider` | string | no | `github` | VCS host: `github` (gh), `gitlab` (glab + jq) or `bitbucket` (Atlassian Remote MCP v2 over HTTP with OAuth 2.1) |
 | `base_branch` | string | no | `main` | Integration/base branch PRs/MRs target |
 | `expected_owner` | string | no | `""` | Expected VCS account username for this repo |
 | `auto_switch_account` | boolean | no | `false` | Auto-switch CLI account if mismatch detected (gh only) |
@@ -77,7 +77,7 @@ a retired id MUST be rewritten to `vcs-flow` by the S6 migration (see the migrat
 
 The renderer MUST derive the Runtime Flow VCS provider bullet from the bound `vcs-flow`
 recipe's `provider` config value: `github` renders GitHub and `gh`, `gitlab` renders GitLab
-and `glab`, `bitbucket` renders Bitbucket and `bb`. A missing `provider` takes the declared
+and `glab`, `bitbucket` renders Bitbucket and `Atlassian Remote MCP v2`. A missing `provider` takes the declared
 default `github`. If the bound recipe id is not `vcs-flow`, the renderer MUST emit a
 `⚠ ai-specs:` warning to stderr and render `VCS PR (custom)`. It MUST append
 `base branch: \`<base_branch>\`` when `base_branch` is configured or defaulted.
@@ -279,23 +279,40 @@ and block with guidance (glab has no `auth switch`).
 - WHEN the preflight runs
 - THEN the workflow is blocked with manual login and env-var guidance
 
-### Requirement: Bitbucket (bb) Auth Preflight
+### Requirement: Bitbucket (Atlassian Remote MCP v2) Auth Preflight
 
-When `vcs-flow` is enabled with `provider = "bitbucket"` and `expected_owner` is set, the
-preflight MUST detect active account via `bb auth show` (NOT `bb auth status`), compare to
-`expected_owner`, and block with guidance (bb has no `auth switch`). The `bb` binary MUST be
-`@pilatos/bitbucket-cli` (`bb --version` prints a bare semver); PR creation uses
-`bb pr create --source <branch> --destination <base_branch>`.
+When `vcs-flow` is enabled with `provider = "bitbucket"`, `sync` MUST provision the
+`bitbucket` HTTP MCP preset (`https://mcp.atlassian.com/v2/mcp`, `timeout = 30000`,
+no `oauth` block, no `$VAR` references) and require no `bb` CLI dependency.
+Authenticated operations use OAuth 2.1 Dynamic Client Registration (browser login on
+first use). The preflight MUST call `executeRead(name="listBitbucketWorkspaces", inputs={})`
+to verify auth and confirm the remote's `<workspace>` segment appears in accessible
+`values[].slug`. When `expected_owner` is set, `<workspace>` MUST match
+`expected_owner`; a mismatch blocks with guidance (`auto_switch_account` has no effect).
 
-#### Scenario: bb auth show replaces bb auth status
+PR lifecycle operations MUST use the verified Atlassian Remote MCP v2 operation names:
+`listBitbucketRepoPullRequests`, `createBitbucketRepoPullRequest` (`closeSourceBranch: false`),
+`getBitbucketRepoPullRequest` (with numeric integer `prId` and `responseFields` including
+`source.commit.hash`, `merge_commit.hash`, and `links.html.href`),
+`getBitbucketRepoPullRequestMergeability`, `getBitbucketRepoPullRequestDiff`,
+comment and review operations, and `executeDestructive(name="mergeBitbucketRepoPullRequest")`
+with `closeSourceBranch: false`.
+
+#### Scenario: Bitbucket provisions Remote MCP v2 without CLI dependency
+- GIVEN `vcs-flow` is enabled with `provider = "bitbucket"`
+- WHEN `ai-specs sync` runs
+- THEN the `bitbucket` HTTP MCP entry points at `https://mcp.atlassian.com/v2/mcp` with no `oauth` block and no `$VAR`
+- AND `ai-specs doctor` requires no `bb` binary
+
+#### Scenario: Bitbucket workspace preflight replaces bb CLI
 - GIVEN the `vcs-flow` adapter for `bitbucket`
-- WHEN the authentication verification step is reviewed
-- THEN the command used is `bb auth show` (not `bb auth status`)
-
-#### Scenario: bb account mismatch — block
-- GIVEN `expected_owner = "myworkspace"` and the active bb account is `other`
 - WHEN the preflight runs
-- THEN the workflow is blocked with manual login guidance
+- THEN it calls `executeRead(name="listBitbucketWorkspaces", inputs={})` and checks the remote `<workspace>` slug against accessible workspaces (and `expected_owner` when set)
+
+#### Scenario: Bitbucket account or workspace mismatch — block
+- GIVEN `expected_owner = "myworkspace"` and the remote workspace is `other` (or inaccessible)
+- WHEN the preflight runs
+- THEN the workflow is blocked with re-authorization guidance
 
 ### Requirement: Remote URL Owner Parsing
 
@@ -325,7 +342,7 @@ bound `provider` adapter.
 - THEN it contains a "Runtime Preflight: Account Match" section that branches on `provider`
 - AND the github branch uses gh auth status with version check and switch/block logic
 - AND the gitlab branch uses glab auth status with block-on-mismatch logic
-- AND the bitbucket branch uses `bb auth show`
+- AND the bitbucket branch uses Atlassian Remote MCP v2 (`listBitbucketWorkspaces`)
 
 ### Requirement: Skill Runtime Preflight Updates
 
@@ -338,7 +355,7 @@ and each provider adapter MUST carry its own check.
 - WHEN the skill is read
 - THEN its Runtime Preflight section selects the adapter by `provider`
 - AND the github adapter supports gh auth switch
-- AND the bitbucket adapter uses `bb auth show` (not `bb auth status`)
+- AND the bitbucket adapter uses `listBitbucketWorkspaces` (Atlassian Remote MCP v2, no `bb` CLI)
 
 ### Requirement: No Regression When Config Unset
 
@@ -471,11 +488,11 @@ section, or a rewrite whose bindings do not check MUST fail closed and leave
 ### Requirement: Read-only VCS merge probes and delivery sync (`item:248` S4)
 
 Cleanup merge detection queries a provider-dispatched read-only `vcsMergeProbe` supporting
-`github` (`gh`), `gitlab` (`glab`), and `bitbucket` (`bb`) with exact head-SHA matching and
+`github` (`gh`), `gitlab` (`glab`), and an optional `bitbucket` (`bb`) probe with exact head-SHA matching and
 fail-open behavior when a CLI is absent or fails. `ai-specs delivery sync` probes the
 configured VCS CLI read-only and upserts `pr_url`, `provider`, `base_branch`,
 `approved_head_sha`, `merged_sha`, and `tracker_item_id` (explicit `--tracker-item` or
 auto-resolved from the branch's unique open tracker row) into `state.json -> .delivery`.
 `adapters/gitlab.md` MUST NOT pass `--remove-source-branch` on `glab mr merge`,
-`adapters/bitbucket.md` MUST use `bb auth show`, and `adapters/github.md` MUST document
+`adapters/bitbucket.md` MUST use Atlassian Remote MCP v2 (`listBitbucketWorkspaces`, no `bb` CLI required), and `adapters/github.md` MUST document
 that `tracker-card-gate` is always advisory (exit `0`).

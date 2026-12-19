@@ -1,6 +1,6 @@
-// Bitbucket adapter port tests for vcs-flow (ROB-6, S5/S7, issue #321). The
-// Bitbucket CLI is `@pilatos/bitbucket-cli` only: the PHP `bb-cli` pins of the
-// retired bitbucket-pr-flow recipe are flipped here, not preserved.
+// Bitbucket adapter port tests for vcs-flow (Atlassian Remote MCP v2).
+// Bitbucket uses https://mcp.atlassian.com/v2/mcp with OAuth 2.1 DCR; no bb CLI
+// or @pilatos/bitbucket-cli package is required.
 package blackbox
 
 import (
@@ -9,72 +9,90 @@ import (
 	"testing"
 )
 
-func TestBitbucketPortAdapterInstallsPilatosPackageAndRejectsOtherBinaries(t *testing.T) {
+func TestBitbucketPortAdapterUsesAtlassianRemoteMCPv2(t *testing.T) {
 	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, "npm i -g @pilatos/bitbucket-cli", "bare semver", "not `@pilatos/bitbucket-cli`")
-	rcpProsePortWantNotIn(t, adapter, "brew install bb-cli", "PHP bb-cli", "not PHP")
+	rcpProsePortWantIn(t, adapter,
+		"https://mcp.atlassian.com/v2/mcp",
+		"OAuth 2.1",
+		"Server ID: **`bitbucket`**",
+		"atlassianUserInfo",
+		"discover",
+		"executeRead",
+		"executeWrite",
+		"executeDestructive",
+		"getAccessibleAtlassianResources",
+	)
+	rcpProsePortWantNotIn(t, adapter,
+		"@pilatos/bitbucket-cli",
+		"npm i -g",
+		"brew install bb-cli",
+		"PHP bb-cli",
+		"command -v bb",
+		"bb auth show",
+		"bb auth status",
+		"bb auth save",
+		"bb pr create",
+		"bb pr view",
+		"bb pr merge",
+	)
 }
 
-func TestBitbucketPortAdapterAuthIsBbAuthShow(t *testing.T) {
+func TestBitbucketPortAdapterPreflightChecksWorkspaces(t *testing.T) {
 	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, "bb auth show")
-	rcpProsePortWantNotIn(t, adapter, "bb auth status", "bb auth save")
+	rcpProsePortWantIn(t, adapter,
+		`executeRead(name="listBitbucketWorkspaces", inputs={})`,
+		"values[].slug",
+		"expected_owner",
+	)
 }
 
-func TestBitbucketPortAdapterCreatesPrWithPilatosFlags(t *testing.T) {
+func TestBitbucketPortAdapterCreatesAndViewsPRsWithExactSHAs(t *testing.T) {
 	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, "bb pr create --source", "--destination", "--title", "--body")
-	for _, ln := range vfpActiveLines(adapter) {
-		if strings.HasPrefix(ln, "bb pr create") {
-			for _, forbidden := range []string{"--base", "--description"} {
-				if strings.Contains(ln, forbidden) {
-					t.Errorf("executable bb pr create must not use PHP flag %s: %q", forbidden, ln)
-				}
-			}
-		}
-	}
-}
-
-func TestBitbucketPortAdapterViewsJsonAndManagesComments(t *testing.T) {
-	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, "bb pr view <pr-id> --json", "bb pr comments add", "reply", "resolve")
-	rcpProsePortWantNotIn(t, adapter, "bb pr view <pr-id> --jq")
-}
-
-func TestBitbucketPortAdapterMergesWithSquashStrategy(t *testing.T) {
-	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, "bb pr merge <pr-id> --strategy squash")
-	for _, ln := range vfpActiveLines(adapter) {
-		if strings.HasPrefix(ln, "bb pr merge") {
-			rcpProsePortWantNotIn(t, ln, "--close-source-branch")
-		}
-	}
-}
-
-func TestBitbucketPortAdapterStatesOpenGapForApprovedSha(t *testing.T) {
-	adapter := vfpAdapter(t, "bitbucket")
-	lowered := strings.ToLower(adapter)
-	if !strings.Contains(lowered, "open verification gap") {
-		t.Error("the approved head SHA is unverified for bb and must be labeled an open verification gap")
-	}
-	if !strings.Contains(adapter, "Do not guess field names") {
-		t.Error("the adapter must refuse to guess the bb JSON field names")
-	}
+	rcpProsePortWantIn(t, adapter,
+		"listBitbucketRepoPullRequests",
+		"createBitbucketRepoPullRequest",
+		"getBitbucketRepoPullRequest",
+		"getBitbucketRepoPullRequestMergeability",
+		"getBitbucketRepoPullRequestDiff",
+		"listBitbucketRepoPullRequestComments",
+		"addBitbucketRepoPullRequestComment",
+		"updateBitbucketRepoPullRequestComment",
+		"resolveBitbucketRepoPullRequestComment",
+		"reopenBitbucketRepoPullRequestComment",
+		"approveBitbucketRepoPullRequest",
+		"requestChangesOnBitbucketRepoPullRequest",
+		"mergeBitbucketRepoPullRequest",
+		"source.commit.hash",
+		"merge_commit.hash",
+		"links.html.href",
+		"responseFields",
+		"prId",
+		"never `pullRequestId`",
+		"blocking: true",
+		"closeSourceBranch: false",
+	)
 }
 
 func TestBitbucketPortAdapterGuardsRemoteAndParsesWorkspaceOwner(t *testing.T) {
 	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, `REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1)`,
-		`[ -n "$REMOTE" ] || REMOTE="origin"`, "workspace segment")
+	rcpProsePortWantIn(t, adapter,
+		`REMOTE=$(git remote | grep -E '^(origin|bitbucket|upstream)$' | head -1)`,
+		`[ -n "$REMOTE" ] || REMOTE="origin"`,
+		"workspace segment",
+	)
 }
 
-func TestBitbucketPortAdapterKeepsProtectedHeadsAndNoSourceBranchFlag(t *testing.T) {
+func TestBitbucketPortAdapterKeepsProtectedHeadsAndDeliveryRecord(t *testing.T) {
 	adapter := vfpAdapter(t, "bitbucket")
-	rcpProsePortWantIn(t, adapter, "Keep Bitbucket UI \"Close source branch\" off for protected heads", "Never delete a protected head")
+	rcpProsePortWantIn(t, adapter,
+		"Keep `closeSourceBranch: false`",
+		"Never delete a protected head",
+		"ai-specs delivery record",
+		"ai-specs worktree-cleanup",
+	)
 	rcpProsePortWantNotIn(t, strings.Join(vfpActiveLines(adapter), "\n"), "--close-source-branch")
 }
 
-// The bitbucket skill must not fall back to the PHP `bb` identity guard.
 func TestBitbucketPortAdapterHasNoPhpIdentityGuard(t *testing.T) {
 	adapter := vfpAdapter(t, "bitbucket")
 	if regexp.MustCompile(`(?i)PHP`).MatchString(adapter) {

@@ -39,22 +39,13 @@ required = true
 install_url = "https://jqlang.github.io/jq/download/"
 when_config = { provider = "gitlab" }
 
-[[deps.cli]]
-binary = "bb"
-purpose = "Create and manage Bitbucket pull requests (@pilatos/bitbucket-cli)"
-required = true
-install_url = "https://www.npmjs.com/package/@pilatos/bitbucket-cli"
-version_check = "bb --version"
-min_version = "1.4.1"
-when_config = { provider = "bitbucket" }
-
 [config.provider]
 required = false
 type = "string"
 default = "github"
 enum = ["github", "gitlab", "bitbucket"]
 validation.regex = '^(github|gitlab|bitbucket)$'
-help_text = "VCS host for the PR/MR flow: github (gh), gitlab (glab + jq) or bitbucket (@pilatos/bitbucket-cli, bb)."
+help_text = "VCS host for the PR/MR flow: github (gh), gitlab (glab + jq) or bitbucket (Atlassian Remote MCP v2 over HTTP with OAuth 2.1)."
 
 [config.base_branch]
 required = false
@@ -81,11 +72,22 @@ commands = [{ id = "pr-create", path = "commands/pr-create.md" }]
 [provides.brief]
 workflow_rules = [
     "Use a PR/MR-based merge workflow; all changes to `{config.base_branch}` go through a pull or merge request.",
-    "VCS/PR provider: use the bound provider's CLI for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`).",
+    "VCS/PR provider: use the bound provider's CLI or MCP for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`).",
     "Do not push directly to `{config.base_branch}`; always open a PR/MR from a feature branch.",
     "After a merged PR/MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists.",
     "After a merged PR/MR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`.",
 ]
+
+[[provides.brief.mcp_descriptions]]
+key = "bitbucket"
+text = "Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`, OAuth 2.1 DCR) for Bitbucket Cloud pull requests, reviews, comments, and merges."
+
+[[provides.mcp]]
+id = "bitbucket"
+type = "http"
+url = "https://mcp.atlassian.com/v2/mcp"
+timeout = 30000
+when_config = { provider = "bitbucket" }
 
 [[provides.docs]]
 source = "README.md"
