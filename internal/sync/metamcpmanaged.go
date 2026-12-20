@@ -111,7 +111,6 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	if base == "" {
 		base = gatewayDefaultMetaMCPURL
 	}
-	authEnv := gatewayConfigString(cfg, "auth_env")
 	emailEnv := gatewayConfigStringOr(cfg, "admin_email_env", gatewayDefaultAdminEmailEnv)
 	passwordEnv := gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv)
 	email, password := gatewayEnvValue(root, emailEnv), gatewayEnvValue(root, passwordEnv)
@@ -131,7 +130,23 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	// registration would be wrong. It renders directly in each runtime, as in
 	// unmanaged mode, so it stays out of the gateway's desired set. An oauth
 	// naming no recognized key is discarded, as the direct render does.
-	direct, gatewayed := newMCPObj(), newMCPObj()
+	direct, gatewayed := splitGatewayDirectAndManaged(merged, stderr)
+	changes, err := reconcileGateway(client, gatewayed, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
+	if err != nil {
+		return true, err
+	}
+
+	// The project endpoint carries the gateway-held servers; the OAuth servers
+	// render directly beside it.
+	replaceWithGatewayManagedEndpoint(merged, direct, cfg, slug, stderr)
+	fmt.Fprintf(stdout, "mcp-gateway managed: %d change(s)\n", changes)
+	return true, nil
+}
+
+// splitGatewayDirectAndManaged partitions merged MCP servers into static-OAuth
+// direct-bypass entries and gateway-managed entries.
+func splitGatewayDirectAndManaged(merged *mcpObj, stderr io.Writer) (direct, gatewayed *mcpObj) {
+	direct, gatewayed = newMCPObj(), newMCPObj()
 	for _, name := range merged.keys {
 		if cfg, isObj := merged.vals[name].(*mcpObj); isObj && cfg.has("oauth") {
 			if _, client := mcpOAuthClient(cfg); client {
@@ -144,13 +159,17 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 		}
 		gatewayed.set(name, merged.vals[name])
 	}
-	changes, err := reconcileGateway(client, gatewayed, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
-	if err != nil {
-		return true, err
-	}
+	return direct, gatewayed
+}
 
-	// The project endpoint carries the gateway-held servers; the OAuth servers
-	// render directly beside it.
+// replaceWithGatewayManagedEndpoint replaces merged with only the direct-bypass
+// OAuth servers plus the managed gateway endpoint entry (no network calls).
+func replaceWithGatewayManagedEndpoint(merged, direct *mcpObj, cfg *toml.Table, slug string, stderr io.Writer) {
+	base := gatewayConfigString(cfg, "url")
+	if base == "" {
+		base = gatewayDefaultMetaMCPURL
+	}
+	authEnv := gatewayConfigString(cfg, "auth_env")
 	for _, key := range append([]string(nil), merged.keys...) {
 		merged.del(key)
 	}
@@ -172,8 +191,18 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 		warnf(stderr, "mcp-gateway: managed mode renders the endpoint without a credential; declare auth_env (the NAME of the variable holding the endpoint API key)")
 	}
 	merged.set(serverName, entry)
-	fmt.Fprintf(stdout, "mcp-gateway managed: %d change(s)\n", changes)
-	return true, nil
+}
+
+// applyGatewayManagedOffline computes the managed gateway MCP shape purely from
+// the manifest (no HTTP, Docker, or credential lookups) so BootstrapOnly never
+// leaks raw [mcp.*] or recipe servers into linked-worktree configs.
+func applyGatewayManagedOffline(merged *mcpObj, manifest *toml.Table, stderr io.Writer) {
+	mode, _, enabled, cfg, err := gatewayModeState(manifest)
+	if err != nil || !enabled || mode != gatewayModeManaged {
+		return
+	}
+	direct, _ := splitGatewayDirectAndManaged(merged, stderr)
+	replaceWithGatewayManagedEndpoint(merged, direct, cfg, gatewayProjectSlug(manifest), stderr)
 }
 
 // reconcileGateway brings the gateway to the desired state and reports how many

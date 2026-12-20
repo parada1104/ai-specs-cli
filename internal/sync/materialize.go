@@ -51,8 +51,15 @@ type MaterializeRequest struct {
 	ResolvedConfigOut *string
 	ResolvedHooksOut  *string
 	RefreshGates      bool
-	Stdout            io.Writer
-	Stderr            io.Writer
+	// BootstrapOnly enables offline, cache-only, zero-dirty materialization for
+	// `ai-specs sync --worktree-bootstrap`: no network git clone/fetch, no lock
+	// or witness writes, no manifest stamps, and no tracked project files.
+	BootstrapOnly bool
+	// PrimaryRoot is the linked worktree's primary checkout root (used in
+	// BootstrapOnly mode to reuse already-cached dep skills without network).
+	PrimaryRoot string
+	Stdout      io.Writer
+	Stderr      io.Writer
 	// SnapshotOut receives the snapshot the recipes resolve; the caller
 	// publishes it once the whole run succeeds (R1-002/R3-001).
 	SnapshotOut *pendingRuntimeSnapshot
@@ -150,17 +157,19 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	expectedDepIDs := materializeStringSet(loadManifestDepIDs(manifest))
 
 	if len(enabled) == 0 {
-		projectcache.RemoveRecipeCommandLeftovers(req.ProjectRoot, cliHome, nil, nil, stdout, stderr)
-		planInput, roots := materializeOrphanInputs(req.ProjectRoot, cliHome, []string{}, materializeSortedSet(expectedDepIDs))
-		if _, err := cleanOrphansNative(planInput, roots, nil, req.ProjectRoot, cliHome, stdout); err != nil {
-			return result, materializeFatal(stderr, err.Error())
+		if !req.BootstrapOnly {
+			projectcache.RemoveRecipeCommandLeftovers(req.ProjectRoot, cliHome, nil, nil, stdout, stderr)
+			planInput, roots := materializeOrphanInputs(req.ProjectRoot, cliHome, []string{}, materializeSortedSet(expectedDepIDs))
+			if _, err := cleanOrphansNative(planInput, roots, nil, req.ProjectRoot, cliHome, stdout); err != nil {
+				return result, materializeFatal(stderr, err.Error())
+			}
 		}
 		binding := ResolveBindings(BindingRequest{
 			EnabledRecipeIDs: []string{},
 			CatalogDir:       catalogDir,
 			Bindings:         nil,
 			ProjectRoot:      req.ProjectRoot,
-			WriteWitness:     true,
+			WriteWitness:     !req.BootstrapOnly,
 		})
 		if fatal := materializeBindingWarnings(stderr, binding); fatal != nil {
 			return result, materializeFatal(stderr, fatal.Error())
@@ -201,7 +210,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		CatalogDir:       catalogDir,
 		Bindings:         manifestBindings,
 		ProjectRoot:      req.ProjectRoot,
-		WriteWitness:     true,
+		WriteWitness:     !req.BootstrapOnly,
 	})
 	if fatal := materializeBindingWarnings(stderr, binding); fatal != nil {
 		return result, materializeFatal(stderr, fatal.Error())
@@ -218,8 +227,10 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		warnf(stderr, "capability ambiguity: %s.id='%s' declared by %s. Add an explicit [[bindings]] entry to resolve.", conflict.Type, conflict.ID, recipes)
 	}
 
-	if err := stampReconcileDefaults(manifestPath, catalogDir, enabledIDs, stderr); err != nil {
-		return result, materializeFatal(stderr, err.Error())
+	if !req.BootstrapOnly {
+		if err := stampReconcileDefaults(manifestPath, catalogDir, enabledIDs, stderr); err != nil {
+			return result, materializeFatal(stderr, err.Error())
+		}
 	}
 
 	tagConflicts, err := PlanTagConflicts(catalogDir, enabledIDs)
@@ -254,11 +265,19 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
-	managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, cliHome, stdout, stderr)
-	if err != nil {
-		return result, materializeFatal(stderr, err.Error())
-	}
-	if !managed {
+	if !req.BootstrapOnly {
+		managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, cliHome, stdout, stderr)
+		if err != nil {
+			return result, materializeFatal(stderr, err.Error())
+		}
+		if !managed {
+			if err := applyGatewayRecipeMCP(recipeMCP, manifest, stderr); err != nil {
+				return result, materializeFatal(stderr, err.Error())
+			}
+		}
+	} else if gatewayManagedActive(manifest) {
+		applyGatewayManagedOffline(recipeMCP, manifest, stderr)
+	} else {
 		if err := applyGatewayRecipeMCP(recipeMCP, manifest, stderr); err != nil {
 			return result, materializeFatal(stderr, err.Error())
 		}
@@ -271,16 +290,18 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		expectedDepIDs[id] = true
 	}
 
-	planInput, roots := materializeOrphanInputs(req.ProjectRoot, cliHome, enabledIDs, materializeSortedSet(expectedDepIDs))
-	// Per-skill orphans of an enabled recipe (T7, S3) ride the same orphan plan:
-	// the dropped skill's cache copy is gone before the flatten step collects
-	// the resolved set, so `<cache>/resolved-skills/<skill>` stops being
-	// regenerated too.
-	skillOrphans := planRecipeSkillOrphans(roots.RecipeSkills, catalogDir, enabled)
-	if _, err := cleanOrphansNative(planInput, roots, skillOrphans, req.ProjectRoot, cliHome, stdout); err != nil {
-		return result, materializeFatal(stderr, err.Error())
+	if !req.BootstrapOnly {
+		planInput, roots := materializeOrphanInputs(req.ProjectRoot, cliHome, enabledIDs, materializeSortedSet(expectedDepIDs))
+		// Per-skill orphans of an enabled recipe (T7, S3) ride the same orphan plan:
+		// the dropped skill's cache copy is gone before the flatten step collects
+		// the resolved set, so `<cache>/resolved-skills/<skill>` stops being
+		// regenerated too.
+		skillOrphans := planRecipeSkillOrphans(roots.RecipeSkills, catalogDir, enabled)
+		if _, err := cleanOrphansNative(planInput, roots, skillOrphans, req.ProjectRoot, cliHome, stdout); err != nil {
+			return result, materializeFatal(stderr, err.Error())
+		}
+		projectcache.RemoveRecipeCommandLeftovers(req.ProjectRoot, cliHome, nil, commandSources, stdout, stderr)
 	}
-	projectcache.RemoveRecipeCommandLeftovers(req.ProjectRoot, cliHome, nil, commandSources, stdout, stderr)
 
 	for _, recipe := range enabled {
 		fmt.Fprintf(stdout, "  ▸ recipe %s\n", recipe.ID)
@@ -306,15 +327,17 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		// pass, bundled/dep skills, commands, templates, docs, sync-time hooks,
 		// and runtime-hooks collection.
 		hooks, activeUF, err := materializeRecipeArtifacts(materializeArtifactRequest{
-			ProjectRoot:  req.ProjectRoot,
-			AISpecsHome:  cliHome,
-			CatalogDir:   catalogDir,
-			Recipe:       recipe,
-			Merge:        merge,
-			RefreshGates: req.RefreshGates,
-			Stdout:       stdout,
-			Stderr:       stderr,
-			SnapshotOut:  req.SnapshotOut,
+			ProjectRoot:   req.ProjectRoot,
+			AISpecsHome:   cliHome,
+			CatalogDir:    catalogDir,
+			Recipe:        recipe,
+			Merge:         merge,
+			RefreshGates:  req.RefreshGates,
+			BootstrapOnly: req.BootstrapOnly,
+			PrimaryRoot:   req.PrimaryRoot,
+			Stdout:        stdout,
+			Stderr:        stderr,
+			SnapshotOut:   req.SnapshotOut,
 		})
 		if err != nil {
 			return result, materializeFatal(stderr, err.Error())

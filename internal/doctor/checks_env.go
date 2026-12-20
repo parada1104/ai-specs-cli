@@ -315,14 +315,25 @@ func collectEnvAllowed(projectRoot, home string) map[string][]string {
 
 // checkHarnessEnvPerms warns when ai-specs.env (secrets) grants group/other
 // access. It only reports: the fix is the user's `chmod 600`.
+// In a linked worktree inheriting primaryRoot's ai-specs.env (via symlink or
+// fallback), it checks the effective target file and reports its real path.
 func (d *Doctor) checkHarnessEnvPerms() {
-	path := harnessEnvPath(d.Root)
+	info := sync.InspectHarnessEnv(d.Root)
+	path := info.LocalEnvPath
+	label := "ai-specs.env"
+	if info.EnvSymlinkToPrimary && info.PrimaryEnvPath != "" {
+		path = info.PrimaryEnvPath
+		label = fmt.Sprintf("ai-specs.env (inherited from %s)", info.PrimaryEnvPath)
+	} else if !info.HasLocalRegularEnv && !info.HasLocalEnvSymlink && info.HasPrimaryEnv {
+		path = info.PrimaryEnvPath
+		label = fmt.Sprintf("ai-specs.env (inherited from %s)", info.PrimaryEnvPath)
+	}
 	fi, err := os.Stat(path)
 	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o077 == 0 {
 		return
 	}
 	d.add(WARN, "harness-env-perms",
-		fmt.Sprintf("ai-specs.env is accessible to group/other (mode %o)", fi.Mode().Perm()),
+		fmt.Sprintf("%s is accessible to group/other (mode %o)", label, fi.Mode().Perm()),
 		"chmod 600 "+path)
 }
 
@@ -344,6 +355,7 @@ func (d *Doctor) checkHarnessEnvLayout() {
 			"brew install direnv && direnv allow  # or see https://direnv.net")
 	}
 
+	envInfo := sync.InspectHarnessEnv(d.Root)
 	envrc := filepath.Join(d.Root, ".envrc")
 	envrcText := ""
 	isCurrent := false
@@ -353,7 +365,26 @@ func (d *Doctor) checkHarnessEnvLayout() {
 		}
 		isCurrent = managedBlockIsCurrent(envrcText)
 	}
-	if !isCurrent {
+	parentEnvrcCurrent := false
+	parentEnvrcPath := ""
+	if envInfo.Worktree.IsLinked && envInfo.Worktree.PrimaryRoot != "" {
+		parentEnvrcPath = filepath.Join(envInfo.Worktree.PrimaryRoot, ".envrc")
+		if isFile(parentEnvrcPath) {
+			if raw, err := os.ReadFile(parentEnvrcPath); err == nil {
+				parentEnvrcCurrent = managedBlockIsCurrent(string(raw))
+			}
+		}
+	}
+	switch {
+	case isCurrent:
+		d.add(OK, "envrc-managed", "project-root .envrc has ai-specs managed block")
+	case envInfo.Worktree.IsLinked && envInfo.Worktree.IsNested && envrcText == "" && parentEnvrcCurrent:
+		d.add(OK, "envrc-managed",
+			fmt.Sprintf("inheriting parent .envrc managed block from %s", parentEnvrcPath))
+	case envInfo.Worktree.IsLinked && !envInfo.Worktree.IsNested && envrcText == "" && parentEnvrcCurrent && !sync.IsGitIgnored(d.Root, ".envrc"):
+		d.add(OK, "envrc-managed",
+			fmt.Sprintf("no local .envrc (.envrc is not gitignored); primary .envrc has managed block at %s", parentEnvrcPath))
+	default:
 		stale := envrcText != "" && hasManagedBlock(envrcText)
 		message := "project-root .envrc missing ai-specs managed block"
 		if stale {
@@ -361,8 +392,6 @@ func (d *Doctor) checkHarnessEnvLayout() {
 		}
 		d.add(WARN, "envrc-managed", message,
 			"run ai-specs configure-recipes to ensure root .envrc")
-	} else {
-		d.add(OK, "envrc-managed", "project-root .envrc has ai-specs managed block")
 	}
 
 	present := loadHarnessEnv(d.Root)
@@ -379,8 +408,14 @@ func (d *Doctor) checkHarnessEnvLayout() {
 			"missing/empty in ai-specs.env: "+strings.Join(missing, ", "),
 			"run ai-specs configure-recipes to set harness env values")
 	} else {
-		d.add(OK, "harness-env",
-			fmt.Sprintf("ai-specs.env has %d required MCP env key(s)", len(required)))
+		msg := fmt.Sprintf("ai-specs.env has %d required MCP env key(s)", len(required))
+		switch {
+		case envInfo.EnvSymlinkToPrimary && envInfo.PrimaryEnvPath != "":
+			msg = fmt.Sprintf("ai-specs.env has %d required MCP env key(s) (symlinked from %s)", len(required), envInfo.PrimaryEnvPath)
+		case envInfo.InheritedFromPrimary && envInfo.PrimaryEnvPath != "":
+			msg = fmt.Sprintf("ai-specs.env has %d required MCP env key(s) (inherited from %s)", len(required), envInfo.PrimaryEnvPath)
+		}
+		d.add(OK, "harness-env", msg)
 	}
 
 	allowedMap := collectEnvAllowed(d.Root, d.Home)

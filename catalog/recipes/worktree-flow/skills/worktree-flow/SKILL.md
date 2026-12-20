@@ -134,6 +134,31 @@ treat the block as permission to bypass the guard.
 
 Prefer the `/worktree-new` command.
 
+### Automatic bootstrap & env inheritance
+
+When `sync_on_create = true` (default) and the managed `.git/hooks/post-checkout`
+hook is installed, `git worktree add` automatically runs
+`ai-specs sync --worktree-bootstrap --root "$PWD"` on the initial checkout
+(`$1 = 0000000000000000000000000000000000000000`). The bootstrap is offline,
+cache-only, fail-open, and zero-dirty:
+
+- Materializes only gitignored agent/runtime outputs (skills/commands symlinks,
+  MCP configs, hooks, `.agents/plugins/ai-specs/`). Never edits tracked files
+  (`AGENTS.md`, `ai-specs/.ai-specs.lock`, `.gitignore`, `ai-specs.env.example`,
+  `ai-specs/ai-specs.toml`, `[[provides.user_files]]`) and never clones deps.
+- **Nested linked worktrees** (inside `primaryRoot`, e.g. `.worktrees/<slug>`):
+  do not get a generated `.envrc` unless a local `.env`, local regular
+  `ai-specs.env`, or existing `.envrc` is already present, preserving parent
+  `direnv` inheritance with zero extra `direnv allow`.
+- **External linked worktrees** (outside `primaryRoot`): receive symlinks for
+  each allowlisted file in `inherit_env` (default `"ai-specs.env"`; allowed:
+  `ai-specs.env`, `.env`, `"none"`, or `""`) only when absent locally, present
+  in `primaryRoot`, and confirmed ignored via `git check-ignore -q`. Existing
+  local files are never overwritten. `.envrc` is written only when gitignored.
+- Env precedence for CLI and `doctor`:
+  `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
+  Disable automatic bootstrap with `sync_on_create = false`.
+
 ### standalone / monorepo-apps
 
 ```bash

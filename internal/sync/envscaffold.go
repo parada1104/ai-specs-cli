@@ -168,13 +168,9 @@ func ParseExports(text string) map[string]string {
 	return out
 }
 
-// LoadHarnessEnv mirrors env_scaffold.load_harness_env (:258): KEY→value from
-// ai-specs.env, empty when the file is absent, not a regular file (the legacy
-// path.is_file() guard — a FIFO is never opened), unreadable or invalid UTF-8
-// (the legacy read_text(encoding="utf-8") raises into the caller's empty-dict
-// branch).
-func LoadHarnessEnv(projectRoot string) map[string]string {
-	path := HarnessEnvPath(projectRoot)
+// loadSingleHarnessEnv reads KEY→value from a single ai-specs.env file, empty
+// when absent, not a regular file, unreadable, or invalid UTF-8.
+func loadSingleHarnessEnv(path string) map[string]string {
 	if !isRegularFilePath(path) {
 		return map[string]string{}
 	}
@@ -186,6 +182,33 @@ func LoadHarnessEnv(projectRoot string) map[string]string {
 		return map[string]string{}
 	}
 	return ParseDotenv(string(raw))
+}
+
+// LoadHarnessEnv resolves KEY→value from ai-specs.env with linked-worktree
+// fallback: `<worktree>/ai-specs.env` overlays `<primaryRoot>/ai-specs.env`.
+// Empty/blank values in the worktree file do not erase inherited primary values.
+// Combined with GatewayEnvValue, effective precedence is:
+// process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials.
+func LoadHarnessEnv(projectRoot string) map[string]string {
+	info := InspectHarnessEnv(projectRoot)
+	if info.EnvSymlinkToPrimary {
+		return loadSingleHarnessEnv(HarnessEnvPath(projectRoot))
+	}
+	out := map[string]string{}
+	if info.Worktree.IsLinked && info.PrimaryEnvPath != "" && info.HasPrimaryEnv {
+		for k, v := range loadSingleHarnessEnv(info.PrimaryEnvPath) {
+			out[k] = v
+		}
+	}
+	for k, v := range loadSingleHarnessEnv(HarnessEnvPath(projectRoot)) {
+		if strings.TrimSpace(v) == "" {
+			if _, inherited := out[k]; inherited {
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // HasManagedBlock mirrors env_scaffold.has_managed_block (:345).
@@ -529,6 +552,26 @@ func RootEnvRcPath(projectRoot string) string {
 
 func ensureRootEnvrc(projectRoot string) error {
 	target := filepath.Join(projectRoot, ".envrc")
+	// Linked-worktree rules (non-copying env inheritance):
+	// - Nested worktrees (e.g. .worktrees/<slug>) inherit the parent directory's
+	//   .envrc via direnv; do NOT create .envrc unless a local .env, local
+	//   regular ai-specs.env, or existing .envrc is already present.
+	// - External worktrees (outside primaryRoot, e.g. ~/orca/workspaces/...)
+	//   must never dirty git status; only create or modify .envrc when Git
+	//   confirms it is ignored.
+	if wt, ok := DetectWorktree(projectRoot); ok && wt.IsLinked {
+		if !IsGitIgnored(projectRoot, ".envrc") {
+			return nil
+		}
+		if wt.IsNested {
+			localEnvrc := pathExistsLstat(target)
+			localDotenv := pathExistsLstat(filepath.Join(projectRoot, ".env"))
+			localRegularHarness := isLocalRegularEnvFile(HarnessEnvPath(projectRoot))
+			if !localEnvrc && !localDotenv && !localRegularHarness {
+				return nil
+			}
+		}
+	}
 	// Containment (T6d): the env rc file may not be redirected outside.
 	if err := projectWriteGuard(projectRoot, target, true); err != nil {
 		return err

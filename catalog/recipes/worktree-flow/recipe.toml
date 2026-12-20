@@ -43,6 +43,19 @@ type = "bool"
 default = true
 help_text = "If true, worktree cleanup removes worktrees whose branches are fully merged into the integration branch."
 
+[config.sync_on_create]
+required = false
+type = "bool"
+default = true
+help_text = "If true, automatically bootstrap gitignored agent/runtime files and env inheritance in newly created linked worktrees via post-checkout (offline, zero-dirty)."
+
+[config.inherit_env]
+required = false
+type = "string"
+default = "ai-specs.env"
+validation = { regex = "^(\\s*|\\s*(?i:none)\\s*|\\s*(ai-specs\\.env|\\.env)([\\s,]+(ai-specs\\.env|\\.env))*\\s*)$" }
+help_text = "Space- or comma-separated allowlist of env files to symlink from the primary worktree into external linked worktrees when gitignored. Allowed: ai-specs.env, .env, none, or empty string."
+
 # Protected branches the worktree-gate runtime hook refuses writes on while in
 # the main worktree. Passed to the rendered hook as the WORKTREE_GATE_PROTECTED
 # env var (space-separated branch names).

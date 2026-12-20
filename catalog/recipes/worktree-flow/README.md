@@ -15,13 +15,14 @@ post-merge cleanup.
   remote absence with `git ls-remote --heads`, and closes the matching tracker-ledger
   item at `archive-close` before any destructive removal.
 - **Managed `.git/hooks/post-merge` and `.git/hooks/post-checkout` triggers** — two
-  short CLI hooks that run that cleanup automatically. `post-merge` fires at a merge
-  boundary (including a fast-forward pull); `post-checkout` runs the verb with
-  `--if-integration`, so a PR squashed or merged on the hosting provider is cleaned
-  when you check the integration branch out after a fetch. Sync always regenerates
-  both. They are workflow-agnostic: no SDD/ODD/OpenSpec dependency and no provider
-  mutation. Cleanup may perform the documented read-only PR merge-commit acquisition
-  when local proofs are inconclusive.
+  short CLI hooks. `post-merge` runs cleanup at a merge boundary (including a
+  fast-forward pull). `post-checkout` runs `ai-specs sync --worktree-bootstrap
+  --root "$PWD"` (offline, cache-only, zero-dirty, fail-open) on the initial
+  checkout of a new linked worktree (`$1 = 0000...0000`), and runs
+  `ai-specs worktree-cleanup --if-integration` on subsequent branch checkouts.
+  Sync always regenerates both. They are workflow-agnostic: no SDD/ODD/OpenSpec
+  dependency and no provider mutation. Cleanup may perform the documented
+  read-only PR merge-commit acquisition when local proofs are inconclusive.
 
 ## Enable
 
@@ -51,13 +52,28 @@ value, and it keeps resolving even when this recipe is disabled.
 alias for one migration window (the project field wins; a recipe-only value is
 reported with a deprecation marker), and it is never written by new flows.
 
-Then run `ai-specs sync`. Sync writes the resolved cleanup policy (`worktrees_dir`,
-`integration_branch`, `[project].repo_topology`, protected branches) into the
-per-project cache snapshot, and `ai-specs worktree-cleanup` reads that snapshot —
-never `ai-specs.toml`. Without a snapshot the verb removes nothing and exits 2,
-telling you to run `ai-specs sync` first. There is no launcher script and no
-`WORKTREE_CLEANUP_BIN` escape hatch: cleanup always runs through the installed
-CLI.
+Then run `ai-specs sync`. Sync writes the resolved policy (`worktrees_dir`,
+`integration_branch`, `[project].repo_topology`, protected branches,
+`sync_on_create`, `inherit_env`) into the per-project cache snapshot, and
+`ai-specs worktree-cleanup` / `ai-specs sync --worktree-bootstrap` read that
+snapshot — never `ai-specs.toml`. Without a snapshot `worktree-cleanup` removes
+nothing and exits 2, telling you to run `ai-specs sync` first. There is no
+launcher script and no `WORKTREE_CLEANUP_BIN` escape hatch: cleanup always runs
+through the installed CLI.
+
+### Zero-dirty bootstrap & non-copying env inheritance
+
+- **Nested linked worktrees** (inside `primaryRoot`, e.g. `.worktrees/<slug>`):
+  `.envrc` is **not** created unless a local `.env`, local regular `ai-specs.env`,
+  or existing `.envrc` already exists, preserving parent `direnv` inheritance.
+- **External linked worktrees** (outside `primaryRoot`, e.g. `~/orca/workspaces/...`):
+  each allowlisted file in `inherit_env` (`ai-specs.env`, optionally `.env`) is
+  symlinked from `primaryRoot` only when absent locally, present in `primaryRoot`,
+  and confirmed gitignored (`git check-ignore -q`). Local files are never
+  overwritten. `.envrc` is written only when gitignored.
+- **Env fallback precedence:**
+  `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
+- `ai-specs doctor` reports inherited provenance cleanly with no false warnings.
 
 ## Worktree-gate modes
 
@@ -147,6 +163,8 @@ harness — see the coverage matrix in `docs/runtime-hooks.md`.
 | `worktrees_dir` | `.worktrees` | Directory that holds per-change worktrees. |
 | `integration_branch` | `main` | Branch worktrees are created from and merged into. |
 | `auto_remove_merged` | `true` | Whether merged worktrees are eligible for cleanup. |
+| `sync_on_create` | `true` | Automatically bootstrap gitignored agent/runtime outputs and env inheritance in new linked worktrees on `post-checkout` (offline, zero-dirty, fail-open). |
+| `inherit_env` | `"ai-specs.env"` | Space- or comma-separated allowlist of env files symlinked from `primaryRoot` into external linked worktrees when gitignored. Strictly restricted to `ai-specs.env`, `.env`, `none`, or empty string. |
 | `gate_mode` | `always` | Main-worktree gate mode: `always`, `ask`, or `off`. |
 | `gate_scope` | `auto` | Scope policy: `auto`, `superrepo`, or `subrepo`; only proven superrepo `openspec/changes/**`, `odd/changes/**`, and `odd/tasks/**` planning paths receive an exception. |
 | `gate_impl` | `auto` | Gate implementation: `auto` / `go`. |

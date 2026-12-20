@@ -140,6 +140,11 @@ func hooksValidateConfig(recipe *schema.Recipe, order []string, merged map[strin
 				recipe.Name, valueStr,
 			)
 		}
+		if recipe.ID == worktreeFlowRecipeID && key == "inherit_env" {
+			if _, err := ParseInheritEnv(valueStr); err != nil {
+				return fmt.Errorf("recipe '%s': hook 'validate-config' failed: %w", recipe.Name, err)
+			}
+		}
 		pattern, err := hooksRegexPattern(field.Validation)
 		if err != nil {
 			return err
