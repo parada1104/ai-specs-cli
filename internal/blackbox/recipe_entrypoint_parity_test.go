@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	entrypointParityRecipeID  = "jinna-mcp-recipe"
-	entrypointParitySkillID   = "jinna-mcp-recipe"
+	entrypointParityRecipeID  = "tracker-flow"
+	entrypointParitySkillID   = "tracker-flow"
 	entrypointParityFakeJinna = `#!/usr/bin/env bash
 printf '%s\n' "$1" >> "$JINNA_FAKE_LOG"
 if [ "${1:-}" = "version" ]; then
@@ -127,6 +127,14 @@ func entrypointParityLifecycle(t *testing.T) *entrypointParityRun {
 	if err := os.Chmod(filepath.Join(binDir, "jinna"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink(binary, filepath.Join(binDir, "ai-specs")); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(filepath.Join(run.home, "dist"))
+	mustMkdir(t, filepath.Join(run.home, "dist"))
+	if err := os.Symlink(binary, filepath.Join(run.home, "dist", "ai-specs")); err != nil {
+		t.Fatal(err)
+	}
 
 	env := map[string]string{
 		"JINNA_FAKE_LOG": run.log,
@@ -146,6 +154,7 @@ func entrypointParityLifecycle(t *testing.T) *entrypointParityRun {
 		{"init_before", []string{"recipe", "init", entrypointParityRecipeID}},
 		{"inspect_before", []string{"recipe", "configure", entrypointParityRecipeID, "--inspect", "--json"}},
 		{"add", []string{"recipe", "add", entrypointParityRecipeID}},
+		{"configure_jinna", []string{"recipe", "configure", entrypointParityRecipeID, "--set", "provider=jinna"}},
 		{"list_after", []string{"recipe", "list"}},
 		{"init_after", []string{"recipe", "init", entrypointParityRecipeID}},
 		{"inspect_after", []string{"recipe", "configure", entrypointParityRecipeID, "--inspect", "--json"}},
@@ -197,8 +206,8 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 		if !inspect.Grounding.Init.Present {
 			t.Error("grounding.init.present = false")
 		}
-		if !slices.Equal(inspect.Grounding.Init.NeedsMCP, []string{"jinna"}) {
-			t.Errorf("grounding.init.needs_mcp = %v", inspect.Grounding.Init.NeedsMCP)
+		if !slices.Equal(inspect.Grounding.Init.NeedsMCP, []string{}) && len(inspect.Grounding.Init.NeedsMCP) != 0 {
+			t.Errorf("grounding.init.needs_mcp = %v, want empty (conditional per provider)", inspect.Grounding.Init.NeedsMCP)
 		}
 		if !inspect.Grounding.MCP.Required {
 			t.Error("grounding.mcp.required = false")
@@ -250,8 +259,8 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 	t.Run("AddSyncAndConfigureAgreeOnMaterializedPrimitives", func(t *testing.T) {
 		addOut := run.outputs["add"].Stdout
 		for _, want := range []string{
-			"skills: jinna-mcp-recipe",
-			"mcp: jinna",
+			"skills: tracker-flow",
+			"mcp: trello, linear, jinna, jira",
 			"doc: README.md",
 			"ai-specs/recipes/" + entrypointParityRecipeID + "/README.md",
 		} {

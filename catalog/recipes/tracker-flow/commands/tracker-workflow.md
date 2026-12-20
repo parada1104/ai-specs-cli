@@ -1,7 +1,7 @@
 # tracker-workflow
 
 Quick reference for the tracker-flow skill. The bound provider comes from
-`[recipes.tracker-flow.config]` `provider` (`trello`, `linear` or `jinna`). The shared
+`[recipes.tracker-flow.config]` `provider` (`trello`, `linear`, `jinna` or `jira`). The shared
 workflow is in `skills/tracker-flow/SKILL.md`; the provider rules are in its adapter.
 
 ## Capabilities
@@ -55,9 +55,19 @@ closed, and exempted only by explicit writes.
 
 - Item kind: OpenProject **work package**. Adapter: `skills/tracker-flow/adapters/jinna.md`.
 - Config: optional `project`, `default_status`, `review_status`, `done_status`.
-- MCP: the `jinna` server of the separately enabled `jinna-mcp-recipe`. tracker-flow ships
-  no jinna MCP.
+- MCP: `jinna` preset folded into `tracker-flow` (`${OPENPROJECT_BASE_URL}/mcp`, HTTP with
+  OAuth; `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET`).
 - Reconcile mapping ships under `[config.reconcile_providers.jinna]`.
+
+### jira
+
+- Item kind: Jira **issue** (key such as `PROJ-123`). Adapter: `skills/tracker-flow/adapters/jira.md`.
+- Config: `project_key` (required, uppercase, for example `PROJ`), `jira_default_status`,
+  `jira_review_status`, `jira_done_status`.
+- MCP: `jira` preset (Atlassian Remote MCP v2, HTTP `https://mcp.atlassian.com/v2/mcp`,
+  OAuth 2.1 DCR; zero static tokens or `npx`). Coexists cleanly with `vcs-flow`'s `bitbucket`
+  preset under distinct server IDs.
+- Reconcile mapping ships under `[config.reconcile_providers.jira]`.
 
 Switching provider starts fresh in the new tracker. Items are never copied or moved between
 providers.
@@ -67,7 +77,7 @@ providers.
 A tracker item is created or linked through the provider's MCP, but the ledger item is bound
 locally. After the provider item exists, run the exact `bind` write: one locked transaction
 that opens-if-absent and links, with `kind=bind`, the item's `item_id`, `url`, `native_type`
-(the adapter's item kind as a JSON string: `"card"` for trello, `"issue"` for linear,
+(the adapter's item kind as a JSON string: `"card"` for trello, `"issue"` for linear/jira,
 `"work-package"` for jinna), a provider-neutral `state`, and the opaque `provider` snapshot:
 
 ```bash
@@ -121,10 +131,18 @@ that replacement.
 ## Phase mapping
 
 The phase mapping is provider-specific. Trello maps phases to lists and labels, Linear maps
-phases to workflow states, and jinna maps phases to the project's statuses. See the adapter
-for the table that applies to the bound provider.
+phases to workflow states, Jira maps phases to workflow statuses, and jinna maps phases to
+the project's statuses. See the adapter for the table that applies to the bound provider.
 
 ## Templates
+
+Provider-native body templates (precedence: `[recipes.tracker-flow.config].item_template` →
+materialized file under `ai-specs/recipes/tracker-flow/` → bundled default):
+- `trello` → `card-template.md`
+- `linear` / `jira` → `issue-template.md`
+- `jinna` → `work-package-template.md`
+
+Type-specific templates install to `ai-specs/recipes/tracker-flow/templates/`:
 
 | Type | Template | Use Case |
 |---|---|---|

@@ -43,11 +43,11 @@ func trkNotice() string {
 }
 
 // trkMovedNotice is the one line sync prints when the overrides tree moves.
-const trkMovedNotice = "  ✓ moved ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/tracker-flow/overrides"
+const trkMovedNotice = "  ✓ migrated ai-specs/recipes/trello-mcp-workflow/overrides to ai-specs/recipes/tracker-flow/"
 
 // trkKeptNotice is the stderr notice when both overrides trees exist.
 const trkKeptNotice = "  ! kept ai-specs/recipes/trello-mcp-workflow/overrides: " +
-	"ai-specs/recipes/tracker-flow/overrides already exists; merge them by hand"
+	"destination under ai-specs/recipes/tracker-flow/ already exists; merge them by hand"
 
 func trkEnv(t *testing.T, manifest string) *rcpProsePortEnv {
 	t.Helper()
@@ -130,7 +130,7 @@ func TestTrackerFlowMigrationRewritesTheTrelloSectionAndMovesOverrides(t *testin
 	if strings.Contains(got, "trello-mcp-workflow") {
 		t.Errorf("manifest still names trello-mcp-workflow:\n%s", got)
 	}
-	moved := e.path("ai-specs", "recipes", "tracker-flow", "overrides", "templates", "card-bug.md")
+	moved := e.path("ai-specs", "recipes", "tracker-flow", "templates", "card-bug.md")
 	if data := ReadFile(t, moved); data != card {
 		t.Errorf("moved template bytes = %q, want %q", data, card)
 	}
@@ -180,7 +180,7 @@ func TestTrackerFlowMigrationMovesOverridesOnEverySync(t *testing.T) {
 	if !trkHasLine(r.Stdout, trkMovedNotice) {
 		t.Errorf("stdout missing the overrides notice:\n%s", r.Stdout)
 	}
-	if got := ReadFile(t, e.path("ai-specs", "recipes", "tracker-flow", "overrides", "templates", "card-bug.md")); got != "# left behind\n" {
+	if got := ReadFile(t, e.path("ai-specs", "recipes", "tracker-flow", "templates", "card-bug.md")); got != "# left behind\n" {
 		t.Errorf("moved template bytes = %q", got)
 	}
 }
@@ -190,7 +190,8 @@ func TestTrackerFlowMigrationMovesOverridesOnEverySync(t *testing.T) {
 func TestTrackerFlowMigrationKeepsBothOverridesTreesWhenTheNewOneExists(t *testing.T) {
 	e := trkEnv(t, trkManifestHead+trkTrelloSection)
 	oldFile := trkOverride(t, e, "trello-mcp-workflow", "# old\n")
-	newFile := trkOverride(t, e, "tracker-flow", "# new\n")
+	newFile := e.path("ai-specs", "recipes", "tracker-flow", "templates", "card-bug.md")
+	WriteFile(t, newFile, "# new\n")
 
 	r := e.sync()
 	if r.Code != 0 {
@@ -228,7 +229,7 @@ func TestTrackerFlowMigrationRefusesASymlinkedOverridesTree(t *testing.T) {
 	if r.Code != 1 {
 		t.Fatalf("sync exit %d, want 1:\n%s", r.Code, r.Output())
 	}
-	if !strings.Contains(r.Stderr, "ERROR: cannot move ai-specs/recipes/trello-mcp-workflow/overrides") {
+	if !strings.Contains(r.Stderr, "ERROR: cannot migrate ai-specs/recipes/trello-mcp-workflow/overrides") {
 		t.Errorf("stderr missing the refusal:\n%s", r.Stderr)
 	}
 	if got := ReadFile(t, realFile); got != "# outside\n" {

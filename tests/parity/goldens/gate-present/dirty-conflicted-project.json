@@ -8,8 +8,8 @@
     "doctor"
    ],
    "rc": 1,
+   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  INFO   cli-version      installed <CLI_VERSION>, no [tool] pin, last sync unknown — run ai-specs sync\n  ERROR  agents-md        AGENTS.md missing; run ai-specs sync  (ai-specs init or ai-specs sync)\n  INFO   brief-provenance  runtime brief ownership: missing  (ai-specs sync will create AGENTS.md)\n  ERROR  bundled-skill    cache .bundled/skills/context-precedence missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-lifecycle missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-migrate missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-recipes missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-skills-deps missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/session-bootstrap missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/skill-creator missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/skill-sync missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-commands  cache .bundled/commands/rules-audit.md missing  (ai-specs sync (flattens CLI-bundled commands into the cache))\n  ERROR  bundled-commands  cache .bundled/commands/skills-as-rules.md missing  (ai-specs sync (flattens CLI-bundled commands into the cache))\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude\n  ERROR  CLAUDE.md        missing; run ai-specs sync  (ai-specs sync)\n  ERROR  .claude/skills   missing; run ai-specs sync  (ai-specs sync)\n  ERROR  .claude/commands  missing; run ai-specs sync  (ai-specs sync)\n\nSummary: 2 OK, 2 INFO, 1 WARN, 14 ERROR\n",
    "stderr": "",
-   "stdout": "\nai-specs doctor\n  target: <TEMP>\n\n  OK     manifest         ai-specs/ai-specs.toml found\n  INFO   cli-version      installed <CLI_VERSION>, no [tool] pin, last sync unknown — run ai-specs sync\n  ERROR  agents-md        AGENTS.md missing; run ai-specs sync  (ai-specs init or ai-specs sync)\n  INFO   brief-provenance  runtime brief ownership: missing  (ai-specs sync will create AGENTS.md)\n  ERROR  bundled-skill    cache .bundled/skills/context-precedence missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-lifecycle missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-migrate missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-recipes missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/harness-skills-deps missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/session-bootstrap missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/skill-creator missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-skill    cache .bundled/skills/skill-sync missing  (ai-specs sync (flattens CLI-bundled skills into the cache))\n  ERROR  bundled-commands  cache .bundled/commands/rules-audit.md missing  (ai-specs sync (flattens CLI-bundled commands into the cache))\n  ERROR  bundled-commands  cache .bundled/commands/skills-as-rules.md missing  (ai-specs sync (flattens CLI-bundled commands into the cache))\n  WARN   mcp              no [mcp.*] entries declared  (add MCP servers to ai-specs.toml if needed)\n  OK     agents           enabled: claude\n  ERROR  CLAUDE.md        missing; run ai-specs sync  (ai-specs sync)\n  ERROR  .claude/skills   missing; run ai-specs sync  (ai-specs sync)\n  WARN   .claude/commands  directory missing  (ai-specs sync)\n\nSummary: 2 OK, 2 INFO, 2 WARN, 13 ERROR\n",
    "tree": [
     [
      ".git",
@@ -450,8 +450,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes\n  (no [recipes.*] enabled — skipping)\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -464,25 +464,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -938,7 +922,7 @@
      [
       "file",
       "0o600",
-      "bbff96b653413ec92a9cd1cd5b833798729c5bc0d541bc46e7c2bb75e1963add"
+      "3bc6a413f8e4e762e631174c4f5e271eb84584f0115f86e46c1300d61d20471a"
      ]
     ],
     [
@@ -946,7 +930,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [

@@ -397,11 +397,12 @@ func TestOwnPortRealAgentDirDoesNotWriteThroughOutsideMCPLeaf(t *testing.T) {
 
 func TestOwnPortInsideAgentParentDoesNotWriteThroughOutsideCommandsDir(t *testing.T) {
 	f := ownPortNew(t)
-	inside := ownPortMkdir(t, filepath.Join(f.project, "config", "claude"))
+	inside := ownPortMkdir(t, filepath.Join(f.project, "config", "opencode"))
 	outside := f.outside("outside-commands")
 	ownPortWrite(t, filepath.Join(outside, "manual.md"), []byte("user owned\n"))
 	ownPortSymlink(t, outside, filepath.Join(inside, "commands"))
-	f.linkAgentParent("./config/claude")
+	f.manifest("[project]\nname = 't'\n[agents]\nenabled = ['opencode']\n")
+	ownPortSymlink(t, "./config/opencode", filepath.Join(f.project, ".opencode"))
 	projectBefore := ownPortSnaps(t, f.project)
 	outsideBefore := ownPortSnaps(t, outside)
 

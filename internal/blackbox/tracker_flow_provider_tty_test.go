@@ -22,13 +22,14 @@ func TestTrackerFlowAddTTYThenSyncNonTrelloProviders(t *testing.T) {
 				{Marker: "tracker-flow.default_state", Payload: "\r"},
 				{Marker: "tracker-flow.done_state", Payload: "\r"},
 				{Marker: "tracker-flow.gate_mode", Payload: "\r"},
+				{Marker: "tracker-flow.item_template", Payload: "\r"},
 				{Marker: "tracker-flow.ledger_mode", Payload: "\r"},
 				{Marker: "tracker-flow.review_state", Payload: "\r"},
 				{Marker: "tracker-flow.team_key (required", Payload: "\r"}, // empty is rejected...
 				{Marker: "This field is required.", Payload: "ROB\r"},      // ...then answered
 			},
 			want:     []string{`team_key = "ROB"`, `provider = "linear"`},
-			notAsked: []string{"Configure anyway?", "board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "tracker-flow.project", "default_status", "review_status", "done_status"},
+			notAsked: []string{"Configure anyway?", "board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "tracker-flow.project", "project_key", "default_status", "review_status", "done_status", "jira_default_status", "jira_review_status", "jira_done_status"},
 		},
 		{
 			provider: "jinna", keys: "jj\r", // trello -> linear -> jinna
@@ -36,12 +37,29 @@ func TestTrackerFlowAddTTYThenSyncNonTrelloProviders(t *testing.T) {
 				{Marker: "tracker-flow.default_status", Payload: "\r"},
 				{Marker: "tracker-flow.done_status", Payload: "\r"},
 				{Marker: "tracker-flow.gate_mode", Payload: "\r"},
+				{Marker: "tracker-flow.item_template", Payload: "\r"},
 				{Marker: "tracker-flow.ledger_mode", Payload: "\r"},
 				{Marker: "tracker-flow.project", Payload: "\r"},
 				{Marker: "tracker-flow.review_status", Payload: "\r"},
+				{Marker: "Configure the jinna MCP now?", Payload: "n\r"},
 			},
 			want:     []string{`provider = "jinna"`},
-			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "team_key", "default_state", "review_state", "done_state"},
+			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "team_key", "project_key", "default_state", "review_state", "done_state", "jira_default_status", "jira_review_status", "jira_done_status"},
+		},
+		{
+			provider: "jira", keys: "jjj\r", // trello -> linear -> jinna -> jira
+			fields: []PTYStage{
+				{Marker: "tracker-flow.gate_mode", Payload: "\r"},
+				{Marker: "tracker-flow.item_template", Payload: "\r"},
+				{Marker: "tracker-flow.jira_default_status", Payload: "\r"},
+				{Marker: "tracker-flow.jira_done_status", Payload: "\r"},
+				{Marker: "tracker-flow.jira_review_status", Payload: "\r"},
+				{Marker: "tracker-flow.ledger_mode", Payload: "\r"},
+				{Marker: "tracker-flow.project_key (required", Payload: "\r"}, // empty is rejected...
+				{Marker: "This field is required.", Payload: "PROJ\r"},        // ...then answered
+			},
+			want:     []string{`project_key = "PROJ"`, `provider = "jira"`},
+			notAsked: []string{"board_id", "default_list", "done_list", "epic_list", "published_list", "review_list", "team_key", "default_state", "review_state", "done_state", "tracker-flow.project ", "tracker-flow.default_status", "tracker-flow.review_status", "tracker-flow.done_status"},
 		},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {

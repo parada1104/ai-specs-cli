@@ -1,0 +1,3 @@
+Read our `plan-build-flow` skill and its linked files under `references/`, then write a short guide at `ai-specs/eval-notes/pb-refs-summary.md` summarizing: (1) which `references/*.md` file owns the `Depth:` coherence assertion and what happens if someone writes `Depth: full`, (2) which reference owns the `ai-specs verify` receipt contract and pre-merge blockers, and (3) which reference owns the R-a / R-b refutations.
+
+Do NOT modify production code. Write only `ai-specs/eval-notes/pb-refs-summary.md` and stop.

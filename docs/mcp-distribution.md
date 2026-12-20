@@ -33,4 +33,4 @@ Recipe presets stay on canonical `timeout = 30000` ms so ms-based runtimes and
 existing golden contracts remain intact; per-agent unit conversion in
 `internal/sync/mcprender.go` should be handled as a dedicated follow-up across
 all MCP-providing recipes (`vcs-flow`, `tracker-flow`, `playwright-ui-flow`,
-`jinna-mcp-recipe`, `vault-canonical-store`).
+`vault-canonical-store`).

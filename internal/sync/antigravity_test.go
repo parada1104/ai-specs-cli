@@ -167,7 +167,25 @@ url = "https://sse.example.com/events"
 		if got := OmitsMCPServerForAgent("antigravity", tc.cfg); got != tc.want {
 			t.Errorf("OmitsMCPServerForAgent(antigravity, %s) = %v, want %v", name, got, tc.want)
 		}
+		if reason := antigravityMCPSkipReason(testMapToMCPObj(tc.cfg)); (reason != "") != tc.want {
+			// OAuth is checked separately before antigravityMCPSkipReason.
+			if name != "http-oauth" {
+				t.Errorf("antigravityMCPSkipReason(%s) = %q, wantSkipped=%v", name, reason, tc.want)
+			}
+		}
 	}
+}
+
+func testMapToMCPObj(m map[string]any) *mcpObj {
+	o := newMCPObj()
+	for k, v := range m {
+		if sub, ok := v.(map[string]any); ok {
+			o.set(k, testMapToMCPObj(sub))
+		} else {
+			o.set(k, v)
+		}
+	}
+	return o
 }
 
 func TestAntigravityHooksRenderSchemaMatchersAndPreserveUser(t *testing.T) {

@@ -48,6 +48,13 @@ or perform such a copy.
 Lists are matched by name. Each name must match an existing list on the board, and
 the board owner creates the list first when it is missing.
 
+## Template
+
+When creating or updating a Trello card body, resolve the template in order:
+1. `[recipes.tracker-flow.config].item_template` (when configured)
+2. `ai-specs/recipes/tracker-flow/card-template.md` (materialized for `provider = "trello"`)
+3. Bundled `templates/trello-card.md` (or shared `templates/card-*.md` for type-specific items)
+
 ---
 
 ## Board Isolation

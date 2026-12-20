@@ -75,6 +75,7 @@ type MaterializeResult struct {
 	ResolvedBindings       map[string]string
 	EnabledRecipeIDs       []string
 	PrintedRecipeIDs       []string
+	ActiveUserFiles        map[string]bool
 }
 
 // materializeFatal mirrors the Python fail() helper: "  ✗ <msg>" on stderr,
@@ -144,6 +145,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	// The per-recipe loop appends one entry per runtime hook; the no-enabled
 	// branch above still writes the empty list the spine starts with.
 	resolvedHooks := []any{}
+	result.ActiveUserFiles = map[string]bool{}
 
 	expectedDepIDs := materializeStringSet(loadManifestDepIDs(manifest))
 
@@ -303,7 +305,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		// WU2 (T4): the per-recipe artifact actuation — project-owned config
 		// pass, bundled/dep skills, commands, templates, docs, sync-time hooks,
 		// and runtime-hooks collection.
-		hooks, err := materializeRecipeArtifacts(materializeArtifactRequest{
+		hooks, activeUF, err := materializeRecipeArtifacts(materializeArtifactRequest{
 			ProjectRoot:  req.ProjectRoot,
 			AISpecsHome:  cliHome,
 			CatalogDir:   catalogDir,
@@ -318,6 +320,9 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 			return result, materializeFatal(stderr, err.Error())
 		}
 		resolvedHooks = append(resolvedHooks, hooks...)
+		for _, ufTarget := range activeUF {
+			result.ActiveUserFiles[ufTarget] = true
+		}
 	}
 
 	mcpStripServerMeta(recipeMCP)

@@ -15,12 +15,12 @@ canonical store.
   `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`, `defuddle`.
 - **Capability `canonical-store`** — so a project can bind it wherever a
   canonical store is needed.
-- **MCP preset `vault-canonical`** — launches
-  `@modelcontextprotocol/server-filesystem@2025.7.1` (with `zod@3`, see below) via a
-  small wrapper that reads **`CANONICAL_VAULT_PATH` from the environment** (not from a
-  `${VAR}` argv).
+- **MCP preset `vault-canonical`** — invokes the built-in CLI server
+  `ai-specs mcp vault-fs`, which reads **`CANONICAL_VAULT_PATH` from the
+  environment** (not from a `${VAR}` argv) and launches
+  `@modelcontextprotocol/server-filesystem@2025.7.1` (with `zod@3`, see below).
 
-## Why a wrapper (not `${CANONICAL_VAULT_PATH}` in args)
+## Why `ai-specs mcp vault-fs` (not `${CANONICAL_VAULT_PATH}` in args)
 
 Several agent hosts expand `${VAR}` in `.mcp.json` **only if the variable is
 already in the host process environment** when the config is parsed. A bare
@@ -30,11 +30,11 @@ for home-relative values, but the durable model is:
 
 1. Set `CANONICAL_VAULT_PATH` to an **absolute** scoped vault directory.
 2. Pass that var through MCP `env`.
-3. Let `vault-fs-mcp.sh` resolve it at exec time and pass one argv to the server.
+3. Let `ai-specs mcp vault-fs` resolve it at exec time and pass one argv to the server (no script is materialized into the project).
 
 ## Why `zod@3` is pinned, and why not to bump the package
 
-The wrapper launches two packages, not one:
+`ai-specs mcp vault-fs` launches two packages, not one:
 
 ```bash
 npx -y -p "@modelcontextprotocol/server-filesystem@2025.7.1" -p "zod@3" \
@@ -112,22 +112,24 @@ CANONICAL_VAULT_PATH="/Users/you/Library/Mobile Documents/iCloud~md~obsidian/Doc
 ```
 
 Avoid leaving nested `$OBSIDIAN_VAULT_PATH/...` **unexpanded** if the agent is
-launched without direnv (IDE / Dock) — the wrapper rejects paths that still
+launched without direnv (IDE / Dock) — `ai-specs mcp vault-fs` rejects paths that still
 contain `$`.
 
 Then run `ai-specs sync` and **restart the agent** so it picks up env + MCP.
-Sync materializes `ai-specs/recipes/vault-canonical-store/bin/vault-fs-mcp.sh`
-and points every enabled harness at:
+Sync points every enabled harness at the built-in CLI server (no wrapper script
+is materialized into the project; legacy lock-recorded
+`ai-specs/recipes/vault-canonical-store/bin/vault-fs-mcp.sh` copies are retired
+automatically on sync):
 
 ```text
-command: bash
-args:    [ai-specs/recipes/vault-canonical-store/bin/vault-fs-mcp.sh]
+command: ai-specs
+args:    ["mcp", "vault-fs"]
 env:     CANONICAL_VAULT_PATH=${CANONICAL_VAULT_PATH}
 ```
 
 ### Prove the MCP path without a release / without sync
 
-The wrapper can be smoke-tested against the real filesystem MCP (no LLM, no
+`ai-specs mcp vault-fs` can be smoke-tested against the real filesystem MCP (no LLM, no
 published CLI). From a checkout that contains this recipe (e.g. the feature
 worktree):
 

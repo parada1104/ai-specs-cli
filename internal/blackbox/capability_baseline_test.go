@@ -3,7 +3,6 @@
 package blackbox
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -192,28 +191,31 @@ func baselineJinna(t *testing.T) string {
 }
 
 func TestJinnaStandaloneRemainsMCPOnly(t *testing.T) {
+	if _, ok := baselineRecipes(t)[baselineJinnaRecipe]; ok {
+		t.Fatalf("retired recipe %s must not remain in catalog", baselineJinnaRecipe)
+	}
+	text, ok := baselineRecipes(t)["tracker-flow"]
+	if !ok {
+		t.Fatal("catalog recipe tracker-flow not found")
+	}
 	var ids []string
-	for _, m := range baselineMCPID.FindAllStringSubmatch(baselineJinna(t), -1) {
+	for _, m := range baselineMCPID.FindAllStringSubmatch(text, -1) {
 		ids = append(ids, m[1])
 	}
-	if fmt.Sprint(ids) != "[jinna]" {
-		t.Errorf("provides.mcp ids = %v, want [jinna]", ids)
+	if !slices.Contains(ids, "jinna") {
+		t.Errorf("tracker-flow provides.mcp ids = %v, want jinna included", ids)
 	}
 }
 
 func TestJinnaStandaloneDoesNotDeclareTrackerCapability(t *testing.T) {
-	if slices.Contains(capabilityIDs(baselineJinna(t)), "tracker") {
-		t.Error("jinna-mcp-recipe must not declare tracker in this phase")
+	if _, ok := baselineRecipes(t)[baselineJinnaRecipe]; ok {
+		t.Fatalf("retired recipe %s must not remain in catalog (folded into tracker-flow)", baselineJinnaRecipe)
 	}
 }
 
 func TestJinnaStandaloneDeclaresNoLedgerAdapterConfig(t *testing.T) {
-	text := baselineJinna(t)
-	if baselineConfigKeySet(text)["reconcile"] {
-		t.Error("jinna config must not declare reconcile")
-	}
-	if baselineConfigFieldKeys(t, text)["ledger_mode"] {
-		t.Error("jinna config must not declare the ledger_mode field")
+	if _, ok := baselineRecipes(t)[baselineJinnaRecipe]; ok {
+		t.Fatalf("retired recipe %s must not remain in catalog (folded into tracker-flow)", baselineJinnaRecipe)
 	}
 }
 

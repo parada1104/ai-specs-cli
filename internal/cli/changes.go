@@ -54,7 +54,7 @@ Subcommands:
                              Record, or override, the branch this worktree integrates into
   tracker --root <repo-root> [--checkpoint <name>]
           [--link <id> [--url <url>] [--state <state>] [--provider-json <json>]]
-          [--skip] [--decide <choice>] [--close [--branch <name>] [--merged-sha <sha>]]
+          [--skip] [--decide <choice>] [--close [--branch <name>] [--base <branch>] [--merged-sha <sha>]]
           [--abandon [--branch <name>] --reason <text>]
           [--coverage | --observe-pr] [--json]
                              Record the tracker answer once, or report the checkpoint

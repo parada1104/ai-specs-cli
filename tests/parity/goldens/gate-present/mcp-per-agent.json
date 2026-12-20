@@ -8,8 +8,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "    ! <TEMP>/.mcp.json: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n    ! <TEMP>/opencode.json: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n    ! <TEMP>/.codex/config.toml: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes\n  (no [recipes.*] enabled — skipping)\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n  syncing cursor\n  syncing opencode\n  syncing codex\n  syncing copilot\n  syncing gemini\n  syncing pi\n  syncing omp\n\n✓ ai-specs sync complete\n",
+   "stderr": "    ! <TEMP>/.mcp.json: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n    ! <TEMP>/opencode.json: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n    ! <TEMP>/.codex/config.toml: MCP servers not recorded as ai-specs-managed: stale (remove them if ai-specs generated them)\n",
    "tree": [
     [
      ".claude",
@@ -22,25 +22,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -78,25 +62,9 @@
     [
      ".cursor/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".cursor/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".cursor/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -198,25 +166,9 @@
     [
      ".omp/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".omp/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".omp/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -344,7 +296,7 @@
      [
       "file",
       "0o600",
-      "5c5acc36901118baa7ae9a7c92580743d0c78920b91c082dc9d77cb4921e8179"
+      "d096554348601cb72ae6a222d961ad732cfaa35b82aeafedd43aa7fcbea53e2f"
      ]
     ],
     [
@@ -352,7 +304,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
@@ -395,8 +347,8 @@
     "--all"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude cursor opencode codex copilot gemini pi omp\n  enabled:     claude cursor opencode codex copilot gemini pi omp\n  mcp:         2 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n  syncing cursor\n  syncing opencode\n  syncing codex\n  syncing copilot\n  syncing gemini\n  syncing pi\n  syncing omp\n\n✓ sync-agent complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -409,25 +361,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -465,25 +401,9 @@
     [
      ".cursor/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".cursor/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".cursor/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -585,25 +505,9 @@
     [
      ".omp/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".omp/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".omp/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -731,7 +635,7 @@
      [
       "file",
       "0o600",
-      "5c5acc36901118baa7ae9a7c92580743d0c78920b91c082dc9d77cb4921e8179"
+      "d096554348601cb72ae6a222d961ad732cfaa35b82aeafedd43aa7fcbea53e2f"
      ]
     ],
     [
@@ -739,7 +643,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [

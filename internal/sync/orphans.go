@@ -260,6 +260,11 @@ func planRecipeArtifactPrune(root, home string, enabledIDs []string, hooks []any
 		if !ok || suffix == "overrides" || strings.HasPrefix(suffix, "overrides/") {
 			return ""
 		}
+		// User files are cleaned up by pruneInactiveUserFiles so modified edits
+		// are always preserved with a notice even when a recipe is disabled.
+		if record["kind"] == UserFileKind {
+			return ""
+		}
 		if enabled[id] && (record["kind"] != "gate" || !strings.HasPrefix(suffix, "hooks/") || launchers[rel]) {
 			return ""
 		}
@@ -277,7 +282,7 @@ func planRecipeArtifactPrune(root, home string, enabledIDs []string, hooks []any
 		}
 		// A retired recipe's template/doc target is gone: drop the record, but
 		// never delete a file this unit cannot prove ai-specs wrote.
-		if recipeRetired(record, enabled) && managedTargetAbsent(root, rel) {
+		if record["kind"] != UserFileKind && recipeRetired(record, enabled) && managedTargetAbsent(root, rel) {
 			stale = append(stale, rel)
 		}
 	}
@@ -311,10 +316,13 @@ func applyRecipeArtifactPrune(root, home, lockPath string, doomed, stale []strin
 	if err := retireWorktreeCleanupOverride(root, lockPath, out); err != nil {
 		return err
 	}
-	if err := retireRecipeREADMEDocs(root, lockPath, out); err != nil {
+	if err := retireUnrecordedGateLaunchers(root, home, lockPath, out); err != nil {
 		return err
 	}
-	if err := retireVaultMCPScript(root, lockPath, out); err != nil {
+	if err := retireVaultMCPScript(root, home, lockPath, out); err != nil {
+		return err
+	}
+	if err := retireRecipeREADMEDocs(root, home, lockPath, out); err != nil {
 		return err
 	}
 	if len(doomed) == 0 && len(stale) == 0 {
@@ -356,9 +364,9 @@ func applyRecipeArtifactPrune(root, home, lockPath string, doomed, stale []strin
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		// Sweep only emptied parents. Overrides and other untracked contents
-		// keep their directories, even when the recipe has been disabled.
-		if err := removeEmptiedParents(filepath.Join(root, dir), path); err != nil {
+		// Sweep only emptied parents up to ai-specs/recipes. Overrides and other
+		// untracked contents keep their directories, even when the recipe has been disabled.
+		if err := removeEmptiedParents(filepath.Join(root, "ai-specs", "recipes"), path); err != nil {
 			return err
 		}
 		delete(lk.Managed, rel)
@@ -374,6 +382,59 @@ func applyRecipeArtifactPrune(root, home, lockPath string, doomed, stale []strin
 	}
 	if changed {
 		return lock.WriteLock(lockPath, lk)
+	}
+	return nil
+}
+
+// unrecordedRetiredGateLaunchers lists pre-lock legacy launcher paths that are
+// retired even without a lock record (backed up to the project cache before
+// removal so user edits are never lost).
+var unrecordedRetiredGateLaunchers = []struct {
+	rel   string
+	label string
+}{
+	{shared.HookScriptRelPath("worktree-flow", worktreeGateLauncherScript), "worktree-gate launcher"},
+	{shared.HookScriptRelPath("trello-mcp-workflow", trackerCardGateScript), "tracker-card-gate launcher"},
+	{shared.HookScriptRelPath("tracker-flow", trackerCardGateScript), "tracker-card-gate launcher"},
+	{shared.HookScriptRelPath("plan-build-flow", planBuildGateScript), "plan-build-gate launcher"},
+}
+
+// retireUnrecordedGateLaunchers removes pre-lock legacy copies of retired gate
+// launchers that carry no lock record, backing up their bytes to the immutable
+// project cache first.
+func retireUnrecordedGateLaunchers(root, home, lockPath string, out io.Writer) error {
+	lk, err := lock.LoadLock(lockPath)
+	if err != nil {
+		return err
+	}
+	recipesBase := filepath.Join(root, "ai-specs", "recipes")
+	for _, item := range unrecordedRetiredGateLaunchers {
+		if lk.Managed[item.rel] != nil {
+			continue // Handled by applyRecipeArtifactPrune's lock-tracked path.
+		}
+		path := filepath.Join(root, filepath.FromSlash(item.rel))
+		info, lerr := os.Lstat(path)
+		if lerr != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if err := projectWriteGuard(root, path, false); err != nil {
+			return err
+		}
+		backup, berr := backupRetiredLauncher(root, home, item.rel, path)
+		if berr != nil {
+			fmt.Fprintf(out, "  ! kept %s %s: cannot back it up before removal: %v\n", item.label, item.rel, berr)
+			continue
+		}
+		if backup != "" {
+			fmt.Fprintf(out, "  ✓ removed user-modified %s %s (ai-specs now serves it from the CLI)\n", item.label, item.rel)
+			fmt.Fprintf(out, "    your copy is saved at %s\n", backup)
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if err := removeEmptiedParents(recipesBase, path); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -415,7 +476,14 @@ func retiredGateLauncherModified(record map[string]any, rel, path string) (strin
 // the raw bytes, so a CRLF-only variant never reuses another snapshot. A vanished
 // file returns "".
 func backupRetiredLauncher(root, home, rel, path string) (string, error) {
-	data, err := os.ReadFile(path)
+	return backupFileWithExt(root, home, rel, path, ".sh")
+}
+
+// backupFileWithExt saves filePath's exact bytes under the immutable project
+// cache backups directory with the requested extension (preserving the original
+// extension for user files instead of always using .sh).
+func backupFileWithExt(root, home, rel, filePath, ext string) (string, error) {
+	data, err := os.ReadFile(filePath)
 	if os.IsNotExist(err) {
 		return "", nil
 	}
@@ -424,6 +492,9 @@ func backupRetiredLauncher(root, home, rel, path string) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	backup := projectcache.GateBackupPath(root, rel, hex.EncodeToString(sum[:]), home)
+	if ext != ".sh" {
+		backup = strings.TrimSuffix(backup, ".sh") + ext
+	}
 	if err := cachePathGuard(home, backup); err != nil {
 		return "", err
 	}

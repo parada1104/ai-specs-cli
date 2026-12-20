@@ -74,7 +74,8 @@ var jinnaOPOmitWarnings = map[string]string{
 
 func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 	f := jinnaPortNew(t, "claude", "cursor", "opencode", "pi", "omp")
-	f.wantExit(f.recipeAdd(jinnaPortRecipeID), 0)
+	f.wantExit(f.recipeAdd("tracker-flow"), 0)
+	f.wantExit(f.cli(jinnaPortPathOpts{}, "recipe", "configure", "tracker-flow", "--set", "provider=jinna"), 0)
 	res := f.sync(jinnaPortPathOpts{})
 	f.wantExit(res, 0)
 
@@ -129,7 +130,8 @@ func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 // doctor requires neither config file.
 func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 	f := jinnaPortNew(t, "claude", "pi")
-	f.wantExit(f.recipeAdd(jinnaPortRecipeID), 0)
+	f.wantExit(f.recipeAdd("tracker-flow"), 0)
+	f.wantExit(f.cli(jinnaPortPathOpts{}, "recipe", "configure", "tracker-flow", "--set", "provider=jinna"), 0)
 	res := f.sync(jinnaPortPathOpts{})
 	f.wantExit(res, 0)
 	if out := res.Stdout + res.Stderr; strings.Contains(out, "provider jinna") || strings.Contains(out, "unresolved") {
@@ -142,7 +144,12 @@ func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 		jinnaOPWantNoEntry(t, filepath.Join(f.project, rel))
 	}
 
-	doctor := f.doctor(jinnaPortPathOpts{})
+	_ = os.Remove(filepath.Join(f.home, "dist"))
+	mustMkdir(t, filepath.Join(f.home, "dist"))
+	if err := os.Symlink(binary, filepath.Join(f.home, "dist", "ai-specs")); err != nil {
+		t.Fatal(err)
+	}
+	doctor := RunWith(t, f.project, Options{Home: f.home}, "doctor")
 	f.wantExit(doctor, 0)
 	for _, check := range []string{"mcp-claude", "mcp-pi"} {
 		if strings.Contains(doctor.Stdout, check) {
@@ -162,8 +169,8 @@ func TestJinnaOpenProjectMcpIgnoresStaleModeKey(t *testing.T) {
 	for _, mode := range []string{"local", "remote", "both"} {
 		t.Run(mode, func(t *testing.T) {
 			f := jinnaPortNew(t, "opencode")
-			f.enable(jinnaPortRecipeID)
-			f.appendManifest("\n[recipes." + jinnaPortRecipeID + ".config]\nmode = '" + mode + "'\n")
+			f.enable("tracker-flow")
+			f.appendManifest("\n[recipes.tracker-flow.config]\nprovider = 'jinna'\nmode = '" + mode + "'\n")
 			res := f.sync(jinnaPortPathOpts{})
 			f.wantExit(res, 0)
 			jinnaOPWantEntry(t, f, "opencode.json",

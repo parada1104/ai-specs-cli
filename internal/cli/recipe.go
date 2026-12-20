@@ -434,11 +434,14 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	for _, tpl := range loaded.Templates {
 		fmt.Fprintf(stdout, "  - template: %s → %s\n", tpl.Source, tpl.Target)
 	}
+	for _, uf := range loaded.UserFiles {
+		fmt.Fprintf(stdout, "  - user_file: %s → %s\n", uf.Source, uf.Target)
+	}
 	for _, d := range loaded.Docs {
 		fmt.Fprintf(stdout, "  - doc: %s → %s\n", d.Source, d.Target)
 	}
 	if len(loaded.Skills) == 0 && len(loaded.Commands) == 0 && len(loaded.MCP) == 0 &&
-		len(loaded.Templates) == 0 && len(loaded.Docs) == 0 {
+		len(loaded.Templates) == 0 && len(loaded.UserFiles) == 0 && len(loaded.Docs) == 0 {
 		fmt.Fprintln(stdout, "  (no primitives declared)")
 	}
 
@@ -1913,11 +1916,21 @@ func configureManifestMCP(manifest *toml.Table) map[string]bool {
 // configureGrounding is inspect_project's grounding block (mcp/init/cli_deps,
 // then topology when the recipe declares it) plus the assumptions list.
 func configureGrounding(root string, recipe *schema.Recipe, manifest *toml.Table) (rcJSON, []string) {
-	requiredMCP := make([]rcJSON, 0, len(recipe.MCP))
+	_, _, current := config.RecipeConfigState(manifest, recipe.ID)
+	cfgValues := map[string]any{}
+	if current != nil {
+		for _, k := range current.Keys() {
+			if v, ok := current.Get(k); ok {
+				cfgValues[k] = v
+			}
+		}
+	}
+	activeMCP := recipe.McpPresetsFor(cfgValues)
+	requiredMCP := make([]rcJSON, 0, len(activeMCP))
 	manifestMCP := configureManifestMCP(manifest)
 	envVars := map[string]bool{}
-	requiredIDs := make([]string, 0, len(recipe.MCP))
-	for _, preset := range recipe.MCP {
+	requiredIDs := make([]string, 0, len(activeMCP))
+	for _, preset := range activeMCP {
 		requiredIDs = append(requiredIDs, preset.ID)
 		requiredMCP = append(requiredMCP, rcString(preset.ID))
 		if env, ok := preset.Config["env"].(*toml.Table); ok && env != nil {
@@ -2781,6 +2794,7 @@ Subcommands:
   init <id> [path]   Print a read-only initialization brief
   configure <id> [path] [options]  Inspect or apply recipe config non-interactively
   remove <id> [path]  Remove a recipe from the manifest
+  files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]  Inspect or reset recipe user_files
 Path defaults to current directory.
 `
 

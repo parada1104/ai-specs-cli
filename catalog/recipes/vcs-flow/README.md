@@ -11,6 +11,10 @@ and `bitbucket-pr-flow`: the `provider` config key selects the host.
 - **Adapters** `skills/vcs-merge-workflow/adapters/{github,gitlab,bitbucket}.md` — the
   command table, auth preflight, remote owner parsing and merge commands for each host.
 - **Command** `/pr-create` — thin agent-facing command; stops after opening the PR/MR.
+- **User files** (provider-specific PR/MR templates) — materialized into `ai-specs/recipes/vcs-flow/` and tracked by Git so projects can customize them:
+  - `github`: `ai-specs/recipes/vcs-flow/pr-template.md` (from `templates/github-pr.md`)
+  - `gitlab`: `ai-specs/recipes/vcs-flow/mr-template.md` (from `templates/gitlab-mr.md`)
+  - `bitbucket`: `ai-specs/recipes/vcs-flow/pr-template.md` (from `templates/bitbucket-pr.md`)
 
 ## Capability
 
@@ -34,6 +38,7 @@ provider = "github"
 base_branch = "main"
 expected_owner = ""
 auto_switch_account = false
+pr_template = ""
 ```
 
 Run `ai-specs sync` to materialize the bundled skill (with its adapters), `/pr-create`,
@@ -47,6 +52,24 @@ and this doc.
 | `base_branch`         | no       | string  | `main`   | Base branch the PR/MR targets. |
 | `expected_owner`      | no       | string  | `""`     | Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) the remote should belong to; activates the auth and owner checks when set. |
 | `auto_switch_account` | no       | boolean | `false`  | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block on a mismatch instead. |
+| `pr_template`         | no       | string  | `""`     | Optional path strictly inside the project root (relative or absolute) to a custom PR/MR body template (e.g. `.github/PULL_REQUEST_TEMPLATE.md` or `.gitlab/merge_request_templates/Default.md`). |
+
+## PR/MR templates
+
+Template resolution follows a 3-step precedence:
+
+1. Explicit `[recipes.vcs-flow.config].pr_template` (validated by `ai-specs doctor`: `OK` when it resolves to an existing regular file strictly inside the project root; `WARN` if missing, non-regular, or escaping the repo root).
+2. Materialized project user file: `ai-specs/recipes/vcs-flow/pr-template.md` (GitHub/Bitbucket) or `ai-specs/recipes/vcs-flow/mr-template.md` (GitLab).
+3. Bundled recipe default template under `catalog/recipes/vcs-flow/templates/`.
+
+Inspect or reset materialized templates via the CLI:
+
+```bash
+ai-specs recipe files vcs-flow
+ai-specs recipe files --reset vcs-flow
+```
+
+`--reset` backs up any user-modified or divergent file to the project cache before restoring the catalog default. On a `provider` switch, unmodified inactive templates are pruned cleanly while user-modified templates are preserved with a notice.
 
 ## Prerequisites
 

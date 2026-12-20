@@ -8,8 +8,8 @@
     "sync"
    ],
    "rc": 0,
-   "stderr": "  ! cursor: no pre-file-write hook exists; skipping hook 'worktree-flow:worktree-gate' (matcher 'Edit|Write|MultiEdit|NotebookEdit') for cursor\n",
    "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → worktree-flow, tdd-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing cursor\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing opencode\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stderr": "  ! cursor: no pre-file-write hook exists; skipping hook 'worktree-flow:worktree-gate' (matcher 'Edit|Write|MultiEdit|NotebookEdit') for cursor\n",
    "tree": [
     [
      ".claude",
@@ -22,57 +22,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/local-only.md",
-     [
-      "file",
-      "0o644",
-      "71b97222a5748493e24ebe2369fc2e36437b9ad1ba6242e93c478d42f92bf380"
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".claude/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "c52d8c4f2479e4000a3fc93b55befe187cf8c7d0cab0907c8636690e1aa79d10"
-     ]
-    ],
-    [
-     ".claude/commands/worktree-clean.md",
-     [
-      "file",
-      "0o644",
-      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
-     ]
-    ],
-    [
-     ".claude/commands/worktree-new.md",
-     [
-      "file",
-      "0o644",
-      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -102,57 +54,9 @@
     [
      ".cursor/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".cursor/commands/local-only.md",
-     [
-      "file",
-      "0o644",
-      "71b97222a5748493e24ebe2369fc2e36437b9ad1ba6242e93c478d42f92bf380"
-     ]
-    ],
-    [
-     ".cursor/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".cursor/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".cursor/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "c52d8c4f2479e4000a3fc93b55befe187cf8c7d0cab0907c8636690e1aa79d10"
-     ]
-    ],
-    [
-     ".cursor/commands/worktree-clean.md",
-     [
-      "file",
-      "0o644",
-      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
-     ]
-    ],
-    [
-     ".cursor/commands/worktree-new.md",
-     [
-      "file",
-      "0o644",
-      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -262,57 +166,9 @@
     [
      ".omp/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".omp/commands/local-only.md",
-     [
-      "file",
-      "0o644",
-      "71b97222a5748493e24ebe2369fc2e36437b9ad1ba6242e93c478d42f92bf380"
-     ]
-    ],
-    [
-     ".omp/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".omp/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".omp/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "c52d8c4f2479e4000a3fc93b55befe187cf8c7d0cab0907c8636690e1aa79d10"
-     ]
-    ],
-    [
-     ".omp/commands/worktree-clean.md",
-     [
-      "file",
-      "0o644",
-      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
-     ]
-    ],
-    [
-     ".omp/commands/worktree-new.md",
-     [
-      "file",
-      "0o644",
-      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -520,7 +376,7 @@
      [
       "file",
       "0o600",
-      "d9c826ad4d750975b6bda6d2b702aa89b9e254bc029092a2941322a832df8bf2"
+      "f620e3cfdfc7a5e5621c84344ab22fb6dba56be15bf1809caec15a8d206a1c78"
      ]
     ],
     [
@@ -528,7 +384,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
@@ -579,8 +435,8 @@
     "--all"
    ],
    "rc": 0,
-   "stderr": "",
    "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude cursor opencode pi omp\n  enabled:     claude cursor opencode pi omp\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing cursor\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing opencode\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -593,57 +449,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/local-only.md",
-     [
-      "file",
-      "0o644",
-      "71b97222a5748493e24ebe2369fc2e36437b9ad1ba6242e93c478d42f92bf380"
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".claude/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "c52d8c4f2479e4000a3fc93b55befe187cf8c7d0cab0907c8636690e1aa79d10"
-     ]
-    ],
-    [
-     ".claude/commands/worktree-clean.md",
-     [
-      "file",
-      "0o644",
-      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
-     ]
-    ],
-    [
-     ".claude/commands/worktree-new.md",
-     [
-      "file",
-      "0o644",
-      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -673,57 +481,9 @@
     [
      ".cursor/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".cursor/commands/local-only.md",
-     [
-      "file",
-      "0o644",
-      "71b97222a5748493e24ebe2369fc2e36437b9ad1ba6242e93c478d42f92bf380"
-     ]
-    ],
-    [
-     ".cursor/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".cursor/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".cursor/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "c52d8c4f2479e4000a3fc93b55befe187cf8c7d0cab0907c8636690e1aa79d10"
-     ]
-    ],
-    [
-     ".cursor/commands/worktree-clean.md",
-     [
-      "file",
-      "0o644",
-      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
-     ]
-    ],
-    [
-     ".cursor/commands/worktree-new.md",
-     [
-      "file",
-      "0o644",
-      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -833,57 +593,9 @@
     [
      ".omp/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".omp/commands/local-only.md",
-     [
-      "file",
-      "0o644",
-      "71b97222a5748493e24ebe2369fc2e36437b9ad1ba6242e93c478d42f92bf380"
-     ]
-    ],
-    [
-     ".omp/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".omp/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
-     ]
-    ],
-    [
-     ".omp/commands/tdd.md",
-     [
-      "file",
-      "0o644",
-      "c52d8c4f2479e4000a3fc93b55befe187cf8c7d0cab0907c8636690e1aa79d10"
-     ]
-    ],
-    [
-     ".omp/commands/worktree-clean.md",
-     [
-      "file",
-      "0o644",
-      "a38cc0ae6577a332a7a7450515e7fad0c57105e3591667308b47e0138c3f5f45"
-     ]
-    ],
-    [
-     ".omp/commands/worktree-new.md",
-     [
-      "file",
-      "0o644",
-      "f95cbefcfe54ad865199c735f7d9b61916ef07415a553e4ea6b38eacf541da20"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -1091,7 +803,7 @@
      [
       "file",
       "0o600",
-      "d9c826ad4d750975b6bda6d2b702aa89b9e254bc029092a2941322a832df8bf2"
+      "f691c96e690a6d763a4bacb0b9e877824a6319330db05e67f4b39b359948b1fb"
      ]
     ],
     [
@@ -1099,7 +811,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [

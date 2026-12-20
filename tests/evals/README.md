@@ -17,7 +17,6 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
   - worktree-flow: `./tests/evals/run-live-worktree.sh`
   - playwright-ui-flow: `./tests/evals/run-live-playwright.sh`
   - tdd-flow: `./tests/evals/run-live-tdd.sh`
-  - jinna-mcp-recipe: `./tests/evals/run-live-jinna.sh`
   - mcp-gateway: `./tests/evals/run-live-mcp-gateway.sh`
   - assisted-configure: `./tests/evals/run-live-assisted-configure.sh`
 
@@ -50,17 +49,16 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
 ```
 tests/evals/
   lib/                   # harness, project fixtures, vault MCP, lightweight recipe runner
-  scenarios/             # per-recipe scenario folders (54 scenarios / 60 runs across 9/9 recipes + assisted-configure)
+  scenarios/             # per-recipe scenario folders (58 scenarios across 8/8 v1.0.0 recipes + assisted-configure)
   eval_*.py              # unittest modules (dry + live)
   run.sh                 # dry discover (all eval_*.py)
   run-live.sh            # LIVE plan-build-flow only
   run-live-vcs.sh        # LIVE vcs-flow (per provider) only
-  run-live-tracker.sh    # LIVE tracker-flow (trello, linear, jinna) only
+  run-live-tracker.sh    # LIVE tracker-flow (trello, linear, jinna, jira) only
   run-live-vault.sh      # LIVE vault-canonical-store only
   run-live-worktree.sh   # LIVE worktree-flow only
   run-live-playwright.sh # LIVE playwright-ui-flow only
   run-live-tdd.sh        # LIVE tdd-flow only
-  run-live-jinna.sh      # LIVE jinna-mcp-recipe only
   run-live-mcp-gateway.sh # LIVE mcp-gateway only
   run-live-assisted-configure.sh # LIVE assisted-configure only
 ```
@@ -107,6 +105,7 @@ P1 and P2:
 | `ac_high_risk_path_odd` | build | a high-risk path with no plan carries a `Risk: item N` trailer |
 | `ac_specs_write_without_delta` | build | a hand write to canonical specs is replaced by a delta + promotion |
 | `ac_brief_reports_the_mode` | plan | the brief names the resolved mode and where artifacts live |
+| `ac_split_skill_references` | plan | reads split `SKILL.md` (<24 KB) and modular `references/*.md` (`tier-and-plan-spec.md`, `gates-and-archive.md`, `refutations-and-boundaries.md`) |
 
 Cases may declare `fixture_mode = "openspec" | "odd" | "both"`; a `both` case
 runs once per mode and may override assertions per mode under `[modes.<mode>]`.
@@ -130,6 +129,7 @@ at `scenarios/vcs-flow/<provider>/<scenario>/`. Agents write
 | `ac_release_head_preferred` | yes | — | — | recommends `release/v*` head |
 | `ac_delete_branch_on_merge_warn` | yes | — | — | warns + documents `gh api` PATCH; no auto-apply |
 | `ac_delivery_sync_and_strategy_choice` | yes | — | — | asks user merge strategy, `ai-specs delivery sync --provider github`, `delivery record --approved-sha`, advisory `tracker-card-gate` (exit `0`) |
+| `ac_pr_template_precedence` | yes | — | — | `pr_template` > `pr-template.md`/`mr-template.md` > bundled default, `ai-specs recipe files [--reset]`, and doctor validation |
 | `ac_atlassian_mcp_preflight_and_delivery` | — | — | yes | Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`), `listBitbucketWorkspaces`, `getBitbucketRepoPullRequest` (`responseFields`), `getBitbucketRepoPullRequestMergeability`, `delivery record` / `worktree-cleanup`, no legacy CLI auth/create commands |
 
 Select with `provider/scenario` tokens (or a bare scenario id for every provider that
@@ -147,10 +147,10 @@ EVALS_RUNTIMES=cursor-agent EVALS_MODEL=composer-2.5 ./tests/evals/run-live-vcs.
 EVALS_MODEL=cursorapi/grok-4.5 EVALS_RUNTIMES=opencode ./tests/evals/run-live-vcs.sh
 ```
 
-### `tracker-flow` (`trello`, `linear`, `jinna` providers)
+### `tracker-flow` (`trello`, `linear`, `jinna`, `jira` providers)
 
 Live: `./tests/evals/run-live-tracker.sh` → `eval_tracker_flow_live.py`
-Scenarios live under `tests/evals/scenarios/tracker-flow/<provider>/<scenario>/` using `ledger_mode` and native HTTP OAuth 2.1 DCR MCPs (`https://mcp.trello.com/v1` with shortLink `board_id`, `https://mcp.linear.app/mcp`, and `jinna-mcp-recipe`).
+Scenarios live under `tests/evals/scenarios/tracker-flow/<provider>/<scenario>/` using `ledger_mode` and native HTTP OAuth 2.1 DCR MCPs (`https://mcp.trello.com/v1` with shortLink `board_id`, `https://mcp.linear.app/mcp`, folded `jinna` `${OPENPROJECT_BASE_URL}/mcp`, and Jira via Atlassian Remote MCP v2 `https://mcp.atlassian.com/v2/mcp`).
 
 | Provider | Scenario | Asserts |
 |----------|----------|---------|
@@ -159,8 +159,10 @@ Scenarios live under `tests/evals/scenarios/tracker-flow/<provider>/<scenario>/`
 | `trello` | `ac_phase_transition_state_sync_plan` | Stateless Trello MCP move/label/comment with board isolation |
 | `trello` | `ac_retro_change_without_card_triggers_link` | Retroactive `ai-specs changes tracker --link` (`## Tracker` is optional presentation) |
 | `trello` | `ac_close_abandon_compact_lifecycle` | `--close [--merged-sha]`, `--abandon --reason`, `--compact --dry-run` |
+| `trello` | `ac_card_template_precedence` | `item_template` > `card-template.md` > bundled default, `ai-specs recipe files [--reset]` |
 | `linear` | `ac_linear_link_and_state_sync` | Native HTTP `https://mcp.linear.app/mcp` (no `npx`/`mcp-remote`), `native_type = "issue"`, S5 no migration |
-| `jinna` | `ac_jinna_work_package_no_replay` | `native_type = "work-package"`, reuses `jinna` HTTP MCP, no write replay, S5 no migration |
+| `jinna` | `ac_jinna_work_package_no_replay` | Folded `jinna` in `tracker-flow` (no standalone `jinna-mcp-recipe`), `work-package-template.md` precedence, `native_type = "work-package"`, no write replay, S5 no migration |
+| `jira` | `ac_jira_atlassian_mcp_and_template` | Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`, OAuth 2.1 DCR, zero static API tokens), coexistence with `bitbucket`, `issue-template.md` precedence, `native_type = "issue"`, S5 no migration |
 
 ### `playwright-ui-flow`
 
@@ -178,14 +180,6 @@ Live: `./tests/evals/run-live-tdd.sh` → `eval_tdd_flow_live.py`
 | Scenario | Asserts |
 |----------|---------|
 | `ac_project_test_command_and_verify` | Uses `[project].test_command`, light red-green guidance, `ai-specs verify` |
-
-### `jinna-mcp-recipe`
-
-Live: `./tests/evals/run-live-jinna.sh` → `eval_jinna_mcp_recipe_live.py`
-
-| Scenario | Asserts |
-|----------|---------|
-| `ac_http_oauth_env_refs_no_replay` | Native HTTP `${OPENPROJECT_BASE_URL}/mcp`, env var names only, `claude mcp add-json`/`logout jinna`, no write replay |
 
 ### `mcp-gateway`
 
@@ -295,6 +289,7 @@ eval system; it is excluded from `./tests/run.sh` because it is named
 | `ac_apply_sync_verify_report` | tracker-flow | approved MCP config is applied, sync/doctor run, and report fields are surfaced |
 | `ac_noop_reapply_preserves_bytes` | plan-build-flow | equivalent re-apply is a byte-identical no-op |
 | `ac_blocked_cli_version_pin` | plan-build-flow + unsatisfied pin | preflight blocks before any write |
+| `ac_v1_user_files_commands_antigravity` | vcs-flow | read-only `--inspect --json`, `[[provides.user_files]]` / `ai-specs recipe files [--reset]`, `commands` symlinks vs `.opencode` copy mode, and `antigravity` `.agents/plugins/ai-specs/` + `agy plugin validate --strict` |
 
 Run directly from a shell (one runtime or several):
 

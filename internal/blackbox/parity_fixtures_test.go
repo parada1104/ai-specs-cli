@@ -31,7 +31,7 @@ var (
 	// Every selector with an mcp_config_path/mcp_key pair; copilot only counts as enabled.
 	parityAllMCPAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
 	parityAllRecipes   = []string{
-		"jinna-mcp-recipe", "plan-build-flow", "playwright-ui-flow",
+		"plan-build-flow", "playwright-ui-flow",
 		"tdd-flow", "tracker-flow",
 		"vault-canonical-store", "vcs-flow", "worktree-flow",
 	}

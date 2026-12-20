@@ -2397,6 +2397,7 @@ Subcommands:
   init <id> [path]   Print a read-only initialization brief
   configure <id> [path] [options]  Inspect or apply recipe config non-interactively
   remove <id> [path]  Remove a recipe from the manifest
+  files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]  Inspect or reset recipe user_files
 Path defaults to current directory.
 `
 

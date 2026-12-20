@@ -68,11 +68,10 @@ never touches the foundational layer.
 | [`tdd-flow`](#tdd-flow) | Foundational | Optional light red-green guidance (one skill) | — | — | — (test command is `[project].test_command`) |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
-| [`jinna-mcp-recipe`](#jinna-mcp-recipe) | Specific | Connect to OpenProject's native streamable MCP over HTTP with OAuth | — | `jinna` | OpenProject OAuth env references |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
-| [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account` |
-| [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear or jinna/OpenProject via `provider`) + item-per-change gate | `tracker` | `trello`, `linear` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `default_list`, `epic_list`, `gate_mode` |
+| [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account`, `pr_template` |
+| [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear, jinna/OpenProject or Jira via `provider`) + item-per-change gate | `tracker` | `trello`, `linear`, `jinna`, `jira` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `project_key` (jira), `item_template`, `default_list`, `epic_list`, `gate_mode` |
 | [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in a vault MCP | `canonical-store` | `vault-canonical` | `vault_scope`, `decisions_folder`, `sessions_folder` |
 
 ---
@@ -89,12 +88,19 @@ installer on an interactive TTY.
 | Recipe | Binary | Purpose | Required |
 |--------|--------|---------|----------|
 | `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab) | PR/MR create/merge; only the selected provider's CLI is checked (`bitbucket` uses Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR — zero CLI prerequisite) | yes |
-| `tracker-flow` | — | Remote HTTP OAuth 2.1 DCR MCP for all three providers (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`, and `jinna-mcp-recipe`); zero CLI / `npx` prerequisites | — |
+| `tracker-flow` | — | Remote HTTP OAuth MCP for all four providers (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`, `${OPENPROJECT_BASE_URL}/mcp`, `https://mcp.atlassian.com/v2/mcp`); zero CLI / `npx` prerequisites | — |
 | `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
 | `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
 | `tdd-flow` | — | Skill-only; the test command lives in `[project]` | — |
 | `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands; `@playwright/mcp` server runtime when `mcp = true` | yes |
-| `jinna-mcp-recipe` | — | OpenProject native MCP endpoint (HTTP, OAuth); no CLI | — |
+
+
+## jinna-mcp-recipe (retired — folded into `tracker-flow`)
+
+`jinna-mcp-recipe` has been folded into [`tracker-flow`](#tracker-flow) under
+`provider = "jinna"`. `ai-specs sync` automatically migrates legacy
+`[recipes.jinna-mcp-recipe]` manifests into `[recipes.tracker-flow]`.
+Until synced, `ai-specs doctor` warns on unmigrated `[recipes.jinna-mcp-recipe]`.
 
 
 ## session-context (retired)
@@ -311,29 +317,6 @@ enabled = true
 [recipes.mcp-gateway.config]
 provider = "composio"
 auth_env = "COMPOSIO_CONSUMER_KEY"
-```
-
-## jinna-mcp-recipe
-
-**Connect to OpenProject's native streamable MCP endpoint over HTTP with OAuth.**
-No local CLI is installed. OpenProject's own MCP server (`${OPENPROJECT_BASE_URL}/mcp`,
-17.2+ Enterprise add-on or 18.0+ Community, enabled under Administration > AI > MCP)
-is registered as the `jinna` preset.
-
-- **Provides:** skill `jinna-mcp-recipe`, HTTP MCP preset `jinna` (`type = "http"`, with an `oauth` block).
-- **Backs `tracker-flow`:** with `tracker-flow` `provider = "jinna"`, OpenProject work packages are tracked through this `jinna` MCP server. Enable this recipe separately: tracker-flow ships no jinna MCP. This recipe stays standalone and is not migrated.
-- **Dependency:** none. There is no CLI, installer or `mode` key; a `mode` left in an older manifest is ignored.
-- **Configuration:** `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID` and
-  `OPENPROJECT_OAUTH_CLIENT_SECRET` are environment references only (the client ID
-  and secret of a confidential OAuth application the user creates in OpenProject with
-  scope `mcp` and redirect URI `http://localhost:8787/callback`).
-- **Safety:** `doctor`, `recipe init` and sync never contact OpenProject. The recipe
-  never proxies, automatically switches, or replays failed writes.
-- **Full README:** [`catalog/recipes/jinna-mcp-recipe/README.md`](../catalog/recipes/jinna-mcp-recipe/README.md)
-
-```toml
-[recipes.jinna-mcp-recipe]
-enabled = true
 ```
 
 ## plan-build-flow
@@ -577,6 +560,7 @@ Installs an HTTP MCP server (`bitbucket`, `https://mcp.atlassian.com/v2/mcp`) on
   | `base_branch` | string | no | `main` | Base branch the PR/MR targets. |
   | `expected_owner` | string | no | `""` | Account or owner the remote should belong to; activates the auth and owner checks when set. |
   | `auto_switch_account` | boolean | no | `false` | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block instead. |
+  | `pr_template` | string | no | `""` | Optional path strictly inside the project root overriding the materialized `ai-specs/recipes/vcs-flow/pr-template.md` (GitHub/Bitbucket) or `mr-template.md` (GitLab). |
 
 - **CLI / MCP dependencies:** only the selected provider's transport is required:
   `gh` ≥ 2.0.0 for `github`; `glab` and `jq` for `gitlab`; for `bitbucket`, no
@@ -613,30 +597,36 @@ and `expected_owner`.
 ## tracker-flow
 
 **Provider-neutral tracker integration for the `tracker` capability.** One recipe
-serves three providers through `provider`: `trello` (default, a Trello card),
-`linear` (a Linear issue through the official Linear remote MCP, OAuth) and `jinna`
-(an OpenProject work package through the `jinna` MCP of the separately enabled
-`jinna-mcp-recipe`). The workflow, the tags and the tracker ledger are the same for
-every provider: session bootstrap, item linking, state sync, progress comments and
-ledger checkpoints. Only the adapter changes. Replaces `trello-mcp-workflow`; `ai-specs
-sync` migrates an existing manifest.
+serves four providers through `provider`: `trello` (default, a Trello card),
+`linear` (a Linear issue through the official Linear remote MCP, OAuth), `jinna`
+(an OpenProject work package through the folded `jinna` HTTP OAuth MCP), and `jira`
+(a Jira issue through Atlassian Remote MCP v2, OAuth 2.1 DCR). The workflow, the tags
+and the tracker ledger are the same for every provider: session bootstrap, item linking,
+state sync, progress comments and ledger checkpoints. Only the adapter changes. Replaces
+`trello-mcp-workflow` and `jinna-mcp-recipe`; `ai-specs sync` migrates existing manifests.
 
 - **S5 — no migration between providers.** tracker-flow never migrates or copies
-  existing Trello boards or cards to Linear, to OpenProject, or to any other provider.
-  Switching `provider` starts fresh in the new tracker.
-- **Provides:** skill `tracker-flow` (shared workflow plus `adapters/{trello,linear,jinna}.md`),
-  command `tracker-workflow`, 6 item templates (`card-*.md`), dual runtime hooks
-  (`tracker-card-gate` + `tracker-card-gate-shell`, both served by
-  `ai-specs tracker-card-gate`), capability `tracker`, and an MCP preset for `trello`
-  and for `linear` (the `jinna` provider ships no preset).
+  existing Trello boards or cards to Linear, to OpenProject, to Jira, or to any other
+  provider. Switching `provider` starts fresh in the new tracker.
+- **Provides:** skill `tracker-flow` (shared workflow plus `adapters/{trello,linear,jinna,jira}.md`),
+  command `tracker-workflow`, provider-native body templates (`card-template.md`,
+  `issue-template.md`, `work-package-template.md`), 6 type-specific item templates
+  (`card-*.md`), dual runtime hooks (`tracker-card-gate` + `tracker-card-gate-shell`,
+  both served by `ai-specs tracker-card-gate`), capability `tracker`, and per-provider
+  MCP presets (`trello`, `linear`, `jinna`, `jira`).
 - **Config:**
 
   | Key | Type | Required | Default | Description |
   |-----|------|----------|---------|-------------|
-  | `provider` | string | no | `trello` | `trello`, `linear` or `jinna`. |
+  | `provider` | string | no | `trello` | `trello`, `linear`, `jinna` or `jira`. |
+  | `item_template` | string | no | `""` | Optional path strictly inside the project root overriding the materialized provider body template. |
   | `board_id` | string | when `provider = trello` | — | Trello board identifier accepted by `https://mcp.trello.com/v1`: 8-char shortLink, board URL (`https://trello.com/b/<shortLink>/...`), or board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). Bare 24-hex legacy objectIds are rejected. |
   | `team_key` | string | when `provider = linear` | — | Linear team key, uppercase (for example `ROB`). |
   | `project` | string | no | `""` | OpenProject project for `provider = jinna`. |
+  | `project_key` | string | when `provider = jira` | — | Jira project key, uppercase (for example `PROJ`). |
+  | `jira_default_status` | string | no | `In Progress` | Jira: workflow status for active work. |
+  | `jira_review_status` | string | no | `In Review` | Jira: workflow status for the review lifecycle event. |
+  | `jira_done_status` | string | no | `Done` | Jira: workflow status for the merge lifecycle event. |
   | `default_list` | string | no | `In Progress` | Trello: list where new cards are created. |
   | `epic_list` | string | no | `Epic` | Trello: list where epic-type cards are placed. |
   | `review_list` | string | no | `Review` | Trello: list for the review lifecycle event. |
@@ -645,9 +635,13 @@ sync` migrates an existing manifest.
   | `gate_mode` | string | no | `warn` | Deprecated: consulted only when `ledger_mode` is unset. |
   | `ledger_mode` | string | no | `ask` | Canonical tracker mode, `always|ask|off|warn`. Checkpoints never block. |
 
-- **`required_when`.** `board_id` is required when `provider = trello`, and
-  `team_key` when `provider = linear`. The rule is enforced by `ai-specs sync` and by
-  the merge-config check.
+- **`required_when`.** `board_id` is required when `provider = trello`, `team_key`
+  when `provider = linear`, and `project_key` when `provider = jira`. The rule is
+  enforced by `ai-specs sync` and by the merge-config check.
+- **OpenProject OAuth (`provider = jinna`).** The folded `jinna` preset connects to
+  `${OPENPROJECT_BASE_URL}/mcp` with `OPENPROJECT_BASE_URL`,
+  `OPENPROJECT_OAUTH_CLIENT_ID`, and `OPENPROJECT_OAUTH_CLIENT_SECRET` (confidential
+  OAuth app, scope `mcp`, redirect URI `http://localhost:8787/callback`).
 - **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =
   `trelloReadWorkspace`, `trelloReadInbox`, `trelloWriteInbox`, `trelloReadPlanner`,
   `trelloWritePlanner`; `restricted_tools` = `trelloReadBoard`, `trelloSearch`,

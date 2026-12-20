@@ -9,7 +9,7 @@
     "--verbose"
    ],
    "rc": 0,
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  ✓ wrote <TEMP>/ai-specs/.gitignore (1 dep(s))\n  syncing root .gitignore (agent block)\n  ✓ appended root .gitignore (agent block)\n  syncing bundled skills + commands\n  ⇢ flattened 8 bundled skill(s) → cache/.bundled/skills\n  ⇢ flattened 2 bundled command(s) → cache/.bundled/commands\n  syncing vendored skills\n  ▸ vendor-one  ←  ../dep-src\n  ✓ vendored 1 dep(s)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow\n  ✓ removed orphaned cache .recipe/obsolete-recipe\n  ✓ removed orphaned cache .deps/obsolete-dep\n  ✓ removed orphaned ai-specs/.deps/obsolete-dep\n  ▸ recipe tdd-flow\n    ✓ bundled skill tdd-flow\n  ✓ wrote recipe MCP temp (0 server(s))\n  ✓ wrote resolved-config (1 recipe(s))\n  ✓ wrote resolved-hooks (0 hook(s))\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  ✓ flattened 10 skill(s) to <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  syncing merge commands\n  ✓ merged 2 command file(s) → <TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands\n  syncing claude\n    ✓ symlink created <TEMP>/CLAUDE.md → AGENTS.md\n    ✓ symlink created <TEMP>/.claude/skills → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n    ℹ mcp skipped (no [mcp.*] in manifest)\n    ✓ commands     .claude/commands/ (2 file(s))\n    ✓ runtime hooks .claude/settings.json\n\n✓ ai-specs sync complete\n",
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  ✓ wrote <TEMP>/ai-specs/.gitignore (1 dep(s))\n  syncing root .gitignore (agent block)\n  ✓ appended root .gitignore (agent block)\n  syncing bundled skills + commands\n  ⇢ flattened 8 bundled skill(s) → cache/.bundled/skills\n  ⇢ flattened 2 bundled command(s) → cache/.bundled/commands\n  syncing vendored skills\n  ▸ vendor-one  ←  ../dep-src\n  ✓ vendored 1 dep(s)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow\n  ✓ removed orphaned cache .recipe/obsolete-recipe\n  ✓ removed orphaned cache .deps/obsolete-dep\n  ✓ removed orphaned ai-specs/.deps/obsolete-dep\n  ▸ recipe tdd-flow\n    ✓ bundled skill tdd-flow\n  ✓ wrote recipe MCP temp (0 server(s))\n  ✓ wrote resolved-config (1 recipe(s))\n  ✓ wrote resolved-hooks (0 hook(s))\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  ✓ flattened 10 skill(s) to <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n  syncing merge commands\n  ✓ merged 2 command file(s) → <TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands\n  syncing claude\n    ✓ symlink created <TEMP>/CLAUDE.md → AGENTS.md\n    ✓ symlink created <TEMP>/.claude/skills → <TEMP>/cache/projects/<PROJECT_KEY>-project/resolved-skills\n    ℹ mcp skipped (no [mcp.*] in manifest)\n    ✓ symlink created <TEMP>/.claude/commands → <TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands\n    ✓ runtime hooks .claude/settings.json\n\n✓ ai-specs sync complete\n",
    "stderr": "",
    "tree": [
     [
@@ -23,25 +23,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     ".claude/commands/rules-audit.md",
-     [
-      "file",
-      "0o644",
-      "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
-     ]
-    ],
-    [
-     ".claude/commands/skills-as-rules.md",
-     [
-      "file",
-      "0o644",
-      "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -105,7 +89,7 @@
      [
       "file",
       "0o600",
-      "837bb2f2d0ee0d38660df8c3ba1c1181c0ddc3009455925e93c37eb112c0cb60"
+      "f17b51837923a886d513927736aa6aafa78faea03bc5918c1b6d693521190300"
      ]
     ],
     [
@@ -161,7 +145,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [

@@ -55,6 +55,11 @@ func (d *Doctor) resolvedSkillsDir() string {
 	return filepath.Join(d.cacheRoot(), "resolved-skills")
 }
 
+// mergedCommandsDir returns {cache}/merged-commands.
+func (d *Doctor) mergedCommandsDir() string {
+	return filepath.Join(d.cacheRoot(), "merged-commands")
+}
+
 // bundledSkillNames mirrors doctor.bundled_skill_names(), sourced from the
 // binary's embedded assets (card [Go 06]) instead of $AI_SPECS_HOME/bundled-skills.
 // The legacy fallback literal is unreachable for an embedded tree.

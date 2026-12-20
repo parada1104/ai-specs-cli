@@ -9,8 +9,8 @@
 - **Required**: no
 - **Type**: string
 - **Default**: `trello`
-- **Enum**: `trello` | `linear` | `jinna`
-- **Pregunta**: "¿Qué tracker usa este proyecto: trello, linear o jinna (OpenProject)?"
+- **Enum**: `trello` | `linear` | `jinna` | `jira`
+- **Pregunta**: "¿Qué tracker usa este proyecto: trello, linear, jinna (OpenProject) o jira?"
 - **Nota**: cambiar de provider empieza de cero en el nuevo tracker. No se copian ni
   mueven tableros, cards ni issues entre providers.
 
@@ -39,7 +39,14 @@ Las preguntas siguientes dependen del provider elegido.
 - **Type**: string
 - **Default**: `""`
 - **Pregunta**: "¿Qué proyecto de OpenProject delimita los work packages? (vacío para todos)"
-- **Nota**: jinna usa el MCP `jinna` de `jinna-mcp-recipe`, que debe estar habilitado aparte.
+- **Nota**: `provider = jinna` incluye el preset MCP `jinna` directamente en `tracker-flow` (`${OPENPROJECT_BASE_URL}/mcp`, OAuth). Configura `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID` y `OPENPROJECT_OAUTH_CLIENT_SECRET` en `ai-specs.env`.
+
+### project_key (provider = jira)
+- **Required**: yes when provider is `jira`
+- **Type**: string
+- **Validación**: mayúsculas, `^[A-Z][A-Z0-9_]*$`.
+- **Pregunta**: "¿Cuál es la clave del proyecto de Jira (el prefijo de sus issues, ej. PROJ para PROJ-123)?"
+- **Nota**: Jira usa Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`) con OAuth 2.1 DCR. No requiere tokens estáticos en `ai-specs.env` ni `npx`.
 
 ### default_list (provider = trello)
 - **Required**: no
@@ -61,8 +68,11 @@ Las preguntas siguientes dependen del provider elegido.
 - `provider = linear`: el preset `linear` lo declara la recipe (HTTP Streamable
   `https://mcp.linear.app/mcp`, OAuth 2.1 DCR). No hay variables de entorno ni `npx` que
   configurar.
-- `provider = jinna`: la recipe no declara MCP. Verifica que `jinna-mcp-recipe` esté
-  habilitada y configurada.
+- `provider = jinna`: el preset `jinna` lo declara la recipe (`${OPENPROJECT_BASE_URL}/mcp`,
+  HTTP con OAuth pre-registrado).
+- `provider = jira`: el preset `jira` lo declara la recipe (HTTP Streamable
+  `https://mcp.atlassian.com/v2/mcp`, OAuth 2.1 DCR). No hay variables de entorno ni `npx` que
+  configurar. Coexiste sin colisiones con el preset `bitbucket` de `vcs-flow`.
 
 ## TOML Target
 
@@ -74,6 +84,7 @@ provider = "<answer:provider>"
 board_id = "<answer:board_id>"          # solo provider = trello
 team_key = "<answer:team_key>"          # solo provider = linear
 project = "<answer:project>"            # solo provider = jinna, si no está vacío
+project_key = "<answer:project_key>"    # solo provider = jira
 default_list = "<answer:default_list>"  # solo trello; omitir si es default
 epic_list = "<answer:epic_list>"        # solo trello; omitir si es default
 ```

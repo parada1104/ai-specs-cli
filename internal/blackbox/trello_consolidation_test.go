@@ -96,7 +96,7 @@ func TestTrelloConsolidationCardDecisionTemplateMaterializes(t *testing.T) {
 		t.Fatalf("sync exit %d: %s", result.Code, result.Output())
 	}
 	dest := filepath.Join(root, "ai-specs", "recipes", "tracker-flow",
-		"overrides", "templates", "card-decision.md")
+		"templates", "card-decision.md")
 	if info, err := os.Stat(dest); err != nil || !info.Mode().IsRegular() {
 		t.Errorf("card-decision template should materialize at %s (err=%v)", dest, err)
 	}

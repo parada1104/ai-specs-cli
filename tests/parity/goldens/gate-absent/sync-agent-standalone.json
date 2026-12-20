@@ -9,8 +9,8 @@
     "--all"
    ],
    "rc": 0,
+   "stdout": "\nai-specs sync-agent\n  source root: <TEMP>\n  planning:    <TEMP>\n  targets:     <TEMP> <TEMP>/sub-a <TEMP>/sub-b\n  mode:        public root fan-out (declared-only)\n\n  syncing <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing <TEMP>/sub-a\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing <TEMP>/sub-b\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
    "stderr": "",
-   "stdout": "\nai-specs sync-agent\n  source root: <TEMP>\n  planning:    <TEMP>\n  targets:     <TEMP> <TEMP>/sub-a <TEMP>/sub-b\n  mode:        public root fan-out (declared-only)\n\n  syncing <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing <TEMP>/sub-a\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing <TEMP>/sub-b\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing ai-specs/.gitignore\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n\n\u2713 sync-agent complete\n",
    "tree": [
     [
      ".claude",
@@ -23,9 +23,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -81,7 +81,7 @@
      [
       "file",
       "0o600",
-      "c3d3d197be192858d20535d42bcf6b2a6cda6293dabc7158c9021c24bff60c84"
+      "8e20e0b537f12b3414a5b5be560782cd1a0d5bf42c8cac87a5a947c7d49cda1e"
      ]
     ],
     [
@@ -127,9 +127,9 @@
     [
      "sub-a/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-a/ai-specs/commands"
      ]
     ],
     [
@@ -185,7 +185,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
@@ -223,9 +223,9 @@
     [
      "sub-b/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/sub-b/ai-specs/commands"
      ]
     ],
     [
@@ -281,7 +281,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [

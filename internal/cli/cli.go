@@ -49,6 +49,7 @@ const (
 	routeRecipeAdd                          // native: `recipe add`, port of lib/recipe-add.sh (GO-20 U6b)
 	routeRecipeRemove                       // native: `recipe remove`, port of lib/recipe-remove.sh (GO-20 U6c)
 	routeRecipeConfigure                    // native: `recipe configure`, port of lib/_internal/recipe-configure.py (GO-20 U6d-1)
+	routeRecipeFiles                        // native: `recipe files` (v1.0.0 B2)
 	routeConfigureRecipes                   // native: `configure-recipes`, port of lib/recipe-config.sh + config_wizard.py (GO-20 U6e)
 	routeRecipe                             // native: lib/recipe.sh's dispatcher remainder — usage/bare/unknown (GO-20 U6e)
 	routeRecipeInitVerb                     // native: `recipe init`, port of lib/recipe-init.sh (GO-20 U7-2)
@@ -201,6 +202,8 @@ func Route(args []string) route {
 				return route{kind: routeRecipeConfigure}
 			case "init":
 				return route{kind: routeRecipeInitVerb}
+			case "files":
+				return route{kind: routeRecipeFiles}
 			}
 		}
 		return route{kind: routeRecipe}
@@ -456,6 +459,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		// subcommand before its wrapper, so the verb's own grammar sees
 		// args[2:] (GO-20 U7-2 ported the brief and its wrapper natively).
 		return runRecipeInitVerb(args[2:], home, selfPath(), stdout, stderr)
+	case routeRecipeFiles:
+		return runRecipeFiles(args[2:], home, selfPath(), stdout, stderr)
 	case routeSpecs:
 		// args[0]=specs: the family remainder sees the subcommand slot.
 		return runSpecsDispatch(args[1:], stdout, stderr)

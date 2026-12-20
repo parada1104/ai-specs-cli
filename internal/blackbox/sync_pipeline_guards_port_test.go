@@ -412,16 +412,16 @@ func TestSpGuardPortOrdinarySyncNeverMaterializesTheGateLauncher(t *testing.T) {
 		if r := e.run(args...); r.Code != 0 {
 			t.Fatalf("%v exit %d: %s", args, r.Code, r.Stderr)
 		}
-		if got := ReadFile(t, gate); got != stale {
-			t.Errorf("%v rewrote the stale launcher: %q", args, got)
+		if _, err := os.Lstat(gate); !os.IsNotExist(err) {
+			t.Errorf("%v left the retired stale launcher in place: %v", args, err)
 		}
 	}
 	relSum := sha256.Sum256([]byte(rel))
 	contentSum := sha256.Sum256([]byte(stale))
 	backup := filepath.Join(CacheProjectDir(t, e.ws, e.home), "backups",
 		hex.EncodeToString(relSum[:]), hex.EncodeToString(contentSum[:])+".sh")
-	if _, err := os.Stat(backup); err == nil {
-		t.Errorf("the retired launcher is not a refresh target, yet a backup exists: %s", backup)
+	if got := ReadFile(t, backup); got != stale {
+		t.Errorf("retired launcher backup = %q, want %q", got, stale)
 	}
 }
 
@@ -436,14 +436,15 @@ func spGuardPortCursorOnly(t *testing.T, name string) *spGuardPortEnv {
 
 func TestSpGuardPortCommandFanoutPreservesNonmanagedFiles(t *testing.T) {
 	e := spGuardPortCursorOnly(t, "fanout-drift")
-	e.mustRun("sync")
 	stale := e.path(".cursor/commands/stale.md")
 	WriteFile(t, stale, "# stale\n")
 
-	r := e.mustRun("sync")
-
+	r := e.run("sync")
+	if r.Code == 0 {
+		t.Fatalf("sync must refuse to replace legacy .cursor/commands holding unrecognized stale.md")
+	}
 	if _, err := os.Stat(stale); err != nil {
-		t.Errorf("non-managed command file must survive resync: %v", err)
+		t.Errorf("non-managed command file must survive refused sync: %v", err)
 	}
 	spGuardPortWantIn(t, r.Stderr, "stale.md")
 }

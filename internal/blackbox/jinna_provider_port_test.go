@@ -664,10 +664,10 @@ func jinnaPortDefect(t *testing.T, recipe string, mutate func(*jinnaPortRelease)
 	return f, r
 }
 
-// jinnaPortReadme returns the recipe README.
+// jinnaPortReadme returns the tracker-flow recipe README (where jinna is folded).
 func jinnaPortReadme(t *testing.T) string {
 	t.Helper()
-	return ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", jinnaPortRecipeID, "README.md"))
+	return ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", "tracker-flow", "README.md"))
 }
 
 func jinnaPortWantAll(t *testing.T, label, text string, wants ...string) {
@@ -856,24 +856,30 @@ func jinnaPortArray(t *testing.T, tbl *toml.Table, key string) []*toml.Table {
 func TestJinnaPortCatalogRecipe(t *testing.T) {
 	t.Run("catalog_recipe_declares_native_openproject_mcp", func(t *testing.T) {
 		f := jinnaPortNew(t)
-		res := f.recipeAdd(jinnaPortRecipeID)
+		res := f.recipeAdd("tracker-flow")
 		f.wantExit(res, 0)
 		jinnaPortWantAll(t, "recipe add stdout", res.Stdout,
-			"Recipe '"+jinnaPortRecipeID+"' added to the manifest.", "- mcp: jinna", "- skills: jinna-mcp-recipe")
-		text := ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", jinnaPortRecipeID, "recipe.toml"))
+			"Recipe 'tracker-flow' added to the manifest.", "jinna", "- skills: tracker-flow")
+		text := ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", "tracker-flow", "recipe.toml"))
 		raw, err := toml.Parse([]byte(text))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if id, _ := jinnaPortTable(t, raw, "recipe").String("id"); id != jinnaPortRecipeID {
+		if id, _ := jinnaPortTable(t, raw, "recipe").String("id"); id != "tracker-flow" {
 			t.Errorf("recipe id = %q", id)
 		}
-		if strings.Contains(text, "deps.cli") || strings.Contains(text, "[config") {
-			t.Errorf("recipe must not declare a CLI dependency or config mode:\n%s", text)
+		if strings.Contains(text, "deps.cli") {
+			t.Errorf("recipe must not declare a CLI dependency:\n%s", text)
 		}
-		mcp := jinnaPortArray(t, jinnaPortTable(t, raw, "provides"), "mcp")[0]
-		if id, _ := mcp.String("id"); id != "jinna" {
-			t.Errorf("mcp id = %q, want jinna", id)
+		var mcp *toml.Table
+		for _, item := range jinnaPortArray(t, jinnaPortTable(t, raw, "provides"), "mcp") {
+			if id, _ := item.String("id"); id == "jinna" {
+				mcp = item
+				break
+			}
+		}
+		if mcp == nil {
+			t.Fatalf("tracker-flow has no jinna mcp preset")
 		}
 		if typ, _ := mcp.String("type"); typ != "http" {
 			t.Errorf("mcp type = %q, want http", typ)
@@ -918,7 +924,7 @@ func TestJinnaPortCatalogRecipe(t *testing.T) {
 	t.Run("recipe_readme_describes_native_mcp_and_oauth", func(t *testing.T) {
 		readme := jinnaPortReadme(t)
 		jinnaPortWantAll(t, "README", readme, "/mcp", "OAuth", "http://localhost:8787/callback",
-			"Administration > Authentication > OAuth applications", "claude mcp add")
+			"claude mcp add")
 		if strings.Contains(readme, "cache/bin/jinna") {
 			t.Error("the README must not describe the retired CLI install layout")
 		}

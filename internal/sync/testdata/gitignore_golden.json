@@ -1,10 +1,10 @@
 {
   "cases": [
     {
-      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgbWF0ZXJpYWxpemF0aW9uIGlzIENMSS1vd25lZDsgb25seSBkZWNsYXJlZCBvdmVycmlkZXMgYXJlIGNvbW1pdHRlZC4KcmVjaXBlcy8qKgohcmVjaXBlcy8qLwohcmVjaXBlcy8qL292ZXJyaWRlcy8KIXJlY2lwZXMvKi9vdmVycmlkZXMvKioKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
+      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgaW50ZXJuYWxzIGFyZSBDTEktb3duZWQ7IHVzZXIgZmlsZXMgdW5kZXIgcmVjaXBlcy88aWQ+LyBhcmUgY29tbWl0dGVkLgpyZWNpcGVzLyovaG9va3MvCnJlY2lwZXMvKi9iaW4vCnJlY2lwZXMvKi9SRUFETUUubWQKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
       "artifact_mode": 420,
       "artifact_present": true,
-      "artifact_sha256": "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd",
+      "artifact_sha256": "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f",
       "mode": "render",
       "name": "render manifest without deps",
       "rc": 0,
@@ -12,10 +12,10 @@
       "stdout": "  \u2713 wrote <DIR>/ai-specs/.gitignore (0 dep(s))\n"
     },
     {
-      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgbWF0ZXJpYWxpemF0aW9uIGlzIENMSS1vd25lZDsgb25seSBkZWNsYXJlZCBvdmVycmlkZXMgYXJlIGNvbW1pdHRlZC4KcmVjaXBlcy8qKgohcmVjaXBlcy8qLwohcmVjaXBlcy8qL292ZXJyaWRlcy8KIXJlY2lwZXMvKi9vdmVycmlkZXMvKioKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
+      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgaW50ZXJuYWxzIGFyZSBDTEktb3duZWQ7IHVzZXIgZmlsZXMgdW5kZXIgcmVjaXBlcy88aWQ+LyBhcmUgY29tbWl0dGVkLgpyZWNpcGVzLyovaG9va3MvCnJlY2lwZXMvKi9iaW4vCnJlY2lwZXMvKi9SRUFETUUubWQKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
       "artifact_mode": 420,
       "artifact_present": true,
-      "artifact_sha256": "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd",
+      "artifact_sha256": "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f",
       "mode": "render",
       "name": "render manifest with two deps",
       "rc": 0,
@@ -23,10 +23,10 @@
       "stdout": "  \u2713 wrote <DIR>/ai-specs/.gitignore (2 dep(s))\n"
     },
     {
-      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgbWF0ZXJpYWxpemF0aW9uIGlzIENMSS1vd25lZDsgb25seSBkZWNsYXJlZCBvdmVycmlkZXMgYXJlIGNvbW1pdHRlZC4KcmVjaXBlcy8qKgohcmVjaXBlcy8qLwohcmVjaXBlcy8qL292ZXJyaWRlcy8KIXJlY2lwZXMvKi9vdmVycmlkZXMvKioKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
+      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgaW50ZXJuYWxzIGFyZSBDTEktb3duZWQ7IHVzZXIgZmlsZXMgdW5kZXIgcmVjaXBlcy88aWQ+LyBhcmUgY29tbWl0dGVkLgpyZWNpcGVzLyovaG9va3MvCnJlY2lwZXMvKi9iaW4vCnJlY2lwZXMvKi9SRUFETUUubWQKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
       "artifact_mode": 420,
       "artifact_present": true,
-      "artifact_sha256": "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd",
+      "artifact_sha256": "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f",
       "mode": "render",
       "name": "render new file under umask 022",
       "rc": 0,
@@ -34,10 +34,10 @@
       "stdout": "  \u2713 wrote <DIR>/ai-specs/.gitignore (0 dep(s))\n"
     },
     {
-      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgbWF0ZXJpYWxpemF0aW9uIGlzIENMSS1vd25lZDsgb25seSBkZWNsYXJlZCBvdmVycmlkZXMgYXJlIGNvbW1pdHRlZC4KcmVjaXBlcy8qKgohcmVjaXBlcy8qLwohcmVjaXBlcy8qL292ZXJyaWRlcy8KIXJlY2lwZXMvKi9vdmVycmlkZXMvKioKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
+      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgaW50ZXJuYWxzIGFyZSBDTEktb3duZWQ7IHVzZXIgZmlsZXMgdW5kZXIgcmVjaXBlcy88aWQ+LyBhcmUgY29tbWl0dGVkLgpyZWNpcGVzLyovaG9va3MvCnJlY2lwZXMvKi9iaW4vCnJlY2lwZXMvKi9SRUFETUUubWQKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
       "artifact_mode": 436,
       "artifact_present": true,
-      "artifact_sha256": "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd",
+      "artifact_sha256": "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f",
       "mode": "render",
       "name": "render new file under umask 002",
       "rc": 0,
@@ -45,10 +45,10 @@
       "stdout": "  \u2713 wrote <DIR>/ai-specs/.gitignore (0 dep(s))\n"
     },
     {
-      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgbWF0ZXJpYWxpemF0aW9uIGlzIENMSS1vd25lZDsgb25seSBkZWNsYXJlZCBvdmVycmlkZXMgYXJlIGNvbW1pdHRlZC4KcmVjaXBlcy8qKgohcmVjaXBlcy8qLwohcmVjaXBlcy8qL292ZXJyaWRlcy8KIXJlY2lwZXMvKi9vdmVycmlkZXMvKioKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
+      "artifact_b64": "IyAtLS0gYWktc3BlY3M6IG1hbmFnZWQgYnkgYGFpLXNwZWNzIGluaXRgL2BzeW5jYCDigJQgZG8gbm90IGVkaXQgLS0tCgouaW50ZXJuYWwvCi5kZXBzLwoKIyBSZWNpcGUgaW50ZXJuYWxzIGFyZSBDTEktb3duZWQ7IHVzZXIgZmlsZXMgdW5kZXIgcmVjaXBlcy88aWQ+LyBhcmUgY29tbWl0dGVkLgpyZWNpcGVzLyovaG9va3MvCnJlY2lwZXMvKi9iaW4vCnJlY2lwZXMvKi9SRUFETUUubWQKCiMgLS0tIGVuZCBhaS1zcGVjcyAtLS0K",
       "artifact_mode": 384,
       "artifact_present": true,
-      "artifact_sha256": "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd",
+      "artifact_sha256": "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f",
       "mode": "render",
       "name": "render keeps the mode of an existing file",
       "rc": 0,

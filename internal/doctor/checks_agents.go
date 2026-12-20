@@ -294,7 +294,11 @@ func (d *Doctor) checkAgentOutputs(agent string, plat platformInfo, mcpCount int
 
 	// Commands
 	if plat.commandsDir != "" {
-		d.checkAgentCommands(plat.commandsDir)
+		if plat.commandsCopy {
+			d.checkAgentCommands(plat.commandsDir)
+		} else {
+			d.checkCommandsSymlink(plat.commandsDir, filepath.Join(d.Root, plat.commandsDir))
+		}
 	}
 
 	// MCP config
@@ -412,8 +416,64 @@ func (d *Doctor) checkSkillsSymlink(name, skillsPath string) {
 	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")
 }
 
-// checkAgentCommands is the commands branch of _check_agent_outputs. Expected
-// commands come from project sources, enabled recipes and the bundled cache.
+// checkCommandsSymlink validates that an agent's commands path is a directory
+// symlink pointing to the project's merged-commands cache (or ai-specs/commands
+// for a subrepo mirror), matching checkSkillsSymlink.
+func (d *Doctor) checkCommandsSymlink(name, commandsPath string) {
+	if isSymlink(commandsPath) {
+		target := resolvePy(commandsPath)
+		aiSpecsCommands := resolvePy(filepath.Join(d.Root, "ai-specs", "commands"))
+		cacheMerged := resolvePy(d.mergedCommandsDir())
+		candidates := []string{aiSpecsCommands, cacheMerged}
+
+		matched := false
+		for _, candidate := range candidates {
+			if target == candidate {
+				matched = true
+				break
+			}
+			tInfo, tErr := os.Stat(target)
+			cInfo, cErr := os.Stat(candidate)
+			if tErr == nil && cErr == nil && os.SameFile(tInfo, cInfo) {
+				matched = true
+				break
+			}
+			if rt, err := filepath.EvalSymlinks(target); err == nil {
+				if rc, err2 := filepath.EvalSymlinks(candidate); err2 == nil && rt == rc {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched && exists(target) {
+			parts := strings.Split(filepath.ToSlash(target), "/")
+			if containsString(parts, "cache") && containsString(parts, "projects") &&
+				filepath.Base(target) == "merged-commands" {
+				matched = true
+			}
+		}
+
+		if matched {
+			display := target
+			if isRelativeTo(d.Root, target) {
+				display = relTo(d.Root, target)
+			}
+			d.add(OK, name, "symlink valid → "+display)
+		} else {
+			d.add(ERROR, name, "symlink points elsewhere", "run ai-specs sync")
+		}
+		return
+	}
+	if exists(commandsPath) {
+		d.add(ERROR, name, "not a symlink", "run ai-specs sync")
+		return
+	}
+	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")
+}
+
+// checkAgentCommands is the commands branch of _check_agent_outputs for agents
+// that consume a synced directory copy (opencode). Expected commands come from
+// project sources, enabled recipes and the bundled cache.
 func (d *Doctor) checkAgentCommands(name string) {
 	commandsPath := filepath.Join(d.Root, name)
 	if !isDir(commandsPath) {

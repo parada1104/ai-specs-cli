@@ -37,7 +37,7 @@ func tfpLacks(t *testing.T, what, text string, needles ...string) {
 }
 
 // tfpAdapters are the per-provider adapters under the skill.
-var tfpAdapters = []string{"trello.md", "linear.md", "jinna.md"}
+var tfpAdapters = []string{"trello.md", "linear.md", "jinna.md", "jira.md"}
 
 // tfpSharedSurfaces are the provider-neutral documents the S5 and neutrality rules
 // cover (the adapters are included per test where they apply).
@@ -92,7 +92,7 @@ func TestTrackerFlowProseOffersNoCrossProviderCopy(t *testing.T) {
 // to the adapters, so the shared skill names it only as a table row or a reference.
 func TestTrackerFlowProseSharedSkillIsProviderNeutral(t *testing.T) {
 	skill := tfpFile(t, "skills", "tracker-flow", "SKILL.md")
-	tfpContains(t, "SKILL.md", skill, "tracker item", "`provider`", "adapters/trello.md", "adapters/linear.md", "adapters/jinna.md")
+	tfpContains(t, "SKILL.md", skill, "tracker item", "`provider`", "adapters/trello.md", "adapters/linear.md", "adapters/jinna.md", "adapters/jira.md")
 	tfpLacks(t, "SKILL.md", skill, "trello_get_my_cards", "trello_list_boards", "trello_set_active_board",
 		"trelloReadWorkspace", "trelloReadInbox", "trelloWriteInbox", "trelloReadPlanner", "trelloWritePlanner")
 	tfpLacks(t, "command tracker-workflow.md", tfpFile(t, "commands", "tracker-workflow.md"), "bootstrap only", "Required once per session")
@@ -109,8 +109,11 @@ func TestTrackerFlowProseAdaptersNameTheirMCPAndReconcile(t *testing.T) {
 	tfpLacks(t, "adapters/linear.md", tfpFile(t, "skills", "tracker-flow", "adapters", "linear.md"),
 		"mcp-remote", "npx -y")
 	tfpContains(t, "adapters/jinna.md", tfpFile(t, "skills", "tracker-flow", "adapters", "jinna.md"),
-		"jinna-mcp-recipe", "OpenProject", "work package", "[config.reconcile_providers.jinna]")
-	tfpLacks(t, "adapters/jinna.md", tfpFile(t, "skills", "tracker-flow", "adapters", "jinna.md"), "tracker-flow ships a jinna MCP")
+		"OPENPROJECT_BASE_URL", "OpenProject", "work package", "[config.reconcile_providers.jinna]", "work-package-template.md")
+	tfpContains(t, "adapters/jira.md", tfpFile(t, "skills", "tracker-flow", "adapters", "jira.md"),
+		"https://mcp.atlassian.com/v2/mcp", "OAuth 2.1 DCR", "project_key", "PROJ-123", "[config.reconcile_providers.jira]", "issue-template.md")
+	tfpLacks(t, "adapters/jira.md", tfpFile(t, "skills", "tracker-flow", "adapters", "jira.md"),
+		"JIRA_API_TOKEN", "mcp-remote", "npx -y")
 }
 
 // The Linear provider needs no API key, so no env var reference names one.
@@ -135,6 +138,8 @@ func TestTrackerFlowProseRemoteHTTPPresets(t *testing.T) {
 	tfpContains(t, "recipe.toml", recipe,
 		`url = "https://mcp.trello.com/v1"`,
 		`url = "https://mcp.linear.app/mcp"`,
+		`url = "https://mcp.atlassian.com/v2/mcp"`,
+		`url = "${OPENPROJECT_BASE_URL}/mcp"`,
 		`type = "http"`)
 	tfpLacks(t, "recipe.toml", recipe,
 		"[[deps.cli]]",

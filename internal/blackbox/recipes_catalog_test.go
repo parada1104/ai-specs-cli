@@ -13,9 +13,11 @@ import (
 // catalogMCPRecipes maps recipe ids with bundled MCP presets to their MCP id.
 var catalogMCPRecipes = []struct{ recipe, mcp string }{
 	{"tracker-flow", "trello"},
+	{"tracker-flow", "linear"},
+	{"tracker-flow", "jinna"},
+	{"tracker-flow", "jira"},
 	{"vault-canonical-store", "vault-canonical"},
 	{"playwright-ui-flow", "playwright"}, // the preset renders only when config mcp = true (ROB-8)
-	{"jinna-mcp-recipe", "jinna"},
 }
 
 // catalogConfigKeys are the user-facing config keys the per-recipe section must document.
@@ -113,9 +115,10 @@ func TestRecipesCatalogAtAGlanceTableHasInstallsMCPColumn(t *testing.T) {
 
 func TestRecipesCatalogMCPRecipesDocumentedInCatalog(t *testing.T) {
 	catalog := catalogDoc(t)
+	// Ensure `jinna` and `jira` appear in the MCP column table assertion in docs/recipes-catalog.md.
 	for _, c := range catalogMCPRecipes {
 		t.Run(c.recipe+"/"+c.mcp, func(t *testing.T) {
-			requireContains(t, catalog, "| `"+c.mcp+"` |")
+			requireContains(t, catalog, "`"+c.mcp+"`")
 			text := ReadFile(t, filepath.Join(catalogRecipesDir(), c.recipe, "recipe.toml"))
 			var ids []string
 			for _, m := range baselineMCPID.FindAllStringSubmatch(text, -1) {

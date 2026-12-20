@@ -45,12 +45,13 @@ func TestTrackerFlowCatalogProviderContract(t *testing.T) {
 	if provider == nil || provider.Required || provider.Default != "trello" {
 		t.Fatalf("provider must be optional with default trello, got %+v", provider)
 	}
-	if !reflect.DeepEqual(provider.Enum, []string{"trello", "linear", "jinna"}) {
-		t.Errorf("provider enum = %v, want trello|linear|jinna", provider.Enum)
+	if !reflect.DeepEqual(provider.Enum, []string{"trello", "linear", "jinna", "jira"}) {
+		t.Errorf("provider enum = %v, want trello|linear|jinna|jira", provider.Enum)
 	}
 	cases := map[string]map[string]string{
-		"board_id": {"provider": "trello"},
-		"team_key": {"provider": "linear"},
+		"board_id":    {"provider": "trello"},
+		"team_key":    {"provider": "linear"},
+		"project_key": {"provider": "jira"},
 	}
 	for key, want := range cases {
 		if got := recipe.ConfigSchema.Fields[key].RequiredWhen; !reflect.DeepEqual(got, want) {
@@ -69,6 +70,12 @@ func TestTrackerFlowCatalogProviderContract(t *testing.T) {
 	if !recipe.FieldRequiredFor("team_key", map[string]any{"provider": "linear"}) {
 		t.Error("team_key must be required under linear")
 	}
+	if !recipe.FieldRequiredFor("project_key", map[string]any{"provider": "jira"}) {
+		t.Error("project_key must be required under jira")
+	}
+	if recipe.FieldRequiredFor("project_key", map[string]any{"provider": "trello"}) {
+		t.Error("project_key must not be required under trello")
+	}
 }
 
 func TestTrackerFlowCatalogPresetsPerProvider(t *testing.T) {
@@ -86,14 +93,21 @@ func TestTrackerFlowCatalogPresetsPerProvider(t *testing.T) {
 	if got := ids(recipe.McpPresetsFor(map[string]any{"provider": "linear"})); !reflect.DeepEqual(got, []string{"linear"}) {
 		t.Errorf("linear presets = %v, want [linear]", got)
 	}
-	if got := ids(recipe.McpPresetsFor(map[string]any{"provider": "jinna"})); len(got) != 0 {
-		t.Errorf("jinna ships no preset (jinna-mcp-recipe serves it), got %v", got)
+	if got := ids(recipe.McpPresetsFor(map[string]any{"provider": "jinna"})); !reflect.DeepEqual(got, []string{"jinna"}) {
+		t.Errorf("jinna presets = %v, want [jinna]", got)
+	}
+	if got := ids(recipe.McpPresetsFor(map[string]any{"provider": "jira"})); !reflect.DeepEqual(got, []string{"jira"}) {
+		t.Errorf("jira presets = %v, want [jira]", got)
 	}
 	if len(recipe.CliDeps) != 0 {
 		t.Errorf("tracker-flow must declare zero cli_deps (zero npx across all providers), got %+v", recipe.CliDeps)
 	}
-	trello := recipe.MCP[0]
-	if trello.ID != "trello" || trello.Config["type"] != "http" || trello.Config["url"] != "https://mcp.trello.com/v1" || trello.Config["timeout"] != int64(30000) {
+	byID := map[string]*McpPreset{}
+	for _, p := range recipe.MCP {
+		byID[p.ID] = p
+	}
+	trello := byID["trello"]
+	if trello == nil || trello.Config["type"] != "http" || trello.Config["url"] != "https://mcp.trello.com/v1" || trello.Config["timeout"] != int64(30000) {
 		t.Errorf("trello preset = %+v, want http https://mcp.trello.com/v1 timeout=30000", trello)
 	}
 	if _, hasEnv := trello.Config["env"]; hasEnv {
@@ -102,8 +116,8 @@ func TestTrackerFlowCatalogPresetsPerProvider(t *testing.T) {
 	if _, hasOAuth := trello.Config["oauth"]; hasOAuth {
 		t.Errorf("trello preset must carry no oauth block (DCR), got %v", trello.Config["oauth"])
 	}
-	linear := recipe.MCP[1]
-	if linear.ID != "linear" || linear.Config["type"] != "http" || linear.Config["url"] != "https://mcp.linear.app/mcp" || linear.Config["timeout"] != int64(30000) {
+	linear := byID["linear"]
+	if linear == nil || linear.Config["type"] != "http" || linear.Config["url"] != "https://mcp.linear.app/mcp" || linear.Config["timeout"] != int64(30000) {
 		t.Errorf("linear preset = %+v, want http https://mcp.linear.app/mcp timeout=30000", linear)
 	}
 	if _, hasEnv := linear.Config["env"]; hasEnv {
@@ -111,6 +125,23 @@ func TestTrackerFlowCatalogPresetsPerProvider(t *testing.T) {
 	}
 	if _, hasOAuth := linear.Config["oauth"]; hasOAuth {
 		t.Errorf("linear preset must carry no oauth block (DCR), got %v", linear.Config["oauth"])
+	}
+	jinna := byID["jinna"]
+	if jinna == nil || jinna.Config["type"] != "http" || jinna.Config["url"] != "${OPENPROJECT_BASE_URL}/mcp" || jinna.Config["timeout"] != int64(30000) {
+		t.Errorf("jinna preset = %+v, want http ${OPENPROJECT_BASE_URL}/mcp timeout=30000", jinna)
+	}
+	if _, hasOAuth := jinna.Config["oauth"]; !hasOAuth {
+		t.Errorf("jinna preset must preserve its oauth block")
+	}
+	jira := byID["jira"]
+	if jira == nil || jira.Config["type"] != "http" || jira.Config["url"] != "https://mcp.atlassian.com/v2/mcp" || jira.Config["timeout"] != int64(30000) {
+		t.Errorf("jira preset = %+v, want http https://mcp.atlassian.com/v2/mcp timeout=30000", jira)
+	}
+	if _, hasEnv := jira.Config["env"]; hasEnv {
+		t.Errorf("jira preset must carry no env (OAuth 2.1 DCR), got %v", jira.Config["env"])
+	}
+	if _, hasOAuth := jira.Config["oauth"]; hasOAuth {
+		t.Errorf("jira preset must carry no oauth block (DCR), got %v", jira.Config["oauth"])
 	}
 }
 

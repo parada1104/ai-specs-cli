@@ -65,6 +65,12 @@ type = "bool"
 default = false
 help_text = "GitHub only: if true, try gh auth switch when the active account does not match expected_owner. GitLab and Bitbucket block on a mismatch instead."
 
+[config.pr_template]
+required = false
+type = "string"
+default = ""
+help_text = "Optional path (relative or absolute, strictly inside the project root) to a custom PR/MR body template. Precedence: (1) explicit [recipes.vcs-flow.config].pr_template (e.g. .github/PULL_REQUEST_TEMPLATE.md or .gitlab/merge_request_templates/Default.md), (2) materialized ai-specs/recipes/vcs-flow/pr-template.md (GitHub/Bitbucket) or ai-specs/recipes/vcs-flow/mr-template.md (GitLab), (3) bundled recipe default template."
+
 [provides]
 skills = [{ id = "vcs-merge-workflow", source = "bundled" }]
 commands = [{ id = "pr-create", path = "commands/pr-create.md" }]
@@ -73,6 +79,7 @@ commands = [{ id = "pr-create", path = "commands/pr-create.md" }]
 workflow_rules = [
     "Use a PR/MR-based merge workflow; all changes to `{config.base_branch}` go through a pull or merge request.",
     "VCS/PR provider: use the bound provider's CLI or MCP for all PR/MR operations (see the `vcs-merge-workflow` skill and its adapter for the configured `provider`).",
+    "Resolve the PR/MR body template by precedence: explicit `[recipes.vcs-flow.config].pr_template`, then materialized `ai-specs/recipes/vcs-flow/pr-template.md` (GitHub/Bitbucket) or `ai-specs/recipes/vcs-flow/mr-template.md` (GitLab), then the bundled recipe default; populate only from verified evidence.",
     "Do not push directly to `{config.base_branch}`; always open a PR/MR from a feature branch.",
     "After a merged PR/MR, remove the feature worktree and delete the local branch (`git branch -d`, or `-D` after a squash or a rebase); delete the remote branch if it still exists.",
     "After a merged PR/MR, sync `{config.base_branch}` in the main worktree before further work: `git checkout {config.base_branch}` then `git pull --ff-only`.",
@@ -88,6 +95,24 @@ type = "http"
 url = "https://mcp.atlassian.com/v2/mcp"
 timeout = 30000
 when_config = { provider = "bitbucket" }
+
+[[provides.user_files]]
+source = "templates/github-pr.md"
+target = "ai-specs/recipes/vcs-flow/pr-template.md"
+when_config = { provider = "github" }
+description = "GitHub pull request body template"
+
+[[provides.user_files]]
+source = "templates/gitlab-mr.md"
+target = "ai-specs/recipes/vcs-flow/mr-template.md"
+when_config = { provider = "gitlab" }
+description = "GitLab merge request body template"
+
+[[provides.user_files]]
+source = "templates/bitbucket-pr.md"
+target = "ai-specs/recipes/vcs-flow/pr-template.md"
+when_config = { provider = "bitbucket" }
+description = "Bitbucket pull request body template"
 
 [[provides.docs]]
 source = "README.md"

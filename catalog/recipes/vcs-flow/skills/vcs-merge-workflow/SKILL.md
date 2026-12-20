@@ -80,10 +80,12 @@ vcs_cfg() {
 PROVIDER=$(vcs_cfg provider); [ -n "$PROVIDER" ] || PROVIDER=github
 EXPECTED_OWNER=$(vcs_cfg expected_owner)
 AUTO_SWITCH=$(vcs_cfg auto_switch_account); [ -n "$AUTO_SWITCH" ] || AUTO_SWITCH=false
+PR_TEMPLATE=$(vcs_cfg pr_template)
 case "$PROVIDER" in
   github|gitlab|bitbucket) ;;
   *) echo "**Blocker**: unknown vcs-flow provider '$PROVIDER' (expected github, gitlab or bitbucket)."; exit 1 ;;
 esac
+[ -z "$PR_TEMPLATE" ] || echo "pr_template=$PR_TEMPLATE"
 ```
 
 When `expected_owner` is empty (default), skip the owner check below entirely.
@@ -103,6 +105,24 @@ fi
 
 The adapter preflight (CLI install or MCP connection, authentication, and any account match) runs
 before the push. A blocker there stops the flow before anything is pushed.
+
+## PR/MR Template Resolution
+
+Before creating a PR/MR, resolve the body template using this exact 3-step precedence:
+
+1. Explicit `[recipes.vcs-flow.config].pr_template` (e.g. `.github/PULL_REQUEST_TEMPLATE.md`
+   or `.gitlab/merge_request_templates/Default.md`), if set and resolving to a regular
+   file inside the project root.
+2. Materialized project user file:
+   - `ai-specs/recipes/vcs-flow/pr-template.md` (`provider = "github"` or `"bitbucket"`)
+   - `ai-specs/recipes/vcs-flow/mr-template.md` (`provider = "gitlab"`)
+3. Bundled recipe default template under the `vcs-flow` catalog (`templates/github-pr.md`,
+   `templates/gitlab-mr.md`, or `templates/bitbucket-pr.md`).
+
+Populate the PR/MR body strictly from verified evidence collected on the current
+branch HEAD: never invent test or check results, and never check off unverified
+checklist items. If a verification step was skipped or failed, record that fact
+honestly.
 
 ## Head branch class
 
@@ -130,8 +150,10 @@ Prefer shipping to `main` from a disposable `release/vX.Y.Z` head, not from
 git push -u $REMOTE <branch-name>
 ```
 
-5. Create the PR/MR against `base_branch` with the adapter's create command. Then
-   sync the PR/MR into the delivery ledger (or record manually):
+5. Resolve the PR/MR body template (see **PR/MR Template Resolution**) and fill it
+   strictly from verified evidence. Create the PR/MR against `base_branch` with the
+   adapter's create command. Then sync the PR/MR into the delivery ledger (or record
+   manually):
 
 ```bash
 ai-specs delivery sync --root <main-repo-root> --branch <branch-name> --provider <provider>

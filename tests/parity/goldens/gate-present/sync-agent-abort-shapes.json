@@ -13,8 +13,8 @@
     "--all"
    ],
    "rc": 0,
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/subA\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ sync-agent complete\n",
    "stderr": "",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/subA\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n\n\u2713 sync-agent complete\n",
    "tree": [
     [
      ".claude",
@@ -53,7 +53,7 @@
      [
       "file",
       "0o600",
-      "dd4aae161db91e215e5b78027e336dbdc78695c305b3acb77e19eb21dc6a401f"
+      "8e73ae633fc1e2e895df3662db685e327ffedaac8f5c7cb963bcc1d4bed1bd5f"
      ]
     ],
     [
@@ -99,17 +99,9 @@
     [
      "subA/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     "subA/.claude/commands/demo.md",
-     [
-      "file",
-      "0o644",
-      "51508a02d169447518993ad06dda0e8500c0d71d0c73685b0a31ed695a0aaa4f"
+      "<TEMP>/subA/ai-specs/commands"
      ]
     ],
     [
@@ -149,7 +141,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
@@ -244,8 +236,8 @@
     "--all"
    ],
    "rc": 1,
-   "stderr": "rm: <TEMP>/subB/ai-specs/skills/child: Permission denied\nrm: <TEMP>/subB/ai-specs/skills: Directory not empty\n",
    "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/subB\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing ai-specs/.gitignore\n",
+   "stderr": "rm: <TEMP>/subB/ai-specs/skills/child: Permission denied\nrm: <TEMP>/subB/ai-specs/skills: Directory not empty\n",
    "tree": [
     [
      ".claude",
@@ -284,7 +276,7 @@
      [
       "file",
       "0o600",
-      "dd4aae161db91e215e5b78027e336dbdc78695c305b3acb77e19eb21dc6a401f"
+      "8e73ae633fc1e2e895df3662db685e327ffedaac8f5c7cb963bcc1d4bed1bd5f"
      ]
     ],
     [
@@ -330,17 +322,9 @@
     [
      "subA/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     "subA/.claude/commands/demo.md",
-     [
-      "file",
-      "0o644",
-      "51508a02d169447518993ad06dda0e8500c0d71d0c73685b0a31ed695a0aaa4f"
+      "<TEMP>/subA/ai-specs/commands"
      ]
     ],
     [
@@ -380,7 +364,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
@@ -428,7 +412,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
@@ -475,8 +459,8 @@
     "--all"
    ],
    "rc": 1,
-   "stderr": "mkdir: <TEMP>/subC/ai-specs: File exists\n",
    "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>/subC\n  agents:      claude\n  enabled:     claude\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n",
+   "stderr": "mkdir: <TEMP>/subC/ai-specs: File exists\n",
    "tree": [
     [
      ".claude",
@@ -515,7 +499,7 @@
      [
       "file",
       "0o600",
-      "dd4aae161db91e215e5b78027e336dbdc78695c305b3acb77e19eb21dc6a401f"
+      "8e73ae633fc1e2e895df3662db685e327ffedaac8f5c7cb963bcc1d4bed1bd5f"
      ]
     ],
     [
@@ -561,17 +545,9 @@
     [
      "subA/.claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
-     ]
-    ],
-    [
-     "subA/.claude/commands/demo.md",
-     [
-      "file",
-      "0o644",
-      "51508a02d169447518993ad06dda0e8500c0d71d0c73685b0a31ed695a0aaa4f"
+      "<TEMP>/subA/ai-specs/commands"
      ]
     ],
     [
@@ -611,7 +587,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
@@ -659,7 +635,7 @@
      [
       "file",
       "0o644",
-      "435a5764426295aa8bfa9540dc0c92d9a65e994e8e86bebdb2d21136f0772cbd"
+      "87948fa6742ca18192cbba31db0bf8f20010fa3f696f3db8b0e09f0e0c78f54f"
      ]
     ],
     [
