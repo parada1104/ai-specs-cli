@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	homepkg "ai-specs.dev/ai-specs/internal/home"
 	"ai-specs.dev/ai-specs/internal/recipe"
 	"ai-specs.dev/ai-specs/internal/sync"
-	homepkg "ai-specs.dev/ai-specs/internal/home"
 )
 
 const recipeFilesUsage = `Usage: ai-specs recipe files [<recipe-id>] [--root <dir>] [--help]

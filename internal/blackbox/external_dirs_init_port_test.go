@@ -193,11 +193,11 @@ func TestExtInitPortGitignoreCommittableRelocatedRecipeTemplates(t *testing.T) {
 	e.gitInit()
 	e.ok("init", "--no-tui")
 	const (
-		trelloTpl  = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
-		vcsTpl     = "ai-specs/recipes/vcs-flow/pr-template.md"
-		wtHook     = "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh"
-		wtBareBin  = "ai-specs/recipes/worktree-flow/bin/worktree-cleanup.sh"
-		trelloOvr  = "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"
+		trelloTpl = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
+		vcsTpl    = "ai-specs/recipes/vcs-flow/pr-template.md"
+		wtHook    = "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh"
+		wtBareBin = "ai-specs/recipes/worktree-flow/bin/worktree-cleanup.sh"
+		trelloOvr = "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"
 	)
 	WriteFile(t, e.path(trelloTpl), "# feature\n")
 	WriteFile(t, e.path(vcsTpl), "# pr\n")
