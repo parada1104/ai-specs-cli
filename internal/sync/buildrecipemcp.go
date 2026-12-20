@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 
 	"ai-specs.dev/ai-specs/internal/provider"
 	"ai-specs.dev/ai-specs/internal/schema"
@@ -226,6 +227,9 @@ func BuildRecipeMCPFor(catalogDir string, recipeIDs []string, manifest *toml.Tab
 			}
 			for _, key := range preset.config.keys {
 				if val, present := manifestCfg.get(key); present && mcpManifestKeySet(key, val) {
+					if mcpValuesEqual(val, preset.config.vals[key]) {
+						continue
+					}
 					warnf(stderr, "recipe '%s' mcp.id='%s' key '%s' conflicts with project manifest (manifest wins)", recipe.name, preset.id, key)
 				} else {
 					manifestCfg.set(key, preset.config.vals[key])
@@ -237,6 +241,37 @@ func BuildRecipeMCPFor(catalogDir string, recipeIDs []string, manifest *toml.Tab
 		resolveProviderMarkers(merged, catalogDir, recipeIDs, manifest, *aiSpecsHome, stderr)
 	}
 	return merged, nil
+}
+
+// mcpValuesEqual reports whether two ordered MCP config values are semantically
+// equal (so identical presets declared by multiple recipes merge silently).
+func mcpValuesEqual(a, b any) bool {
+	if oa, okA := a.(*mcpObj); okA {
+		ob, okB := b.(*mcpObj)
+		if !okB || oa.len() != ob.len() {
+			return false
+		}
+		for _, k := range oa.keys {
+			vb, present := ob.get(k)
+			if !present || !mcpValuesEqual(oa.vals[k], vb) {
+				return false
+			}
+		}
+		return true
+	}
+	if sa, okA := a.([]any); okA {
+		sb, okB := b.([]any)
+		if !okB || len(sa) != len(sb) {
+			return false
+		}
+		for i := range sa {
+			if !mcpValuesEqual(sa[i], sb[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return reflect.DeepEqual(a, b)
 }
 
 // mcpManifestKeySet reports whether a normalized manifest server key actually

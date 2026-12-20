@@ -203,7 +203,7 @@ func hooksBootstrapBoard(recipe *schema.Recipe, merged map[string]any, projectRo
 }
 
 // hooksProviderIsTrello reports whether the bootstrap-board marker applies: an
-// unset provider means trello (the recipe default), so only linear and jinna skip it.
+// unset provider means trello (the recipe default), so linear, jinna, and jira skip it.
 func hooksProviderIsTrello(merged map[string]any) bool {
 	v, ok := merged["provider"]
 	return !ok || hooksPyStr(v) == "trello"

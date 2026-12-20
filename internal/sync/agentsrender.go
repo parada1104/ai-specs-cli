@@ -476,7 +476,8 @@ func sectionRuntimeFlow(brief *toml.Table, resolved map[string]any) []string {
 
 // sectionTracker renders the bound tracker's brief block: trello renders its
 // Board block (provider unset takes the trello default), linear renders its team
-// key when set, and jinna renders its project when set.
+// key when set, jinna renders its project when set, and jira renders its
+// project_key when set.
 func sectionTracker(resolved map[string]any) []string {
 	recipes := resolvedMap(resolved, "recipes")
 	bindings := resolvedMap(resolved, "bindings")
@@ -509,6 +510,12 @@ func sectionTracker(resolved map[string]any) []string {
 			return nil
 		}
 		return []string{"## Jinna Tracking", "", "- **Project**: `" + pyStr(project) + "`", ""}
+	case "jira":
+		projectKey := cfgField(recipes, trackerRecipeID, "project_key")
+		if !pyTruthy(projectKey) {
+			return nil
+		}
+		return []string{"## Jira Tracking", "", "- **Project**: `" + pyStr(projectKey) + "`", ""}
 	}
 	return nil
 }

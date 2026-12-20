@@ -45,10 +45,18 @@ func TestJinnaConsumerPortStandaloneLifecycleMaterializesOpenProjectHTTPMcp(t *t
 		t.Fatalf("the consumer project must live outside the repository: %s", consumer)
 	}
 	home := isolatedHomeIn(t, tmp, true)
+	_ = os.Remove(filepath.Join(home, "dist"))
+	mustMkdir(t, filepath.Join(home, "dist"))
+	if err := os.Symlink(binary, filepath.Join(home, "dist", "ai-specs")); err != nil {
+		t.Fatal(err)
+	}
 	logPath := filepath.Join(tmp, "jinna-invocations.log")
 	binDir := filepath.Join(tmp, "bin")
 	WriteFile(t, filepath.Join(binDir, "jinna"), jinnaConsumerFake)
 	if err := os.Chmod(filepath.Join(binDir, "jinna"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(binary, filepath.Join(binDir, "ai-specs")); err != nil {
 		t.Fatal(err)
 	}
 	env := map[string]string{
@@ -59,7 +67,17 @@ func TestJinnaConsumerPortStandaloneLifecycleMaterializesOpenProjectHTTPMcp(t *t
 
 	for _, args := range [][]string{
 		{"init", "--no-tui"},
-		{"recipe", "add", jinnaPortRecipeID},
+		{"recipe", "add", "tracker-flow"},
+		{"recipe", "configure", "tracker-flow", "--set", "provider=jinna"},
+	} {
+		res := RunWith(t, consumer, options, args...)
+		if res.Code != 0 {
+			t.Fatalf("ai-specs %s exited %d\n--- stdout ---\n%s\n--- stderr ---\n%s",
+				strings.Join(args, " "), res.Code, res.Stdout, res.Stderr)
+		}
+	}
+	manifestPath := filepath.Join(consumer, "ai-specs", "ai-specs.toml")
+	for _, args := range [][]string{
 		{"sync"},
 		{"doctor"},
 	} {
@@ -70,22 +88,22 @@ func TestJinnaConsumerPortStandaloneLifecycleMaterializesOpenProjectHTTPMcp(t *t
 		}
 	}
 
-	manifest, err := toml.Parse([]byte(ReadFile(t, filepath.Join(consumer, "ai-specs", "ai-specs.toml"))))
+	manifest, err := toml.Parse([]byte(ReadFile(t, manifestPath)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	recipes, _ := manifest.Table("recipes")
-	entry, _ := recipes.Table(jinnaPortRecipeID)
+	entry, _ := recipes.Table("tracker-flow")
 	if enabled, _ := entry.Bool("enabled"); !enabled {
-		t.Error("the consumer manifest must enable the jinna recipe")
+		t.Error("the consumer manifest must enable tracker-flow")
 	}
 
-	if _, err := os.Stat(filepath.Join(consumer, "ai-specs", "recipes", jinnaPortRecipeID, "README.md")); err == nil {
+	if _, err := os.Stat(filepath.Join(consumer, "ai-specs", "recipes", "tracker-flow", "README.md")); err == nil {
 		t.Error("the recipe README is CLI-served, not materialized")
 	}
-	skill := filepath.Join(CacheProjectDir(t, consumer, home), "resolved-skills", jinnaPortRecipeID, "SKILL.md")
+	skill := filepath.Join(CacheProjectDir(t, consumer, home), "resolved-skills", "tracker-flow", "SKILL.md")
 	if info, err := os.Stat(skill); err != nil || !info.Mode().IsRegular() {
-		t.Errorf("the Jinna recipe skill was not materialized: %s", skill)
+		t.Errorf("the tracker-flow skill was not materialized: %s", skill)
 	}
 
 	t.Run(".mcp.json", func(t *testing.T) {

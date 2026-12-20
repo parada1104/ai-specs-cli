@@ -24,19 +24,19 @@ func (w *countingWizard) Text(_ string, def string, _ func(string) error) (strin
 	return def, true
 }
 
-// The native OpenProject recipe has no config and no CLI dependency, so the
-// configure flow neither asks a mode nor runs the CLI dependency gate.
+// The folded OpenProject preset inside tracker-flow has no mode config and no
+// CLI dependency, so configure-recipes runs no CLI dependency gate for provider=jinna.
 func TestConfigureRecipesOpenProjectNativeHasNoModeOrCLIGate(t *testing.T) {
 	home := t.TempDir()
-	src, err := os.ReadFile(filepath.Join("..", "..", "catalog", "recipes", "jinna-mcp-recipe", "recipe.toml"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "catalog", "recipes", "tracker-flow", "recipe.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	initDoc, err := os.ReadFile(filepath.Join("..", "..", "catalog", "recipes", "jinna-mcp-recipe", "init.md"))
+	initDoc, err := os.ReadFile(filepath.Join("..", "..", "catalog", "recipes", "tracker-flow", "init.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dstDir := filepath.Join(home, "catalog", "recipes", "jinna-mcp-recipe")
+	dstDir := filepath.Join(home, "catalog", "recipes", "tracker-flow")
 	if err := os.MkdirAll(dstDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestConfigureRecipesOpenProjectNativeHasNoModeOrCLIGate(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(manifestPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(manifestPath, []byte("[project]\nname = \"demo\"\n\n[recipes.jinna-mcp-recipe]\nenabled = true\n"), 0o644); err != nil {
+	if err := os.WriteFile(manifestPath, []byte("[project]\nname = \"demo\"\n\n[recipes.tracker-flow]\nenabled = true\n\n[recipes.tracker-flow.config]\nprovider = \"jinna\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	wiz := &countingWizard{}
@@ -72,10 +72,7 @@ func TestConfigureRecipesOpenProjectNativeHasNoModeOrCLIGate(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("rc = %d, stderr = %q", rc, stderr.String())
 	}
-	if wiz.asked != 0 {
-		t.Fatalf("the native recipe must not prompt a mode, asked %d time(s)", wiz.asked)
-	}
-	if depGateCalls != 0 || strings.Contains(stderr.String(), "Skipped jinna-mcp-recipe") {
-		t.Fatalf("the native recipe has no CLI dependency gate; depGate calls = %d, stderr = %q", depGateCalls, stderr.String())
+	if depGateCalls != 0 || strings.Contains(stderr.String(), "Skipped tracker-flow") {
+		t.Fatalf("tracker-flow (jinna) has no CLI dependency gate; depGate calls = %d, stderr = %q", depGateCalls, stderr.String())
 	}
 }

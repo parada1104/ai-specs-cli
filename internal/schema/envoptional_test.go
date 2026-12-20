@@ -34,14 +34,25 @@ func TestEnvOptionalValidation(t *testing.T) {
 	}
 }
 
-// The shipped OpenProject recipe declares every variable required (the OAuth
-// client ID and secret, plus the instance base URL).
+// The shipped OpenProject preset (inside tracker-flow) declares every variable
+// required (the OAuth client ID and secret, plus the instance base URL).
 func TestJinnaRecipeDeclaresNoOptionalEnv(t *testing.T) {
-	recipe, err := LoadRecipeToml("../../catalog/recipes/jinna-mcp-recipe/recipe.toml")
+	recipe, err := LoadRecipeToml("../../catalog/recipes/tracker-flow/recipe.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := recipe.MCP[0].Config["env_optional"]
+	var cfg any
+	found := false
+	for _, p := range recipe.MCP {
+		if p.ID == "jinna" {
+			cfg = p.Config["env_optional"]
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("tracker-flow must declare the jinna MCP preset")
+	}
 	for variable, want := range map[string]bool{"OPENPROJECT_OAUTH_CLIENT_ID": false, "OPENPROJECT_OAUTH_CLIENT_SECRET": false, "OPENPROJECT_BASE_URL": false, "OPENPROJECT_AUTH": false} {
 		if got := EnvOptional(cfg, variable); got != want {
 			t.Errorf("EnvOptional(%q) = %v, want %v", variable, got, want)

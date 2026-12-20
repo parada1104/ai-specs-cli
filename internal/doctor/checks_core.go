@@ -63,6 +63,26 @@ func (d *Doctor) checkLegacyRecipeVersions() {
 		"optional: remove version= from [recipes.*]; after ai-specs upgrade run ai-specs sync")
 }
 
+// checkUnmigratedJinnaRecipe warns when ai-specs/ai-specs.toml still declares
+// the retired [recipes.jinna-mcp-recipe] section that has been folded into
+// [recipes.tracker-flow] (provider = "jinna").
+func (d *Doctor) checkUnmigratedJinnaRecipe() {
+	d.loadManifest()
+	if !d.manifest.exists || d.manifest.data == nil {
+		return
+	}
+	recipes, ok := d.manifest.data.Table("recipes")
+	if !ok || recipes == nil {
+		return
+	}
+	if _, present := recipes.Get("jinna-mcp-recipe"); !present {
+		return
+	}
+	d.add(WARN, "jinna-mcp-recipe",
+		"[recipes.jinna-mcp-recipe] is retired and folded into [recipes.tracker-flow] (provider = \"jinna\")",
+		"run ai-specs sync to migrate ai-specs/ai-specs.toml and clean up stale artifacts")
+}
+
 // checkAgentsMD is doctor._check_agents_md.
 func (d *Doctor) checkAgentsMD() {
 	agents := filepath.Join(d.Root, "AGENTS.md")

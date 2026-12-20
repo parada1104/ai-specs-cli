@@ -96,6 +96,7 @@ func (d *Doctor) Run() int {
 	d.checkManifest()
 	d.checkCLIVersion()
 	d.checkLegacyRecipeVersions()
+	d.checkUnmigratedJinnaRecipe()
 	d.checkAgentsMD()
 	d.checkBriefRenderPolicy()
 	d.checkBriefKeys()
@@ -118,6 +119,7 @@ func (d *Doctor) Run() int {
 	d.checkStaleTemplateOverrides()
 	d.checkUserFiles()
 	d.checkVCSPrTemplate()
+	d.checkTrackerItemTemplate()
 	d.checkGateProvenance()
 	d.checkPendingArchive()
 

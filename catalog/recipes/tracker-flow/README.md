@@ -1,7 +1,7 @@
 # Tracker Flow
 
 Provider-neutral tracker integration for ai-specs projects. One recipe covers Trello,
-Linear and jinna (OpenProject work packages) through `provider`.
+Linear, jinna (OpenProject work packages) and Jira through `provider`.
 
 ## Installation
 
@@ -14,8 +14,11 @@ This installs:
 
 - **Skill**: `tracker-flow` — the shared workflow (session bootstrap, item link, state
   sync, progress comment, ledger checkpoints) plus one adapter per provider in
-  `skills/tracker-flow/adapters/` (`trello.md`, `linear.md`, `jinna.md`).
-- **Templates**: `card-feature.md`, `card-bug.md`, `card-spike.md`, `card-epic.md`,
+  `skills/tracker-flow/adapters/` (`trello.md`, `linear.md`, `jinna.md`, `jira.md`).
+- **Provider-native body templates**: `card-template.md` (`trello`), `issue-template.md`
+  (`linear` / `jira`), `work-package-template.md` (`jinna`) — materialized under
+  `ai-specs/recipes/tracker-flow/` via `[[provides.user_files]]`.
+- **Type-specific templates**: `card-feature.md`, `card-bug.md`, `card-spike.md`, `card-epic.md`,
   `card-handoff.md`, `card-decision.md` — item description templates for any provider.
   The `card-` prefix is kept for compatibility.
 - **Command**: `tracker-workflow` — quick-reference command with a section per provider.
@@ -31,23 +34,59 @@ confirm `provider` and its mapping before sync.
 |---|---|---|---|
 | `trello` (default) | Trello card | `board_id` (shortLink, board URL, or ARI), `default_list`, `review_list`, `done_list` | `trello` preset (Atlassian official remote MCP `https://mcp.trello.com/v1`, HTTP, OAuth 2.1 DCR) |
 | `linear` | Linear issue (`ROB-14`) | `team_key` | `linear` preset (official remote MCP `https://mcp.linear.app/mcp`, HTTP, OAuth 2.1 DCR) |
-| `jinna` | OpenProject work package | optional `project` | the `jinna` MCP of the separately enabled `jinna-mcp-recipe` |
+| `jinna` | OpenProject work package | optional `project` | `jinna` preset (OpenProject native HTTP OAuth MCP `${OPENPROJECT_BASE_URL}/mcp`, folded from `jinna-mcp-recipe`) |
+| `jira` | Jira issue (`PROJ-123`) | `project_key`, `jira_default_status`, `jira_review_status`, `jira_done_status` | `jira` preset (Atlassian Remote MCP v2 `https://mcp.atlassian.com/v2/mcp`, HTTP, OAuth 2.1 DCR) |
 
-Only the bound provider's MCP preset renders. All three providers use zero-secret
-remote HTTP MCP with OAuth (no `TRELLO_*` env vars, no API keys, and no `npx` / Node
-CLI dependency).
+Only the bound provider's MCP preset renders. `trello`, `linear`, and `jira` use
+zero-secret remote HTTP OAuth 2.1 DCR MCPs (no static API keys or `npx` / Node CLI
+dependency). `vcs-flow` (`provider = "bitbucket"`) and `tracker-flow` (`provider = "jira"`)
+coexist cleanly in the same project using distinct MCP server IDs (`bitbucket` and `jira`).
+`jinna` uses OpenProject's pre-registered OAuth client (`OPENPROJECT_BASE_URL`,
+`OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET` in `ai-specs.env`).
 
 **S5: no migration between providers.** tracker-flow never migrates or copies existing
 Trello boards or cards to Linear, to OpenProject, or to any other provider. Switching
 `provider` starts fresh in the new tracker. The old tracker keeps its items where they are.
 
-## Migration from trello-mcp-workflow
+## Migration from trello-mcp-workflow and jinna-mcp-recipe
 
 `ai-specs sync` migrates a manifest that declares `[recipes.trello-mcp-workflow]` to
 `[recipes.tracker-flow]` with `provider = "trello"`, keeps every other key, and moves
 project-owned files from `ai-specs/recipes/trello-mcp-workflow/` to
 `ai-specs/recipes/tracker-flow/` when the target does not exist. It does not copy boards
 or cards to any provider.
+
+`ai-specs sync` also folds any legacy `[recipes.jinna-mcp-recipe]` section into
+`[recipes.tracker-flow]` (`provider = "jinna"` when not already configured), drops the
+retired `mode` key, preserves existing `[recipes.tracker-flow]` settings, and removes
+stale `ai-specs/recipes/jinna-mcp-recipe/` artifacts. Until synced, `ai-specs doctor`
+emits a warning on unmigrated `[recipes.jinna-mcp-recipe]`.
+
+## OpenProject (`provider = "jinna"`) OAuth setup
+
+OpenProject does not support dynamic client registration yet, so configure a confidential
+OAuth application in OpenProject (scope `mcp`, redirect URI `http://localhost:8787/callback`)
+and set these in `ai-specs.env` (never commit real values):
+
+```sh
+export OPENPROJECT_BASE_URL="https://openproject.example.com"
+export OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
+export OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
+```
+
+For Claude Code, register the server once with the secret (sync omits `jinna` from
+`.mcp.json`, `.codex/config.toml`, and `.pi/mcp.json` because those runtimes do not
+expand env references where the entry needs them):
+
+```sh
+MCP_CLIENT_SECRET="$OPENPROJECT_OAUTH_CLIENT_SECRET" claude mcp add-json --scope local --client-secret jinna \
+  "{\"type\":\"http\",\"url\":\"$OPENPROJECT_BASE_URL/mcp\",\"oauth\":{\"clientId\":\"$OPENPROJECT_OAUTH_CLIENT_ID\",\"callbackPort\":8787,\"scopes\":\"mcp\"}}"
+```
+
+OpenProject runtime boundaries:
+- `ai-specs sync` and `ai-specs doctor` are local materialization checks; they do not contact OpenProject.
+- If the server is unavailable or login fails, report the exact error. It never proxies, automatically switches, or replays failed writes: no proxy, no endpoint switching, no write replay, and no automatic retries.
+- The MCP timeout is 30 seconds. It is not the remote OpenProject API SLA; a slow self-hosted instance can still exceed it.
 
 ## User-owned template files
 
@@ -85,10 +124,15 @@ Add configuration under `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.to
 
 | Field | Required | Default | Description |
 |---|---|---|---|
-| `provider` | No | `trello` | `trello`, `linear` or `jinna`. Selects the adapter and the MCP preset. |
+| `provider` | No | `trello` | `trello`, `linear`, `jinna` or `jira`. Selects the adapter and the MCP preset. |
+| `item_template` | No | `""` | Optional path (relative or absolute, strictly inside the project root) overriding the materialized provider body template (`card-template.md`, `issue-template.md`, or `work-package-template.md`). Validated by `ai-specs doctor`. |
 | `board_id` | When `provider = "trello"` | — | Trello board identifier: 8-char shortLink, board URL (`https://trello.com/b/<shortLink>/...`), or board ARI (`ari:cloud:trello::board/workspace/<workspaceId>/<boardId>`). Bare 24-hex legacy objectIds are rejected. |
 | `team_key` | When `provider = "linear"` | — | Linear team key, uppercase (for example `ROB`). |
 | `project` | No | `""` | OpenProject project for `provider = "jinna"`. |
+| `project_key` | When `provider = "jira"` | — | Jira project key, uppercase (for example `PROJ`). |
+| `jira_default_status` | No | `In Progress` | Jira: workflow status for active work. |
+| `jira_review_status` | No | `In Review` | Jira: workflow status for the review lifecycle event. |
+| `jira_done_status` | No | `Done` | Jira: workflow status for the merge lifecycle event. |
 | `default_list` | No | `In Progress` | Trello: list where new cards land. |
 | `epic_list` | No | `Epic` | Trello: list for epic-type cards. |
 | `review_list` | No | `Review` | Trello: list for the review lifecycle event. |
@@ -96,7 +140,7 @@ Add configuration under `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.to
 | `published_list` | No | — | Trello: optional list meaning released; leave unset when absent. |
 | `gate_mode` | No | `warn` | **Deprecated compatibility only.** The tracker is advisory and never blocks. Consulted only when `ledger_mode` is unset. |
 | `ledger_mode` | No | `ask` | **Canonical** Tracker mode: `always` / `ask` / `off` / `warn` (deprecated). Tracker checkpoints never block. |
-| `reconcile` | No | — | Remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). Per-provider mappings ship under `[config.reconcile_providers.{trello,linear,jinna}]`. |
+| `reconcile` | No | — | Remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). Per-provider mappings ship under `[config.reconcile_providers.{trello,linear,jinna,jira}]`. |
 
 ### Example
 
@@ -110,8 +154,8 @@ provider = "linear"
 team_key = "ROB"
 ```
 
-The `provider` key is validated against `trello | linear | jinna`. A `required_when`
-field such as `board_id` or `team_key` is enforced by `ai-specs sync` and by the
+The `provider` key is validated against `trello | linear | jinna | jira`. A `required_when`
+field such as `board_id`, `team_key`, or `project_key` is enforced by `ai-specs sync` and by the
 merge-config check.
 
 ## Tracker-domain adapter

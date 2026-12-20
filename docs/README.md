@@ -27,13 +27,12 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | `worktree-flow` | Foundational | `worktree-isolation`, `worktree-cleanup` | `git` + CLI-served `worktree-gate` | [`catalog/recipes/worktree-flow/README.md`](../catalog/recipes/worktree-flow/README.md) |
 | `tdd-flow` | Foundational | — | Skill-only (uses `[project].test_command`) | [`catalog/recipes/tdd-flow/README.md`](../catalog/recipes/tdd-flow/README.md) |
 | `vcs-flow` | Specific | `vcs-pr-flow` | `gh` (`github`), `glab` + `jq` (`gitlab`), or Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR (`bitbucket`) | [`catalog/recipes/vcs-flow/README.md`](../catalog/recipes/vcs-flow/README.md) |
-| `tracker-flow` | Specific | `tracker` | HTTP OAuth 2.1 DCR (`trello`, `linear`) or external `jinna` MCP (`jinna`) + unified ledger | [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md) |
+| `tracker-flow` | Specific | `tracker` | HTTP OAuth (`trello`, `linear`, `jinna`, `jira`) + unified ledger | [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md) |
 | `vault-canonical-store` | Specific | `canonical-store` | `vault-canonical` MCP (`ai-specs mcp vault-fs`, `npx`) | [`catalog/recipes/vault-canonical-store/README.md`](../catalog/recipes/vault-canonical-store/README.md) |
 | `playwright-ui-flow` | Specific | `ui-browser-testing` | `npx` Playwright CLI + optional `playwright` MCP (`mcp = true`) | [`catalog/recipes/playwright-ui-flow/README.md`](../catalog/recipes/playwright-ui-flow/README.md) |
 | `mcp-gateway` | Specific | — | Opt-in endpoint or managed MetaMCP gateway | [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md) |
-| `jinna-mcp-recipe` | Specific | — | `jinna` HTTP OAuth MCP (`${OPENPROJECT_BASE_URL}/mcp`) | [`catalog/recipes/jinna-mcp-recipe/README.md`](../catalog/recipes/jinna-mcp-recipe/README.md) |
 
-Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes-catalog.md`](recipes-catalog.md) and each replacement README): `session-context` (now core bundled skills), `git-pr-flow` / `gitlab-mr-flow` / `bitbucket-pr-flow` (unified in `vcs-flow`), `trello-mcp-workflow` (replaced by `tracker-flow`), and `playwright-mcp` (merged into `playwright-ui-flow` with `mcp = true`).
+Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes-catalog.md`](recipes-catalog.md) and each replacement README): `session-context` (now core bundled skills), `git-pr-flow` / `gitlab-mr-flow` / `bitbucket-pr-flow` (unified in `vcs-flow`), `trello-mcp-workflow` (replaced by `tracker-flow`), `jinna-mcp-recipe` (folded into `tracker-flow` under `provider = "jinna"`), and `playwright-mcp` (merged into `playwright-ui-flow` with `mcp = true`).
 
 ## Workflows, hooks, delivery & verification
 
