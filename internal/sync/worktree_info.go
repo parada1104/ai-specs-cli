@@ -189,17 +189,17 @@ func isSymlinkToPath(linkPath, targetPath string) bool {
 // HarnessEnvInfo captures provenance for ai-specs.env and .envrc resolution in
 // a project or linked worktree.
 type HarnessEnvInfo struct {
-	ProjectRoot           string
-	LocalEnvPath          string
-	PrimaryEnvPath        string
-	Worktree              WorktreeInfo
-	HasLocalRegularEnv    bool
-	HasLocalEnvSymlink    bool
-	EnvSymlinkToPrimary   bool
-	HasPrimaryEnv         bool
-	HasLocalDotenv        bool
-	HasLocalEnvrc         bool
-	InheritedFromPrimary  bool
+	ProjectRoot          string
+	LocalEnvPath         string
+	PrimaryEnvPath       string
+	Worktree             WorktreeInfo
+	HasLocalRegularEnv   bool
+	HasLocalEnvSymlink   bool
+	EnvSymlinkToPrimary  bool
+	HasPrimaryEnv        bool
+	HasLocalDotenv       bool
+	HasLocalEnvrc        bool
+	InheritedFromPrimary bool
 }
 
 // InspectHarnessEnv reports local vs primary provenance for ai-specs.env and

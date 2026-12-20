@@ -28,6 +28,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -364,12 +365,54 @@ func copyCachedDepSkill(projectRoot, primaryRoot, cliHome, skillID string) bool 
 		if err := os.RemoveAll(dest); err != nil {
 			return false
 		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return false
+		}
 		if err := projectcache.CopyTree(src, dest); err != nil {
 			return false
 		}
 		return true
 	}
 	return false
+}
+
+// copyInprojectDepSkills copies already-vendored root [[deps]] skills from
+// primaryRoot/ai-specs/.deps/<id>/skills/<id> into the linked worktree's cache
+// (DepsSkillsRoot) without touching the network or tracked files.
+func copyInprojectDepSkills(projectRoot, primaryRoot, cliHome string) {
+	if primaryRoot == "" {
+		return
+	}
+	inprojectRoot := projectcache.InprojectDepsRoot(primaryRoot)
+	entries, err := os.ReadDir(inprojectRoot)
+	if err != nil {
+		return
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		depID := entry.Name()
+		src := filepath.Join(inprojectRoot, depID, "skills", depID)
+		if !isRegularFilePath(filepath.Join(src, "SKILL.md")) {
+			continue
+		}
+		dest := filepath.Join(projectcache.DepsSkillsRoot(projectRoot, cliHome), depID, "skills", depID)
+		if isRegularFilePath(filepath.Join(dest, "SKILL.md")) {
+			continue
+		}
+		if err := cachePathGuard(cliHome, dest); err != nil {
+			continue
+		}
+		if err := os.RemoveAll(dest); err != nil {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			continue
+		}
+		_ = projectcache.CopyTree(src, dest)
+	}
 }
 
 // materializeSkillFileHashes mirrors `{str(p.relative_to(dest)): sha256_of(p)

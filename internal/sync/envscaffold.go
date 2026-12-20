@@ -560,15 +560,14 @@ func ensureRootEnvrc(projectRoot string) error {
 	//   must never dirty git status; only create or modify .envrc when Git
 	//   confirms it is ignored.
 	if wt, ok := DetectWorktree(projectRoot); ok && wt.IsLinked {
-		localEnvrc := pathExistsLstat(target)
+		if !IsGitIgnored(projectRoot, ".envrc") {
+			return nil
+		}
 		if wt.IsNested {
+			localEnvrc := pathExistsLstat(target)
 			localDotenv := pathExistsLstat(filepath.Join(projectRoot, ".env"))
 			localRegularHarness := isLocalRegularEnvFile(HarnessEnvPath(projectRoot))
 			if !localEnvrc && !localDotenv && !localRegularHarness {
-				return nil
-			}
-		} else {
-			if !IsGitIgnored(projectRoot, ".envrc") {
 				return nil
 			}
 		}

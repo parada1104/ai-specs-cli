@@ -1387,7 +1387,7 @@
       "help_text": "Space- or comma-separated allowlist of env files to symlink from the primary worktree into external linked worktrees when gitignored. Allowed: ai-specs.env, .env, none, or empty string.",
       "type": "string",
       "validation": {
-       "regex": "^(\\s*|\\s*none\\s*|\\s*(ai-specs\\.env|\\.env)([\\s,]+(ai-specs\\.env|\\.env))*\\s*)$"
+       "regex": "^(\\s*|\\s*(?i:none)\\s*|\\s*(ai-specs\\.env|\\.env)([\\s,]+(ai-specs\\.env|\\.env))*\\s*)$"
       }
      },
      "integration_branch": {

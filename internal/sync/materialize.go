@@ -275,7 +275,9 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 				return result, materializeFatal(stderr, err.Error())
 			}
 		}
-	} else if !gatewayManagedActive(manifest) {
+	} else if gatewayManagedActive(manifest) {
+		applyGatewayManagedOffline(recipeMCP, manifest, stderr)
+	} else {
 		if err := applyGatewayRecipeMCP(recipeMCP, manifest, stderr); err != nil {
 			return result, materializeFatal(stderr, err.Error())
 		}

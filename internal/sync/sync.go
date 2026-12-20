@@ -854,6 +854,7 @@ func (r *runner) runWorktreeBootstrap(opts options) int {
 
 	// Copy any already-vendored in-project deps from primaryRoot into this
 	// worktree's cache without touching the network or tracked files.
+	copyInprojectDepSkills(root, wt.PrimaryRoot, r.home)
 	agentOpts := agentOptions{
 		sourceRoot:     root,
 		target:         root,
@@ -880,10 +881,13 @@ func (r *runner) runWorktreeBootstrap(opts options) int {
 		return 1
 	}
 	// External linked worktrees do not inherit parent direnv; write .envrc only
-	// when Git confirms it is ignored. Nested worktrees skip via ensureRootEnvrc.
-	if err := ensureRootEnvrc(root); err != nil {
-		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
-		return 1
+	// when Git confirms it is ignored. Nested worktrees also require gitignored
+	// .envrc and a local .env / regular ai-specs.env / existing .envrc.
+	if IsGitIgnored(root, ".envrc") {
+		if err := ensureRootEnvrc(root); err != nil {
+			fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+			return 1
+		}
 	}
 
 	// Cache-only runtime snapshot update (outside the repo, zero git dirt).

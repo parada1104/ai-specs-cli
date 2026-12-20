@@ -380,3 +380,217 @@ func TestWorktreeBootstrapSymlinkedRoot(t *testing.T) {
 	}
 	assertZeroDirty(t, nested)
 }
+
+func TestWorktreeBootstrapManagedGatewayNoRawServerLeak(t *testing.T) {
+	runCase := func(t *testing.T, authLine string, expectAntigravityFile bool) {
+		t.Helper()
+		home := setupWBHome(t)
+		repo := setupWBRepo(t, home, "", ".env\n.envrc\nai-specs.env\n")
+
+		// Switch manifest to managed mcp-gateway + local_api + vault-canonical-store
+		// after initial sync (so no HTTP gateway is required during setup).
+		manifestPath := filepath.Join(repo, "ai-specs", "ai-specs.toml")
+		manifest := `[project]
+name = "wb-demo"
+
+[agents]
+enabled = ["claude", "antigravity"]
+
+[mcp.local_api]
+command = "echo"
+args = ["local"]
+
+[recipes.worktree-flow]
+enabled = true
+
+[recipes.worktree-flow.config]
+worktrees_dir = ".worktrees"
+integration_branch = "development"
+gate_mode = "ask"
+
+[recipes.vault-canonical-store]
+enabled = true
+
+[recipes.mcp-gateway]
+enabled = true
+
+[recipes.mcp-gateway.config]
+mode = "managed"
+provider = "metamcp"
+url = "http://localhost:12010"
+` + authLine + "\n"
+		if err := os.WriteFile(manifestPath, []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		wbGit(t, repo, "add", "ai-specs/ai-specs.toml")
+		wbGit(t, repo, "commit", "-m", "enable managed mcp-gateway")
+
+		nested := filepath.Join(repo, ".worktrees", "gw-wt")
+		wbRunGitWorktreeAdd(t, home, repo, nested, "feat/gw-wt")
+
+		// .mcp.json must emit gateway and never leak raw servers.
+		data, err := os.ReadFile(filepath.Join(nested, ".mcp.json"))
+		if err != nil {
+			t.Fatalf("missing .mcp.json: %v", err)
+		}
+		text := string(data)
+		if !strings.Contains(text, `"gateway"`) {
+			t.Errorf(".mcp.json missing gateway entry:\n%s", text)
+		}
+		if !strings.Contains(text, "http://localhost:12010/metamcp/wb-demo/mcp") {
+			t.Errorf(".mcp.json missing managed gateway endpoint URL:\n%s", text)
+		}
+		for _, leaked := range []string{`"local_api"`, `"vault-canonical"`} {
+			if strings.Contains(text, leaked) {
+				t.Errorf(".mcp.json leaked raw server %s:\n%s", leaked, text)
+			}
+		}
+
+		// Antigravity mcp_config.json skips servers with ${ENV} headers, so it is
+		// written when auth_env is unset; either way, raw servers must never leak.
+		agPath := filepath.Join(nested, ".agents", "plugins", "ai-specs", "mcp_config.json")
+		agData, agErr := os.ReadFile(agPath)
+		if expectAntigravityFile {
+			if agErr != nil {
+				t.Fatalf("missing %s: %v", agPath, agErr)
+			}
+			agText := string(agData)
+			if !strings.Contains(agText, `"gateway"`) {
+				t.Errorf("mcp_config.json missing gateway entry:\n%s", agText)
+			}
+			if !strings.Contains(agText, "http://localhost:12010/metamcp/wb-demo/mcp") {
+				t.Errorf("mcp_config.json missing managed gateway endpoint URL:\n%s", agText)
+			}
+			for _, leaked := range []string{`"local_api"`, `"vault-canonical"`} {
+				if strings.Contains(agText, leaked) {
+					t.Errorf("mcp_config.json leaked raw server %s:\n%s", leaked, agText)
+				}
+			}
+		} else if agErr == nil {
+			agText := string(agData)
+			for _, leaked := range []string{`"local_api"`, `"vault-canonical"`} {
+				if strings.Contains(agText, leaked) {
+					t.Errorf("mcp_config.json leaked raw server %s:\n%s", leaked, agText)
+				}
+			}
+		}
+		assertZeroDirty(t, nested)
+	}
+
+	t.Run("no-auth-env", func(t *testing.T) {
+		runCase(t, "", true)
+	})
+	t.Run("with-auth-env", func(t *testing.T) {
+		runCase(t, `auth_env = "METAMCP_API_KEY"`, false)
+	})
+}
+
+func TestWorktreeBootstrapNestedEnvrcZeroDirty(t *testing.T) {
+	minimalGI := `.claude/
+.cursor/
+.opencode/
+opencode.json
+.pi/
+.omp/
+.codex/
+.gemini/
+.agents/plugins/ai-specs/
+.github/copilot-instructions.md
+CLAUDE.md
+GEMINI.md
+.mcp.json
+.worktrees/
+`
+
+	// Case A: tracked .env without .envrc in .gitignore must NOT create .envrc.
+	t.Run("tracked-dotenv-no-envrc", func(t *testing.T) {
+		home := setupWBHome(t)
+		repo := setupWBRepo(t, home, "", "")
+		if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(minimalGI), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		wbGit(t, repo, "add", ".gitignore")
+		wbGit(t, repo, "add", "-f", ".env")
+		wbGit(t, repo, "commit", "-m", "track dotenv without ignoring envrc")
+
+		nested := filepath.Join(repo, ".worktrees", "nested-a")
+		wbRunGitWorktreeAdd(t, home, repo, nested, "feat/nested-a")
+
+		if _, err := os.Lstat(filepath.Join(nested, ".envrc")); !os.IsNotExist(err) {
+			t.Fatalf("nested worktree must not create non-ignored .envrc, err=%v", err)
+		}
+		assertZeroDirty(t, nested)
+	})
+
+	// Case B: tracked .envrc without managed block must NOT be modified.
+	t.Run("tracked-envrc-unmanaged", func(t *testing.T) {
+		home := setupWBHome(t)
+		repo := setupWBRepo(t, home, "", "")
+		if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte(minimalGI), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		const customEnvrc = "# project-owned envrc\nexport CUSTOM_FLAG=1\n"
+		if err := os.WriteFile(filepath.Join(repo, ".envrc"), []byte(customEnvrc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		wbGit(t, repo, "add", ".gitignore")
+		wbGit(t, repo, "add", "-f", ".envrc")
+		wbGit(t, repo, "commit", "-m", "track custom envrc")
+
+		nested := filepath.Join(repo, ".worktrees", "nested-b")
+		wbRunGitWorktreeAdd(t, home, repo, nested, "feat/nested-b")
+
+		got, err := os.ReadFile(filepath.Join(nested, ".envrc"))
+		if err != nil {
+			t.Fatalf("read nested .envrc: %v", err)
+		}
+		if string(got) != customEnvrc {
+			t.Fatalf("tracked .envrc was modified:\ngot:  %q\nwant: %q", string(got), customEnvrc)
+		}
+		assertZeroDirty(t, nested)
+	})
+}
+
+func TestWorktreeBootstrapCopiesRootInprojectDepSkills(t *testing.T) {
+	home := setupWBHome(t)
+	repo := setupWBRepo(t, home, "", ".env\n.envrc\nai-specs.env\n")
+
+	depSkillDir := filepath.Join(repo, "ai-specs", ".deps", "my-root-dep", "skills", "my-root-dep")
+	if err := os.MkdirAll(depSkillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	skillBody := "---\nname: my-root-dep\ndescription: root dep skill\n---\n# my-root-dep\n"
+	if err := os.WriteFile(filepath.Join(depSkillDir, "SKILL.md"), []byte(skillBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	nested := filepath.Join(repo, ".worktrees", "dep-wt")
+	wbRunGitWorktreeAdd(t, home, repo, nested, "feat/dep-wt")
+
+	for _, rel := range []string{
+		".claude/skills/my-root-dep/SKILL.md",
+		".agents/plugins/ai-specs/skills/my-root-dep/SKILL.md",
+	} {
+		data, err := os.ReadFile(filepath.Join(nested, rel))
+		if err != nil {
+			t.Fatalf("expected root dep skill at %s: %v", rel, err)
+		}
+		if !strings.Contains(string(data), "my-root-dep") {
+			t.Fatalf("unexpected content at %s: %q", rel, string(data))
+		}
+	}
+	assertZeroDirty(t, nested)
+}
+
+func TestWorktreeBootstrapAcceptsUppercaseNoneInheritEnv(t *testing.T) {
+	home := setupWBHome(t)
+	repo := setupWBRepo(t, home, `inherit_env = "NONE"`, ".env\n.envrc\nai-specs.env\n")
+
+	external := filepath.Join(t.TempDir(), "ext-none")
+	wbRunGitWorktreeAdd(t, home, repo, external, "feat/ext-none")
+
+	if _, err := os.Lstat(filepath.Join(external, "ai-specs.env")); !os.IsNotExist(err) {
+		t.Fatalf("inherit_env=NONE must not symlink ai-specs.env, err=%v", err)
+	}
+	assertZeroDirty(t, external)
+}

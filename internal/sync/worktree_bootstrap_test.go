@@ -179,8 +179,9 @@ func TestWorktreePostCheckoutHookBootstrapsInitialCheckout(t *testing.T) {
 		t.Fatalf("unexpected stderr: %s", stderr)
 	}
 	calls := readFileString(t, logFile)
-	if !strings.Contains(calls, "sync --worktree-bootstrap --root "+repo) {
-		t.Fatalf("calls = %q, want sync --worktree-bootstrap --root %s", calls, repo)
+	resolvedRepo := evalSymlinksOrClean(repo)
+	if !strings.Contains(calls, "sync --worktree-bootstrap --root "+resolvedRepo) {
+		t.Fatalf("calls = %q, want sync --worktree-bootstrap --root %s", calls, resolvedRepo)
 	}
 	if strings.Contains(calls, "worktree-cleanup") {
 		t.Fatalf("initial checkout must not run worktree-cleanup: %q", calls)
