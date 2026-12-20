@@ -70,13 +70,13 @@ func ResolveBindings(req BindingRequest) shared.BindingResolution {
 }
 
 // resolveTrackerProvider maps tracker-flow's configured provider to the closed
-// canonical set ("trello" | "linear" | "jinna"). Other recipes record "".
+// canonical set ("trello" | "linear" | "jinna" | "jira"). Other recipes record "".
 func resolveTrackerProvider(projectRoot, recipeID string) string {
 	if recipeID != "tracker-flow" {
 		return ""
 	}
 	switch shared.TrackerProvider(projectRoot, recipeID, "trello") {
-	case "trello", "linear", "jinna":
+	case "trello", "linear", "jinna", "jira":
 		return shared.TrackerProvider(projectRoot, recipeID, "trello")
 	default:
 		return ""

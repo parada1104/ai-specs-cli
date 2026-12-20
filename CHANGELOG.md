@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-20
+
+### Added
+- **Native Antigravity agent support (`#809`)**: Generates `.agents/plugins/ai-specs/` plugin bundle (`plugin.json`, `skills` symlink, `mcp_config.json`, `hooks.json` with `ai-specs-*` managed entries), enforces `SKILL.md` compatibility (< 24 KB), and validates cleanly with `agy plugin validate --strict --json`.
+- **Command symlinks and legacy cleanup (`#810`, B1)**: Migrated `.claude/commands`, `.cursor/commands`, and `.omp/commands` to cache-backed directory symlinks while keeping `.opencode/commands` in copy mode with preservation of unrecognized user commands; added immutable backups for divergent unrecorded legacy commands (preserving original `.md` extension) and automatic retirement of legacy `vault-fs-mcp.sh` / gate launchers.
+- **Declarative `[[provides.user_files]]` and `ai-specs recipe files` (`#811`, B2)**: Retired legacy `overrides/` in favor of declarative, committable `[[provides.user_files]]` materialized under `ai-specs/recipes/<recipe>/` with `ai-specs/.gitignore` denylist/allowlist support, SHA-256 lock classification (`current`/`modified`/`missing`/`untracked`), and `ai-specs recipe files [<id>] [--reset <id> [--file <rel>]]`.
+- **`vcs-flow` provider-native PR/MR templates (`#812`, B3)**: Added `pr-template.md` (GitHub/Bitbucket) and `mr-template.md` (GitLab) via `[[provides.user_files]]`, explicit `[recipes.vcs-flow.config].pr_template` precedence, and `ai-specs doctor` validation (project-root containment and existence).
+- **`tracker-flow` provider-native templates, folded `jinna`, and `provider = "jira"` (`#813`, B4)**: Added `card-template.md` (Trello), `issue-template.md` (Linear/Jira), and `work-package-template.md` (Jinna) with `item_template` precedence; folded standalone `jinna-mcp-recipe` into `tracker-flow` with automatic `ai-specs sync` migration and `ai-specs doctor` warning; added `provider = "jira"` via Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`, OAuth 2.1 DCR, zero static API tokens, coexisting with `bitbucket` under distinct server IDs).
+- **`changes tracker --close --base <branch>` (`#814`, B5)**: Added explicit `--base <branch>` ancestry verification for non-default targets and reused `delivery.BaseBranch` / `delivery.ApprovedHeadSHA` guards when closing tracker rows.
+- **`0.x → 1.0.0` migration guide and consolidated v1.0.0 docs**: Added `docs/migration-0x-to-1.0.md` linked from `README.md` and `docs/README.md`, aligned `docs/runtime-hooks.md`, `docs/recipe-schema.md`, and `docs/recipes-catalog.md` with all agents (including `antigravity`), 8 canonical recipes, and `[[provides.user_files]]`.
+- **`v1.0.0` eval goldens**: Updated `tests/evals/` for folded `jinna`, added `jira` support, retired standalone `jinna-mcp-recipe` eval files, and added focused `v1.0.0` golden scenarios covering `vcs-flow` templates, `tracker-flow` templates + `jira`, split `plan-build-flow` `references/*.md`, and `[[provides.user_files]]` / `commands` symlinks / `antigravity`.
+
+### Changed
+- **Split `plan-build-flow` `SKILL.md` (`#814`, B5)**: Reduced `SKILL.md` below 20 KB (under Antigravity's 24 KB limit) by moving detailed grammar, verification/promotion contracts, and refutation rules into `references/tier-and-plan-spec.md`, `references/gates-and-archive.md`, and `references/refutations-and-boundaries.md`.
+- **Polished recipes and `ai-specs mcp vault-fs` docs (`#814`, B5 + B6)**: Replaced remaining residual wrapper wording in `catalog/recipes/vault-canonical-store/README.md` with `ai-specs mcp vault-fs` and updated `bundled-skills/harness-recipes/SKILL.md` from `overrides/` to `[[provides.user_files]]`.
+
+### Fixed
+- **Command backup extension preservation (`#814` follow-up)**: Backed up divergent `.opencode/commands/*.md` and legacy symlink-mode command files via `BackupUserFile` (preserving `.md` instead of saving as `.sh`).
+- **Avoided redundant delivery reads in `changes tracker --close`**: Reused the already-loaded `delivRec` from line 610 instead of calling `ledger.ReadDelivery` twice.
+
 ## [0.50.0] — 2026-12-19
 
 ### Added

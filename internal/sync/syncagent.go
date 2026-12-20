@@ -79,6 +79,7 @@ Flags:
   --gemini         Gemini CLI   (GEMINI.md, .gemini/skills, .gemini/settings.json)
   --pi             Pi (pi.dev)  (.pi/skills, .pi/mcp.json)
   --omp            Oh My Pi     (.omp/skills, .omp/mcp.json, .omp/commands)
+  --antigravity    Antigravity  (.agents/plugins/ai-specs/)
   -v, --verbose    Print full per-step detail instead of compact summaries
 
 If no selector is given, defaults to --all.
@@ -180,7 +181,7 @@ func RunAgent(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 	// materialize fallback prunes lock deps and can write the lock, so the
 	// refusal must come first (S1, T6 follow-up).
 	if targets := selectedAgentsFor(filepath.Join(absSource, "ai-specs", "ai-specs.toml"), opts); len(targets) > 0 {
-		if rc := preflightAgentPaths(absSource, absTarget, targets, stderr); rc != 0 {
+		if rc := preflightAgentPaths(absSource, absTarget, home, targets, stderr); rc != 0 {
 			return 1
 		}
 	}
@@ -267,7 +268,7 @@ func (r *runner) runAgentStandaloneFanout(root string, opts agentOptions, p plan
 	// writes otherwise).
 	fanoutAgents := selectedAgentsFor(filepath.Join(root, "ai-specs", "ai-specs.toml"), opts)
 	for _, resolvedTarget := range paths {
-		if rc := preflightAgentPaths(root, resolvedTarget, fanoutAgents, s.errW); rc != 0 {
+		if rc := preflightAgentPaths(root, resolvedTarget, r.home, fanoutAgents, s.errW); rc != 0 {
 			return 1
 		}
 	}
@@ -591,7 +592,7 @@ func (a *agentRun) runBody() int {
 	// Checked for every agent of this run BEFORE any target write, so a nested
 	// or direct run is safe even when the early entry-point preflight is
 	// bypassed (sync spine child runs).
-	if rc := preflightAgentPaths(a.sourceRoot, a.targetPath, targets, a.errW); rc != 0 {
+	if rc := preflightAgentPaths(a.sourceRoot, a.targetPath, a.r.home, targets, a.errW); rc != 0 {
 		return rc
 	}
 
@@ -874,12 +875,13 @@ func symlinkedAncestorOutside(root, targetPath, dest string) (string, bool) {
 
 // preflightAgentPaths is the ONE ownership check `sync` and `sync-agent` share
 // before their first write (S1, parity contract §4): a real directory or file
-// where an agent's skills symlink belongs is a hard error (never removed), and
-// no agent destination may be reached through a symlinked ancestor below the
-// project root — otherwise the write would land outside the project. A symlink
-// at the skills path itself is legal (correct, stale or dangling: it is
-// relinked), so only ANCESTORS are refused.
-func preflightAgentPaths(root, targetPath string, targets []string, errW io.Writer) int {
+// where an agent's skills symlink belongs is a hard error (never removed), an
+// existing real agent commands directory is checked for unrecognized user files
+// before migration, and no agent destination may be reached through a symlinked
+// ancestor below the project root — otherwise the write would land outside the
+// project. A symlink at the skills/commands path itself is legal (correct,
+// stale or dangling: it is relinked), so only ANCESTORS are refused.
+func preflightAgentPaths(root, targetPath, home string, targets []string, errW io.Writer) int {
 	for _, agent := range targets {
 		if _, ok := platformGet(agent, "native"); !ok {
 			continue // counted by the per-agent loop
@@ -902,10 +904,19 @@ func preflightAgentPaths(root, targetPath string, targets []string, errW io.Writ
 			}
 			// The listed destination is not the whole story: the write follows
 			// its leaf or a generated child. Guard the resolved location too.
-			followLeaf := field != "skills_dir" && field != "instructions_path"
+			followLeaf := field != "skills_dir" && field != "instructions_path" && field != "commands_dir"
+			if field == "commands_dir" && agentPlatformMatrix[agent].commandsCopy {
+				// Copy-mode commands (opencode): only refuse if it's a symlink escaping root.
+				followLeaf = true
+			}
 			if err := agentWriteGuard(root, path, followLeaf); err != nil {
 				fmt.Fprintf(errW, "    ✗ %s\n", err)
 				return 1
+			}
+			if field == "commands_dir" {
+				if rc := preflightLegacyCommandsDir(root, home, path, agentPlatformMatrix[agent].commandsCopy, errW); rc != 0 {
+					return 1
+				}
 			}
 		}
 	}
@@ -943,6 +954,13 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 	}
 	if !isEnabled {
 		fmt.Fprintf(out, "  ! %s not in [agents].enabled — syncing anyway\n", agent)
+	}
+
+	// Antigravity plugin manifest: emit plugin.json and track in lock.
+	if agent == "antigravity" {
+		if rc := a.syncAntigravityPluginJSON(out, errW); rc != 0 {
+			return rc
+		}
 	}
 
 	// Instructions: a RELATIVE symlink to the target AGENTS.md.
@@ -992,10 +1010,26 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 		}
 	}
 
-	// Commands: the D3' fix — never rm -rf the agent commands dir.
+	// Commands: directory symlink to merged-commands (claude, cursor, omp), or
+	// clean synced directory copy (opencode). Safe migration removes known/retired
+	// files from legacy real dirs and refuses if unrecognized user files exist.
 	if cmdDir, _ := platformGet(agent, "commands_dir"); cmdDir != "" && isDirPath(a.commandsSource) {
-		if rc := a.syncCommands(cmdDir, out, errW); rc != 0 {
-			return rc
+		cmdPath := filepath.Join(a.targetPath, cmdDir)
+		if agentPlatformMatrix[agent].commandsCopy {
+			if rc := a.syncCommandsCopy(cmdDir, out, errW); rc != 0 {
+				return rc
+			}
+		} else {
+			rc, created := a.syncCommandsSymlink(cmdDir, out, errW)
+			if rc != 0 {
+				return rc
+			}
+			if created {
+				if err := a.recordLinks(map[string]bool{cmdPath: true}); err != nil {
+					fmt.Fprintln(errW, err)
+					return 1
+				}
+			}
 		}
 	}
 
@@ -1014,6 +1048,46 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 			return 1
 		}
 		fmt.Fprintf(out, "    ✓ runtime hooks %s\n", hooksTarget)
+	}
+	return 0
+}
+
+// syncAntigravityPluginJSON emits .agents/plugins/ai-specs/plugin.json and
+// records it in ai-specs/.ai-specs.lock so retiring "antigravity" cleanly
+// removes it without touching user files under .agents/.
+func (a *agentRun) syncAntigravityPluginJSON(out, errW io.Writer) int {
+	pluginPath := filepath.Join(a.targetPath, filepath.FromSlash(AntigravityPluginJSONRel))
+	if err := agentWriteGuard(a.sourceRoot, pluginPath, true); err != nil {
+		fmt.Fprintf(errW, "    ✗ %s\n", err)
+		return 1
+	}
+	if err := mkdirPMirror(filepath.Dir(pluginPath)); err != nil {
+		printChildErr(errW, "mkdir", err)
+		return 1
+	}
+	const content = "{\"name\": \"ai-specs\", \"version\": \"1.0.0\"}\n"
+	existing, readErr := os.ReadFile(pluginPath)
+	if readErr != nil || string(existing) != content {
+		if err := os.WriteFile(pluginPath, []byte(content), 0o644); err != nil {
+			fmt.Fprintf(errW, "    ✗ write %s: %v\n", pluginPath, err)
+			return 1
+		}
+		fmt.Fprintf(out, "    ✓ plugin manifest %s\n", AntigravityPluginJSONRel)
+	}
+	rel, err := filepath.Rel(a.sourceRoot, pluginPath)
+	if err != nil {
+		fmt.Fprintln(errW, err)
+		return 1
+	}
+	rel = filepath.ToSlash(rel)
+	hash := lock.Sha256Bytes([]byte(content))
+	lockPath := filepath.Join(a.sourceRoot, bundledLockRel)
+	kind := AgentPluginKind
+	if err := applyLockRecord(lockPath, func(lk *lock.Lock) {
+		lock.SetManagedOverride(lk, rel, hash, nil, nil, &kind, nil)
+	}); err != nil {
+		fmt.Fprintln(errW, err)
+		return 1
 	}
 	return 0
 }
@@ -1146,11 +1220,21 @@ func mcpOwnershipEqual(record map[string]any, recorded bool, managed map[string]
 	return true
 }
 
-// syncCommands is the commands fan-out with the D3' semantics: managed names
-// are overwritten in place (unlinking any symlink or non-regular occupant
-// first so cp cannot write through), everything else is preserved with a
-// warning (lib/sync-agent.sh:497-531).
-func (a *agentRun) syncCommands(cmdDir string, out, errW io.Writer) int {
+// syncCommandsSymlink safely migrates any legacy real commands directory
+// (refusing if unrecognized user files exist) and links cmdDir directly to the
+// project's merged-commands cache (or ai-specs/commands for subrepo mirrors).
+func (a *agentRun) syncCommandsSymlink(cmdDir string, out, errW io.Writer) (int, bool) {
+	dest := filepath.Join(a.targetPath, cmdDir)
+	if rc := migrateLegacyCommandsDir(a.sourceRoot, a.r.home, dest, true, nil, out, errW); rc != 0 {
+		return rc, false
+	}
+	return makeSkillsSymlink(a.sourceRoot, a.commandsSource, dest, out, errW)
+}
+
+// syncCommandsCopy keeps an agent commands directory (opencode) as a clean
+// synced copy of merged-commands, migrating known/retired files safely and
+// pruning stale managed entries without touching unrecognized user files.
+func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 	dest := filepath.Join(a.targetPath, cmdDir)
 	// Writes go INTO the commands dir, so the dir's own leaf is followed: a
 	// `commands` symlink that resolves outside the project refuses here (T6c).
@@ -1158,40 +1242,41 @@ func (a *agentRun) syncCommands(cmdDir string, out, errW io.Writer) int {
 		fmt.Fprintf(errW, "    ✗ %s\n", err)
 		return 1
 	}
-	// `mkdir -p "$dest" || return $?`: the mkdir binary prints the
-	// coreutils-shaped error (an intermediate occupied component is Not a
-	// directory) and the failure DOES abort the agent step with mkdir's rc.
+	liveSources := globMDFilesSh(a.commandsSource)
+	liveNames := map[string]bool{}
+	for _, src := range liveSources {
+		liveNames[filepath.Base(src)] = true
+	}
+	if rc := migrateLegacyCommandsDir(a.sourceRoot, a.r.home, dest, false, liveNames, out, errW); rc != 0 {
+		return rc
+	}
 	if err := mkdirPMirror(dest); err != nil {
 		printChildErr(errW, "mkdir", err)
 		return 1
 	}
 	lockPath := filepath.Join(a.sourceRoot, bundledLockRel)
-	var previous map[string]map[string]any
-	if len(a.commands.owners) > 0 {
-		lk, err := lock.LoadLock(lockPath)
-		if err != nil {
-			fmt.Fprintln(errW, err)
-			return 1
-		}
-		previous = lk.Managed
+	lk, err := lock.LoadLock(lockPath)
+	if err != nil {
+		fmt.Fprintln(errW, err)
+		return 1
 	}
 	copied := 0
-	managed := map[string]bool{}
-	owned := map[string]string{}
-	for _, src := range globMDFilesSh(a.commandsSource) {
+	live := map[string]bool{}
+	type copiedEntry struct {
+		rel, kind, recipe, hash string
+	}
+	var updates []copiedEntry
+	for _, src := range liveSources {
 		name := filepath.Base(src)
 		targetFile := filepath.Join(dest, name)
-		// The managed name's leaf is replaced (unlinked first), so only its
-		// parent chain has to stay inside the project.
 		if err := agentWriteGuard(a.sourceRoot, targetFile, false); err != nil {
 			fmt.Fprintf(errW, "    ✗ %s\n", err)
 			return 1
 		}
-		info, statErr := os.Lstat(targetFile)
-		if statErr == nil {
+		rel, _ := filepath.Rel(a.sourceRoot, targetFile)
+		rel = filepath.ToSlash(rel)
+		if info, statErr := os.Lstat(targetFile); statErr == nil {
 			if info.Mode()&os.ModeSymlink != 0 {
-				// Never write through a symlink occupying a managed name;
-				// `rm -f ... || return $?` aborts with rm's own shape.
 				if err := os.Remove(targetFile); err != nil {
 					printChildErr(errW, "rm", err)
 					return 1
@@ -1200,37 +1285,75 @@ func (a *agentRun) syncCommands(cmdDir string, out, errW io.Writer) int {
 				if rc := removeTree(targetFile, errW); rc != 0 {
 					return rc
 				}
+			} else if lk.Managed[rel] == nil && !isCanonicalCommandCopy(a.sourceRoot, a.r.home, name, targetFile) {
+				// Preserve divergent unrecorded live command copies (e.g.
+				// user-modified .opencode/commands/<name>) before overwriting.
+				backup, berr := BackupUserFile(a.sourceRoot, a.r.home, rel, targetFile)
+				if berr != nil {
+					fmt.Fprintf(errW, "    ✗ kept user-modified legacy command %s: cannot back it up before overwrite: %v\n", rel, berr)
+					return 1
+				}
+				if backup != "" {
+					fmt.Fprintf(errW, "    ! backed up user-modified legacy command %s before sync\n", rel)
+					fmt.Fprintf(errW, "      your copy is saved at %s\n", backup)
+				}
 			}
 		}
-		// `cp "$src" "$target_file" || return $?`: the cp binary prints its
-		// own shape — `cp: <destpath>: <strerror>` (measured RED probe P5:
-		// a 0555 commands dir yields Permission denied naming the DEST) —
-		// and the step aborts with cp's rc.
 		if err := copyFileCp(src, targetFile); err != nil {
 			printChildErr(errW, "cp", err)
 			return 1
 		}
-		managed[name] = true
+		live[name] = true
 		copied++
-		rel, _ := filepath.Rel(a.sourceRoot, targetFile)
-		record, recipe := previous[rel], a.commands.owners[name]
-		// Copying over an untracked destination does not make it ours to delete.
-		if recipe != "" && (os.IsNotExist(statErr) || record["kind"] == RecipeCommandKind && record["recipe"] == recipe) && !isRegularFilePath(filepath.Join(a.sourceRoot, "ai-specs", "commands", name)) {
-			hash, err := lock.Sha256OfFile(targetFile)
-			if err != nil {
-				fmt.Fprintln(errW, err)
-				return 1
-			}
-			owned[name] = hash
+		hash, herr := lock.Sha256OfFile(targetFile)
+		if herr != nil {
+			fmt.Fprintln(errW, herr)
+			return 1
 		}
+		recipe := a.commands.owners[name]
+		kind := AgentCommandCopyKind
+		if recipe != "" && !isRegularFilePath(filepath.Join(a.sourceRoot, "ai-specs", "commands", name)) {
+			kind = RecipeCommandKind
+		} else {
+			recipe = ""
+		}
+		updates = append(updates, copiedEntry{rel: rel, kind: kind, recipe: recipe, hash: hash})
 	}
-	if len(owned) > 0 {
+	// Prune any previously managed copy in dest that is no longer live.
+	var dropped []string
+	destRel, _ := filepath.Rel(a.sourceRoot, dest)
+	destRel = filepath.ToSlash(destRel)
+	for rel, rec := range lk.Managed {
+		if !isCommandCopyManagedRecord(rec) {
+			continue
+		}
+		if filepath.ToSlash(filepath.Dir(rel)) != destRel {
+			continue
+		}
+		if live[filepath.Base(rel)] {
+			continue
+		}
+		path := filepath.Join(a.sourceRoot, filepath.FromSlash(rel))
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			printChildErr(errW, "rm", err)
+			return 1
+		}
+		dropped = append(dropped, rel)
+	}
+	if len(updates) > 0 || len(dropped) > 0 {
 		if err := applyLockRecord(lockPath, func(lk *lock.Lock) {
-			kind := RecipeCommandKind
-			for name, hash := range owned {
-				rel, _ := filepath.Rel(a.sourceRoot, filepath.Join(dest, name))
-				recipe := a.commands.owners[name]
-				lock.SetManagedOverride(lk, rel, hash, &recipe, nil, &kind, nil)
+			for _, rel := range dropped {
+				delete(lk.Managed, rel)
+			}
+			for _, u := range updates {
+				var recipePtr *string
+				if u.recipe != "" {
+					r := u.recipe
+					recipePtr = &r
+				}
+				k := u.kind
+				delete(lk.Managed, u.rel)
+				lock.SetManagedOverride(lk, u.rel, u.hash, recipePtr, nil, &k, nil)
 			}
 		}); err != nil {
 			fmt.Fprintln(errW, err)
@@ -1243,7 +1366,7 @@ func (a *agentRun) syncCommands(cmdDir string, out, errW io.Writer) int {
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		if !managed[name] && !a.commands.warned[full] {
+		if !live[name] && !a.commands.warned[full] {
 			fmt.Fprintf(errW, "    ! preserved non-managed file %s/%s (move it to ai-specs/commands/ to manage it)\n", cmdDir, name)
 		}
 	}
@@ -1261,6 +1384,7 @@ type platformInfo struct {
 	mcpKey             string
 	native             string
 	commandsDir        string
+	commandsCopy       bool
 	runtimeHooksTarget string
 }
 
@@ -1293,6 +1417,7 @@ var agentPlatformMatrix = map[string]platformInfo{
 		mcpKey:             "mcp",
 		native:             "true",
 		commandsDir:        ".opencode/commands",
+		commandsCopy:       true,
 		runtimeHooksTarget: ".opencode/plugin",
 	},
 	"codex": {
@@ -1339,6 +1464,15 @@ var agentPlatformMatrix = map[string]platformInfo{
 		native:             "true",
 		commandsDir:        ".omp/commands",
 		runtimeHooksTarget: ".omp/extensions",
+	},
+	"antigravity": {
+		instructionsPath:   "",
+		skillsDir:          ".agents/plugins/ai-specs/skills",
+		mcpConfigPath:      ".agents/plugins/ai-specs/mcp_config.json",
+		mcpKey:             "mcpServers",
+		native:             "true",
+		commandsDir:        "",
+		runtimeHooksTarget: ".agents/plugins/ai-specs/hooks.json",
 	},
 }
 

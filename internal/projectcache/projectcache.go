@@ -332,6 +332,11 @@ func ResolvedSkillsDir(projectRoot, cliHome string) string {
 	return filepath.Join(CacheRoot(projectRoot, cliHome), "resolved-skills")
 }
 
+// MergedCommandsDir returns the per-project merged commands directory.
+func MergedCommandsDir(projectRoot, cliHome string) string {
+	return filepath.Join(CacheRoot(projectRoot, cliHome), "merged-commands")
+}
+
 // --- filesystem helpers mirroring Python Path semantics ---------------------
 
 // isFile mirrors Path.is_file(): a regular file, following symlinks.

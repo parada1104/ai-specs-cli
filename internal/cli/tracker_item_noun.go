@@ -34,11 +34,11 @@ func trackerProviderNoun(provider string) string {
 }
 
 // trackerItemProvider resolves the concrete provider name ("trello" | "linear" |
-// "jinna") for the bound tracker recipe, or "" when unknown.
+// "jinna" | "jira") for the bound tracker recipe, or "" when unknown.
 func trackerItemProvider(root, recipeID string) string {
 	if recipeID == "tracker-flow" {
 		switch p := strings.ToLower(strings.TrimSpace(trackerFlowProviderAt(root))); p {
-		case "trello", "linear", "jinna":
+		case "trello", "linear", "jinna", "jira":
 			return p
 		default:
 			return ""
@@ -52,6 +52,8 @@ func trackerItemProvider(root, recipeID string) string {
 		return "linear"
 	case strings.Contains(p, "jinna"):
 		return "jinna"
+	case strings.Contains(p, "jira"):
+		return "jira"
 	}
 	return ""
 }

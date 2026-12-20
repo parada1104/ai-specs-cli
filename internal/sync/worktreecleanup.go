@@ -192,9 +192,9 @@ func retireWorktreeCleanupOverride(root, lockPath string, out io.Writer) error {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	// Sweep only emptied parents, so a user override elsewhere in the recipe
-	// (the trello card templates) keeps its directories.
-	base := filepath.Join(root, "ai-specs", "recipes", worktreeFlowRecipeID, "overrides")
+	// Sweep only emptied parents up to ai-specs/recipes, so a user override
+	// elsewhere in the recipe (e.g. tracker-flow/overrides/templates/*) keeps its directories.
+	base := filepath.Join(root, "ai-specs", "recipes")
 	if err := removeEmptiedParents(base, path); err != nil {
 		return err
 	}

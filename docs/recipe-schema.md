@@ -601,3 +601,28 @@ Sync does **not** refresh those targets after a CLI upgrade. If you need the new
 catalog template, update the project file manually (or remove it and re-sync).
 This is WARN/docs-only — there is no automatic template refresh path.
 
+## Declarative user files (`[[provides.user_files]]`, v1.0.0)
+
+In `v1.0.0`, `[[provides.user_files]]` replaces legacy `overrides/` with
+declarative, user-editable, committable files materialized under
+`ai-specs/recipes/<recipe>/`:
+
+```toml
+[[provides.user_files]]
+source = "templates/github-pr.md"
+target = "ai-specs/recipes/vcs-flow/pr-template.md"
+when_config = { provider = "github" }
+description = "GitHub pull request body template"
+```
+
+- `sync` tracks each materialized file's SHA-256 in the lock and classifies it
+  as `current`, `modified`, `missing`, or `untracked`. User edits (`modified`)
+  are never overwritten by `sync`.
+- `when_config` scopes materialization to the matching config value (for
+  example `pr-template.md` vs `mr-template.md`, or `card-template.md` vs
+  `issue-template.md` vs `work-package-template.md`).
+- Inspect or restore defaults with `ai-specs recipe files [<id>] [--root <dir>]`
+  and `ai-specs recipe files --reset <id> [--file <rel>] [--root <dir>]`.
+  Resetting a modified file saves an immutable backup preserving its original
+  extension.
+

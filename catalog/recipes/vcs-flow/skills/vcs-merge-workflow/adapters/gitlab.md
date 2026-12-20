@@ -67,6 +67,11 @@ or `https://gitlab.com/<group>/<project>.git`); the shared owner check compares 
 
 ## Create the MR
 
+Resolve the MR body template (see **PR/MR Template Resolution** in `../SKILL.md`):
+use `[recipes.vcs-flow.config].pr_template` if set (e.g.
+`pr_template = ".gitlab/merge_request_templates/Default.md"`), otherwise the
+materialized `ai-specs/recipes/vcs-flow/mr-template.md`, otherwise the bundled default.
+
 ```bash
 git push -u $REMOTE <branch-name>
 glab mr create --source-branch <branch-name> --target-branch <base_branch> --title "<title>" --description "<summary and verification>" --yes

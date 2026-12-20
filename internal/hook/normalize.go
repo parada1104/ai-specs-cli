@@ -34,6 +34,13 @@ func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
 	}
 	toolInput, _ := obj["tool_input"].(map[string]any)
 	fileValue := firstTruthy(toolInput["file_path"], toolInput["notebook_path"])
+	if !truthy(fileValue) {
+		if tc, ok := obj["toolCall"].(map[string]any); ok {
+			if tcArgs, ok := tc["args"].(map[string]any); ok {
+				fileValue = firstTruthy(tcArgs["Path"], tcArgs["file_path"], tcArgs["notebook_path"])
+			}
+		}
+	}
 	filePath, ok := fileValue.(string)
 	if !ok || filePath == "" {
 		return Target{}, false
@@ -45,6 +52,10 @@ func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
 			return Target{}, false
 		}
 		cwd = text
+	} else if ws, ok := obj["workspacePaths"].([]any); ok && len(ws) > 0 {
+		if first, ok := ws[0].(string); ok && first != "" {
+			cwd = first
+		}
 	}
 	base, err := filepath.Abs(cwd)
 	if err != nil {
@@ -69,7 +80,13 @@ func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
 	if err != nil {
 		return Target{}, false
 	}
-	tool, ok := toolName(obj["tool_name"])
+	rawTool := obj["tool_name"]
+	if !truthy(rawTool) {
+		if tc, ok := obj["toolCall"].(map[string]any); ok {
+			rawTool = tc["name"]
+		}
+	}
+	tool, ok := toolName(rawTool)
 	if !ok {
 		return Target{}, false
 	}

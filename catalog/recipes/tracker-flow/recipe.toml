@@ -1,7 +1,7 @@
 [recipe]
 id = "tracker-flow"
 name = "Tracker Flow"
-description = "Provider-neutral tracker integration for ai-specs SDD/ODD workflows (provider = trello | linear | jinna)"
+description = "Provider-neutral tracker integration for ai-specs SDD/ODD workflows (provider = trello | linear | jinna | jira)"
 version = "2.0.0"
 tags = ["tracker"]
 
@@ -32,9 +32,9 @@ action = "comment-verification"
 required = false
 type = "string"
 default = "trello"
-enum = ["trello", "linear", "jinna"]
-validation.regex = '^(trello|linear|jinna)$'
-help_text = "Tracker provider: trello (board and lists), linear (team issues via the official remote MCP) or jinna (OpenProject work packages through the jinna MCP of jinna-mcp-recipe). The workflow, tags and tracker ledger are the same for every provider."
+enum = ["trello", "linear", "jinna", "jira"]
+validation.regex = '^(trello|linear|jinna|jira)$'
+help_text = "Tracker provider: trello (board and lists via Atlassian's official Trello Remote MCP), linear (team issues via the official Linear Remote MCP), jinna (OpenProject work packages via OpenProject's native HTTP OAuth MCP), or jira (project issues via Atlassian Remote MCP v2). The workflow, tags and tracker ledger are the same for every provider."
 
 [config.board_id]
 required = false
@@ -56,6 +56,19 @@ when_config = { provider = "jinna" }
 type = "string"
 default = ""
 help_text = "Optional jinna project identifier (OpenProject project) that scopes the work packages for provider jinna."
+
+[config.project_key]
+required = false
+required_when = { provider = "jira" }
+type = "string"
+validation.regex = '^[A-Z][A-Z0-9_]*$'
+help_text = "Jira project key (required for provider jira): the uppercase prefix of the project's issue keys (e.g. PROJ for PROJ-123)."
+
+[config.item_template]
+required = false
+type = "string"
+default = ""
+help_text = "Optional path (relative or absolute, strictly inside the project root) to a custom tracker item body template. Precedence: (1) explicit [recipes.tracker-flow.config].item_template, (2) materialized ai-specs/recipes/tracker-flow/{card,issue,work-package}-template.md for the active provider, (3) bundled recipe default template."
 
 [config.default_list]
 required = false
@@ -139,6 +152,27 @@ type = "string"
 default = "Closed"
 help_text = "Jinna provider: OpenProject status a work package must reach when the merge lifecycle event reconciles."
 
+[config.jira_default_status]
+required = false
+when_config = { provider = "jira" }
+type = "string"
+default = "In Progress"
+help_text = "Jira provider: default workflow status when an issue is actively being worked on."
+
+[config.jira_review_status]
+required = false
+when_config = { provider = "jira" }
+type = "string"
+default = "In Review"
+help_text = "Jira provider: workflow status an issue must reach when the review lifecycle event reconciles."
+
+[config.jira_done_status]
+required = false
+when_config = { provider = "jira" }
+type = "string"
+default = "Done"
+help_text = "Jira provider: workflow status an issue must reach when the merge lifecycle event reconciles."
+
 
 [config.gate_mode]
 required = false
@@ -161,7 +195,7 @@ help_text = "Canonical Tracker ledger mode, provider-generic: always (strictest 
 # may read: the scope the observation must report, and, per event, the property it
 # declares plus the config field whose value that property must show. This
 # table preserves the legacy trello mapping shape; per-provider mappings live
-# under `[config.reconcile_providers.{trello,linear,jinna}]`. The Go gate reads the runtime values from the project manifest
+# under `[config.reconcile_providers.{trello,linear,jinna,jira}]`. The Go gate reads the runtime values from the project manifest
 # (`[recipes.tracker-flow.config]` and this same table in ai-specs/ai-specs.toml),
 # so a project that does not bind the block gets an explicit non-agreeing
 # `unconfigured` result. Go hardcodes no field name, property name, list name, or
@@ -247,6 +281,25 @@ event = "merge"
 property = "status"
 config_field = "done_status"
 
+[config.reconcile_providers.jira]
+scope_field = "project_key"
+max_age_seconds = 900
+
+[[config.reconcile_providers.jira.expectations]]
+event = "delivery"
+property = "status"
+config_field = "jira_default_status"
+
+[[config.reconcile_providers.jira.expectations]]
+event = "review"
+property = "status"
+config_field = "jira_review_status"
+
+[[config.reconcile_providers.jira.expectations]]
+event = "merge"
+property = "status"
+config_field = "jira_done_status"
+
 [init]
 prompt = "init.md"
 description = "Choose the tracker provider and its project mapping before sync"
@@ -265,6 +318,7 @@ workflow_rules = [
     "Only omit an item by recording the decline: `ai-specs changes tracker --root <root> --skip`; this is logged and rare.",
     "Tracker lifecycle checkpoints are Plan Build-independent: grade them with the tracker gate verb `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge [slug]`; no openspec/ tree is required. Tracker item closure is recorded by `ai-specs worktree-cleanup` after the merge — no host grades an archive-close checkpoint.",
     "Provider tracker adapters only map native state; they never enable, configure, or implement the ledger, and they never grade items. Never copy or move boards, cards or issues between providers: a project's existing tracker stays where it is.",
+    "Resolve the tracker item body template by precedence: explicit `[recipes.tracker-flow.config].item_template`, then materialized `ai-specs/recipes/tracker-flow/card-template.md` (Trello), `issue-template.md` (Linear/Jira), or `work-package-template.md` (Jinna), then the bundled recipe default.",
 ]
 
 [[provides.brief.context_sources]]
@@ -279,6 +333,14 @@ text = "Project tracking via the configured Trello board through Atlassian's off
 key = "linear"
 text = "Project tracking via the Linear team's issues through the official Linear Remote MCP (https://mcp.linear.app/mcp, OAuth 2.1; provider = linear)."
 
+[[provides.brief.mcp_descriptions]]
+key = "jinna"
+text = "OpenProject's native streamable HTTP MCP endpoint (`${OPENPROJECT_BASE_URL}/mcp`), authenticated with OAuth (provider = jinna)."
+
+[[provides.brief.mcp_descriptions]]
+key = "jira"
+text = "Project tracking via Jira Cloud issues through Atlassian Remote MCP v2 (https://mcp.atlassian.com/v2/mcp, OAuth 2.1 DCR; provider = jira)."
+
 [[provides.mcp]]
 id = "trello"
 type = "http"
@@ -292,6 +354,22 @@ type = "http"
 url = "https://mcp.linear.app/mcp"
 timeout = 30000
 when_config = { provider = "linear" }
+
+[[provides.mcp]]
+id = "jinna"
+type = "http"
+url = "${OPENPROJECT_BASE_URL}/mcp"
+timeout = 30000
+env = { OPENPROJECT_BASE_URL = "$OPENPROJECT_BASE_URL", OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID", OPENPROJECT_OAUTH_CLIENT_SECRET = "$OPENPROJECT_OAUTH_CLIENT_SECRET" }
+oauth = { client_id = "$OPENPROJECT_OAUTH_CLIENT_ID", client_secret = "$OPENPROJECT_OAUTH_CLIENT_SECRET", scope = "mcp", redirect_uri = "http://localhost:8787/callback" }
+when_config = { provider = "jinna" }
+
+[[provides.mcp]]
+id = "jira"
+type = "http"
+url = "https://mcp.atlassian.com/v2/mcp"
+timeout = 30000
+when_config = { provider = "jira" }
 
 
 [[provides.hooks]]
@@ -310,35 +388,59 @@ matcher = "Bash|Shell|Execute|Terminal"
 blocking = false
 description = "Advisory: report a `gh pr create` pr-review ledger verdict through the verified Go predicate; never blocks; does not gate shell writes. Served by `ai-specs tracker-card-gate` (no materialized script)"
 
-[[provides.templates]]
+[[provides.user_files]]
+source = "templates/trello-card.md"
+target = "ai-specs/recipes/tracker-flow/card-template.md"
+when_config = { provider = "trello" }
+description = "Trello card body template"
+
+[[provides.user_files]]
+source = "templates/linear-issue.md"
+target = "ai-specs/recipes/tracker-flow/issue-template.md"
+when_config = { provider = "linear" }
+description = "Linear issue body template"
+
+[[provides.user_files]]
+source = "templates/jinna-work-package.md"
+target = "ai-specs/recipes/tracker-flow/work-package-template.md"
+when_config = { provider = "jinna" }
+description = "OpenProject work package body template"
+
+[[provides.user_files]]
+source = "templates/jira-issue.md"
+target = "ai-specs/recipes/tracker-flow/issue-template.md"
+when_config = { provider = "jira" }
+description = "Jira issue body template"
+
+[[provides.user_files]]
 source = "templates/card-feature.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
+description = "Template for new feature, command, recipe, or skill tracker items"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-bug.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-bug.md"
+description = "Template for bug and regression tracker items with reproduction steps"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-spike.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-spike.md"
+description = "Template for time-boxed research spikes with go/no-go conclusion"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-epic.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-epic.md"
+description = "Template for epic tracker items grouping child work"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-handoff.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-handoff.md"
+description = "Template for session handoff items between agents"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-decision.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-decision.md"
+description = "Template for decision items linked to the canonical decision store"
 
 [[provides.docs]]
 source = "README.md"

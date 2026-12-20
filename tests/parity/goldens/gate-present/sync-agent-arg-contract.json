@@ -9,8 +9,8 @@
     "--all"
    ],
    "rc": 1,
-   "stderr": "  \u2717 unknown agent: laude2\n  \u2717 unknown agent: x\n  \u2717 unknown agent: y\nERROR: 3 unknown agent(s) in the agent list; the others were synced.\n",
-   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude pi laude2 x y\n  enabled:     claude pi laude2 x y\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    \u2139 mcp skipped (no [mcp.*] in manifest)\n  syncing laude2\n  syncing x\n  syncing y\n",
+   "stdout": "  syncing flatten resolved skills\n  syncing merge commands\n\nai-specs sync-agent\n  source root: <TEMP>\n  target:      <TEMP>\n  agents:      claude pi laude2 x y\n  enabled:     claude pi laude2 x y\n  mcp:         0 server(s)\n\n  derived artifacts: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing laude2\n  syncing x\n  syncing y\n",
+   "stderr": "  ✗ unknown agent: laude2\n  ✗ unknown agent: x\n  ✗ unknown agent: y\nERROR: 3 unknown agent(s) in the agent list; the others were synced.\n",
    "tree": [
     [
      ".claude",
@@ -23,9 +23,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -81,7 +81,7 @@
      [
       "file",
       "0o600",
-      "f63afc6f90d60348c20ee3e16f4b048635057bfc4cc1bd9a54f188121f86a287"
+      "da1f433ded0f626b6b1c610e4f5ab6feaee1dab1ddc44b30bb69dada4a2de0a5"
      ]
     ],
     [
@@ -116,8 +116,8 @@
     "--target"
    ],
    "rc": 1,
-   "stderr": "",
    "stdout": "",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -130,9 +130,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -188,7 +188,7 @@
      [
       "file",
       "0o600",
-      "f63afc6f90d60348c20ee3e16f4b048635057bfc4cc1bd9a54f188121f86a287"
+      "da1f433ded0f626b6b1c610e4f5ab6feaee1dab1ddc44b30bb69dada4a2de0a5"
      ]
     ],
     [
@@ -223,8 +223,8 @@
     "--source-root"
    ],
    "rc": 1,
-   "stderr": "",
    "stdout": "",
+   "stderr": "",
    "tree": [
     [
      ".claude",
@@ -237,9 +237,9 @@
     [
      ".claude/commands",
      [
-      "dir",
+      "symlink",
       "0o755",
-      ""
+      "<TEMP>/cache/projects/<PROJECT_KEY>-project/merged-commands"
      ]
     ],
     [
@@ -295,7 +295,7 @@
      [
       "file",
       "0o600",
-      "f63afc6f90d60348c20ee3e16f4b048635057bfc4cc1bd9a54f188121f86a287"
+      "da1f433ded0f626b6b1c610e4f5ab6feaee1dab1ddc44b30bb69dada4a2de0a5"
      ]
     ],
     [

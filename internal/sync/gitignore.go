@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	assets "ai-specs.dev/ai-specs"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
@@ -28,11 +29,10 @@ func renderAiSpecsGitignoreBody() string {
 		".internal/",
 		".deps/",
 		"",
-		"# Recipe materialization is CLI-owned; only declared overrides are committed.",
-		"recipes/**",
-		"!recipes/*/",
-		"!recipes/*/overrides/",
-		"!recipes/*/overrides/**",
+		"# Recipe internals are CLI-owned; user files under recipes/<id>/ are committed.",
+		"recipes/*/hooks/",
+		"recipes/*/bin/",
+		"recipes/*/README.md",
 		"",
 		gitignoreFooter,
 	}, "\n")
@@ -102,6 +102,24 @@ const (
 // Deviation: the "begin marker without end marker" branch is TOLERANT, not
 // parity-gated. The Python authority raises an unhandled ValueError (traceback
 // on stderr); this port prints a one-line error and returns 1.
+// RefreshRootGitignoreEmbedded refreshes <root>/.gitignore's managed agent block
+// from the running binary's embedded templates/gitignore-root.tmpl (honoring
+// AI_SPECS_ASSETS_DIR), matching `ai-specs init` so a stale $AI_SPECS_HOME
+// checkout cannot serve an outdated block.
+func RefreshRootGitignoreEmbedded(root string, stdout, stderr io.Writer) int {
+	if err := projectWriteGuard(root, filepath.Join(root, ".gitignore"), true); err != nil {
+		fmt.Fprintf(stderr, "    ✗ %s\n", err)
+		return 1
+	}
+	raw, err := assets.Read("templates", "gitignore-root.tmpl")
+	if err != nil {
+		fmt.Fprintf(stderr, "ERROR: cannot read embedded templates/gitignore-root.tmpl: %v\n", err)
+		return 1
+	}
+	template := strings.ReplaceAll(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\r", "\n")
+	return refreshRootGitignoreText(root, template, stdout, stderr)
+}
+
 func RefreshRootGitignore(root, templatePath string, stdout, stderr io.Writer) int {
 	// Containment (T6d): a symlinked root .gitignore must not redirect the
 	// refresh outside the project.
@@ -118,6 +136,10 @@ func RefreshRootGitignore(root, templatePath string, stdout, stderr io.Writer) i
 		fmt.Fprintf(stderr, "ERROR: cannot read %s: %v\n", templatePath, err)
 		return 1
 	}
+	return refreshRootGitignoreText(root, template, stdout, stderr)
+}
+
+func refreshRootGitignoreText(root, template string, stdout, stderr io.Writer) int {
 	if !strings.HasSuffix(template, "\n") {
 		template += "\n"
 	}

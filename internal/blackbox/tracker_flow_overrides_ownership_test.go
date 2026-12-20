@@ -19,7 +19,7 @@ import (
 
 const (
 	trkOldCardRel = "ai-specs/recipes/trello-mcp-workflow/overrides/templates/card-bug.md"
-	trkNewCardRel = "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md"
+	trkNewCardRel = "ai-specs/recipes/tracker-flow/templates/card-bug.md"
 )
 
 // trkCatalogCardBug is the card-bug template bytes a tracker-flow project receives
@@ -28,7 +28,7 @@ func trkCatalogCardBug(t *testing.T) string {
 	t.Helper()
 	fresh := trkEnv(t, trkHandWritten)
 	fresh.mustSync()
-	return ReadFile(t, fresh.path("ai-specs", "recipes", "tracker-flow", "overrides", "templates", "card-bug.md"))
+	return ReadFile(t, fresh.path("ai-specs", "recipes", "tracker-flow", "templates", "card-bug.md"))
 }
 
 // trkOldCardLock is the lock a trello project carried before the move: the card-bug
@@ -102,7 +102,10 @@ func TestTrackerFlowMigrationKeepsAUserModifiedTemplateBytes(t *testing.T) {
 	if strings.Contains(r.Output(), "override metadata missing") {
 		t.Errorf("a user-modified template lost its ownership record:\n%s", r.Output())
 	}
-	if !strings.Contains(r.Output(), "override user-modified: "+trkNewCardRel) {
-		t.Errorf("sync did not report the user-modified override:\n%s", r.Output())
+	if strings.Contains(r.Stderr, trkNewCardRel) {
+		t.Errorf("user-modified user-file should be preserved silently without stderr warning:\n%s", r.Stderr)
+	}
+	if lock := ReadFile(t, e.path("ai-specs", ".ai-specs.lock")); !strings.Contains(lock, "[managed.\""+trkNewCardRel+"\"]") || !strings.Contains(lock, "kind = \"user-file\"") {
+		t.Errorf("lock lacks re-keyed user-file record %q:\n%s", trkNewCardRel, lock)
 	}
 }

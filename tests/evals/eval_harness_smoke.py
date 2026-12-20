@@ -352,7 +352,6 @@ class HarnessSmokeTests(unittest.TestCase):
 
     def test_new_recipe_scenario_fixtures_load_and_scripts_are_scoped(self):
         from tests.evals import (
-            eval_jinna_mcp_recipe_live,
             eval_mcp_gateway_live,
             eval_playwright_ui_flow_live,
             eval_tdd_flow_live,
@@ -361,7 +360,6 @@ class HarnessSmokeTests(unittest.TestCase):
         suites = (
             (eval_playwright_ui_flow_live, "run-live-playwright.sh"),
             (eval_tdd_flow_live, "run-live-tdd.sh"),
-            (eval_jinna_mcp_recipe_live, "run-live-jinna.sh"),
             (eval_mcp_gateway_live, "run-live-mcp-gateway.sh"),
         )
         for mod, script_name in suites:
@@ -397,6 +395,73 @@ class HarnessSmokeTests(unittest.TestCase):
                             self.assertEqual(mod._selected_runtimes(), [])
                         with mock.patch.object(mod, "api_key_present", return_value=True):
                             self.assertEqual(mod._selected_runtimes(), ["pi"])
+
+    def test_v1_catalog_and_split_plan_build_flow_goldens(self):
+        from tests.evals import eval_assisted_configure_live, eval_plan_build_flow_live
+
+        self.assertFalse(
+            (REPO_ROOT / "catalog" / "recipes" / "jinna-mcp-recipe").exists(),
+            "jinna-mcp-recipe must stay folded into tracker-flow in v1.0.0",
+        )
+        skill_md = (
+            REPO_ROOT
+            / "catalog"
+            / "recipes"
+            / "plan-build-flow"
+            / "skills"
+            / "plan-build-flow"
+            / "SKILL.md"
+        )
+        self.assertLess(
+            skill_md.stat().st_size,
+            24 * 1024,
+            "plan-build-flow SKILL.md must stay under Antigravity's 24 KB limit",
+        )
+        refs_dir = skill_md.parent / "references"
+        for expected in (
+            "tier-and-plan-spec.md",
+            "gates-and-archive.md",
+            "refutations-and-boundaries.md",
+        ):
+            self.assertTrue((refs_dir / expected).is_file(), f"missing {expected}")
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        dest = setup_runtime_skills(
+            root, "claude", "plan-build-flow", catalog_root=REPO_ROOT / "catalog"
+        )
+        for expected in (
+            "tier-and-plan-spec.md",
+            "gates-and-archive.md",
+            "refutations-and-boundaries.md",
+        ):
+            self.assertTrue((dest.parent / "references" / expected).is_file())
+
+        self.assertIn("ac_split_skill_references", eval_plan_build_flow_live.LIVE_SCENARIOS)
+        pb_scenario = load_scenario(
+            REPO_ROOT
+            / "tests"
+            / "evals"
+            / "scenarios"
+            / "plan-build-flow"
+            / "ac_split_skill_references"
+        )
+        assert_natural_prompt(pb_scenario.prompt_path.read_text())
+
+        self.assertIn(
+            "ac_v1_user_files_commands_antigravity",
+            eval_assisted_configure_live.LIVE_SCENARIOS,
+        )
+        ac_scenario = load_scenario(
+            REPO_ROOT
+            / "tests"
+            / "evals"
+            / "scenarios"
+            / "assisted-configure"
+            / "ac_v1_user_files_commands_antigravity"
+        )
+        assert_natural_prompt(ac_scenario.prompt_path.read_text())
 
 
 class VaultMcpLiveHelperTests(unittest.TestCase):

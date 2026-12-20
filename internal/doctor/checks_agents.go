@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,6 +33,7 @@ func (d *Doctor) checkEnabledAgents() {
 	}
 
 	servers := d.mcpServerOAuth(data)
+	serverConfigs := d.mcpServerConfigs(data)
 	mcpCount, oauthCount := len(servers), 0
 	for _, oauth := range servers {
 		if sync.HasMCPOAuthClient(oauth) {
@@ -63,7 +65,15 @@ func (d *Doctor) checkEnabledAgents() {
 				"supported: "+strings.Join(sortedPlatformAgents(), ", "))
 			continue
 		}
-		if sync.OmitsMCPOAuth(agent) {
+		if agent == "antigravity" {
+			renderable := 0
+			for _, cfg := range serverConfigs {
+				if !sync.OmitsMCPServerForAgent(agent, cfg) {
+					renderable++
+				}
+			}
+			d.checkAgentOutputs(agent, plat, renderable)
+		} else if sync.OmitsMCPOAuth(agent) {
 			// Sync leaves OAuth servers out of this runtime, so its config
 			// file exists only when another server remains.
 			d.checkAgentOutputs(agent, plat, mcpCount-oauthCount)
@@ -71,6 +81,60 @@ func (d *Doctor) checkEnabledAgents() {
 			d.checkAgentOutputs(agent, plat, mcpCount)
 		}
 	}
+}
+
+// mcpServerConfigs returns the effective config map per MCP server id (manifest
+// overlaid on recipe presets), matching sync's merge semantics for skip checks.
+func (d *Doctor) mcpServerConfigs(data *toml.Table) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	d.forEachRecipePreset(data, func(p *schema.McpPreset) {
+		cfg := map[string]any{}
+		for k, v := range p.Config {
+			cfg[k] = v
+		}
+		out[p.ID] = cfg
+	})
+	if data != nil {
+		if mcp, ok := data.Table("mcp"); ok && mcp != nil {
+			for _, name := range mcp.Keys() {
+				cfg := out[name]
+				if cfg == nil {
+					cfg = map[string]any{}
+				}
+				if entry, ok := mcp.Table(name); ok && entry != nil {
+					for k, v := range entry.Any() {
+						cfg[k] = v
+					}
+				}
+				out[name] = cfg
+			}
+		}
+	}
+	return out
+}
+
+func (d *Doctor) hasEnabledRuntimeHooks() bool {
+	data := d.manifestData()
+	if data == nil {
+		return false
+	}
+	recipes, ok := data.Table("recipes")
+	if !ok || recipes == nil {
+		return false
+	}
+	for _, id := range recipes.Keys() {
+		entry, ok := recipes.Table(id)
+		if !ok {
+			continue
+		}
+		if enabled, isBool := entry.Bool("enabled"); !isBool || !enabled {
+			continue
+		}
+		if recipe, err := readCatalogRecipe(d.Home, id); err == nil && len(recipe.RuntimeHooks) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // mcpServerOAuth maps each MCP server sync renders, by id, to its effective
@@ -230,7 +294,11 @@ func (d *Doctor) checkAgentOutputs(agent string, plat platformInfo, mcpCount int
 
 	// Commands
 	if plat.commandsDir != "" {
-		d.checkAgentCommands(plat.commandsDir)
+		if plat.commandsCopy {
+			d.checkAgentCommands(plat.commandsDir)
+		} else {
+			d.checkCommandsSymlink(plat.commandsDir, filepath.Join(d.Root, plat.commandsDir))
+		}
 	}
 
 	// MCP config
@@ -239,6 +307,38 @@ func (d *Doctor) checkAgentOutputs(agent string, plat platformInfo, mcpCount int
 			d.add(OK, "mcp-"+agent, plat.mcpConfigPath+" present")
 		} else {
 			d.add(ERROR, "mcp-"+agent, plat.mcpConfigPath+" missing", "ai-specs sync")
+		}
+	}
+
+	// Plugin manifest (Antigravity isolated bundle)
+	if plat.pluginJSONPath != "" {
+		pluginPath := filepath.Join(d.Root, plat.pluginJSONPath)
+		if !isFile(pluginPath) {
+			d.add(ERROR, plat.pluginJSONPath, "missing; run ai-specs sync", "ai-specs sync")
+		} else {
+			raw, err := os.ReadFile(pluginPath)
+			var doc map[string]any
+			if err != nil || json.Unmarshal(raw, &doc) != nil || doc["name"] != "ai-specs" {
+				d.add(ERROR, plat.pluginJSONPath, "invalid plugin manifest (expected {\"name\": \"ai-specs\"})", "run ai-specs sync")
+			} else {
+				d.add(OK, plat.pluginJSONPath, "plugin manifest valid")
+			}
+		}
+	}
+
+	// Runtime hooks config (Antigravity plugin hooks.json)
+	if plat.hooksConfigPath != "" && d.hasEnabledRuntimeHooks() {
+		hooksPath := filepath.Join(d.Root, plat.hooksConfigPath)
+		if !isFile(hooksPath) {
+			d.add(ERROR, plat.hooksConfigPath, "missing; run ai-specs sync", "ai-specs sync")
+		} else {
+			raw, err := os.ReadFile(hooksPath)
+			var doc map[string]any
+			if err != nil || json.Unmarshal(raw, &doc) != nil {
+				d.add(ERROR, plat.hooksConfigPath, "invalid JSON", "run ai-specs sync")
+			} else {
+				d.add(OK, plat.hooksConfigPath, "hooks config valid")
+			}
 		}
 	}
 }
@@ -316,8 +416,64 @@ func (d *Doctor) checkSkillsSymlink(name, skillsPath string) {
 	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")
 }
 
-// checkAgentCommands is the commands branch of _check_agent_outputs. Expected
-// commands come from project sources, enabled recipes and the bundled cache.
+// checkCommandsSymlink validates that an agent's commands path is a directory
+// symlink pointing to the project's merged-commands cache (or ai-specs/commands
+// for a subrepo mirror), matching checkSkillsSymlink.
+func (d *Doctor) checkCommandsSymlink(name, commandsPath string) {
+	if isSymlink(commandsPath) {
+		target := resolvePy(commandsPath)
+		aiSpecsCommands := resolvePy(filepath.Join(d.Root, "ai-specs", "commands"))
+		cacheMerged := resolvePy(d.mergedCommandsDir())
+		candidates := []string{aiSpecsCommands, cacheMerged}
+
+		matched := false
+		for _, candidate := range candidates {
+			if target == candidate {
+				matched = true
+				break
+			}
+			tInfo, tErr := os.Stat(target)
+			cInfo, cErr := os.Stat(candidate)
+			if tErr == nil && cErr == nil && os.SameFile(tInfo, cInfo) {
+				matched = true
+				break
+			}
+			if rt, err := filepath.EvalSymlinks(target); err == nil {
+				if rc, err2 := filepath.EvalSymlinks(candidate); err2 == nil && rt == rc {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched && exists(target) {
+			parts := strings.Split(filepath.ToSlash(target), "/")
+			if containsString(parts, "cache") && containsString(parts, "projects") &&
+				filepath.Base(target) == "merged-commands" {
+				matched = true
+			}
+		}
+
+		if matched {
+			display := target
+			if isRelativeTo(d.Root, target) {
+				display = relTo(d.Root, target)
+			}
+			d.add(OK, name, "symlink valid → "+display)
+		} else {
+			d.add(ERROR, name, "symlink points elsewhere", "run ai-specs sync")
+		}
+		return
+	}
+	if exists(commandsPath) {
+		d.add(ERROR, name, "not a symlink", "run ai-specs sync")
+		return
+	}
+	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")
+}
+
+// checkAgentCommands is the commands branch of _check_agent_outputs for agents
+// that consume a synced directory copy (opencode). Expected commands come from
+// project sources, enabled recipes and the bundled cache.
 func (d *Doctor) checkAgentCommands(name string) {
 	commandsPath := filepath.Join(d.Root, name)
 	if !isDir(commandsPath) {

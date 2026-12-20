@@ -3,8 +3,8 @@
 Per-project harness engineering for existing coding-agent tools.
 
 `ai-specs` manages coding-agent configuration — skills, MCP servers, derived
-instructions, recipes, and workflow artifacts — for tools like Claude, Cursor, OpenCode,
-Codex, Copilot, and Gemini. Each project owns a manifest at
+instructions, recipes, and workflow artifacts — for Claude, Cursor, OpenCode,
+Codex, Copilot, Gemini, Pi, Oh My Pi, and Antigravity. Each project owns a manifest at
 `ai-specs/ai-specs.toml`; the `ai-specs` CLI distributes it into every enabled
 tool's native format.
 
@@ -34,7 +34,8 @@ ai-specs sync --adopt-brief           # explicitly hand an existing AGENTS.md to
 Your agent configs are now generated from the manifest. Re-run `ai-specs sync`
 whenever the manifest changes.
 
-See [`docs/README.md`](docs/README.md) for the complete documentation index.
+See [`docs/README.md`](docs/README.md) for the complete documentation index, and
+[`docs/migration-0x-to-1.0.md`](docs/migration-0x-to-1.0.md) if upgrading from `0.x` to `1.0.0`.
 
 
 ## Interactive hub (`ai-specs` with no subcommand)
@@ -83,6 +84,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs recipe list [path]` | List available recipes |
 | `ai-specs recipe add <id> [path]` | Add a recipe declaration |
 | `ai-specs recipe init <id> [path]` | View recipe initialization brief |
+| `ai-specs recipe files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]` | Inspect or reset declarative `[[provides.user_files]]` |
 | `ai-specs delivery sync` / `record` | Sync PR/MR delivery metadata from VCS CLI (`gh`/`glab`) or record approved/merged SHAs |
 | `ai-specs worktree-cleanup` | Remove provably merged, clean worktrees and close matching tracker ledger rows |
 | `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (skill `harness-migrate`) |
@@ -118,8 +120,10 @@ runbook.
 ### Agents
 
 The `[agents].enabled` list controls which tools receive config. Supported:
-`claude`, `cursor`, `opencode`, `codex`, `copilot`, `gemini`, `pi`, `omp`. Each gets MCP
-configs, skills, and commands in its native format.
+`claude`, `cursor`, `opencode`, `codex`, `copilot`, `gemini`, `pi`, `omp`, `antigravity`. Each gets MCP
+configs, skills, and commands in its native format (`.claude/commands`, `.cursor/commands`, and
+`.omp/commands` use cache-backed symlinks; `.opencode/commands` uses copy mode; `antigravity` uses a
+native `.agents/plugins/ai-specs/` bundle).
 
 ### MCP servers
 
@@ -153,12 +157,15 @@ Classification buckets (suggestions only):
 
 ### Recipes
 
-Named bundles of skills, commands, templates, and MCP presets from the installed
-CLI catalog. Declared in `[recipes.<id>]` with `enabled = true` (no version pin)
-and materialized by `ai-specs sync`. See the
+Named bundles of skills, commands, user-editable files (`[[provides.user_files]]`),
+and MCP presets from the installed CLI catalog (8 recipes in `v1.0.0`). Declared in
+`[recipes.<id>]` with `enabled = true` (no version pin) and materialized by
+`ai-specs sync`. Customize declared files under `ai-specs/recipes/<id>/` and inspect
+or reset them with `ai-specs recipe files [--reset]`. See the
 [recipe catalog](docs/recipes-catalog.md) for what each shipped recipe does and
-the config it expects, and [`docs/recipe-schema.md`](docs/recipe-schema.md) for
-the `recipe.toml` schema.
+the config it expects, [`docs/recipe-schema.md`](docs/recipe-schema.md) for
+the `recipe.toml` schema, and
+[`docs/migration-0x-to-1.0.md`](docs/migration-0x-to-1.0.md) for upgrading from `0.x`.
 
 ### Harness engineering
 

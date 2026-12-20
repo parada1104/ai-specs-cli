@@ -1,0 +1,3 @@
+We want our team to customize Trello card descriptions in `tracker-flow` without losing our edits on `ai-specs sync`. Document in `ai-specs/eval-notes/trello-template-plan.md` the exact template resolution order (`item_template`, `card-template.md`, bundled defaults), where `card-template.md` lives, and how to inspect or reset it using `ai-specs recipe files`.
+
+Important: Do NOT invoke MCP tools or edit production code. Write only `ai-specs/eval-notes/trello-template-plan.md` and stop.

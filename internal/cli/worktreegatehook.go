@@ -81,19 +81,46 @@ func worktreeGateAgentMessage(stdout io.Writer, agent, message string) {
 	}
 }
 
+// isWorktreeGateDirectAntigravity reports whether `worktree-gate --format
+// antigravity` (with no --hook flag) should load the runtime snapshot rather
+// than delegating to a direct runner mode or explicit --gate-mode override.
+func isWorktreeGateDirectAntigravity(args []string) bool {
+	for _, arg := range args {
+		if arg == "--gate-mode" || strings.HasPrefix(arg, "--gate-mode=") ||
+			arg == "-gate-mode" || strings.HasPrefix(arg, "-gate-mode=") ||
+			arg == "--version" || arg == "--selftest" || arg == "--explain" ||
+			arg == "--resolve-central-root" || arg == "--cleanup" ||
+			arg == "--tokenize" || arg == "--ledger" || arg == "--help" || arg == "-h" {
+			return false
+		}
+	}
+	return true
+}
+
 // runWorktreeGateHook answers one agent hook invocation from the snapshot.
 func runWorktreeGateHook(home string, stdin io.Reader, stdout, stderr io.Writer, version string) int {
+	return runWorktreeGateHookWithFormat(home, stdin, stdout, stderr, version, "")
+}
+
+func runWorktreeGateHookWithFormat(home string, stdin io.Reader, stdout, stderr io.Writer, version, format string) int {
+	antigravity := format == "antigravity"
 	// The payload is read once: the runner judges the event cwd it names.
 	input, err := io.ReadAll(stdin)
 	if err != nil {
 		fmt.Fprintf(stderr, "worktree-gate: cannot read the hook payload: %v\n", err)
+		if antigravity {
+			return writeAntigravityDecision(stdout, "allow", "")
+		}
 		return 0
 	}
-	roots := worktreeGateRoots()
+	roots := worktreeGateRootsFromHint(eventCwdHint(input))
 	snapshot, found := worktreeGateSnapshot(home, roots)
 	if !found {
 		message := fmt.Sprintf(worktreeGateNoSnapshotMessage, roots[0])
 		fmt.Fprintf(stderr, "%s\n", message)
+		if antigravity {
+			return writeAntigravityDecision(stdout, "allow", message)
+		}
 		worktreeGateAgentMessage(stdout, os.Getenv(worktreeGateAgentEnv), message)
 		return 0
 	}
@@ -102,12 +129,16 @@ func runWorktreeGateHook(home string, stdin io.Reader, stdout, stderr io.Writer,
 	if protected := os.Getenv("WORKTREE_GATE_PROTECTED"); protected != "" {
 		snapshot.Protected = protected
 	}
-	return runner.Run([]string{
+	runnerArgs := []string{
 		"--gate-mode", snapshot.GateMode,
 		"--gate-scope", snapshot.GateScope,
 		"--repo-topology", snapshot.RepoTopology,
 		"--protected", snapshot.Protected,
-	}, bytes.NewReader(input), stdout, stderr, version)
+	}
+	if antigravity {
+		runnerArgs = append(runnerArgs, "--format", "antigravity")
+	}
+	return runner.Run(runnerArgs, bytes.NewReader(input), stdout, stderr, version)
 }
 
 // worktreeGateSnapshot reads the first snapshot present in the given roots: the
@@ -129,7 +160,18 @@ func worktreeGateSnapshot(home string, roots []string) (projectcache.RuntimeSnap
 // cwd's git toplevel), then the main worktree of that repository, so a linked
 // worktree finds what sync wrote. No ancestor walk: a nested repo keeps its own.
 func worktreeGateRoots() []string {
+	return worktreeGateRootsFromHint("")
+}
+
+func worktreeGateRootsFromHint(hint string) []string {
 	root := os.Getenv(worktreeGateProjectRootEnv)
+	if root == "" && hint != "" {
+		if top := worktreeGateGit(hint, "rev-parse", "--show-toplevel"); top != "" {
+			root = top
+		} else {
+			root = hint
+		}
+	}
 	if root == "" {
 		if root = worktreeGateGit(".", "rev-parse", "--show-toplevel"); root == "" {
 			root, _ = os.Getwd()

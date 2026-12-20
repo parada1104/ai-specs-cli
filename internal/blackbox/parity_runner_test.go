@@ -72,7 +72,7 @@ var (
 	parityISOTimestamp  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?`)
 	parityCloneStatus   = regexp.MustCompile(`(?m)^(fatal: [^\n]*\n)  ✗ exit status \d+\n`)
 	parityTrackerLedger = regexp.MustCompile(`(?m)^(  ERROR  tracker-ledger   ).*the tracker ledger is failing open.*$`)
-	parityBareVersion   = regexp.MustCompile(`(?m)^0\.\d+\.\d+$`)
+	parityBareVersion   = regexp.MustCompile(`(?m)^\d+\.\d+\.\d+$`)
 	parityGateStamp     = regexp.MustCompile(`(?m)^(  OK +worktree-gate +Go binary )(\d+\.\d+\.\d+)` +
 		`( at <TEMP>/cache/bin/worktree-gate/)(\d+\.\d+\.\d+)(/[^/\n]+/worktree-gate; selftest passed )`)
 )
@@ -153,6 +153,18 @@ var (
 	parityRetiredPWWarn  = regexp.MustCompile(`(?m)^  ! tag overlap: recipes jinna-mcp-recipe, playwright-mcp share tag 'mcp'.*\n`)
 	parityPWSyncList     = regexp.MustCompile(`(?m)^  syncing recipes → .*$`)
 	parityPWName         = regexp.MustCompile(`playwright-mcp, `)
+)
+
+// The retired jinna-mcp-recipe lines in frozen parity goldens (B4 folds it into tracker-flow).
+var (
+	parityRetiredJinnaBlock  = regexp.MustCompile(`(?m)^  ▸ recipe jinna-mcp-recipe\n(?:    .*\n)*`)
+	parityRetiredJinnaRow    = regexp.MustCompile(`(?m)^\[(?:available|installed|disabled)\s*\]\s+jinna-mcp-recipe\s+[^\n]*\n`)
+	parityRetiredJinnaName   = regexp.MustCompile(`jinna-mcp-recipe, `)
+	parityRetiredJinnaNotice = regexp.MustCompile(`(?m)^  ✓ (?:migrated \[recipes\.jinna-mcp-recipe\]|removed retired \[recipes\.jinna-mcp-recipe\])[^\n]*\n`)
+	parityRetiredJinnaWarn   = regexp.MustCompile(`(?m)^  WARN\s+jinna-mcp-recipe\s+[^\n]*\n`)
+	parityRetiredJinnaTree   = regexp.MustCompile(`(?m)^ai-specs/recipes/jinna-mcp-recipe[^\n]*\n`)
+	parityRetiredJinnaEnv    = regexp.MustCompile(`(?m)^! OPENPROJECT_(?:BASE_URL|OAUTH_CLIENT_ID|OAUTH_CLIENT_SECRET) has no value in ai-specs\.env[^\n]*\n`)
+	parityTrackerUserFiles   = regexp.MustCompile(`(  OK     user-files       )[67]( active user file\(s\) \(0 current, 0 modified)(?:, \d+ missing)?(\))`)
 )
 
 // The check-playwright-env warnings (ROB-8 S4) depend on the machine: node on PATH,
@@ -289,6 +301,20 @@ func parityBuildNorms() []parityNorm {
 		"ROB-8 S4: check-playwright-env warns about this machine's Node, browser cache and playwright_config; the frozen output does not depend on them",
 		func(text string, _ parityCtx) string {
 			return parityPlaywrightEnvWarn.ReplaceAllString(text, "")
+		}})
+	norms = append(norms, parityNorm{"N25-tracker-flow-folds-jinna-mcp-recipe", []string{"stdout", "stderr", "tree"},
+		"B4: jinna-mcp-recipe is folded into tracker-flow (provider = jinna); strip retired recipe rows/blocks from legacy goldens",
+		func(text string, _ parityCtx) string {
+			text = parityRetiredJinnaBlock.ReplaceAllString(text, "")
+			text = parityRetiredJinnaRow.ReplaceAllString(text, "")
+			text = parityRetiredJinnaNotice.ReplaceAllString(text, "")
+			text = parityRetiredJinnaWarn.ReplaceAllString(text, "")
+			text = parityRetiredJinnaTree.ReplaceAllString(text, "")
+			text = parityRetiredJinnaEnv.ReplaceAllString(text, "")
+			text = parityTrackerUserFiles.ReplaceAllString(text, "${1}<USER_FILES_COUNT>${2}${3}")
+			return parityPWSyncList.ReplaceAllStringFunc(text, func(line string) string {
+				return parityRetiredJinnaName.ReplaceAllString(line, "")
+			})
 		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",

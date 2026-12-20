@@ -64,7 +64,7 @@ Follow the phases in order:
    verification. Do not mutate until the user gives explicit approval.
 3. **Apply** — after approval, run `--set KEY=VALUE` (repeatable), optionally
    with `--dry-run`. The helper writes only `[recipes.<id>.config]`, preserves
-   comments and unmentioned keys, and leaves every `overrides/` file untouched.
+   comments and unmentioned keys, and leaves every user-owned `[[provides.user_files]]` file untouched.
    Never put literal tokens, passwords, API keys, or other secrets in a
    command or report; use `${env:VAR}` references and redaction.
 4. **Sync/verify** — add `--sync` after approval. The helper runs sync and

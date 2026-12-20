@@ -6,7 +6,8 @@ package doctor
 
 // platformInfo is one PLATFORM row. skillsCopy mirrors the legacy
 // `skills_copy: True` marker (OpenCode copies skill directories instead of
-// symlinking them).
+// symlinking them); commandsCopy marks agents whose commands directory is a
+// synced copy rather than a directory symlink to merged-commands.
 type platformInfo struct {
 	instructionsPath string
 	skillsDir        string
@@ -14,6 +15,9 @@ type platformInfo struct {
 	mcpKey           string
 	commandsDir      string
 	skillsCopy       bool
+	commandsCopy     bool
+	pluginJSONPath   string
+	hooksConfigPath  string
 }
 
 // platform is doctor.PLATFORM, in the legacy declaration order.
@@ -39,6 +43,7 @@ var platform = map[string]platformInfo{
 		mcpKey:           "mcp",
 		commandsDir:      ".opencode/commands",
 		skillsCopy:       true,
+		commandsCopy:     true,
 	},
 	"pi": {
 		instructionsPath: "",
@@ -74,5 +79,14 @@ var platform = map[string]platformInfo{
 		mcpConfigPath:    ".gemini/settings.json",
 		mcpKey:           "mcpServers",
 		commandsDir:      "",
+	},
+	"antigravity": {
+		instructionsPath: "",
+		skillsDir:        ".agents/plugins/ai-specs/skills",
+		mcpConfigPath:    ".agents/plugins/ai-specs/mcp_config.json",
+		mcpKey:           "mcpServers",
+		commandsDir:      "",
+		pluginJSONPath:   ".agents/plugins/ai-specs/plugin.json",
+		hooksConfigPath:  ".agents/plugins/ai-specs/hooks.json",
 	},
 }

@@ -177,7 +177,7 @@ func TestMigrateRetiredRecipeOverridesMovesTheTree(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(root, "ai-specs/recipes/trello-mcp-workflow/overrides")); !os.IsNotExist(err) {
 		t.Fatalf("old overrides still present (err=%v)", err)
 	}
-	got, err := os.ReadFile(filepath.Join(root, "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md"))
+	got, err := os.ReadFile(filepath.Join(root, "ai-specs/recipes/tracker-flow/templates/card-bug.md"))
 	if err != nil || string(got) != body {
 		t.Fatalf("moved template = %q, %v; want %q", got, err, body)
 	}
@@ -201,7 +201,12 @@ func TestMigrateRetiredRecipeOverridesIsANoOpWhenTheOldTreeIsAbsent(t *testing.T
 func TestMigrateRetiredRecipeOverridesKeepsBothTreesWhenTheNewOneExists(t *testing.T) {
 	root := t.TempDir()
 	oldFile := writeOverridesTree(t, root, "trello-mcp-workflow", "old\n")
-	newFile := writeOverridesTree(t, root, "tracker-flow", "new\n")
+	newDir := filepath.Join(root, "ai-specs", "recipes", "tracker-flow", "templates")
+	mustMkdirAll(t, newDir)
+	newFile := filepath.Join(newDir, "card-bug.md")
+	if err := os.WriteFile(newFile, []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	moved, err := MigrateRetiredRecipeOverrides(root, "trello-mcp-workflow", "tracker-flow")
 	if moved || !errors.Is(err, ErrOverridesBothExist) {
@@ -235,7 +240,7 @@ func TestMigrateRetiredRecipeOverridesRefusesASymlinkAndMovesNothing(t *testing.
 		"new overrides is a symlink": func(t *testing.T, root, outside string) string {
 			real := writeOverridesTree(t, root, "trello-mcp-workflow", "x\n")
 			mustMkdirAll(t, filepath.Join(outside, "elsewhere"))
-			mustSymlink(t, filepath.Join(outside, "elsewhere"), filepath.Join(root, "ai-specs/recipes/tracker-flow/overrides"))
+			mustSymlink(t, filepath.Join(outside, "elsewhere"), filepath.Join(root, "ai-specs/recipes/tracker-flow/templates"))
 			return real
 		},
 		"new recipe dir is a symlink": func(t *testing.T, root, outside string) string {
@@ -309,10 +314,10 @@ func TestMigrateRetiredRecipeOverridesRekeysTheLockRecords(t *testing.T) {
 		t.Fatalf("LoadLock: %v", err)
 	}
 	want := map[string]map[string]any{
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md": {
-			"sha256": "aaaa", "recipe": "tracker-flow", "source": "templates/card-bug.md", "kind": "template", "policy": "auto"},
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md": {
-			"sha256": "bbbb", "recipe": "tracker-flow", "source": "templates/card-feature.md", "kind": "template", "policy": "confirm"},
+		"ai-specs/recipes/tracker-flow/templates/card-bug.md": {
+			"sha256": "aaaa", "recipe": "tracker-flow", "source": "templates/card-bug.md", "kind": "user-file", "policy": "auto"},
+		"ai-specs/recipes/tracker-flow/templates/card-feature.md": {
+			"sha256": "bbbb", "recipe": "tracker-flow", "source": "templates/card-feature.md", "kind": "user-file", "policy": "confirm"},
 		"ai-specs/recipes/trello-mcp-workflow/README.md": {
 			"sha256": "cccc", "recipe": "trello-mcp-workflow", "kind": "doc"},
 	}
@@ -374,7 +379,7 @@ func TestMigrateRetiredRecipeOverridesRollsBackOnLockWriteFailureAndRecovers(t *
 	if !moved || err != nil {
 		t.Fatalf("retry MigrateRetiredRecipeOverrides = (%v, %v), want (true, nil)", moved, err)
 	}
-	if got, rerr := os.ReadFile(filepath.Join(root, "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md")); rerr != nil || string(got) != body {
+	if got, rerr := os.ReadFile(filepath.Join(root, "ai-specs/recipes/tracker-flow/templates/card-bug.md")); rerr != nil || string(got) != body {
 		t.Fatalf("moved template after retry = %q, %v; want %q", got, rerr, body)
 	}
 	lk, err := lock.LoadLock(trkLockPath(root))
@@ -382,8 +387,8 @@ func TestMigrateRetiredRecipeOverridesRollsBackOnLockWriteFailureAndRecovers(t *
 		t.Fatalf("LoadLock after retry: %v", err)
 	}
 	for key, want := range map[string]map[string]string{
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md":     {"sha256": "aaaa", "policy": "auto", "recipe": "tracker-flow"},
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md": {"sha256": "bbbb", "policy": "confirm", "recipe": "tracker-flow"},
+		"ai-specs/recipes/tracker-flow/templates/card-bug.md":     {"sha256": "aaaa", "policy": "auto", "recipe": "tracker-flow", "kind": "user-file"},
+		"ai-specs/recipes/tracker-flow/templates/card-feature.md": {"sha256": "bbbb", "policy": "confirm", "recipe": "tracker-flow", "kind": "user-file"},
 	} {
 		got, ok := lk.Managed[key]
 		if !ok {

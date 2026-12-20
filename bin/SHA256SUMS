@@ -1,4 +1,4 @@
-# Expected SHA-256 digests of the published ai-specs release assets (v0.50.0).
+# Expected SHA-256 digests of the published ai-specs release assets (v1.0.0).
 # This file is the trust root (D5): the network supplies only bytes, the
 # repository supplies the expected digest. A downloaded asset whose SHA-256 does
 # not match is deleted and never installed: install.sh and `ai-specs upgrade`
@@ -27,7 +27,7 @@
 # The worktree gate ships inside the CLI (no separate gate sums), so a version
 # bump only needs this file regenerated from the exact committed tree.
 
-f5c14e5145cda964dfeee2df4c73624ae4fd1a500f5e3ee3937eac953f46e107  ai-specs-darwin-amd64
-276626305f4699735205b1ee8a997c907418431025588cec3debeae01cd587ac  ai-specs-darwin-arm64
-6ad2973f8ae0d1b01eff30361a3e4b523779ede180711c2ddbcca29f673e4bb7  ai-specs-linux-amd64
-26b2e7bfb6ec1ed1f98ac1605293e1a0c9eb4332923c12dd44bdceb50745ed10  ai-specs-linux-arm64
+9cf0ac9a5089c67dc5cfff6a143e282ccefecabf893abd33ab359ac4e496324f  ai-specs-darwin-amd64
+2f00d01096922b768482ede09d637d5b339064a4c4e6df3b199b4558965afcb5  ai-specs-darwin-arm64
+1ca65fcd77581f2888fba86c66801389706279d81c220589dd034ef7413aa50f  ai-specs-linux-amd64
+9f6a83e5f2db556e2e366ebd1521ac75939ca81e852058ef714ca9933104b300  ai-specs-linux-arm64

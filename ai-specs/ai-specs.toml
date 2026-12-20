@@ -11,7 +11,7 @@ test_command = "./tests/validate.sh"
 
 [agents]
 # Supported agents: claude, cursor, opencode, codex, copilot, gemini, pi, omp
-enabled = ["claude", "cursor", "opencode", "pi", "omp"]
+enabled = ["claude", "cursor", "opencode", "pi", "omp", "antigravity"]
 
 # -----------------------------------------------------------------------------
 # Recipes — named bundles of skills, commands, templates, and MCP presets.

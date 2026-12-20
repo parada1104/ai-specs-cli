@@ -102,7 +102,7 @@ func TestSyncRollsBackOverridesOnLockWriteFailureAndRecoversOnRetry(t *testing.T
 		t.Fatalf("retry sync rc=%d, want 0 (stdout=%s stderr=%s)", rc, out.String(), stderr.String())
 	}
 
-	newTpl := filepath.Join(project, "ai-specs", "recipes", "tracker-flow", "overrides", "templates", "card-bug.md")
+	newTpl := filepath.Join(project, "ai-specs", "recipes", "tracker-flow", "templates", "card-bug.md")
 	if got, err := os.ReadFile(newTpl); err != nil || string(got) != tplBody {
 		t.Fatalf("moved template = %q, %v; want %q", got, err, tplBody)
 	}
@@ -110,7 +110,7 @@ func TestSyncRollsBackOverridesOnLockWriteFailureAndRecoversOnRetry(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	newKey := "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md"
+	newKey := "ai-specs/recipes/tracker-flow/templates/card-bug.md"
 	rec, ok := lkAfter.Managed[newKey]
 	if !ok {
 		t.Fatalf("lock lacks %q after retry: %v", newKey, lkAfter.Managed)
@@ -118,7 +118,7 @@ func TestSyncRollsBackOverridesOnLockWriteFailureAndRecoversOnRetry(t *testing.T
 	if _, stillOld := lkAfter.Managed[oldKey]; stillOld {
 		t.Fatalf("lock still contains old key %q", oldKey)
 	}
-	if rec["sha256"] != tplHash || rec["policy"] != tplPolicy || rec["recipe"] != "tracker-flow" {
-		t.Fatalf("rekeyed record = %#v, want sha256=%q policy=%q recipe=%q", rec, tplHash, tplPolicy, "tracker-flow")
+	if rec["sha256"] != tplHash || rec["policy"] != tplPolicy || rec["recipe"] != "tracker-flow" || rec["kind"] != UserFileKind {
+		t.Fatalf("rekeyed record = %#v, want sha256=%q policy=%q recipe=%q kind=%q", rec, tplHash, tplPolicy, "tracker-flow", UserFileKind)
 	}
 }

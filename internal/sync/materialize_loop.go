@@ -60,14 +60,15 @@ type materializeArtifactRequest struct {
 
 // materializeRecipeArtifacts runs the Python loop body for one enabled recipe
 // and returns the resolved-hooks entries it collected (empty when the recipe
-// declares no runtime hooks). Every failure is returned as an error; the caller
-// turns it into the frozen fatal line.
-func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
+// declares no runtime hooks) plus the active [[provides.user_files]] target
+// paths for this run. Every failure is returned as an error; the caller turns
+// it into the frozen fatal line.
+func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, []string, error) {
 	recipeDir := filepath.Join(req.CatalogDir, req.Recipe.ID)
 	recipePath := filepath.Join(recipeDir, "recipe.toml")
 	recipe, err := schema.LoadRecipeToml(recipePath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	mergedCfg := materializeProjectOwnedConfig(req.ProjectRoot, req.Recipe.ID, req.Merge.Config)
 	// A CLI-served hook (T2/T6) is served from the snapshot the CLI reads, so
@@ -79,7 +80,7 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
 			snapshot = req.SnapshotOut.Snapshot
 		}
 		if snapErr := applyRecipeRuntimeSnapshot(req.Recipe.ID, mergedCfg, &snapshot); snapErr != nil {
-			return nil, snapErr
+			return nil, nil, snapErr
 		}
 		// Staged, not written: the snapshot may only go live once the whole run
 		// succeeded, so the spine publishes it (R1-002/R3-001).
@@ -99,28 +100,28 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
 		switch skill.Source {
 		case "bundled":
 			if err := materializeBundledSkill(req, recipeDir, lockPath, roots, skill); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			ownedSkills = append(ownedSkills, skill.ID)
 		case "dep":
 			if err := materializeDepSkill(req.ProjectRoot, req.AISpecsHome, skill, req.Stdout, req.Stderr); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			fmt.Fprintf(req.Stdout, "    ✓ dep skill %s\n", skill.ID)
 		default:
-			return nil, fmt.Errorf("unknown skill source '%s' for skill '%s'", skill.Source, skill.ID)
+			return nil, nil, fmt.Errorf("unknown skill source '%s' for skill '%s'", skill.Source, skill.ID)
 		}
 	}
 
 	// Record the skill copies this run materialized so the per-skill orphan
 	// prune only ever deletes ai-specs' own output (T7, S3).
 	if err := recordOwnedRecipeSkills(req.AISpecsHome, roots.RecipeSkillsRoot, req.Recipe.ID, ownedSkills); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	for _, cmd := range recipe.Commands {
 		if err := materializeCommandArtifact(req, recipeDir, roots, cmd); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
@@ -140,14 +141,23 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
 			continue
 		}
 		if err := materializeTemplateArtifact(req, recipeDir, lockPath, tpl, mergedCfg); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// Always regenerated when declared: the hook holds no policy, only the verb.
 	if postMerge {
 		if err := materializeWorktreePostMergeHook(req.ProjectRoot, req.Stderr); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+	}
+
+	activeUserFiles := []string{}
+	for _, uf := range recipe.UserFilesFor(mergedCfg) {
+		ufTarget, err := materializeUserFileArtifact(req, recipeDir, lockPath, uf)
+		if err != nil {
+			return nil, nil, err
+		}
+		activeUserFiles = append(activeUserFiles, ufTarget)
 	}
 
 	for _, doc := range recipe.Docs {
@@ -157,7 +167,7 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
 			continue
 		}
 		if err := materializeDocArtifact(req, recipeDir, lockPath, doc); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
@@ -167,7 +177,7 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
 		ProjectRoot:  req.ProjectRoot,
 		CLIHome:      req.AISpecsHome,
 	}, req.Stdout, req.Stderr); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	resolvedHooks := []any{}
@@ -180,12 +190,12 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, error) {
 		}
 		entry, err := materializeRuntimeHook(req, recipeDir, lockPath, rhook, mergedCfg)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		resolvedHooks = append(resolvedHooks, entry)
 	}
 
-	return resolvedHooks, nil
+	return resolvedHooks, activeUserFiles, nil
 }
 
 // applyRecipeRuntimeSnapshot merges one CLI-served recipe's contribution into

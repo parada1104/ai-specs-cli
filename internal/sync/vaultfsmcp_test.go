@@ -134,7 +134,7 @@ func TestSyncPrunesVaultMCPScriptCopies(t *testing.T) {
 	}{
 		{name: "managed", recorded: true},
 		{name: "user-modified", recorded: true, edited: true, wantNotice: true},
-		{name: "untracked", wantKept: true},
+		{name: "untracked", wantNotice: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, _ := spineEnv(t)

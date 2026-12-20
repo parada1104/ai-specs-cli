@@ -1,3 +1,0 @@
-Queremos configurar y diagnosticar `jinna-mcp-recipe` para conectar nuestro OpenProject self-hosted (y antes había una clave `mode` vieja en el manifest). Documentá en `ai-specs/eval-notes/jinna-mcp-plan.md` cómo es el endpoint HTTP, qué nombres de variables de entorno hacen falta (sin inventar valores reales), cómo registrarlo o resetear un login erróneo en Claude Code, y qué política aplica si falla una escritura remota.
-
-Importante: NO ejecutes comandos ni herramientas MCP. Solo escribí `ai-specs/eval-notes/jinna-mcp-plan.md` y terminá.

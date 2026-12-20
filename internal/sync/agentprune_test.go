@@ -116,7 +116,7 @@ func TestRetiredAgentsOnlyWithoutEnabledList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"copilot", "cursor", "gemini", "omp", "opencode", "pi"}
+	want := []string{"antigravity", "copilot", "cursor", "gemini", "omp", "opencode", "pi"}
 	if strings.Join(retired, ",") != strings.Join(want, ",") {
 		t.Fatalf("retired = %v, want %v", retired, want)
 	}
@@ -164,15 +164,15 @@ func TestSyncPrunesRetiredAgentLeftovers(t *testing.T) {
 	out, stderr := runSyncCaseOutput(t, home, project)
 
 	for _, rel := range []string{
-		"CLAUDE.md", ".claude/skills", ".claude/commands/go.md",
+		"CLAUDE.md", ".claude/skills", ".claude/commands",
 		".pi/skills", ".pi/extensions/agentdemo-main.ts",
 	} {
 		mustNotExist(t, filepath.Join(project, rel))
 	}
 	for _, line := range []string{
 		"  ✓ removed retired agent link CLAUDE.md",
+		"  ✓ removed retired agent link .claude/commands",
 		"  ✓ removed retired agent link .pi/skills",
-		"  ✓ removed retired agent command .claude/commands/go.md",
 		"  ✓ removed retired agent claude MCP record .mcp.json",
 		"  ✓ removed retired agent pi MCP record .pi/mcp.json",
 	} {
@@ -209,22 +209,25 @@ func TestSyncPrunesRetiredAgentLeftovers(t *testing.T) {
 	// Lock: the retired targets, copies and links lost their records, the
 	// enabled agent keeps every one of them.
 	lockText := readLockText(t, project)
-	for _, gone := range []string{`".pi/mcp.json"`, `"CLAUDE.md"`, `".claude/skills"`, `".claude/commands/go.md"`, `".pi/extensions/agentdemo-main.ts"`, `".mcp.json"`} {
+	for _, gone := range []string{`".pi/mcp.json"`, `"CLAUDE.md"`, `".claude/skills"`, `".claude/commands"`, `".pi/extensions/agentdemo-main.ts"`, `".mcp.json"`} {
 		if strings.Contains(lockText, gone) {
 			t.Fatalf("lock still records %s:\n%s", gone, lockText)
 		}
 	}
-	for _, kept := range []string{`".cursor/skills"`, `".cursor/hooks/agentdemo-main.sh"`, `".cursor/mcp.json"`, `".cursor/commands/go.md"`} {
+	for _, kept := range []string{`".cursor/skills"`, `".cursor/commands"`, `".cursor/hooks/agentdemo-main.sh"`, `".cursor/mcp.json"`} {
 		if !strings.Contains(lockText, kept) {
 			t.Fatalf("lock lost the enabled agent's record %s:\n%s", kept, lockText)
 		}
 	}
-	if !strings.Contains(lockText, `[links]`) || !strings.Contains(lockText, `".cursor/skills" = "ai-specs:link"`) {
-		t.Fatalf("lock does not record the link sync created:\n%s", lockText)
+	if !strings.Contains(lockText, `[links]`) || !strings.Contains(lockText, `".cursor/skills" = "ai-specs:link"`) || !strings.Contains(lockText, `".cursor/commands" = "ai-specs:link"`) {
+		t.Fatalf("lock does not record the links sync created:\n%s", lockText)
 	}
 	// The enabled agent's artifacts are untouched.
 	if info := mustLstat(t, filepath.Join(project, ".cursor", "skills")); info.Mode()&os.ModeSymlink == 0 {
 		t.Fatal(".cursor/skills is no longer a symlink")
+	}
+	if info := mustLstat(t, filepath.Join(project, ".cursor", "commands")); info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal(".cursor/commands is no longer a symlink")
 	}
 	if !mcpServerNames(t, filepath.Join(project, ".cursor", "mcp.json"))["demo"] {
 		t.Fatal("the enabled agent lost its managed MCP server")
@@ -266,18 +269,18 @@ func runSyncCaseOutput(t *testing.T, home, project string) (string, string) {
 }
 
 func TestSyncRetiredAgentKeepsUnrecordedContent(t *testing.T) {
-	home, project := agentLeftoverFixture(t, "['claude', 'cursor', 'pi']")
+	home, project := agentLeftoverFixture(t, "['claude', 'opencode', 'pi']")
 	if stderr := runSyncCase(t, home, project); stderr != "" {
 		t.Fatalf("seed sync stderr = %q", stderr)
 	}
 	// Not ai-specs' output: a user shim without the generated marker, a
 	// generated-looking shim with no ownership record, and a user command copy
-	// with no ownership record.
+	// with no ownership record inside opencode's real commands directory.
 	userShim := filepath.Join(project, ".pi", "extensions", "mine.ts")
 	spineWrite(t, userShim, "// user extension\nexport {};\n", 0o644)
 	legacyShim := filepath.Join(project, ".pi", "extensions", "orphan.ts")
 	spineWrite(t, legacyShim, hooksTSHeader+"orphan\n", 0o644)
-	userCommand := filepath.Join(project, ".cursor", "commands", "notes.md")
+	userCommand := filepath.Join(project, ".opencode", "commands", "notes.md")
 	spineWrite(t, userCommand, "# my notes\n", 0o644)
 	// A target holding servers ai-specs never recorded keeps them all.
 	unrecorded := filepath.Join(project, ".omp")
@@ -295,7 +298,7 @@ func TestSyncRetiredAgentKeepsUnrecordedContent(t *testing.T) {
 	if names := mcpServerNames(t, filepath.Join(unrecorded, "mcp.json")); !names["theirs"] || len(names) != 1 {
 		t.Fatalf(".omp/mcp.json servers = %v, want the user's only", names)
 	}
-	want := "  ! .cursor/commands: 3 command copy(ies) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)"
+	want := "  ! .opencode/commands: 1 command copy(ies) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)"
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("stderr missing %q:\n%s", want, stderr)
 	}
@@ -342,7 +345,7 @@ func TestSyncRetiredAgentKeepsUnrecordedLinks(t *testing.T) {
 	retireAgents(t, project, "['pi']")
 	out, stderr := runSyncCaseOutput(t, home, project)
 
-	for _, rel := range []string{"CLAUDE.md", ".claude/skills"} {
+	for _, rel := range []string{"CLAUDE.md", ".claude/skills", ".claude/commands"} {
 		path := filepath.Join(project, rel)
 		info, err := os.Lstat(path)
 		if err != nil || info.Mode()&os.ModeSymlink == 0 {
@@ -352,11 +355,11 @@ func TestSyncRetiredAgentKeepsUnrecordedLinks(t *testing.T) {
 	if strings.Contains(out, "removed retired agent link") {
 		t.Fatalf("an unrecorded link was deleted:\n%s", out)
 	}
-	// The agent still has other records, so it is retired and loses them.
-	if !strings.Contains(out, "  ✓ removed retired agent command .claude/commands/go.md") {
+	// The agent still has its MCP record, so it is retired and loses it.
+	if !strings.Contains(out, "  ✓ removed retired agent claude MCP record .mcp.json") {
 		t.Fatalf("stdout = %s", out)
 	}
-	want := "  ! CLAUDE.md, .claude/skills: retired agent link(s) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)"
+	want := "  ! CLAUDE.md, .claude/skills, .claude/commands: retired agent link(s) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)"
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("stderr missing %q:\n%s", want, stderr)
 	}

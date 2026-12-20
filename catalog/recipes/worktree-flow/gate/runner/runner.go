@@ -50,6 +50,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, version strin
 	selfTest := fs.Bool("selftest", false, "self-check (regex compile, git presence); exit 1 on any failure")
 	resolveCentral := fs.Bool("resolve-central-root", false, "print the proven central planning root and registered submodule as JSON; exit 1 when unproven")
 	explain := fs.Bool("explain", false, "emit a JSON diagnostic on stdout (still exits 0/2)")
+	format := fs.String("format", "", "output format: antigravity (strict protojson, always exit 0)")
 	// The ledger is the tracker grader. Its flags are disjoint from the worktree
 	// gate flags and its mode never reads the worktree gate mode (A1/A9).
 	ledgerRun := fs.Bool("ledger", false, "evaluate a tracker-ledger checkpoint (JSON on stdout, exit 0/2)")
@@ -66,7 +67,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, version strin
 	ledgerReconcileEvent := fs.String("reconcile-event", "", "the event the caller asks to compare (recipe-declared expectations for it)")
 
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "usage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n")
+		fmt.Fprintf(stderr, "usage: worktree-gate [--gate-mode M] [--gate-scope S] [--repo-topology T] [--protected \"b1 b2\"] [--format F] [--version] [--selftest] [--explain] [--resolve-central-root] [--cleanup] [--tokenize]\n")
 		fmt.Fprintf(stderr, "       worktree-gate --ledger [--checkpoint C] [--ledger-mode M] [--ledger-gate-mode H] [--project-root P] [--witness W] [--store S] [--evidence E] [--decide JSON] [--write JSON] [--reconcile F] [--reconcile-event EV]\n")
 	}
 
@@ -131,19 +132,34 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, version strin
 		return tokenizeRun(stdin, stdout)
 	}
 
+	if *format != "" && *format != "antigravity" {
+		fmt.Fprintf(stderr, "worktree-gate: unknown --format '%s' (supported: antigravity)\n", *format)
+		return 2
+	}
+	antigravity := *format == "antigravity"
+
 	// Resolve the event and evaluate candidates. Any malformed or incomplete
 	// input remains fail-open, matching the frozen Bash reference.
 	if *gateMode == "off" {
+		if antigravity {
+			return writeAntigravityDecision(stdout, "allow", "")
+		}
 		return 0
 	}
 	event := ParseEvent(stdin, processCwd())
 	if len(event.Candidates) == 0 {
+		if antigravity {
+			return writeAntigravityDecision(stdout, "allow", "")
+		}
 		return 0
 	}
 	mode := ResolveGateMode(os.Getenv("WORKTREE_GATE_MODE"), *gateMode, stderr)
 	scope := ResolveGateScope(os.Getenv("WORKTREE_GATE_SCOPE"), *gateScope, stderr)
 	topology := ResolveRepoTopology(*repoTopology, stderr)
 	if mode == "off" {
+		if antigravity {
+			return writeAntigravityDecision(stdout, "allow", "")
+		}
 		return 0
 	}
 	protectedBranches := strings.Fields(*protected)
@@ -175,13 +191,35 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, version strin
 			}
 			create := shouldCreateWorktree(cmdCwd, event.Cwd)
 			if mode == "ask" {
-				fmt.Fprintln(stderr, AskMessage(event.Mode == "shell", event.Tool, candidate.Path, d.Branch, cmdCwd, create))
+				msg := AskMessage(event.Mode == "shell", event.Tool, candidate.Path, d.Branch, cmdCwd, create)
+				if antigravity {
+					return writeAntigravityDecision(stdout, "ask", msg)
+				}
+				fmt.Fprintln(stderr, msg)
 			} else {
-				fmt.Fprintln(stderr, BlockMessage(event.Mode == "shell", event.Tool, candidate.Path, d.Branch, cmdCwd, create))
+				msg := BlockMessage(event.Mode == "shell", event.Tool, candidate.Path, d.Branch, cmdCwd, create)
+				if antigravity {
+					return writeAntigravityDecision(stdout, "deny", msg)
+				}
+				fmt.Fprintln(stderr, msg)
 			}
 			return 2
 		}
 	}
+	if antigravity {
+		return writeAntigravityDecision(stdout, "allow", "")
+	}
+	return 0
+}
+
+type antigravityDecision struct {
+	Decision string `json:"decision"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+func writeAntigravityDecision(stdout io.Writer, decision, reason string) int {
+	b, _ := json.Marshal(antigravityDecision{Decision: decision, Reason: strings.TrimSpace(reason)})
+	fmt.Fprintln(stdout, string(b))
 	return 0
 }
 

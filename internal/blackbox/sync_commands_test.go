@@ -39,14 +39,15 @@ func TestSyncWarnsForUntrackedRecipeCommand(t *testing.T) {
 		if !strings.HasSuffix(synced.Stdout, "\n✓ ai-specs sync complete\n") {
 			t.Errorf("round %d: sync stdout does not end with the completion line:\n%s", round, synced.Stdout)
 		}
-		if want := "warning: " + staleCommandNotice + "\n"; synced.Stderr != want {
-			t.Errorf("round %d: sync stderr = %q, want %q", round, synced.Stderr, want)
-		}
 		if _, err := os.Stat(cached); !os.IsNotExist(err) {
 			t.Errorf("round %d: stale cache entry survived sync: %s", round, cached)
 		}
-		if got := ReadFile(t, stale); got != "# Legacy\n" {
-			t.Errorf("round %d: sync must not touch the untracked command, got %q", round, got)
+		cmdsLink := filepath.Join(root, ".claude", "commands")
+		if info, err := os.Lstat(cmdsLink); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("round %d: .claude/commands must be a symlink after migration (err=%v)", round, err)
+		}
+		if _, err := os.Stat(stale); !os.IsNotExist(err) {
+			t.Errorf("round %d: legacy stale command survived migration: %s", round, stale)
 		}
 
 		doctor := RunWith(t, root, options, "doctor")
@@ -56,11 +57,11 @@ func TestSyncWarnsForUntrackedRecipeCommand(t *testing.T) {
 		if doctor.Stderr != "" {
 			t.Errorf("round %d: doctor stderr = %q, want empty", round, doctor.Stderr)
 		}
-		if want := "WARN   commands         " + staleCommandNotice + "\n"; !strings.Contains(doctor.Stdout, want) {
-			t.Errorf("round %d: doctor stdout missing %q:\n%s", round, want, doctor.Stdout)
+		if !strings.Contains(doctor.Stdout, "OK     .claude/commands  symlink valid") {
+			t.Errorf("round %d: doctor stdout missing OK symlink valid row:\n%s", round, doctor.Stdout)
 		}
 		if strings.Contains(doctor.Stdout, "stale command(s): example.md") {
-			t.Errorf("round %d: the retired stale-command summary is still printed:\n%s", round, doctor.Stdout)
+			t.Errorf("round %d: stale-command summary printed:\n%s", round, doctor.Stdout)
 		}
 	}
 }

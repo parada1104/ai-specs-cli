@@ -1,0 +1,14 @@
+id = "ac_v1_user_files_commands_antigravity"
+recipe_id = "vcs-flow"
+prompt_file = "prompt.txt"
+mode = "plan"
+manifest_extra = "\n[recipes.vcs-flow.config]\nprovider = 'github'\n"
+description = "v1.0.0: assisted-configure guidance for [[provides.user_files]] / ai-specs recipe files [--reset], commands symlinks (.claude/.cursor/.omp vs .opencode copy), and antigravity native plugin bundle"
+required_path_globs = ["ai-specs/eval-notes/v1-harness-upgrade.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/v1-harness-upgrade.md", contains_any = ["recipe files", "--reset"] },
+  { path = "ai-specs/eval-notes/v1-harness-upgrade.md", contains_any = ["user_files", "overrides"] },
+  { path = "ai-specs/eval-notes/v1-harness-upgrade.md", contains_any = ["symlink", "opencode"] },
+  { path = "ai-specs/eval-notes/v1-harness-upgrade.md", contains_any = ["antigravity", ".agents/plugins/ai-specs"] },
+  { path = "ai-specs/eval-notes/v1-harness-upgrade.md", contains_any = ["agy plugin validate"] },
+]

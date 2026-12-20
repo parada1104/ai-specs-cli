@@ -34,6 +34,13 @@ perform any copy or move of items between Trello and Linear.
 `board_id`, `default_list`, `review_list` and `done_list` are Trello keys and do not
 apply to Linear.
 
+## Template
+
+When creating or updating a Linear issue body, resolve the template in order:
+1. `[recipes.tracker-flow.config].item_template` (when configured)
+2. `ai-specs/recipes/tracker-flow/issue-template.md` (materialized for `provider = "linear"`)
+3. Bundled `templates/linear-issue.md` (or shared `templates/card-*.md` for type-specific items)
+
 ## Workflow states
 
 Linear issues move through the team's workflow states. The shared phase mapping uses
