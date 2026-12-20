@@ -268,7 +268,7 @@ provider write. It is a sidecar: the graded exit code does not change.
    | Outcome | Meaning | Next step |
    |---|---|---|
    | `agree` | Every declared property matches for the requested event, and the observation reported that event. | Conditional expectation met. Not proof of delivery. |
-   | `unconfigured` | The mapping, a config value it selects, or the recipe's enabled state is missing. | Re-run `ai-specs sync`; read `detail`. Linear and jinna report this until their mapping ships. |
+   | `unconfigured` | The mapping, a config value it selects, or the recipe's enabled state is missing. | Re-run `ai-specs sync`; read `detail`. |
    | `unmapped-event` | No expectation is declared for the requested event. | Pending: declare the mapping or drop the request. |
    | `event-mismatch` | The observation reports a different (or no) event. | Never treat the requested event as observed. |
    | `observation-invalid` | Missing, malformed, oversized or unknown keys. | Fix the acquisition; nothing was compared. |

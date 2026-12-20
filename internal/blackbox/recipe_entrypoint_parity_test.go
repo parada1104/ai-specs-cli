@@ -130,6 +130,11 @@ func entrypointParityLifecycle(t *testing.T) *entrypointParityRun {
 	if err := os.Symlink(binary, filepath.Join(binDir, "ai-specs")); err != nil {
 		t.Fatal(err)
 	}
+	_ = os.Remove(filepath.Join(run.home, "dist"))
+	mustMkdir(t, filepath.Join(run.home, "dist"))
+	if err := os.Symlink(binary, filepath.Join(run.home, "dist", "ai-specs")); err != nil {
+		t.Fatal(err)
+	}
 
 	env := map[string]string{
 		"JINNA_FAKE_LOG": run.log,

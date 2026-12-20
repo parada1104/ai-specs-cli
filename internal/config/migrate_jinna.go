@@ -114,6 +114,7 @@ func MigrateJinnaMCPRecipe(manifestPath string) (migrated, setProvider bool, err
 
 	headerRe := regexp.MustCompile(`^(\s*\[\s*recipes\s*\.\s*)` + regexp.QuoteMeta(jinnaRetiredID) + `(\s*[.\]])`)
 	oldCfgHeaderRe := regexp.MustCompile(`^\s*\[\s*recipes\s*\.\s*` + regexp.QuoteMeta(jinnaRetiredID) + `\s*\.\s*config\s*\]`)
+	trackerHeaderRe := regexp.MustCompile(`^\s*\[\s*recipes\s*\.\s*` + regexp.QuoteMeta(TrackerRecipeID) + `\s*\]`)
 	trackerCfgHeaderRe := regexp.MustCompile(`^\s*\[\s*recipes\s*\.\s*` + regexp.QuoteMeta(TrackerRecipeID) + `\s*\.\s*config\s*\]`)
 	modeLineRe := regexp.MustCompile(`^\s*mode\s*=`)
 	bindingRe := regexp.MustCompile(`^(\s*recipe\s*=\s*["'])` + regexp.QuoteMeta(jinnaRetiredID) + `(["'])`)
@@ -134,11 +135,13 @@ func MigrateJinnaMCPRecipe(manifestPath string) (migrated, setProvider bool, err
 	// Detect existing tracker-flow binding so rewriting doesn't duplicate it.
 	hasTrackerBinding := bindingAlreadyNames(manifest.Any()["bindings"], TrackerRecipeID)
 
-	var sb strings.Builder
-	wroteConfigInserts := false
-	for _, seg := range splitSegments(original) {
+	// Filter kept segments first so we know whether [recipes.tracker-flow.config]
+	// already exists (either natively or via renaming [recipes.jinna-mcp-recipe.config]).
+	allSegments := splitSegments(original)
+	kept := allSegments[:0]
+	hasTrackerCfgHeader := false
+	for _, seg := range allSegments {
 		isOldSeg := seg.hasHeader && headerRe.MatchString(seg.header)
-		isOldCfgSeg := seg.hasHeader && oldCfgHeaderRe.MatchString(seg.header)
 		inBindings := seg.hasHeader && bindingsHeaderRe.MatchString(seg.header)
 
 		if isOldSeg && hasTracker {
@@ -147,12 +150,30 @@ func MigrateJinnaMCPRecipe(manifestPath string) (migrated, setProvider bool, err
 		if inBindings && hasTrackerBinding && segmentNamesRecipe(seg.lines, jinnaRetiredID) {
 			continue // avoid duplicate binding naming tracker-flow
 		}
+		if seg.hasHeader {
+			renamed := headerRe.ReplaceAllString(seg.header, "${1}"+TrackerRecipeID+"${2}")
+			if trackerCfgHeaderRe.MatchString(renamed) {
+				hasTrackerCfgHeader = true
+			}
+		}
+		kept = append(kept, seg)
+	}
+
+	var sb strings.Builder
+	wroteConfigInserts := false
+	for idx, seg := range kept {
+		isOldCfgSeg := seg.hasHeader && oldCfgHeaderRe.MatchString(seg.header)
+		inBindings := seg.hasHeader && bindingsHeaderRe.MatchString(seg.header)
+		renamedHeader := ""
+		if seg.hasHeader {
+			renamedHeader = headerRe.ReplaceAllString(seg.header, "${1}"+TrackerRecipeID+"${2}")
+		}
 
 		for i, line := range seg.lines {
 			if i == 0 && seg.hasHeader {
-				line = headerRe.ReplaceAllString(line, "${1}"+TrackerRecipeID+"${2}")
+				line = renamedHeader
 				sb.WriteString(line)
-				if len(insertLines) > 0 && trackerCfgHeaderRe.MatchString(line) && !wroteConfigInserts {
+				if len(insertLines) > 0 && hasTrackerCfgHeader && trackerCfgHeaderRe.MatchString(line) && !wroteConfigInserts {
 					wroteConfigInserts = true
 					if !strings.HasSuffix(line, "\n") {
 						sb.WriteString("\n")
@@ -170,6 +191,28 @@ func MigrateJinnaMCPRecipe(manifestPath string) (migrated, setProvider bool, err
 				line = bindingRe.ReplaceAllString(line, "${1}"+TrackerRecipeID+"${2}")
 			}
 			sb.WriteString(line)
+		}
+
+		// When no [recipes.tracker-flow.config] header exists, insert it
+		// immediately after the [recipes.tracker-flow] segment so it stays
+		// contiguous inside the tracker-flow recipe region.
+		if len(insertLines) > 0 && !hasTrackerCfgHeader && !wroteConfigInserts && seg.hasHeader && trackerHeaderRe.MatchString(renamedHeader) {
+			wroteConfigInserts = true
+			text := sb.String()
+			if !strings.HasSuffix(text, "\n") {
+				text += "\n"
+			}
+			if strings.HasSuffix(text, "\n\n") {
+				text = strings.TrimSuffix(text, "\n")
+			}
+			sb.Reset()
+			sb.WriteString(text + "\n[recipes." + TrackerRecipeID + ".config]\n")
+			for _, ins := range insertLines {
+				sb.WriteString(ins + "\n")
+			}
+			if idx+1 < len(kept) {
+				sb.WriteString("\n")
+			}
 		}
 	}
 

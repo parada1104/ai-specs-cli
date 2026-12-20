@@ -192,3 +192,79 @@ func TestMigrateJinnaMCPRecipeRefusesNonTable(t *testing.T) {
 		t.Fatalf("refused migration must leave manifest untouched:\n%s", gotB)
 	}
 }
+
+func TestMigrateJinnaMCPRecipeInsertsConfigContiguouslyBeforeFollowingSections(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{
+			name: "rename path followed by worktree-flow and bindings",
+			body: `[project]
+name = "demo"
+
+[recipes.jinna-mcp-recipe]
+enabled = true
+
+[recipes.worktree-flow]
+enabled = true
+
+[[bindings]]
+capability = "tracker"
+recipe = "jinna-mcp-recipe"
+`,
+		},
+		{
+			name: "fold path without config followed by worktree-flow and bindings",
+			body: `[project]
+name = "demo"
+
+[recipes.tracker-flow]
+enabled = true
+
+[recipes.worktree-flow]
+enabled = true
+
+[recipes.jinna-mcp-recipe]
+enabled = true
+
+[[bindings]]
+capability = "tracker"
+recipe = "jinna-mcp-recipe"
+`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeJinnaManifest(t, tc.body)
+			migrated, setProvider, err := MigrateJinnaMCPRecipe(path)
+			if err != nil || !migrated || !setProvider {
+				t.Fatalf("got (%v, %v, %v), want (true, true, nil)", migrated, setProvider, err)
+			}
+			gotB, _ := os.ReadFile(path)
+			got := string(gotB)
+			tfIdx := strings.Index(got, "[recipes.tracker-flow]")
+			cfgIdx := strings.Index(got, "[recipes.tracker-flow.config]")
+			wfIdx := strings.Index(got, "[recipes.worktree-flow]")
+			bindIdx := strings.Index(got, "[[bindings]]")
+			if tfIdx < 0 || cfgIdx < 0 || wfIdx < 0 || bindIdx < 0 {
+				t.Fatalf("missing expected section headers:\n%s", got)
+			}
+			if !(tfIdx < cfgIdx && cfgIdx < wfIdx && wfIdx < bindIdx) {
+				t.Fatalf("[recipes.tracker-flow.config] must sit contiguously right after [recipes.tracker-flow] before [recipes.worktree-flow]:\n%s", got)
+			}
+			if _, _, err := UpdateRecipeConfig(path, TrackerRecipeID, []ConfigValue{{Key: "project", Value: "my-op"}}); err != nil {
+				t.Fatalf("UpdateRecipeConfig after migration failed: %v\n%s", err, got)
+			}
+			afterB, _ := os.ReadFile(path)
+			after := string(afterB)
+			if !strings.Contains(after, `provider = "jinna"`) || !strings.Contains(after, `project = "my-op"`) {
+				t.Fatalf("updated manifest missing expected keys:\n%s", after)
+			}
+			if strings.Count(after, "[recipes.tracker-flow.config]") != 1 {
+				t.Fatalf("expected exactly one [recipes.tracker-flow.config] header:\n%s", after)
+			}
+		})
+	}
+}

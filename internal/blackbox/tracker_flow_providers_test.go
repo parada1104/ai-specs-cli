@@ -271,3 +271,73 @@ project_key = "PROJ"
 		t.Errorf("url = %v", payload["url"])
 	}
 }
+
+func TestTrackerFlowB4JinnaMigrationContiguousConfigBeforeOtherSections(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{
+			name: "rename path",
+			body: b4Manifest("['opencode']", `[recipes.jinna-mcp-recipe]
+enabled = true
+
+[recipes.worktree-flow]
+enabled = true
+
+[[bindings]]
+capability = "tracker"
+recipe = "jinna-mcp-recipe"
+`),
+		},
+		{
+			name: "fold path without config",
+			body: b4Manifest("['opencode']", `[recipes.tracker-flow]
+enabled = true
+
+[recipes.worktree-flow]
+enabled = true
+
+[recipes.jinna-mcp-recipe]
+enabled = true
+
+[[bindings]]
+capability = "tracker"
+recipe = "jinna-mcp-recipe"
+`),
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := b4TrackerEnv(t, tc.body)
+			sync1 := RunWith(t, e.root, Options{Home: e.home}, "sync")
+			if sync1.Code != 0 {
+				t.Fatalf("first sync rc=%d stdout=%s stderr=%s", sync1.Code, sync1.Stdout, sync1.Stderr)
+			}
+			manifest := ReadFile(t, filepath.Join(e.root, "ai-specs", "ai-specs.toml"))
+			tfIdx := strings.Index(manifest, "[recipes.tracker-flow]")
+			cfgIdx := strings.Index(manifest, "[recipes.tracker-flow.config]")
+			wfIdx := strings.Index(manifest, "[recipes.worktree-flow]")
+			if !(tfIdx >= 0 && cfgIdx > tfIdx && wfIdx > cfgIdx) {
+				t.Fatalf("[recipes.tracker-flow.config] not contiguous before [recipes.worktree-flow]:\n%s", manifest)
+			}
+
+			// Subsequent sync must succeed cleanly (no "table \"config\" redefined").
+			sync2 := RunWith(t, e.root, Options{Home: e.home}, "sync")
+			if sync2.Code != 0 {
+				t.Fatalf("second sync rc=%d stdout=%s stderr=%s", sync2.Code, sync2.Stdout, sync2.Stderr)
+			}
+
+			// recipe configure must find and update the contiguous config block.
+			cfgRes := RunWith(t, e.root, Options{Home: e.home}, "recipe", "configure", "tracker-flow", "--set", "project=my-op")
+			if cfgRes.Code != 0 {
+				t.Fatalf("recipe configure rc=%d stdout=%s stderr=%s", cfgRes.Code, cfgRes.Stdout, cfgRes.Stderr)
+			}
+			after := ReadFile(t, filepath.Join(e.root, "ai-specs", "ai-specs.toml"))
+			if strings.Count(after, "[recipes.tracker-flow.config]") != 1 || !strings.Contains(after, `project = "my-op"`) {
+				t.Fatalf("unexpected manifest after configure:\n%s", after)
+			}
+		})
+	}
+}

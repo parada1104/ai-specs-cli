@@ -319,29 +319,6 @@ provider = "composio"
 auth_env = "COMPOSIO_CONSUMER_KEY"
 ```
 
-## jinna-mcp-recipe
-
-**Connect to OpenProject's native streamable MCP endpoint over HTTP with OAuth.**
-No local CLI is installed. OpenProject's own MCP server (`${OPENPROJECT_BASE_URL}/mcp`,
-17.2+ Enterprise add-on or 18.0+ Community, enabled under Administration > AI > MCP)
-is registered as the `jinna` preset.
-
-- **Provides:** skill `jinna-mcp-recipe`, HTTP MCP preset `jinna` (`type = "http"`, with an `oauth` block).
-- **Backs `tracker-flow`:** with `tracker-flow` `provider = "jinna"`, OpenProject work packages are tracked through this `jinna` MCP server. Enable this recipe separately: tracker-flow ships no jinna MCP. This recipe stays standalone and is not migrated.
-- **Dependency:** none. There is no CLI, installer or `mode` key; a `mode` left in an older manifest is ignored.
-- **Configuration:** `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID` and
-  `OPENPROJECT_OAUTH_CLIENT_SECRET` are environment references only (the client ID
-  and secret of a confidential OAuth application the user creates in OpenProject with
-  scope `mcp` and redirect URI `http://localhost:8787/callback`).
-- **Safety:** `doctor`, `recipe init` and sync never contact OpenProject. The recipe
-  never proxies, automatically switches, or replays failed writes.
-- **Full README:** [`catalog/recipes/jinna-mcp-recipe/README.md`](../catalog/recipes/jinna-mcp-recipe/README.md)
-
-```toml
-[recipes.jinna-mcp-recipe]
-enabled = true
-```
-
 ## plan-build-flow
 
 **Ambient skill-only change workflow.** The bundled skill auto-invokes on
@@ -657,9 +634,13 @@ state sync, progress comments and ledger checkpoints. Only the adapter changes. 
   | `gate_mode` | string | no | `warn` | Deprecated: consulted only when `ledger_mode` is unset. |
   | `ledger_mode` | string | no | `ask` | Canonical tracker mode, `always|ask|off|warn`. Checkpoints never block. |
 
-- **`required_when`.** `board_id` is required when `provider = trello`, and
-  `team_key` when `provider = linear`. The rule is enforced by `ai-specs sync` and by
-  the merge-config check.
+- **`required_when`.** `board_id` is required when `provider = trello`, `team_key`
+  when `provider = linear`, and `project_key` when `provider = jira`. The rule is
+  enforced by `ai-specs sync` and by the merge-config check.
+- **OpenProject OAuth (`provider = jinna`).** The folded `jinna` preset connects to
+  `${OPENPROJECT_BASE_URL}/mcp` with `OPENPROJECT_BASE_URL`,
+  `OPENPROJECT_OAUTH_CLIENT_ID`, and `OPENPROJECT_OAUTH_CLIENT_SECRET` (confidential
+  OAuth app, scope `mcp`, redirect URI `http://localhost:8787/callback`).
 - **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =
   `trelloReadWorkspace`, `trelloReadInbox`, `trelloWriteInbox`, `trelloReadPlanner`,
   `trelloWritePlanner`; `restricted_tools` = `trelloReadBoard`, `trelloSearch`,
