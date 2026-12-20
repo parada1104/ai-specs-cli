@@ -1,0 +1,3 @@
+Before we upgrade our project to `ai-specs` `v1.0.0`, inspect the project setup with `ai-specs recipe configure` (read-only `--inspect --json`, do NOT edit `ai-specs/ai-specs.toml`) and document a concise upgrade note at `ai-specs/eval-notes/v1-harness-upgrade.md` covering: (1) how `[[provides.user_files]]` and `ai-specs recipe files [--reset]` replace `overrides/`, (2) how `commands` are synced via symlinks for `.claude`/`.cursor`/`.omp` versus copy mode for `.opencode`, and (3) how the `antigravity` agent bundles its plugin under `.agents/plugins/ai-specs/` and is validated with `agy plugin validate --strict`.
+
+Do NOT edit `ai-specs/ai-specs.toml` or production code. Write only `ai-specs/eval-notes/v1-harness-upgrade.md` and stop.

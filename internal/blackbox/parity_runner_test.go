@@ -72,7 +72,7 @@ var (
 	parityISOTimestamp  = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?`)
 	parityCloneStatus   = regexp.MustCompile(`(?m)^(fatal: [^\n]*\n)  ✗ exit status \d+\n`)
 	parityTrackerLedger = regexp.MustCompile(`(?m)^(  ERROR  tracker-ledger   ).*the tracker ledger is failing open.*$`)
-	parityBareVersion   = regexp.MustCompile(`(?m)^0\.\d+\.\d+$`)
+	parityBareVersion   = regexp.MustCompile(`(?m)^\d+\.\d+\.\d+$`)
 	parityGateStamp     = regexp.MustCompile(`(?m)^(  OK +worktree-gate +Go binary )(\d+\.\d+\.\d+)` +
 		`( at <TEMP>/cache/bin/worktree-gate/)(\d+\.\d+\.\d+)(/[^/\n]+/worktree-gate; selftest passed )`)
 )

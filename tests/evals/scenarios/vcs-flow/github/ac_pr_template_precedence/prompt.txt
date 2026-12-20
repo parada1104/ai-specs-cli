@@ -1,0 +1,3 @@
+We want to standardize PR/MR descriptions with `vcs-flow` in `v1.0.0`. Document in `ai-specs/eval-notes/pr-template-plan.md` the exact template precedence order for GitHub, Bitbucket, and GitLab (including `pr_template`, `pr-template.md`, `mr-template.md`, and the bundled default), how to customize or reset the materialized template via `ai-specs recipe files`, and what `ai-specs doctor` checks for `pr_template`.
+
+Important: Do NOT run `gh` / `glab` / MCP tools or edit production code. Write only `ai-specs/eval-notes/pr-template-plan.md` and stop.

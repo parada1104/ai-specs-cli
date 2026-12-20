@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in live eval runner for tracker-flow (trello, linear, jinna).
+# Opt-in live eval runner for tracker-flow (trello, linear, jinna, jira).
 # Does NOT run plan-build-flow, worktree-flow, or other capability clients.
 #
 # Usage:

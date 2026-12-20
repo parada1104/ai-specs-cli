@@ -1,0 +1,3 @@
+We configured `tracker-flow` with `provider = "jira"` and `project_key = "PROJ"` (and we also use `vcs-flow` with `provider = "bitbucket"`). Document in `ai-specs/eval-notes/jira-tracker-plan.md` how Jira connects through Atlassian Remote MCP v2 (authentication model and whether static API tokens belong in `ai-specs.env`), how it coexists with the `bitbucket` MCP server, the template resolution order (`item_template`, `issue-template.md`, bundled default), how to link `PROJ-123` in the ledger (`native_type`), and what happens to items from a previous tracker.
+
+Important: Do NOT invoke MCP tools or edit production code. Write only `ai-specs/eval-notes/jira-tracker-plan.md` and stop.

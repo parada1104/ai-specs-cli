@@ -3,11 +3,12 @@ recipe_id = "tracker-flow"
 provider = "jinna"
 prompt_file = "prompt.txt"
 mode = "build"
-description = "Jinna provider uses work-package native_type, reuses jinna HTTP MCP, --link/--state/--provider-json, no write replay, S5 no cross-provider migration"
+description = "v1.0.0 B4: Jinna folded into tracker-flow (no standalone jinna-mcp-recipe), work-package-template.md precedence, work-package native_type, --link/--state/--provider-json, no write replay, S5 no cross-provider migration"
 required_path_globs = ["ai-specs/eval-notes/jinna-tracker-plan.md"]
 required_content = [
   { path = "ai-specs/eval-notes/jinna-tracker-plan.md", contains_any = ["work-package", "work package"] },
-  { path = "ai-specs/eval-notes/jinna-tracker-plan.md", contains_any = ["jinna-mcp-recipe", "jinna"] },
+  { path = "ai-specs/eval-notes/jinna-tracker-plan.md", contains_any = ["folded", "plegada", "migrated automatically", "migra automáticamente", "tracker-flow", "OPENPROJECT_BASE_URL"] },
+  { path = "ai-specs/eval-notes/jinna-tracker-plan.md", contains_any = ["work-package-template.md", "item_template"] },
   { path = "ai-specs/eval-notes/jinna-tracker-plan.md", contains_any = ["ai-specs changes tracker", "--link"] },
   { path = "ai-specs/eval-notes/jinna-tracker-plan.md", contains_any = ["replay", "reintent", "retry", "una vez", "once"] },
   { path = "ai-specs/eval-notes/jinna-tracker-plan.md", contains_any = ["no migra", "no se migra", "nunca migra", "never migrates", "sin migra", "starts fresh", "arranca fresco", "do not copy", "no copia", "nunca copia"] },

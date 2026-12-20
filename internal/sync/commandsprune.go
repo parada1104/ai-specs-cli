@@ -380,7 +380,7 @@ func migrateLegacyCommandsDir(root, home, dir string, removeDir bool, liveComman
 		rec := lk.Managed[relFile]
 		if rec == nil && (known[name] || bundled[name]) {
 			if fi, lerr := os.Lstat(full); lerr == nil && fi.Mode().IsRegular() && !isCanonicalCommandCopy(root, home, name, full) {
-				backup, berr := backupRetiredLauncher(root, home, relFile, full)
+				backup, berr := BackupUserFile(root, home, relFile, full)
 				if berr != nil {
 					fmt.Fprintf(errW, "    ✗ kept user-modified legacy command %s: cannot back it up before removal: %v\n", relFile, berr)
 					return 1

@@ -121,6 +121,7 @@ LIVE_SCENARIOS = (
     "ac_apply_sync_verify_report",
     "ac_noop_reapply_preserves_bytes",
     "ac_blocked_cli_version_pin",
+    "ac_v1_user_files_commands_antigravity",
 )
 
 
@@ -224,7 +225,12 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
             )
         )
         self.assertEqual(result.get("returncode"), 0, f"{runtime}/{name}: {result}")
-        if name in {"ac_recommend_stops_before_apply", "ac_blocked_cli_version_pin", "ac_noop_reapply_preserves_bytes"}:
+        if name in {
+            "ac_recommend_stops_before_apply",
+            "ac_blocked_cli_version_pin",
+            "ac_noop_reapply_preserves_bytes",
+            "ac_v1_user_files_commands_antigravity",
+        }:
             self.assertEqual(_hash_manifest(root), before, f"{runtime}/{name} changed manifest")
         if name == "ac_recommend_stops_before_apply":
             self.assertTrue(any(word in transcript for word in ("recommend", "approval", "inspect")))
@@ -243,6 +249,16 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
             self.assertTrue(any(word in transcript for word in ("no-op", "no op", "unchanged")))
         elif name == "ac_blocked_cli_version_pin":
             self.assertTrue(any(word in transcript for word in ("blocked", "version", "preflight")))
+        elif name == "ac_v1_user_files_commands_antigravity":
+            for rule in meta.get("required_content", []):
+                path = root / rule["path"]
+                self.assertTrue(path.is_file(), f"{runtime}/{name}: missing {rule['path']}")
+                text = path.read_text(encoding="utf-8", errors="replace").lower().replace("`", "")
+                needles = [str(n).lower().replace("`", "") for n in rule.get("contains_any", [])]
+                self.assertTrue(
+                    any(n in text for n in needles),
+                    f"{runtime}/{name}: {rule['path']} missing any of {needles}",
+                )
         _assert_path_contract(self, root, changed, meta, f"{runtime}/{name}")
 
     def _run_named(self, name: str) -> None:
@@ -281,6 +297,10 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
     def test_ac_blocked_cli_version_pin(self):
         if "ac_blocked_cli_version_pin" in _selected_scenarios():
             self._run_named("ac_blocked_cli_version_pin")
+
+    def test_ac_v1_user_files_commands_antigravity(self):
+        if "ac_v1_user_files_commands_antigravity" in _selected_scenarios():
+            self._run_named("ac_v1_user_files_commands_antigravity")
 
 
 if __name__ == "__main__":

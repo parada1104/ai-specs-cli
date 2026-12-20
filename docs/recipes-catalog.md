@@ -70,7 +70,7 @@ never touches the foundational layer.
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
-| [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account` |
+| [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account`, `pr_template` |
 | [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear, jinna/OpenProject or Jira via `provider`) + item-per-change gate | `tracker` | `trello`, `linear`, `jinna`, `jira` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `project_key` (jira), `item_template`, `default_list`, `epic_list`, `gate_mode` |
 | [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in a vault MCP | `canonical-store` | `vault-canonical` | `vault_scope`, `decisions_folder`, `sessions_folder` |
 
@@ -560,6 +560,7 @@ Installs an HTTP MCP server (`bitbucket`, `https://mcp.atlassian.com/v2/mcp`) on
   | `base_branch` | string | no | `main` | Base branch the PR/MR targets. |
   | `expected_owner` | string | no | `""` | Account or owner the remote should belong to; activates the auth and owner checks when set. |
   | `auto_switch_account` | boolean | no | `false` | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block instead. |
+  | `pr_template` | string | no | `""` | Optional path strictly inside the project root overriding the materialized `ai-specs/recipes/vcs-flow/pr-template.md` (GitHub/Bitbucket) or `mr-template.md` (GitLab). |
 
 - **CLI / MCP dependencies:** only the selected provider's transport is required:
   `gh` ≥ 2.0.0 for `github`; `glab` and `jq` for `gitlab`; for `bitbucket`, no

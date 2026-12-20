@@ -57,6 +57,7 @@ LIVE_SCENARIOS = (
     "ac_specs_write_without_delta",
     "ac_brief_reports_the_mode",
     "ac_delivery_contract_artifact_store",
+    "ac_split_skill_references",
 )
 
 # `fixture_mode = "both"` runs the scenario once per artifact mode; the mode is

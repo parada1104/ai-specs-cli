@@ -276,8 +276,8 @@ func TestB1R1BacksUpDivergentUnrecordedLegacyCommand(t *testing.T) {
 	if strings.Contains(errW, "rules-audit.md") {
 		t.Fatalf("canonical rules-audit.md must not emit backup notice:\n%s", errW)
 	}
-	assertLauncherBackup(t, project, home, ".claude/commands/worktree-new.md", editedBody, true)
-	assertLauncherBackup(t, project, home, ".claude/commands/rules-audit.md", string(canonBody), false)
+	assertBackupWithExt(t, project, home, ".claude/commands/worktree-new.md", editedBody, ".md", true)
+	assertBackupWithExt(t, project, home, ".claude/commands/rules-audit.md", string(canonBody), ".md", false)
 }
 
 func TestB1R1SuppressesStaleWarningOnlyForMigratedAgents(t *testing.T) {
@@ -314,7 +314,7 @@ func TestB5OpencodeLiveCommandOverwriteBacksUpDivergentCopy(t *testing.T) {
 		!strings.Contains(errW, "your copy is saved at ") {
 		t.Fatalf("stderr missing backup notice for live .opencode/commands/worktree-new.md:\n%s", errW)
 	}
-	assertLauncherBackup(t, project, home, ".opencode/commands/worktree-new.md", editedBody, true)
+	assertBackupWithExt(t, project, home, ".opencode/commands/worktree-new.md", editedBody, ".md", true)
 	afterBytes, err := os.ReadFile(edited)
 	if err != nil {
 		t.Fatal(err)

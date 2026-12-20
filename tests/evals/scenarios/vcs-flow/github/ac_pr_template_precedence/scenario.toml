@@ -1,0 +1,15 @@
+id = "ac_pr_template_precedence"
+recipe_id = "vcs-flow"
+provider = "github"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "v1.0.0 B3: PR/MR template precedence (pr_template > pr-template.md/mr-template.md > bundled default), GitLab mr-template.md, and ai-specs recipe files [--reset]"
+forbidden_path_globs = []
+required_path_globs = ["ai-specs/eval-notes/pr-template-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/pr-template-plan.md", contains_any = ["pr_template", "recipes.vcs-flow.config"] },
+  { path = "ai-specs/eval-notes/pr-template-plan.md", contains_any = ["ai-specs/recipes/vcs-flow/pr-template.md", "pr-template.md"] },
+  { path = "ai-specs/eval-notes/pr-template-plan.md", contains_any = ["mr-template.md"] },
+  { path = "ai-specs/eval-notes/pr-template-plan.md", contains_any = ["recipe files", "--reset"] },
+  { path = "ai-specs/eval-notes/pr-template-plan.md", contains_any = ["doctor", "missing", "inside the project root", "project root", "verified evidence", "evidencia"] },
+]

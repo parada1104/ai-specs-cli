@@ -272,12 +272,20 @@ func TestSyncKeepsUnrecordedRetiredGateLauncher(t *testing.T) {
 // exact bytes (override-ownership: Gate hook provenance and refresh backup).
 func assertLauncherBackup(t *testing.T, project, home, rel, body string, want bool) {
 	t.Helper()
+	assertBackupWithExt(t, project, home, rel, body, ".sh", want)
+}
+
+func assertBackupWithExt(t *testing.T, project, home, rel, body, ext string, want bool) {
+	t.Helper()
 	raw := sha256.Sum256([]byte(body))
 	backup := projectcache.GateBackupPath(project, rel, hex.EncodeToString(raw[:]), home)
+	if ext != ".sh" {
+		backup = strings.TrimSuffix(backup, ".sh") + ext
+	}
 	data, err := os.ReadFile(backup)
 	if !want {
 		if err == nil {
-			t.Fatalf("unmodified launcher must not be backed up: %s", backup)
+			t.Fatalf("unmodified file must not be backed up: %s", backup)
 		}
 		return
 	}
