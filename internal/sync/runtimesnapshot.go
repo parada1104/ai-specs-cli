@@ -120,6 +120,32 @@ type pendingRuntimeSnapshot struct {
 // launcher's stamps were resolved: the same merged-config keys, the same
 // defaults and the same enum refusals (verbatim messages).
 func runtimeSnapshotFromConfig(cfg map[string]any) (projectcache.RuntimeSnapshot, error) {
+	syncOnCreate := true
+	if value, ok := cfg["sync_on_create"]; ok {
+		switch v := value.(type) {
+		case bool:
+			syncOnCreate = v
+		case string:
+			switch strings.ToLower(strings.TrimSpace(v)) {
+			case "true":
+				syncOnCreate = true
+			case "false":
+				syncOnCreate = false
+			default:
+				return projectcache.RuntimeSnapshot{}, fmt.Errorf("invalid sync_on_create '%s'; allowed: true | false", v)
+			}
+		default:
+			return projectcache.RuntimeSnapshot{}, fmt.Errorf("invalid sync_on_create '%v'; allowed: true | false", value)
+		}
+	}
+	inheritEnvRaw := "ai-specs.env"
+	if value, ok := cfg["inherit_env"]; ok {
+		inheritEnvRaw = shared.PyConfigString(value)
+	}
+	inheritEnv, err := CanonicalInheritEnv(inheritEnvRaw)
+	if err != nil {
+		return projectcache.RuntimeSnapshot{}, err
+	}
 	snap := projectcache.RuntimeSnapshot{
 		GateMode:          runtimeGateMode(cfg),
 		GateScope:         shared.TemplateConfigOr(cfg, "gate_scope", "auto"),
@@ -127,6 +153,10 @@ func runtimeSnapshotFromConfig(cfg map[string]any) (projectcache.RuntimeSnapshot
 		Protected:         shared.TemplateConfigOr(cfg, "WORKTREE_GATE_PROTECTED", "main development"),
 		WorktreesDir:      shared.TemplateConfigOr(cfg, "worktrees_dir", ".worktrees"),
 		IntegrationBranch: shared.TemplateConfigOr(cfg, "integration_branch", "main"),
+		SyncOnCreate:      syncOnCreate,
+		SyncOnCreateSet:   true,
+		InheritEnv:        inheritEnv,
+		InheritEnvSet:     true,
 	}
 	switch snap.GateScope {
 	case "auto", "superrepo", "subrepo":

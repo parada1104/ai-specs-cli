@@ -52,6 +52,31 @@ Resolve `repo_topology` from `[recipes.worktree-flow.config]` (default `auto`).
    `--set <branch>` to override the inference (`--reason <text>` records why).
 5. Do all file-writing work for the change inside that worktree.
 
+## Automatic zero-dirty bootstrap & env inheritance
+
+When `sync_on_create = true` (default) and the managed `.git/hooks/post-checkout`
+hook is installed, `git worktree add` automatically triggers:
+
+```bash
+ai-specs sync --worktree-bootstrap --root "$PWD"
+```
+
+This runs **offline, cache-only, and fail-open** (never fetches `[[deps]]`, never
+modifies tracked files, and never fails `git worktree add`):
+
+- Materializes only gitignored local agent/runtime outputs (skills/commands
+  symlinks, MCP configs, runtime hooks, `.agents/plugins/ai-specs/`).
+- **Nested linked worktrees** (e.g. `.worktrees/<slug>`): skips creating `.envrc`
+  unless a local `.env`, local regular `ai-specs.env`, or existing `.envrc` is
+  already present, preserving parent `direnv` inheritance.
+- **External linked worktrees** (outside `primaryRoot`, e.g.
+  `~/orca/workspaces/<repo>/<slug>`): symlinks each gitignored file listed in
+  `inherit_env` (default `"ai-specs.env"`; allowlist strictly `ai-specs.env` and
+  `.env`, or `"none"` / `""` to disable) from `<primaryRoot>` without
+  overwriting existing local files, and writes `.envrc` only when gitignored.
+- CLI and `doctor` resolve env with precedence:
+  `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
+
 ### standalone / monorepo-apps
 
 ```bash

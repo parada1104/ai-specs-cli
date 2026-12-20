@@ -1381,6 +1381,15 @@
       "type": "string",
       "validation": {}
      },
+     "inherit_env": {
+      "default": "ai-specs.env",
+      "enum": null,
+      "help_text": "Space- or comma-separated allowlist of env files to symlink from the primary worktree into external linked worktrees when gitignored. Allowed: ai-specs.env, .env, none, or empty string.",
+      "type": "string",
+      "validation": {
+       "regex": "^(\\s*|\\s*none\\s*|\\s*(ai-specs\\.env|\\.env)([\\s,]+(ai-specs\\.env|\\.env))*\\s*)$"
+      }
+     },
      "integration_branch": {
       "default": "main",
       "enum": null,
@@ -1398,6 +1407,13 @@
       ],
       "help_text": "Deprecated alias of [project].repo_topology (still honored for one migration window; recipe-only values warn). Prefer the project field: auto (detect initialized submodules → monorepo-submodules, else standalone), standalone, monorepo-apps (naming-only; same mechanics as standalone), or monorepo-submodules (per-submodule worktrees under shared worktrees_dir).",
       "type": "string",
+      "validation": {}
+     },
+     "sync_on_create": {
+      "default": true,
+      "enum": null,
+      "help_text": "If true, automatically bootstrap gitignored agent/runtime files and env inheritance in newly created linked worktrees via post-checkout (offline, zero-dirty).",
+      "type": "bool",
       "validation": {}
      },
      "worktrees_dir": {

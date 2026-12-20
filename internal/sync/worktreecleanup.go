@@ -91,6 +91,16 @@ func worktreePostCheckoutHook() []byte {
 cli="${AI_SPECS_HOME:-$HOME/.ai-specs}/dist/ai-specs"
 [ -x "$cli" ] || cli=ai-specs
 command -v "$cli" >/dev/null 2>&1 || exit 0
+if [ "${1:-}" = "0000000000000000000000000000000000000000" ]; then
+	case "$("$cli" sync --help 2>/dev/null)" in
+	*--worktree-bootstrap*)
+		"$cli" sync --worktree-bootstrap --root "$PWD" || {
+			echo "post-checkout: worktree-bootstrap failed for $PWD; run 'ai-specs sync --worktree-bootstrap --root \"$PWD\"' to inspect" >&2
+		}
+		;;
+	esac
+	exit 0
+fi
 case "$("$cli" ` + worktreeCleanupVerb + ` --help 2>/dev/null)" in
 *--if-integration*) ;;
 *)

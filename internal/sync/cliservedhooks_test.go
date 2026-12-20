@@ -61,6 +61,10 @@ func TestSyncWritesRuntimeSnapshot(t *testing.T) {
 		Protected:         "main development",
 		WorktreesDir:      ".wt",
 		IntegrationBranch: "development",
+		SyncOnCreate:      true,
+		SyncOnCreateSet:   true,
+		InheritEnv:        "ai-specs.env",
+		InheritEnvSet:     true,
 	}
 	if snapshot != want {
 		t.Fatalf("snapshot = %+v, want %+v", snapshot, want)
