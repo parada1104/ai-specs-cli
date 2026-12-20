@@ -87,7 +87,7 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   existing cached artifact is unverified); an `ai-specs mcp vault-fs` server
   also needs its `CANONICAL_VAULT_PATH` directory mounted rw at the same path,
   and sync holds it until both mount lines are in the compose.
-- `image` (managed only, default: the pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3`):
+- `image` (managed only, default: the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`):
   optional docker image override for the CLI-managed container; empty means the
   pin. The pinned fork image (currently published as `linux/arm64`) already
   includes system-browser OAuth UI authorization support, so no override is
