@@ -32,7 +32,7 @@ import (
 const changesTrackerUsage = `Usage: ai-specs changes tracker --root <repo-root> [--checkpoint <name>]
                             [--link <item-id> [--url <url>] [--state <state>] [--provider-json <json>]]
                             [--skip] [--decide <choice>]
-                            [--close [--branch <name>] [--merged-sha <sha>]]
+                            [--close [--branch <name>] [--base <branch>] [--merged-sha <sha>]]
                             [--abandon [--branch <name>] --reason <text>]
                             [--compact [--dry-run]]
                             [--coverage | --observe-pr] [--json]
@@ -75,6 +75,7 @@ Options:
   --state <state>          Optional provider item state snapshot; belongs to --link.
   --provider-json <json>   Optional JSON object of provider metadata; belongs to --link.
   --branch <name>          Branch whose row --close or --abandon targets.
+  --base <branch>          Base branch to verify merge ancestry against; belongs to --close.
   --merged-sha <sha>       Proven merge commit in base; belongs to --close.
   --reason <text>          Auditable reason for abandoning a row; belongs to --abandon.
   --dry-run                Preview --compact counts without writing files.
@@ -107,6 +108,8 @@ type changesTrackerArgs struct {
 	reasonSet       bool
 	branch          string
 	branchSet       bool
+	base            string
+	baseSet         bool
 	coverage        bool
 	compact         bool
 	dryRun          bool
@@ -264,6 +267,15 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 			request.branchSet, request.branch = true, next
 		case strings.HasPrefix(arg, "--branch="):
 			request.branchSet, request.branch = true, strings.TrimPrefix(arg, "--branch=")
+		case arg == "--base":
+			next, stop := value(i, "--base")
+			if stop {
+				return request, 2, true
+			}
+			i++
+			request.baseSet, request.base = true, next
+		case strings.HasPrefix(arg, "--base="):
+			request.baseSet, request.base = true, strings.TrimPrefix(arg, "--base=")
 		case arg == "--coverage":
 			if !claim("--coverage") {
 				return request, 2, true
@@ -340,6 +352,12 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 	}
 	if request.mergedSHASet && !request.close {
 		return usageError("ERROR: --merged-sha belongs to --close")
+	}
+	if request.baseSet && strings.TrimSpace(request.base) == "" {
+		return usageError("ERROR: --base requires a non-empty value")
+	}
+	if request.baseSet && !request.close {
+		return usageError("ERROR: --base belongs to --close")
 	}
 	if request.reasonSet && strings.TrimSpace(request.reason) == "" {
 		return usageError("ERROR: --reason requires a non-empty value")
@@ -589,7 +607,12 @@ func runChangesTrackerClose(request changesTrackerArgs, root string, stdout, std
 		return 2
 	}
 	integration := gates.IntegrationBranch(root)
-	if override, hasOverride := file.Worktree.TargetFor(commonDir, target); hasOverride {
+	delivRec, hasDelivery, dErr := ledger.ReadDelivery(loc, target)
+	if request.baseSet {
+		integration = strings.TrimSpace(request.base)
+	} else if dErr == nil && hasDelivery && strings.TrimSpace(delivRec.BaseBranch) != "" {
+		integration = strings.TrimSpace(delivRec.BaseBranch)
+	} else if override, hasOverride := file.Worktree.TargetFor(commonDir, target); hasOverride {
 		integration = override.Target
 	}
 	_, live := coverageGit(root, "show-ref", "--verify", "--quiet", "refs/heads/"+target)

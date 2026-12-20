@@ -53,7 +53,22 @@ func pbfPortReadme(t *testing.T) string {
 }
 
 func pbfPortSkill(t *testing.T) string {
-	return pbfPortRead(t, append(pbfPortRecipeDir(), "skills", pbfPortID, "SKILL.md")...)
+	t.Helper()
+	parts := []string{pbfPortRead(t, append(pbfPortRecipeDir(), "skills", pbfPortID, "SKILL.md")...)}
+	refsDir := filepath.Join(append([]string{repoRoot}, append(pbfPortRecipeDir(), "skills", pbfPortID, "references")...)...)
+	if entries, err := os.ReadDir(refsDir); err == nil {
+		var names []string
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".md") {
+				names = append(names, entry.Name())
+			}
+		}
+		slices.Sort(names)
+		for _, name := range names {
+			parts = append(parts, pbfPortRead(t, append(pbfPortRecipeDir(), "skills", pbfPortID, "references", name)...))
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 func pbfPortCatalog(t *testing.T) string { return pbfPortRead(t, "docs", "recipes-catalog.md") }
@@ -335,6 +350,12 @@ func TestPlanBuildFlowPortRecipeMaterializesSkillOnly(t *testing.T) {
 	e.syncOK()
 	if skill := e.materializedSkill(); !pbfPortExists(skill) {
 		t.Errorf("missing materialized skill at %s", skill)
+	}
+	for _, ref := range []string{"tier-and-plan-spec.md", "gates-and-archive.md", "refutations-and-boundaries.md"} {
+		refPath := filepath.Join(filepath.Dir(e.materializedSkill()), "references", ref)
+		if !pbfPortExists(refPath) {
+			t.Errorf("missing materialized reference %s at %s", ref, refPath)
+		}
 	}
 	for _, forbidden := range []string{"plan.md", "build.md", "archive.md"} {
 		for _, dir := range []string{filepath.Join(e.cache(), "commands"), filepath.Join(e.root, "ai-specs", "commands")} {
