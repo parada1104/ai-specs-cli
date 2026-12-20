@@ -17,7 +17,7 @@ provider = "github"          # github | gitlab | bitbucket
 base_branch = "main"         # default
 expected_owner = ""          # empty skips owner checks
 auto_switch_account = false  # GitHub only
-pr_template = ""             # optional repo-relative PR/MR body template path
+pr_template = ""             # optional PR/MR body template path strictly inside the project root
 ```
 
 If unset, fall back to the defaults above and to the runtime brief (`AGENTS.md`)

@@ -152,6 +152,52 @@ func TestCheckVCSPrTemplate(t *testing.T) {
 		}
 	})
 
+	t.Run("symlinked project root accepts absolute path inside root", func(t *testing.T) {
+		base := t.TempDir()
+		realRoot := filepath.Join(base, "real-repo")
+		linkRoot := filepath.Join(base, "link-repo")
+		tpl := filepath.Join(realRoot, "templates", "pr.md")
+		if err := os.MkdirAll(filepath.Dir(tpl), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(tpl, []byte("# PR\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(realRoot, linkRoot); err != nil {
+			t.Fatal(err)
+		}
+		writeConfig(t, realRoot, "[recipes.vcs-flow.config]\npr_template = \""+filepath.ToSlash(filepath.Join(linkRoot, "templates", "pr.md"))+"\"\n")
+		d := New(linkRoot, t.TempDir())
+		d.checkVCSPrTemplate()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != OK || d.Checks[0].Name != "pr-template" {
+			t.Fatalf("expected OK pr-template for symlinked project root, got %+v", d.Checks)
+		}
+	})
+
+	t.Run("relative sublink parent traversal is WARN", func(t *testing.T) {
+		parent := t.TempDir()
+		outsideDir := filepath.Join(parent, "outside-dir")
+		root := filepath.Join(parent, "repo")
+		if err := os.MkdirAll(outsideDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(parent, "outside.md"), []byte("secret\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outsideDir, filepath.Join(root, "sublink")); err != nil {
+			t.Fatal(err)
+		}
+		writeConfig(t, root, "[recipes.vcs-flow.config]\npr_template = \"sublink/../outside.md\"\n")
+		d := New(root, t.TempDir())
+		d.checkVCSPrTemplate()
+		if len(d.Checks) != 1 || d.Checks[0].Severity != WARN || !strings.Contains(d.Checks[0].Message, "escapes project root") {
+			t.Fatalf("expected escape WARN for sublink/../outside.md, got %+v", d.Checks)
+		}
+	})
+
 	t.Run("root dot path is WARN", func(t *testing.T) {
 		root, home := t.TempDir(), t.TempDir()
 		writeConfig(t, root, "[recipes.vcs-flow.config]\npr_template = \".\"\n")

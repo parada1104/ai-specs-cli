@@ -85,6 +85,7 @@ case "$PROVIDER" in
   github|gitlab|bitbucket) ;;
   *) echo "**Blocker**: unknown vcs-flow provider '$PROVIDER' (expected github, gitlab or bitbucket)."; exit 1 ;;
 esac
+[ -z "$PR_TEMPLATE" ] || echo "pr_template=$PR_TEMPLATE"
 ```
 
 When `expected_owner` is empty (default), skip the owner check below entirely.

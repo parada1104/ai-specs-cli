@@ -52,7 +52,7 @@ and this doc.
 | `base_branch`         | no       | string  | `main`   | Base branch the PR/MR targets. |
 | `expected_owner`      | no       | string  | `""`     | Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) the remote should belong to; activates the auth and owner checks when set. |
 | `auto_switch_account` | no       | boolean | `false`  | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block on a mismatch instead. |
-| `pr_template`         | no       | string  | `""`     | Optional project-relative path to a custom PR/MR body template (e.g. `.github/PULL_REQUEST_TEMPLATE.md` or `.gitlab/merge_request_templates/Default.md`). |
+| `pr_template`         | no       | string  | `""`     | Optional path strictly inside the project root (relative or absolute) to a custom PR/MR body template (e.g. `.github/PULL_REQUEST_TEMPLATE.md` or `.gitlab/merge_request_templates/Default.md`). |
 
 ## PR/MR templates
 

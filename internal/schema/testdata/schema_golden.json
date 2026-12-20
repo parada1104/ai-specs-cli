@@ -1208,7 +1208,7 @@
      "pr_template": {
       "default": "",
       "enum": null,
-      "help_text": "Optional path (relative to the project root) to a custom PR/MR body template. Precedence: (1) explicit [recipes.vcs-flow.config].pr_template (e.g. .github/PULL_REQUEST_TEMPLATE.md or .gitlab/merge_request_templates/Default.md), (2) materialized ai-specs/recipes/vcs-flow/pr-template.md (GitHub/Bitbucket) or ai-specs/recipes/vcs-flow/mr-template.md (GitLab), (3) bundled recipe default template.",
+      "help_text": "Optional path (relative or absolute, strictly inside the project root) to a custom PR/MR body template. Precedence: (1) explicit [recipes.vcs-flow.config].pr_template (e.g. .github/PULL_REQUEST_TEMPLATE.md or .gitlab/merge_request_templates/Default.md), (2) materialized ai-specs/recipes/vcs-flow/pr-template.md (GitHub/Bitbucket) or ai-specs/recipes/vcs-flow/mr-template.md (GitLab), (3) bundled recipe default template.",
       "type": "string",
       "validation": {}
      },

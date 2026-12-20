@@ -18,6 +18,18 @@ func isStrictlyInside(base, target string) bool {
 	return err == nil && rel != "."
 }
 
+// hasParentSegment reports whether raw contains any ".." path component before
+// lexical cleaning collapses pairs such as "sublink/../outside.md".
+func hasParentSegment(raw string) bool {
+	normalized := strings.ReplaceAll(raw, `\`, "/")
+	for _, seg := range strings.Split(normalized, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
 // checkVCSPrTemplate validates [recipes.vcs-flow.config].pr_template when set
 // to a non-empty string. Emits nothing when vcs-flow is absent/disabled or
 // when pr_template is unset or empty so default configs remain untouched.
@@ -53,35 +65,49 @@ func (d *Doctor) checkVCSPrTemplate() {
 	if !isStr {
 		d.add(WARN, "pr-template",
 			"pr_template must be a string path inside the project root",
-			"set [recipes.vcs-flow.config].pr_template to a relative file path")
+			"set [recipes.vcs-flow.config].pr_template to a regular file inside the repository")
 		return
 	}
 	trimmed := strings.TrimSpace(val)
 	if trimmed == "" {
 		return
 	}
-
-	var candidate string
-	if filepath.IsAbs(trimmed) {
-		candidate = filepath.Clean(trimmed)
-	} else {
-		candidate = filepath.Clean(filepath.Join(d.Root, filepath.FromSlash(trimmed)))
-	}
-	if !isStrictlyInside(d.Root, candidate) {
+	if hasParentSegment(trimmed) {
 		d.add(WARN, "pr-template",
 			fmt.Sprintf("pr_template %q escapes project root", trimmed),
 			"set [recipes.vcs-flow.config].pr_template to a regular file inside the repository")
 		return
 	}
-	resolved := resolvePy(candidate)
-	if !isStrictlyInside(d.Root, resolved) {
-		d.add(WARN, "pr-template",
-			fmt.Sprintf("pr_template %q resolves outside project root", trimmed),
-			"set [recipes.vcs-flow.config].pr_template to a regular file inside the repository")
-		return
+
+	var resolved string
+	if filepath.IsAbs(trimmed) {
+		// Resolve symlinks before containment so a symlinked project root
+		// (e.g. macOS /var -> /private/var) matches doctor.New's resolved d.Root.
+		resolved = resolvePy(trimmed)
+		if !isStrictlyInside(d.Root, resolved) {
+			d.add(WARN, "pr-template",
+				fmt.Sprintf("pr_template %q escapes project root", trimmed),
+				"set [recipes.vcs-flow.config].pr_template to a regular file inside the repository")
+			return
+		}
+	} else {
+		joined := filepath.Join(d.Root, filepath.FromSlash(trimmed))
+		if !isStrictlyInside(d.Root, joined) {
+			d.add(WARN, "pr-template",
+				fmt.Sprintf("pr_template %q escapes project root", trimmed),
+				"set [recipes.vcs-flow.config].pr_template to a regular file inside the repository")
+			return
+		}
+		resolved = resolvePy(joined)
+		if !isStrictlyInside(d.Root, resolved) {
+			d.add(WARN, "pr-template",
+				fmt.Sprintf("pr_template %q resolves outside project root", trimmed),
+				"set [recipes.vcs-flow.config].pr_template to a regular file inside the repository")
+			return
+		}
 	}
 
-	info, err := os.Stat(candidate)
+	info, err := os.Stat(resolved)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			d.add(WARN, "pr-template",
