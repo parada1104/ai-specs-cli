@@ -10,13 +10,13 @@ import (
 	"testing"
 )
 
-// openProjectRecipeFakeHome copies the jinna-mcp-recipe and mcp-gateway catalog
-// recipes into a fresh AI-Specs home. No provider binary is staged: the native
-// recipe must not need one.
+// openProjectRecipeFakeHome copies tracker-flow and mcp-gateway catalog
+// recipes into a fresh AI-Specs home. No provider binary is staged: the folded
+// jinna preset inside tracker-flow must not need one.
 func openProjectRecipeFakeHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	for _, id := range []string{"jinna-mcp-recipe", "mcp-gateway"} {
+	for _, id := range []string{"tracker-flow", "mcp-gateway"} {
 		src := filepath.Join("..", "..", "catalog", "recipes", id)
 		dst := filepath.Join(home, "catalog", "recipes", id)
 		if err := copyTreeForOpenProject(src, dst); err != nil {
@@ -99,7 +99,7 @@ func openProjectServers(t *testing.T, doc string) map[string]any {
 func TestOpenProjectRecipeRendersNativeHTTPPreset(t *testing.T) {
 	home := openProjectRecipeFakeHome(t)
 	res, _, stderr, err := openProjectMaterialize(t, home,
-		"[project]\nname = 'openproject-test'\n\n[recipes.jinna-mcp-recipe]\nenabled = true\n")
+		"[project]\nname = 'openproject-test'\n\n[recipes.tracker-flow]\nenabled = true\n\n[recipes.tracker-flow.config]\nprovider = 'jinna'\n")
 	if err != nil {
 		t.Fatalf("materialize failed: %v\nstderr: %s", err, stderr)
 	}
@@ -127,7 +127,7 @@ func TestOpenProjectRecipeIgnoresStaleModeKey(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			home := openProjectRecipeFakeHome(t)
 			res, _, stderr, err := openProjectMaterialize(t, home, "[project]\nname = 'openproject-test'\n\n"+
-				"[recipes.jinna-mcp-recipe]\nenabled = true\n\n[recipes.jinna-mcp-recipe.config]\nmode = '"+mode+"'\n")
+				"[recipes.tracker-flow]\nenabled = true\n\n[recipes.tracker-flow.config]\nprovider = 'jinna'\nmode = '"+mode+"'\n")
 			if err != nil {
 				t.Fatalf("stale mode = %q must still sync: %v\nstderr: %s", mode, err, stderr)
 			}
@@ -157,8 +157,11 @@ func TestOpenProjectRecipeManagedGatewayBypassesOAuthServer(t *testing.T) {
 	manifest := `[project]
 name = 'Jinna App'
 
-[recipes.jinna-mcp-recipe]
+[recipes.tracker-flow]
 enabled = true
+
+[recipes.tracker-flow.config]
+provider = 'jinna'
 
 [recipes.mcp-gateway]
 enabled = true
@@ -197,7 +200,7 @@ auth_env = 'GW_KEY'
 
 	t.Run("per-runtime shape matches unmanaged mode", func(t *testing.T) {
 		unmanaged, _, ustderr, err := openProjectMaterialize(t, home,
-			"[project]\nname = 'Jinna App'\n\n[recipes.jinna-mcp-recipe]\nenabled = true\n")
+			"[project]\nname = 'Jinna App'\n\n[recipes.tracker-flow]\nenabled = true\n\n[recipes.tracker-flow.config]\nprovider = 'jinna'\n")
 		if err != nil {
 			t.Fatalf("unmanaged materialize failed: %v\nstderr: %s", err, ustderr)
 		}

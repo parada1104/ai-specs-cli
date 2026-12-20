@@ -4,7 +4,7 @@ description: >
   Provider-neutral tracker workflow for ai-specs projects. Provides session
   bootstrapping, item linking, state synchronization, progress comments and
   ledger checkpoints for the tracker bound by [recipes.tracker-flow.config]
-  provider (trello, linear or jinna). The provider adapter in adapters/ supplies
+  provider (trello, linear, jinna or jira). The provider adapter in adapters/ supplies
   the MCP tools and provider rules.
 license: MIT
 metadata:
@@ -29,7 +29,8 @@ link/sync/report steps. Provider specifics live in one adapter, selected by
 |------------|---------|-----------|-----------|
 | `trello` (default) | [`adapters/trello.md`](adapters/trello.md) | Trello card | Atlassian official Trello Remote MCP (`https://mcp.trello.com/v1`, HTTP, OAuth 2.1 DCR) |
 | `linear` | [`adapters/linear.md`](adapters/linear.md) | Linear issue | Official Linear Remote MCP (`https://mcp.linear.app/mcp`, HTTP, OAuth 2.1 DCR) |
-| `jinna` | [`adapters/jinna.md`](adapters/jinna.md) | OpenProject work package | `jinna` MCP of the separately enabled `jinna-mcp-recipe` |
+| `jinna` | [`adapters/jinna.md`](adapters/jinna.md) | OpenProject work package | OpenProject native HTTP OAuth MCP (`${OPENPROJECT_BASE_URL}/mcp`, folded into `tracker-flow`) |
+| `jira` | [`adapters/jira.md`](adapters/jira.md) | Jira issue | Atlassian Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`, HTTP, OAuth 2.1 DCR) |
 
 Read `provider` from `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.toml`
 first, then read the matching adapter and follow its tool names, guards and
@@ -49,7 +50,7 @@ or perform such a copy.
 - The bound provider's MCP server is configured and reachable in the runtime
   environment (see the adapter).
 - The project config is valid for the bound provider (for example `board_id` for
-  trello, `team_key` for linear). `ai-specs sync` validates it through the
+  trello, `team_key` for linear, `project_key` for jira). `ai-specs sync` validates it through the
   `validate-config` hook.
 - Only the tools named in the adapter are used. Any tool the adapter forbids is
   never invoked.
@@ -58,13 +59,15 @@ or perform such a copy.
 
 | Field | Providers | Description |
 |---|---|---|
-| `provider` | all | `trello` (default), `linear` or `jinna`. Selects the adapter. |
+| `provider` | all | `trello` (default), `linear`, `jinna` or `jira`. Selects the adapter. |
+| `item_template` | all | Optional path strictly inside the project root overriding the materialized provider template. |
 | `ledger_mode` | all | **Canonical** Tracker mode: `always` / `ask` / `off` / `warn` (deprecated). Tracker checkpoints never block: a `block` / `ask` / `needs-item` verdict is reported and the host continues. |
 | `gate_mode` | all | **Deprecated compatibility only**, consulted only when `ledger_mode` is unset. Prefer `ledger_mode`. |
-| `reconcile` | all | Declarative remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). Per-provider mappings live in `[config.reconcile_providers.{trello,linear,jinna}]` and `ai-specs sync` stamps the active one into `[recipes.tracker-flow.config.reconcile]`; an explicit project block overrides it. |
+| `reconcile` | all | Declarative remote-reconciliation mapping (`scope_field`, `max_age_seconds`, `expectations`). Per-provider mappings live in `[config.reconcile_providers.{trello,linear,jinna,jira}]` and `ai-specs sync` stamps the active one into `[recipes.tracker-flow.config.reconcile]`; an explicit project block overrides it. |
 
 Provider-specific keys (`board_id`, `default_list`, `review_list`, `done_list`,
-`published_list`, `board_isolation`, `team_key`, `project`) are documented in the
+`published_list`, `board_isolation`, `team_key`, `project`, `project_key`,
+`jira_default_status`, `jira_review_status`, `jira_done_status`) are documented in the
 adapter for that provider. Configuration is read from
 `[recipes.tracker-flow.config]` in `ai-specs/ai-specs.toml`.
 
@@ -133,7 +136,15 @@ text, and it never opens or binds a ledger row.
 
 ### Templates
 
-Templates install to `ai-specs/recipes/tracker-flow/templates/`:
+Resolve the provider-native body template in order:
+1. `[recipes.tracker-flow.config].item_template` (when set, strictly inside the project root)
+2. Materialized provider template under `ai-specs/recipes/tracker-flow/`:
+   - `trello` → `card-template.md` (`templates/trello-card.md`)
+   - `linear` / `jira` → `issue-template.md` (`templates/linear-issue.md` or `templates/jira-issue.md`)
+   - `jinna` → `work-package-template.md` (`templates/jinna-work-package.md`)
+3. Bundled recipe default (and type-specific `ai-specs/recipes/tracker-flow/templates/card-*.md`).
+
+Type-specific templates install to `ai-specs/recipes/tracker-flow/templates/`:
 
 | Template | File | Use Case |
 |---|---|---|
@@ -203,7 +214,7 @@ verified Go predicate. The tracker host only supplies the mode and the hooks.
 
   The `provider` object is an opaque snapshot the Go core stores without reading. Its
   fields belong to the adapter, never to the ledger core. `native_type` is the
-  adapter's item kind as a JSON string (`"card"` for trello, `"issue"` for linear, `"work-package"` for jinna).
+  adapter's item kind as a JSON string (`"card"` for trello, `"issue"` for linear/jira, `"work-package"` for jinna).
 - **Ask path (`ledger_mode = ask`).** The gate can return `needs-item` (decision
   `ask`). The options are to create or link the provider item and then bind it locally, or to
   record the human's explicit decline once with

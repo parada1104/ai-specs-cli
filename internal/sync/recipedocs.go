@@ -29,6 +29,7 @@ var retiredRecipeDirIDs = []string{
 	"bitbucket-pr-flow",
 	"git-pr-flow",
 	"gitlab-mr-flow",
+	"jinna-mcp-recipe",
 	"session-context",
 	"trello-mcp-workflow",
 }

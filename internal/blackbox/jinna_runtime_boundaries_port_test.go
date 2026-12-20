@@ -26,8 +26,8 @@ var jinnaBoundaryPhrases = []string{
 var jinnaBoundarySpace = regexp.MustCompile(`\s+`)
 
 func jinnaBoundaryDocs() (readme, skill string) {
-	dir := filepath.Join(repoRoot, "catalog", "recipes", "jinna-mcp-recipe")
-	return filepath.Join(dir, "README.md"), filepath.Join(dir, "skills", "jinna-mcp-recipe", "SKILL.md")
+	dir := filepath.Join(repoRoot, "catalog", "recipes", "tracker-flow")
+	return filepath.Join(dir, "README.md"), filepath.Join(dir, "skills", "tracker-flow", "adapters", "jinna.md")
 }
 
 // jinnaBoundaryNormalized matches case- and whitespace-insensitively so markdown

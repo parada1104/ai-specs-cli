@@ -20,6 +20,8 @@ func trkProviderManifest(provider string) string {
 		extra = "board_id = '7WKHD7dO'\n"
 	case "linear":
 		extra = "team_key = 'ROB'\n"
+	case "jira":
+		extra = "project_key = 'PROJ'\n"
 	}
 	return trkManifestHead + "[recipes.tracker-flow]\nenabled = true\n" +
 		"[recipes.tracker-flow.config]\nprovider = '" + provider + "'\n" + extra
@@ -27,17 +29,19 @@ func trkProviderManifest(provider string) string {
 
 // TestTrackerFlowBriefMcpDescriptionFollowsProvider: a tracker-flow mcp_description is
 // listed only when the [[provides.mcp]] preset with the same id is in force for the
-// bound provider. trello lists trello only, linear lists linear only, and jinna (which
-// ships no preset) lists neither.
+// bound provider.
 func TestTrackerFlowBriefMcpDescriptionFollowsProvider(t *testing.T) {
 	cases := []struct {
 		provider   string
 		wantTrello bool
 		wantLinear bool
+		wantJinna  bool
+		wantJira   bool
 	}{
-		{"trello", true, false},
-		{"linear", false, true},
-		{"jinna", false, false},
+		{"trello", true, false, false, false},
+		{"linear", false, true, false, false},
+		{"jinna", false, false, true, false},
+		{"jira", false, false, false, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.provider, func(t *testing.T) {
@@ -50,6 +54,12 @@ func TestTrackerFlowBriefMcpDescriptionFollowsProvider(t *testing.T) {
 			if got := strings.Contains(agents, "**linear** *(global)*"); got != tc.wantLinear {
 				t.Errorf("AGENTS.md lists **linear** = %v, want %v:\n%s", got, tc.wantLinear, agents)
 			}
+			if got := strings.Contains(agents, "**jinna** *(global)*"); got != tc.wantJinna {
+				t.Errorf("AGENTS.md lists **jinna** = %v, want %v:\n%s", got, tc.wantJinna, agents)
+			}
+			if got := strings.Contains(agents, "**jira** *(global)*"); got != tc.wantJira {
+				t.Errorf("AGENTS.md lists **jira** = %v, want %v:\n%s", got, tc.wantJira, agents)
+			}
 		})
 	}
 }
@@ -59,7 +69,7 @@ func TestTrackerFlowBriefMcpDescriptionFollowsProvider(t *testing.T) {
 // render the provider name (or the raw placeholder) into a sentence about an item.
 func TestTrackerFlowBriefWorkflowRuleNamesTheTrackerItem(t *testing.T) {
 	const want = "On SDD phase transitions, move the tracker item and update its phase label"
-	for _, provider := range []string{"trello", "linear", "jinna"} {
+	for _, provider := range []string{"trello", "linear", "jinna", "jira"} {
 		t.Run(provider, func(t *testing.T) {
 			e := trkEnv(t, trkProviderManifest(provider))
 			e.mustSync()

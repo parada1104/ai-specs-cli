@@ -593,7 +593,7 @@ func ListUserFiles(root, home, recipeID string) ([]UserFileInfo, error) {
 			dest := filepath.Join(root, filepath.FromSlash(uf.Target))
 			rec := lk.Managed[uf.Target]
 			var state string
-			if recSource, _ := rec["source"].(string); !active && (recSource == "" || recSource != uf.Source) {
+			if recSource, _ := rec["source"].(string); !active && recSource != uf.Source {
 				state = UserFileMissing
 			} else {
 				state = ClassifyUserFile(dest, rec)

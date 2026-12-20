@@ -1,95 +1,5 @@
 {
  "clean": {
-  "catalog/recipes/jinna-mcp-recipe/recipe.toml": {
-   "author": "ai-specs",
-   "brief": {
-    "mcp_descriptions": [
-     {
-      "key": "jinna",
-      "text": "OpenProject's native streamable HTTP MCP endpoint (`${OPENPROJECT_BASE_URL}/mcp`), authenticated with OAuth."
-     }
-    ],
-    "workflow_rules": [
-     {
-      "key": "openproject-native-mcp",
-      "text": "OpenProject serves its own streamable HTTP MCP endpoint at `${OPENPROJECT_BASE_URL}/mcp` (OpenProject 17.2+ Enterprise add-on, Community from 18.0; an administrator enables it under Administration > AI > MCP). No local executable is required."
-     },
-     {
-      "key": "openproject-oauth-client",
-      "text": "Each person authenticates with an OAuth application they create in their OpenProject (Administration > Authentication > OAuth applications, confidential, scope `mcp`, redirect URI `http://localhost:8787/callback`). Its client ID and secret are the only credentials, set in ai-specs.env as OPENPROJECT_OAUTH_CLIENT_ID and OPENPROJECT_OAUTH_CLIENT_SECRET; OPENPROJECT_BASE_URL names the instance."
-     },
-     {
-      "key": "jinna-mcp-no-replay",
-      "text": "Do not proxy, switch, or replay failed OpenProject writes; a write goes once through the OpenProject MCP endpoint and a failure is reported."
-     }
-    ]
-   },
-   "capabilities": [],
-   "cli_deps": [],
-   "commands": [],
-   "config": {
-    "extra": {},
-    "fields": {},
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Connect to OpenProject's native streamable MCP endpoint over HTTP with OAuth",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/jinna-mcp-recipe/README.md"
-    }
-   ],
-   "hooks": [],
-   "id": "jinna-mcp-recipe",
-   "init": {
-    "description": "Configure OpenProject's native MCP endpoint and its OAuth client credentials",
-    "needs_manifest": true,
-    "needs_mcp": [
-     "jinna"
-    ],
-    "prompt": "init.md"
-   },
-   "license": "MIT",
-   "mcp": [
-    {
-     "config": {
-      "env": {
-       "OPENPROJECT_BASE_URL": "$OPENPROJECT_BASE_URL",
-       "OPENPROJECT_OAUTH_CLIENT_ID": "$OPENPROJECT_OAUTH_CLIENT_ID",
-       "OPENPROJECT_OAUTH_CLIENT_SECRET": "$OPENPROJECT_OAUTH_CLIENT_SECRET"
-      },
-      "oauth": {
-       "client_id": "$OPENPROJECT_OAUTH_CLIENT_ID",
-       "client_secret": "$OPENPROJECT_OAUTH_CLIENT_SECRET",
-       "redirect_uri": "http://localhost:8787/callback",
-       "scope": "mcp"
-      },
-      "timeout": 30000,
-      "type": "http",
-      "url": "${OPENPROJECT_BASE_URL}/mcp"
-     },
-     "id": "jinna"
-    }
-   ],
-   "name": "OpenProject Provider MCP",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "jinna-mcp-recipe",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "mcp",
-    "openproject",
-    "provider"
-   ],
-   "templates": [],
-   "version": "2.0.0"
-  },
   "catalog/recipes/mcp-gateway/recipe.toml": {
    "author": "ai-specs",
    "brief": null,
@@ -547,6 +457,14 @@
      {
       "key": "linear",
       "text": "Project tracking via the Linear team's issues through the official Linear Remote MCP (https://mcp.linear.app/mcp, OAuth 2.1; provider = linear)."
+     },
+     {
+      "key": "jinna",
+      "text": "OpenProject's native streamable HTTP MCP endpoint (`${OPENPROJECT_BASE_URL}/mcp`), authenticated with OAuth (provider = jinna)."
+     },
+     {
+      "key": "jira",
+      "text": "Project tracking via Jira Cloud issues through Atlassian Remote MCP v2 (https://mcp.atlassian.com/v2/mcp, OAuth 2.1 DCR; provider = jira)."
      }
     ],
     "workflow_rules": [
@@ -577,6 +495,10 @@
      {
       "key": null,
       "text": "Provider tracker adapters only map native state; they never enable, configure, or implement the ledger, and they never grade items. Never copy or move boards, cards or issues between providers: a project's existing tracker stays where it is."
+     },
+     {
+      "key": null,
+      "text": "Resolve the tracker item body template by precedence: explicit `[recipes.tracker-flow.config].item_template`, then materialized `ai-specs/recipes/tracker-flow/card-template.md` (Trello), `issue-template.md` (Linear/Jira), or `work-package-template.md` (Jinna), then the bundled recipe default."
      }
     ]
    },
@@ -632,6 +554,27 @@
        ],
        "max_age_seconds": 900,
        "scope_field": "project"
+      },
+      "jira": {
+       "expectations": [
+        {
+         "config_field": "jira_default_status",
+         "event": "delivery",
+         "property": "status"
+        },
+        {
+         "config_field": "jira_review_status",
+         "event": "review",
+         "property": "status"
+        },
+        {
+         "config_field": "jira_done_status",
+         "event": "merge",
+         "property": "status"
+        }
+       ],
+       "max_age_seconds": 900,
+       "scope_field": "project_key"
       },
       "linear": {
        "expectations": [
@@ -748,6 +691,34 @@
       "type": "string",
       "validation": {}
      },
+     "item_template": {
+      "default": "",
+      "enum": null,
+      "help_text": "Optional path (relative or absolute, strictly inside the project root) to a custom tracker item body template. Precedence: (1) explicit [recipes.tracker-flow.config].item_template, (2) materialized ai-specs/recipes/tracker-flow/{card,issue,work-package}-template.md for the active provider, (3) bundled recipe default template.",
+      "type": "string",
+      "validation": {}
+     },
+     "jira_default_status": {
+      "default": "In Progress",
+      "enum": null,
+      "help_text": "Jira provider: default workflow status when an issue is actively being worked on.",
+      "type": "string",
+      "validation": {}
+     },
+     "jira_done_status": {
+      "default": "Done",
+      "enum": null,
+      "help_text": "Jira provider: workflow status an issue must reach when the merge lifecycle event reconciles.",
+      "type": "string",
+      "validation": {}
+     },
+     "jira_review_status": {
+      "default": "In Review",
+      "enum": null,
+      "help_text": "Jira provider: workflow status an issue must reach when the review lifecycle event reconciles.",
+      "type": "string",
+      "validation": {}
+     },
      "ledger_mode": {
       "default": "ask",
       "enum": [
@@ -767,17 +738,27 @@
       "type": "string",
       "validation": {}
      },
+     "project_key": {
+      "default": null,
+      "enum": null,
+      "help_text": "Jira project key (required for provider jira): the uppercase prefix of the project's issue keys (e.g. PROJ for PROJ-123).",
+      "type": "string",
+      "validation": {
+       "regex": "^[A-Z][A-Z0-9_]*$"
+      }
+     },
      "provider": {
       "default": "trello",
       "enum": [
        "trello",
        "linear",
-       "jinna"
+       "jinna",
+       "jira"
       ],
-      "help_text": "Tracker provider: trello (board and lists), linear (team issues via the official remote MCP) or jinna (OpenProject work packages through the jinna MCP of jinna-mcp-recipe). The workflow, tags and tracker ledger are the same for every provider.",
+      "help_text": "Tracker provider: trello (board and lists via Atlassian's official Trello Remote MCP), linear (team issues via the official Linear Remote MCP), jinna (OpenProject work packages via OpenProject's native HTTP OAuth MCP), or jira (project issues via Atlassian Remote MCP v2). The workflow, tags and tracker ledger are the same for every provider.",
       "type": "string",
       "validation": {
-       "regex": "^(trello|linear|jinna)$"
+       "regex": "^(trello|linear|jinna|jira)$"
       }
      },
      "published_list": {
@@ -858,7 +839,7 @@
     }
    },
    "conflicts_with": [],
-   "description": "Provider-neutral tracker integration for ai-specs SDD/ODD workflows (provider = trello | linear | jinna)",
+   "description": "Provider-neutral tracker integration for ai-specs SDD/ODD workflows (provider = trello | linear | jinna | jira)",
    "docs": [
     {
      "source": "README.md",
@@ -911,6 +892,33 @@
       "url": "https://mcp.linear.app/mcp"
      },
      "id": "linear"
+    },
+    {
+     "config": {
+      "env": {
+       "OPENPROJECT_BASE_URL": "$OPENPROJECT_BASE_URL",
+       "OPENPROJECT_OAUTH_CLIENT_ID": "$OPENPROJECT_OAUTH_CLIENT_ID",
+       "OPENPROJECT_OAUTH_CLIENT_SECRET": "$OPENPROJECT_OAUTH_CLIENT_SECRET"
+      },
+      "oauth": {
+       "client_id": "$OPENPROJECT_OAUTH_CLIENT_ID",
+       "client_secret": "$OPENPROJECT_OAUTH_CLIENT_SECRET",
+       "redirect_uri": "http://localhost:8787/callback",
+       "scope": "mcp"
+      },
+      "timeout": 30000,
+      "type": "http",
+      "url": "${OPENPROJECT_BASE_URL}/mcp"
+     },
+     "id": "jinna"
+    },
+    {
+     "config": {
+      "timeout": 30000,
+      "type": "http",
+      "url": "https://mcp.atlassian.com/v2/mcp"
+     },
+     "id": "jira"
     }
    ],
    "name": "Tracker Flow",
