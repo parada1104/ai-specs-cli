@@ -1236,15 +1236,17 @@ func antigravityMCPSkipReason(cfg *mcpObj) string {
 		}
 		return ""
 	}
-	if env, ok := cfg.get("env"); ok && mcpJSONTruthy(env) {
-		switch e := env.(type) {
-		case *mcpObj:
-			if mcpObjHasEnvRef(e) {
-				return "env-var reference in env; " + antigravityEnvOmitReason
-			}
-		case []any:
-			if len(e) > 0 {
-				return "env-var reference in env; " + antigravityEnvOmitReason
+	for _, envKey := range []string{"env", "environment"} {
+		if env, ok := cfg.get(envKey); ok && mcpJSONTruthy(env) {
+			switch e := env.(type) {
+			case *mcpObj:
+				if mcpObjHasEnvRef(e) {
+					return "env-var reference in " + envKey + "; " + antigravityEnvOmitReason
+				}
+			case []any:
+				if len(e) > 0 {
+					return "env-var reference in " + envKey + "; " + antigravityEnvOmitReason
+				}
 			}
 		}
 	}

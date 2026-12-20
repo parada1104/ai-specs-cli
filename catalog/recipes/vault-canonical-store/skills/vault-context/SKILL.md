@@ -121,4 +121,4 @@ sesion_id: <short-id>
 - Do not edit `_context/` or `specs/` unless the user explicitly asks or the active SDD workflow owns that path.
 - Use ISO dates in filenames and frontmatter.
 - If it changes how future sessions should work, put it in Vault; if it is only searchable operational continuity, put it in Engram.
-- Do not hardcode absolute vault filesystem paths; use the configured `vault-canonical` MCP. The path comes from `CANONICAL_VAULT_PATH` in the environment (absolute), resolved by `vault-fs-mcp.sh` — not from a bare `${VAR}` MCP argv.
+- Do not hardcode absolute vault filesystem paths; use the configured `vault-canonical` MCP. The path comes from `CANONICAL_VAULT_PATH` in the environment (absolute), resolved by `ai-specs mcp vault-fs` — not from a bare `${VAR}` MCP argv.

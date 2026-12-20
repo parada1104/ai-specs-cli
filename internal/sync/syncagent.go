@@ -1273,6 +1273,8 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 			fmt.Fprintf(errW, "    ✗ %s\n", err)
 			return 1
 		}
+		rel, _ := filepath.Rel(a.sourceRoot, targetFile)
+		rel = filepath.ToSlash(rel)
 		if info, statErr := os.Lstat(targetFile); statErr == nil {
 			if info.Mode()&os.ModeSymlink != 0 {
 				if err := os.Remove(targetFile); err != nil {
@@ -1283,6 +1285,18 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 				if rc := removeTree(targetFile, errW); rc != 0 {
 					return rc
 				}
+			} else if lk.Managed[rel] == nil && !isCanonicalCommandCopy(a.sourceRoot, a.r.home, name, targetFile) {
+				// Preserve divergent unrecorded live command copies (e.g.
+				// user-modified .opencode/commands/<name>) before overwriting.
+				backup, berr := backupRetiredLauncher(a.sourceRoot, a.r.home, rel, targetFile)
+				if berr != nil {
+					fmt.Fprintf(errW, "    ✗ kept user-modified legacy command %s: cannot back it up before overwrite: %v\n", rel, berr)
+					return 1
+				}
+				if backup != "" {
+					fmt.Fprintf(errW, "    ! backed up user-modified legacy command %s before sync\n", rel)
+					fmt.Fprintf(errW, "      your copy is saved at %s\n", backup)
+				}
 			}
 		}
 		if err := copyFileCp(src, targetFile); err != nil {
@@ -1291,8 +1305,6 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 		}
 		live[name] = true
 		copied++
-		rel, _ := filepath.Rel(a.sourceRoot, targetFile)
-		rel = filepath.ToSlash(rel)
 		hash, herr := lock.Sha256OfFile(targetFile)
 		if herr != nil {
 			fmt.Fprintln(errW, herr)

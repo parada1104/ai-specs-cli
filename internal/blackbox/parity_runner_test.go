@@ -164,7 +164,7 @@ var (
 	parityRetiredJinnaWarn   = regexp.MustCompile(`(?m)^  WARN\s+jinna-mcp-recipe\s+[^\n]*\n`)
 	parityRetiredJinnaTree   = regexp.MustCompile(`(?m)^ai-specs/recipes/jinna-mcp-recipe[^\n]*\n`)
 	parityRetiredJinnaEnv    = regexp.MustCompile(`(?m)^! OPENPROJECT_(?:BASE_URL|OAUTH_CLIENT_ID|OAUTH_CLIENT_SECRET) has no value in ai-specs\.env[^\n]*\n`)
-	parityTrackerUserFiles   = regexp.MustCompile(`(  OK     user-files       )[67]( active user file\(s\))`)
+	parityTrackerUserFiles   = regexp.MustCompile(`(  OK     user-files       )[67]( active user file\(s\) \(0 current, 0 modified)(?:, \d+ missing)?(\))`)
 )
 
 // The check-playwright-env warnings (ROB-8 S4) depend on the machine: node on PATH,
@@ -311,7 +311,7 @@ func parityBuildNorms() []parityNorm {
 			text = parityRetiredJinnaWarn.ReplaceAllString(text, "")
 			text = parityRetiredJinnaTree.ReplaceAllString(text, "")
 			text = parityRetiredJinnaEnv.ReplaceAllString(text, "")
-			text = parityTrackerUserFiles.ReplaceAllString(text, "${1}<USER_FILES_COUNT>${2}")
+			text = parityTrackerUserFiles.ReplaceAllString(text, "${1}<USER_FILES_COUNT>${2}${3}")
 			return parityPWSyncList.ReplaceAllStringFunc(text, func(line string) string {
 				return parityRetiredJinnaName.ReplaceAllString(line, "")
 			})

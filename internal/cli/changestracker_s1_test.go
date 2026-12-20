@@ -171,6 +171,63 @@ func TestChangesTrackerCloseStaleFromDeliveryRecord(t *testing.T) {
 	}
 }
 
+func TestChangesTrackerCloseStaleEpicBaseAndMergedSHA(t *testing.T) {
+	repo, common, base := verifierRepo(t)
+	gitTest(t, repo, "checkout", "-q", "-b", "epic/v1.0.0", base)
+	verifierWrite(t, repo, "cmd/epic/main.go", "package main\n")
+	gitTest(t, repo, "add", "-A")
+	gitTest(t, repo, "commit", "-qm", "squash landed into epic")
+	epicLandedSHA := strings.TrimSpace(worktreeGateGit(repo, "rev-parse", "HEAD"))
+
+	gitTest(t, repo, "checkout", "-q", "-b", "feat/side", base)
+	verifierWrite(t, repo, "cmd/side/main.go", "package main\n")
+	gitTest(t, repo, "add", "-A")
+	gitTest(t, repo, "commit", "-qm", "unmerged commit")
+	unmergedSHA := strings.TrimSpace(worktreeGateGit(repo, "rev-parse", "HEAD"))
+	gitTest(t, repo, "checkout", "-q", base)
+
+	seedOpenRowAndTarget(t, common, "feat/epic-explicit", base)
+	before := readLedgerBytes(t, common)
+	// Without --base, ancestry against default base rejects the epic commit.
+	if code, _, _ := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--branch", "feat/epic-explicit", "--close", "--merged-sha", epicLandedSHA); code != 2 {
+		t.Fatalf("expected refusal against default base, got exit %d", code)
+	}
+	// Unmerged commit is still refused even when --base epic/v1.0.0 is provided.
+	if code, _, _ := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--branch", "feat/epic-explicit", "--close", "--base", "epic/v1.0.0", "--merged-sha", unmergedSHA); code != 2 {
+		t.Fatalf("expected refusal for unmerged commit against epic base, got exit %d", code)
+	}
+	// Nonexistent --base fails closed.
+	if code, _, _ := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--branch", "feat/epic-explicit", "--close", "--base", "epic/missing", "--merged-sha", epicLandedSHA); code != 2 {
+		t.Fatalf("expected refusal for nonexistent --base, got exit %d", code)
+	}
+	if !bytes.Equal(before, readLedgerBytes(t, common)) {
+		t.Fatal("refused close attempts must not mutate store")
+	}
+	// Explicit --base epic/v1.0.0 succeeds for the commit landed on the epic branch.
+	if code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--branch", "feat/epic-explicit", "--close", "--base", "epic/v1.0.0", "--merged-sha", epicLandedSHA); code != 0 || stdout != "recorded: close\n" || stderr != "" {
+		t.Fatalf("explicit epic --base close = (%d, %q, %q), want (0, recorded: close, \"\")", code, stdout, stderr)
+	}
+
+	// Recorded delivery.BaseBranch also resolves epic ancestry automatically.
+	seedOpenRowAndTarget(t, common, "feat/epic-recorded", base)
+	if _, err := ledger.RecordDelivery(ledger.LedgerAt(common), "feat/epic-recorded", ledger.DeliveryUpdate{
+		MergedSHA: epicLandedSHA, BaseBranch: "epic/v1.0.0",
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--branch", "feat/epic-recorded", "--close", "--merged-sha", epicLandedSHA); code != 0 || stdout != "recorded: close\n" || stderr != "" {
+		t.Fatalf("recorded delivery base close = (%d, %q, %q), want (0, recorded: close, \"\")", code, stdout, stderr)
+	}
+
+	// Usage errors for --base.
+	if code, _, _ := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--base", "epic/v1.0.0"); code != 2 {
+		t.Fatalf("expected exit 2 when --base used without --close, got %d", code)
+	}
+	if code, _, _ := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--branch", "feat/x", "--close", "--base", " "); code != 2 {
+		t.Fatalf("expected exit 2 for empty --base, got %d", code)
+	}
+}
+
 func TestChangesTrackerAbandonClosesRowAuditably(t *testing.T) {
 	repo, common, base := verifierRepo(t)
 	seedOpenRowAndTarget(t, common, "feat/orphan", base)

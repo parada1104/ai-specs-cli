@@ -82,4 +82,26 @@ target = "ai-specs/recipes/uf-doc/templates/b.md"
 	if !foundWarn {
 		t.Fatalf("expected legacy-override WARN, got %+v", d2.Checks)
 	}
+
+	// Missing and untracked files are cleanly distinguished in the summary.
+	_ = os.Remove(filepath.Join(root, "ai-specs/recipes/uf-doc/templates/a.md"))
+	_ = os.WriteFile(filepath.Join(root, "ai-specs/recipes/uf-doc/templates/b.md"), []byte("b-untracked\n"), 0o644)
+	lk2 := lock.NewLock()
+	if err := lock.WriteLock(filepath.Join(root, "ai-specs", ".ai-specs.lock"), lk2); err != nil {
+		t.Fatal(err)
+	}
+	d3 := New(root, home)
+	d3.checkUserFiles()
+	foundSummary := false
+	for _, c := range d3.Checks {
+		if c.Name == "user-files" {
+			foundSummary = true
+			if !strings.Contains(c.Message, "1 missing") || !strings.Contains(c.Message, "1 untracked") {
+				t.Fatalf("expected missing and untracked counts, got %q", c.Message)
+			}
+		}
+	}
+	if !foundSummary {
+		t.Fatalf("expected user-files check, got %+v", d3.Checks)
+	}
 }

@@ -299,6 +299,31 @@ func TestB1R1SuppressesStaleWarningOnlyForMigratedAgents(t *testing.T) {
 	}
 }
 
+func TestB5OpencodeLiveCommandOverwriteBacksUpDivergentCopy(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spinePlan(t, spineProject(t, "[project]\nname = 'b5-opencode-backup'\n[brief]\nrender = false\n[agents]\nenabled = ['opencode']\n[recipes.worktree-flow]\nenabled = true\n")).Root
+	const editedBody = "# locally edited live opencode worktree-new command\n"
+	edited := filepath.Join(project, ".opencode/commands/worktree-new.md")
+	spineWrite(t, edited, editedBody, 0o644)
+
+	rc, out, errW := runB1Sync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\nstdout:\n%s\nstderr:\n%s", rc, out, errW)
+	}
+	if !strings.Contains(errW, "backed up user-modified legacy command .opencode/commands/worktree-new.md before sync") ||
+		!strings.Contains(errW, "your copy is saved at ") {
+		t.Fatalf("stderr missing backup notice for live .opencode/commands/worktree-new.md:\n%s", errW)
+	}
+	assertLauncherBackup(t, project, home, ".opencode/commands/worktree-new.md", editedBody, true)
+	afterBytes, err := os.ReadFile(edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterBytes) == editedBody {
+		t.Fatalf("expected live command copy to be synced after backup")
+	}
+}
+
 func TestB1R1BacksUpVaultMCPScriptAndRetiredGateLaunchers(t *testing.T) {
 	home, _ := spineEnv(t)
 	project := spinePlan(t, spineProject(t, "[project]\nname = 'b1-vault-gates'\n[brief]\nrender = false\n[agents]\nenabled = ['claude']\n")).Root

@@ -45,7 +45,7 @@ func (d *Doctor) checkUserFiles() {
 		return
 	}
 	managed := d.loadManagedOverrides()
-	total, current, modified := 0, 0, 0
+	total, current, modified, missing, untracked := 0, 0, 0, 0, 0
 	for _, rid := range recipes.Keys() {
 		entry, ok := recipes.Table(rid)
 		if !ok || entry == nil {
@@ -73,11 +73,22 @@ func (d *Doctor) checkUserFiles() {
 				current++
 			case sync.UserFileModified:
 				modified++
+			case sync.UserFileMissing:
+				missing++
+			case sync.UserFileUntracked:
+				untracked++
 			}
 		}
 	}
 	if total > 0 {
+		detail := fmt.Sprintf("%d current, %d modified", current, modified)
+		if missing > 0 {
+			detail += fmt.Sprintf(", %d missing", missing)
+		}
+		if untracked > 0 {
+			detail += fmt.Sprintf(", %d untracked", untracked)
+		}
 		d.add(OK, "user-files",
-			fmt.Sprintf("%d active user file(s) (%d current, %d modified)", total, current, modified))
+			fmt.Sprintf("%d active user file(s) (%s)", total, detail))
 	}
 }
