@@ -58,7 +58,7 @@
         },
         {
           "path": "ai-specs/.gitignore",
-          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe materialization is CLI-owned; only declared overrides are committed.\nrecipes/**\n!recipes/*/\n!recipes/*/overrides/\n!recipes/*/overrides/**\n\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe internals are CLI-owned; user files under recipes/<id>/ are committed.\nrecipes/*/hooks/\nrecipes/*/bin/\nrecipes/*/README.md\n\n# --- end ai-specs ---\n"
         },
         {
           "path": "ai-specs/ai-specs.toml",
@@ -128,7 +128,7 @@
         },
         {
           "path": "ai-specs/.gitignore",
-          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe materialization is CLI-owned; only declared overrides are committed.\nrecipes/**\n!recipes/*/\n!recipes/*/overrides/\n!recipes/*/overrides/**\n\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe internals are CLI-owned; user files under recipes/<id>/ are committed.\nrecipes/*/hooks/\nrecipes/*/bin/\nrecipes/*/README.md\n\n# --- end ai-specs ---\n"
         },
         {
           "path": "ai-specs/ai-specs.toml",
@@ -170,7 +170,7 @@
         },
         {
           "path": "ai-specs/.gitignore",
-          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe materialization is CLI-owned; only declared overrides are committed.\nrecipes/**\n!recipes/*/\n!recipes/*/overrides/\n!recipes/*/overrides/**\n\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe internals are CLI-owned; user files under recipes/<id>/ are committed.\nrecipes/*/hooks/\nrecipes/*/bin/\nrecipes/*/README.md\n\n# --- end ai-specs ---\n"
         },
         {
           "path": "ai-specs/ai-specs.toml",
@@ -236,7 +236,7 @@
         },
         {
           "path": "ai-specs/.gitignore",
-          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe materialization is CLI-owned; only declared overrides are committed.\nrecipes/**\n!recipes/*/\n!recipes/*/overrides/\n!recipes/*/overrides/**\n\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe internals are CLI-owned; user files under recipes/<id>/ are committed.\nrecipes/*/hooks/\nrecipes/*/bin/\nrecipes/*/README.md\n\n# --- end ai-specs ---\n"
         },
         {
           "path": "ai-specs/ai-specs.toml",
@@ -306,7 +306,7 @@
         },
         {
           "path": "ai-specs/.gitignore",
-          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe materialization is CLI-owned; only declared overrides are committed.\nrecipes/**\n!recipes/*/\n!recipes/*/overrides/\n!recipes/*/overrides/**\n\n# --- end ai-specs ---\n"
+          "content": "# --- ai-specs: managed by `ai-specs init`/`sync` — do not edit ---\n\n.internal/\n.deps/\n\n# Recipe internals are CLI-owned; user files under recipes/<id>/ are committed.\nrecipes/*/hooks/\nrecipes/*/bin/\nrecipes/*/README.md\n\n# --- end ai-specs ---\n"
         },
         {
           "path": "ai-specs/ai-specs.toml",

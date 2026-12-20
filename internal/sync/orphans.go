@@ -476,7 +476,14 @@ func retiredGateLauncherModified(record map[string]any, rel, path string) (strin
 // the raw bytes, so a CRLF-only variant never reuses another snapshot. A vanished
 // file returns "".
 func backupRetiredLauncher(root, home, rel, path string) (string, error) {
-	data, err := os.ReadFile(path)
+	return backupFileWithExt(root, home, rel, path, ".sh")
+}
+
+// backupFileWithExt saves filePath's exact bytes under the immutable project
+// cache backups directory with the requested extension (preserving the original
+// extension for user files instead of always using .sh).
+func backupFileWithExt(root, home, rel, filePath, ext string) (string, error) {
+	data, err := os.ReadFile(filePath)
 	if os.IsNotExist(err) {
 		return "", nil
 	}
@@ -485,6 +492,9 @@ func backupRetiredLauncher(root, home, rel, path string) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	backup := projectcache.GateBackupPath(root, rel, hex.EncodeToString(sum[:]), home)
+	if ext != ".sh" {
+		backup = strings.TrimSuffix(backup, ".sh") + ext
+	}
 	if err := cachePathGuard(home, backup); err != nil {
 		return "", err
 	}

@@ -26,6 +26,11 @@
   - `ai-specs recipe files --reset tracker-flow --file card-feature.md` backed up custom bytes to project cache and restored catalog default.
   - `ai-specs doctor` reported `OK user-files 6 active user file(s) (6 current, 0 modified)` with 0 ERROR / 0 WARN for `user-files`/`legacy-override`/`stale-override`.
 
-## Follow-up Note
+## Checo R1 Fixes
 
-- `ai-specs/.gitignore` (`renderAiSpecsGitignoreBody` in `internal/sync/gitignore.go`) still unignores only `!recipes/*/overrides/**` to avoid churning frozen `gitignore_golden.json` / `skills_add_golden.json` / `TestExtInitPortGitignoreCommittableRelocatedRecipeTemplates` in B2. Consider unignoring `!recipes/*/templates/**` in a follow-up (e.g. B6).
+- Updated `ai-specs/.gitignore` (`renderAiSpecsGitignoreBody` in `internal/sync/gitignore.go` and `internal/cli/init.go`) to ignore only `recipes/*/hooks/`, `recipes/*/bin/`, and `recipes/*/README.md` so all user files under `ai-specs/recipes/<id>/` stay tracked by Git; updated 47 golden/fixture files and added `TestUserFilesNotIgnoredAfterSync` using `git check-ignore`.
+- Applied `strings.TrimSpace` and case-insensitive `ForbiddenUserFileSegments` checks in `internal/schema/recipe.go`.
+- Updated `BackupUserFile` (`internal/sync/userfiles.go` + `backupFileWithExt` in `internal/sync/orphans.go`) to preserve the original file extension instead of `.sh`.
+- Persisted `lock.WriteLock` before removing byte-identical legacy files in `MigrateLegacyRecipeOverridesTemplates`.
+- Made `ListUserFiles` tolerate missing catalog recipes (when `recipeID == ""`) and missing runtime-required config keys via `bestEffortRecipeConfig`.
+- Regenerated and verified `bin/SHA256SUMS` (4/4 targets) in Docker `golang:1.24.13-bookworm`.

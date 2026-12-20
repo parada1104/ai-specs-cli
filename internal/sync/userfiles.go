@@ -16,6 +16,7 @@ import (
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/lock"
 	"ai-specs.dev/ai-specs/internal/schema"
+	"ai-specs.dev/ai-specs/internal/toml"
 )
 
 // UserFileKind is the [managed.*] lock kind recorded for [[provides.user_files]].
@@ -41,10 +42,14 @@ type UserFileInfo struct {
 }
 
 // BackupUserFile saves a user file's exact bytes into the immutable project
-// cache backup directory (reusing backupRetiredLauncher) and returns the saved
-// backup path.
+// cache backup directory, preserving the original file extension (e.g. .md,
+// .yml, .json) instead of appending .sh, and returns the saved backup path.
 func BackupUserFile(root, home, rel, filePath string) (string, error) {
-	return backupRetiredLauncher(root, home, rel, filePath)
+	ext := strings.ToLower(path.Ext(strings.TrimSpace(rel)))
+	if ext == "" {
+		ext = ".bak"
+	}
+	return backupFileWithExt(root, home, rel, filePath, ext)
 }
 
 // ClassifyUserFile classifies a user file target on disk against its lock
@@ -431,16 +436,28 @@ func MigrateLegacyRecipeOverridesTemplates(root, lockPath string, stdout, stderr
 					srcSHA, serr := lock.Sha256OfFile(p)
 					dstSHA, derr2 := lock.Sha256OfFile(dstPath)
 					if serr == nil && derr2 == nil && srcSHA == dstSHA {
-						// Byte-identical destination: drop redundant legacy file & rekey lock.
+						// Byte-identical destination: persist the updated lock BEFORE
+						// removing the legacy source file so a lock write failure never
+						// drops provenance or strands the file.
 						if oldRec, hasOld := lk.Managed[oldRel]; hasOld {
-							if _, hasNew := lk.Managed[newRel]; !hasNew {
+							prevNew, hadNew := lk.Managed[newRel]
+							if !hadNew {
 								newRec := copyLockRecord(oldRec)
 								newRec["recipe"] = cand.id
 								newRec["kind"] = UserFileKind
 								lk.Managed[newRel] = newRec
 							}
 							delete(lk.Managed, oldRel)
-							lockChanged = true
+							if werr := lock.WriteLock(lockPath, lk); werr != nil {
+								lk.Managed[oldRel] = oldRec
+								if !hadNew {
+									delete(lk.Managed, newRel)
+								} else {
+									lk.Managed[newRel] = prevNew
+								}
+								return fmt.Errorf("cannot update %s before removing %s: %w", lockPath, oldRel, werr)
+							}
+							lockChanged = false
 						}
 						if rmErr := os.Remove(p); rmErr != nil && !os.IsNotExist(rmErr) {
 							return rmErr
@@ -553,6 +570,12 @@ func ListUserFiles(root, home, recipeID string) ([]UserFileInfo, error) {
 		recipeDir := filepath.Join(catalogDir, entry.ID)
 		loaded, err := schema.LoadRecipeToml(filepath.Join(recipeDir, "recipe.toml"))
 		if err != nil {
+			// When listing across all enabled recipes, tolerate an enabled recipe
+			// that is absent from the catalog (or unreadable) rather than failing
+			// the entire listing.
+			if recipeID == "" {
+				continue
+			}
 			return nil, err
 		}
 		if len(loaded.UserFiles) == 0 {
@@ -560,7 +583,10 @@ func ListUserFiles(root, home, recipeID string) ([]UserFileInfo, error) {
 		}
 		mergedCfg, err := resolvedRecipeConfigForCLI(root, manifestPath, catalogDir, entry.ID)
 		if err != nil {
-			return nil, err
+			// Tolerate missing runtime-required config keys (e.g. board_id) when
+			// inspecting user_files: merge declared defaults with raw manifest
+			// overrides so when_config evaluation still works.
+			mergedCfg = bestEffortRecipeConfig(root, manifest, entry.ID, loaded)
 		}
 		for _, uf := range loaded.UserFiles {
 			active := loaded.WhenConfigHolds(uf.WhenConfig, mergedCfg)
@@ -721,4 +747,31 @@ func resolvedRecipeConfigForCLI(root, manifestPath, catalogDir, recipeID string)
 		return nil, errors.New(merge.Error)
 	}
 	return materializeProjectOwnedConfig(root, recipeID, merge.Config), nil
+}
+
+// bestEffortRecipeConfig builds an effective config map without failing on
+// missing runtime-required keys (such as board_id), for read-only inspection.
+func bestEffortRecipeConfig(root string, manifest *toml.Table, recipeID string, loaded *schema.Recipe) map[string]any {
+	cfg := map[string]any{}
+	if loaded != nil && loaded.ConfigSchema != nil {
+		for k, f := range loaded.ConfigSchema.Fields {
+			if f.Default != nil {
+				cfg[k] = f.Default
+			}
+		}
+	}
+	if manifest != nil {
+		if recipes, ok := manifest.Table("recipes"); ok && recipes != nil {
+			if rTable, ok := recipes.Table(recipeID); ok && rTable != nil {
+				if cTable, ok := rTable.Table("config"); ok && cTable != nil {
+					for _, k := range cTable.Keys() {
+						if v, has := cTable.Get(k); has {
+							cfg[k] = v
+						}
+					}
+				}
+			}
+		}
+	}
+	return ProjectOwnedRecipeConfig(root, manifest, recipeID, cfg)
 }

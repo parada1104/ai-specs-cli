@@ -177,6 +177,7 @@ func IsAllowedUserFileExtension(p string) bool {
 // relative, no leading slash, no backslashes, no ".." escape, stays inside
 // recipeDir when provided, and carries an allowed content/config extension.
 func ValidateUserFileSource(source, recipeDir, context string) error {
+	source = strings.TrimSpace(source)
 	if source == "" {
 		return ve("%s: missing or invalid required field 'source'", context)
 	}
@@ -210,6 +211,7 @@ func ValidateUserFileSource(source, recipeDir, context string) error {
 // .git), and carries an allowed content/config extension. It returns the
 // normalized POSIX target path.
 func ValidateUserFileTarget(recipeID, target, context string) (string, error) {
+	target = strings.TrimSpace(target)
 	if target == "" {
 		return "", ve("%s: missing or invalid required field 'target'", context)
 	}
@@ -236,11 +238,11 @@ func ValidateUserFileTarget(recipeID, target, context string) (string, error) {
 		return "", ve("%s.target: path must resolve strictly inside '%s' (got '%s')", context, prefix, target)
 	}
 	for _, seg := range cleanParts {
-		if ForbiddenUserFileSegments[seg] {
+		if ForbiddenUserFileSegments[strings.ToLower(seg)] {
 			return "", ve("%s.target: path must not contain forbidden segment '%s' (got '%s')", context, seg, target)
 		}
 	}
-	if !IsAllowedUserFileExtension(cleanTarget) {
+	if !IsAllowedUserFileExtension(strings.TrimSpace(cleanTarget)) {
 		return "", ve("%s.target: unsupported extension for user file '%s'; allowed: .md, .txt, .yml, .yaml, .json, .toml", context, target)
 	}
 	return cleanTarget, nil

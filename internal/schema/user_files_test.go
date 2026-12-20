@@ -99,6 +99,10 @@ target = "ai-specs/recipes/demo/templates/f.toml"
 		{"exe binary", `source = "t/a.exe"` + "\n" + `target = "ai-specs/recipes/demo/t/a.exe"`, "unsupported extension"},
 		{"no extension", `source = "t/tool"` + "\n" + `target = "ai-specs/recipes/demo/t/tool"`, "unsupported extension"},
 		{"forbidden overrides", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/overrides/templates/a.md"`, "forbidden segment 'overrides'"},
+		{"forbidden OVERRIDES uppercase", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/OVERRIDES/templates/a.md"`, "forbidden segment 'OVERRIDES'"},
+		{"forbidden Hooks mixed case", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/Hooks/a.md"`, "forbidden segment 'Hooks'"},
+		{"forbidden BIN uppercase", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/BIN/a.md"`, "forbidden segment 'BIN'"},
+		{"forbidden .GIT uppercase", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/.GIT/a.md"`, "forbidden segment '.GIT'"},
 		{"forbidden hooks", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/hooks/a.md"`, "forbidden segment 'hooks'"},
 		{"forbidden bin", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/bin/a.md"`, "forbidden segment 'bin'"},
 		{"forbidden .git", `source = "t/a.md"` + "\n" + `target = "ai-specs/recipes/demo/.git/a.md"`, "forbidden segment '.git'"},
@@ -137,6 +141,22 @@ target = "ai-specs/recipes/demo/templates/f.toml"
 		body := baseHeader + "\n[[provides.user_files]]\nsource = \"link.md\"\ntarget = \"ai-specs/recipes/demo/link.md\"\n"
 		if _, err := parseTestRecipe(t, body, recipeDir); err == nil || !strings.Contains(err.Error(), "stay inside") {
 			t.Fatalf("expected symlink escape error, got %v", err)
+		}
+	})
+
+	t.Run("trims whitespace on direct source and target validation", func(t *testing.T) {
+		if err := ValidateUserFileSource("  templates/a.md  ", "", "[provides.user_files]"); err != nil {
+			t.Fatalf("ValidateUserFileSource trimmed failed: %v", err)
+		}
+		got, err := ValidateUserFileTarget("demo", "  ai-specs/recipes/demo/templates/a.md  ", "[provides.user_files]")
+		if err != nil {
+			t.Fatalf("ValidateUserFileTarget trimmed failed: %v", err)
+		}
+		if got != "ai-specs/recipes/demo/templates/a.md" {
+			t.Fatalf("got %q, want trimmed path", got)
+		}
+		if _, err := ValidateUserFileTarget("demo", "   ", "[provides.user_files]"); err == nil {
+			t.Fatalf("expected error for whitespace-only target")
 		}
 	})
 }

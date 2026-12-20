@@ -340,3 +340,108 @@ func TestRefreshRootGitignoreEmbeddedIgnoresAntigravityPlugin(t *testing.T) {
 		t.Fatalf("refreshed .gitignore lost user lines:\n%s", got)
 	}
 }
+
+func TestBackupUserFilePreservesOriginalExtension(t *testing.T) {
+	root := t.TempDir()
+	home := t.TempDir()
+	for _, rel := range []string{
+		"ai-specs/recipes/demo/templates/card.md",
+		"ai-specs/recipes/demo/templates/config.yml",
+		"ai-specs/recipes/demo/templates/meta.json",
+	} {
+		src := filepath.Join(root, filepath.FromSlash(rel))
+		spineWrite(t, src, "content-"+rel+"\n", 0o644)
+		backup, err := BackupUserFile(root, home, rel, src)
+		if err != nil {
+			t.Fatalf("BackupUserFile(%s): %v", rel, err)
+		}
+		wantExt := filepath.Ext(rel)
+		if filepath.Ext(backup) != wantExt {
+			t.Fatalf("backup %q has ext %q, want %q", backup, filepath.Ext(backup), wantExt)
+		}
+		if got, err := os.ReadFile(backup); err != nil || string(got) != "content-"+rel+"\n" {
+			t.Fatalf("backup %q content = %q (err=%v)", backup, got, err)
+		}
+	}
+}
+
+func TestMigrateIdenticalKeepsLegacyFileOnLockWriteFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	root := t.TempDir()
+	lockPath := filepath.Join(root, "ai-specs", ".ai-specs.lock")
+	oldPath := filepath.Join(root, "ai-specs/recipes/demo/overrides/templates/same.md")
+	newPath := filepath.Join(root, "ai-specs/recipes/demo/templates/same.md")
+	spineWrite(t, oldPath, "identical\n", 0o644)
+	spineWrite(t, newPath, "identical\n", 0o644)
+
+	lk := lock.NewLock()
+	lk.Managed["ai-specs/recipes/demo/overrides/templates/same.md"] = map[string]any{
+		"sha256": lock.Sha256Bytes([]byte("identical\n")),
+		"recipe": "demo",
+		"source": "templates/same.md",
+		"kind":   "template",
+		"policy": "auto",
+	}
+	if err := lock.WriteLock(lockPath, lk); err != nil {
+		t.Fatal(err)
+	}
+	aiDir := filepath.Join(root, "ai-specs")
+	if err := os.Chmod(aiDir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(aiDir, 0o755) })
+
+	var out, errW bytes.Buffer
+	if err := MigrateLegacyRecipeOverridesTemplates(root, lockPath, &out, &errW); err == nil {
+		t.Fatalf("expected lock write error, got nil")
+	}
+	if _, err := os.Lstat(oldPath); err != nil {
+		t.Fatalf("legacy file was removed despite lock write failure: %v", err)
+	}
+}
+
+func TestListUserFilesToleratesMissingCatalogRecipeAndMissingRequiredConfig(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	seedUserFileRecipe(t, home, `
+[recipe]
+id = "uf-demo"
+name = "UF Demo"
+description = "demo"
+version = "1.0.0"
+
+[config.provider]
+required = false
+type = "string"
+default = "alpha"
+enum = ["alpha", "beta"]
+
+[config.required_token]
+required = false
+required_when = { provider = "alpha" }
+type = "string"
+
+[[provides.user_files]]
+source = "templates/a.md"
+target = "ai-specs/recipes/uf-demo/templates/a.md"
+when_config = { provider = "alpha" }
+`, map[string]string{"templates/a.md": "hello\n"})
+
+	// Enable uf-demo WITHOUT required_token AND enable a recipe missing from catalog.
+	manifest := "[project]\nname = \"tolerate\"\nsubrepos = []\n\n" +
+		"[agents]\nenabled = [\"claude\"]\n\n" +
+		"[recipes.missing-recipe]\nenabled = true\n\n" +
+		"[recipes.uf-demo]\nenabled = true\n" +
+		"[recipes.uf-demo.config]\nprovider = \"alpha\"\n"
+	spineWrite(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), manifest, 0o644)
+
+	files, err := ListUserFiles(project, home, "")
+	if err != nil {
+		t.Fatalf("ListUserFiles returned error: %v", err)
+	}
+	if len(files) != 1 || files[0].RecipeID != "uf-demo" || !files[0].Active || files[0].State != UserFileMissing {
+		t.Fatalf("unexpected files: %+v", files)
+	}
+}
