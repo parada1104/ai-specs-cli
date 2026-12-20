@@ -1112,6 +1112,10 @@
      },
      {
       "key": null,
+      "text": "Resolve the PR/MR body template by precedence: explicit `[recipes.vcs-flow.config].pr_template`, then materialized `ai-specs/recipes/vcs-flow/pr-template.md` (GitHub/Bitbucket) or `ai-specs/recipes/vcs-flow/mr-template.md` (GitLab), then the bundled recipe default; populate only from verified evidence."
+     },
+     {
+      "key": null,
       "text": "Do not push directly to `{config.base_branch}`; always open a PR/MR from a feature branch."
      },
      {
@@ -1198,6 +1202,13 @@
       "default": "",
       "enum": null,
       "help_text": "Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) that should own the remote in multi-account setups. Leave empty to skip owner checks.",
+      "type": "string",
+      "validation": {}
+     },
+     "pr_template": {
+      "default": "",
+      "enum": null,
+      "help_text": "Optional path (relative or absolute, strictly inside the project root) to a custom PR/MR body template. Precedence: (1) explicit [recipes.vcs-flow.config].pr_template (e.g. .github/PULL_REQUEST_TEMPLATE.md or .gitlab/merge_request_templates/Default.md), (2) materialized ai-specs/recipes/vcs-flow/pr-template.md (GitHub/Bitbucket) or ai-specs/recipes/vcs-flow/mr-template.md (GitLab), (3) bundled recipe default template.",
       "type": "string",
       "validation": {}
      },

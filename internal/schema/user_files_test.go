@@ -159,4 +159,87 @@ target = "ai-specs/recipes/demo/templates/f.toml"
 			t.Fatalf("expected error for whitespace-only target")
 		}
 	})
+
+	t.Run("same target allowed only with disjoint when_config", func(t *testing.T) {
+		disjoint := baseHeader + `
+[[provides.user_files]]
+source = "templates/a.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+when_config = { provider = "alpha" }
+
+[[provides.user_files]]
+source = "templates/b.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+when_config = { provider = "beta" }
+`
+		recipe, err := parseTestRecipe(t, disjoint, "")
+		if err != nil {
+			t.Fatalf("expected disjoint targets to be accepted, got %v", err)
+		}
+		if got := recipe.UserFilesFor(map[string]any{"provider": "alpha"}); len(got) != 1 || got[0].Source != "templates/a.md" {
+			t.Fatalf("alpha active = %+v, want templates/a.md", got)
+		}
+		if got := recipe.UserFilesFor(map[string]any{"provider": "beta"}); len(got) != 1 || got[0].Source != "templates/b.md" {
+			t.Fatalf("beta active = %+v, want templates/b.md", got)
+		}
+
+		overlapping := []struct {
+			name string
+			body string
+		}{
+			{
+				"identical when_config",
+				baseHeader + `
+[[provides.user_files]]
+source = "templates/a.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+when_config = { provider = "alpha" }
+
+[[provides.user_files]]
+source = "templates/b.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+when_config = { provider = "alpha" }
+`,
+			},
+			{
+				"unconditional overlaps conditional",
+				baseHeader + `
+[[provides.user_files]]
+source = "templates/a.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+
+[[provides.user_files]]
+source = "templates/b.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+when_config = { provider = "beta" }
+`,
+			},
+			{
+				"non-disjoint different keys",
+				baseHeader + `
+[config.mode]
+required = false
+type = "string"
+default = "x"
+
+[[provides.user_files]]
+source = "templates/a.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+when_config = { provider = "alpha" }
+
+[[provides.user_files]]
+source = "templates/b.md"
+target = "ai-specs/recipes/demo/pr-template.md"
+when_config = { mode = "x" }
+`,
+			},
+		}
+		for _, tc := range overlapping {
+			t.Run(tc.name, func(t *testing.T) {
+				if _, err := parseTestRecipe(t, tc.body, ""); err == nil || !strings.Contains(err.Error(), "duplicate user file target") {
+					t.Fatalf("expected duplicate target error for %s, got %v", tc.name, err)
+				}
+			})
+		}
+	})
 }

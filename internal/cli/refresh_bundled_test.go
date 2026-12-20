@@ -38,7 +38,7 @@ func TestRunRefreshBundledStubReportsProvenance(t *testing.T) {
 			t.Errorf("stdout must list embedded root %q, got %q", root, out)
 		}
 	}
-	if strings.Contains(out, "0 files") {
+	if strings.Contains(out, " 0 files") {
 		t.Errorf("embedded root resolved to zero files: %q", out)
 	}
 }

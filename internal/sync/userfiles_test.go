@@ -445,3 +445,62 @@ when_config = { provider = "alpha" }
 		t.Fatalf("unexpected files: %+v", files)
 	}
 }
+
+func TestListUserFilesUntrackedSharedTargetOnlyMarksActiveEntry(t *testing.T) {
+	home := t.TempDir()
+	project := t.TempDir()
+	seedUserFileRecipe(t, home, `
+[recipe]
+id = "uf-demo"
+name = "UF Demo"
+description = "demo"
+version = "1.0.0"
+
+[config.provider]
+required = false
+type = "string"
+default = "github"
+enum = ["github", "bitbucket"]
+
+[[provides.user_files]]
+source = "templates/github-pr.md"
+target = "ai-specs/recipes/uf-demo/pr-template.md"
+when_config = { provider = "github" }
+
+[[provides.user_files]]
+source = "templates/bitbucket-pr.md"
+target = "ai-specs/recipes/uf-demo/pr-template.md"
+when_config = { provider = "bitbucket" }
+`, map[string]string{
+		"templates/github-pr.md":    "# GitHub PR\n",
+		"templates/bitbucket-pr.md": "# Bitbucket PR\n",
+	})
+
+	manifest := "[project]\nname = \"shared\"\nsubrepos = []\n\n" +
+		"[agents]\nenabled = [\"claude\"]\n\n" +
+		"[recipes.uf-demo]\nenabled = true\n" +
+		"[recipes.uf-demo.config]\nprovider = \"github\"\n"
+	spineWrite(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), manifest, 0o644)
+	// Place an untracked pr-template.md on disk with no lock record.
+	spineWrite(t, filepath.Join(project, "ai-specs", "recipes", "uf-demo", "pr-template.md"), "# User custom\n", 0o644)
+
+	files, err := ListUserFiles(project, home, "uf-demo")
+	if err != nil {
+		t.Fatalf("ListUserFiles returned error: %v", err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("got %d entries, want 2: %+v", len(files), files)
+	}
+	bySource := map[string]UserFileInfo{}
+	for _, f := range files {
+		bySource[f.Source] = f
+	}
+	gh := bySource["templates/github-pr.md"]
+	bb := bySource["templates/bitbucket-pr.md"]
+	if !gh.Active || gh.State != UserFileUntracked {
+		t.Fatalf("github entry = %+v, want active=true state=%q", gh, UserFileUntracked)
+	}
+	if bb.Active || bb.State != UserFileMissing {
+		t.Fatalf("bitbucket entry = %+v, want active=false state=%q", bb, UserFileMissing)
+	}
+}

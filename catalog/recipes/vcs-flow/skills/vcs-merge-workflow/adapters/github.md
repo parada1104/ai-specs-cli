@@ -109,6 +109,11 @@ or `https://github.com/<owner>/<repo>.git`); the shared owner check compares it 
 
 ## Create the PR
 
+Resolve the PR body template (see **PR/MR Template Resolution** in `../SKILL.md`):
+use `[recipes.vcs-flow.config].pr_template` if set (e.g.
+`pr_template = ".github/PULL_REQUEST_TEMPLATE.md"`), otherwise the materialized
+`ai-specs/recipes/vcs-flow/pr-template.md`, otherwise the bundled default.
+
 ```bash
 git push -u $REMOTE <branch-name>
 gh pr create --base <base_branch> --title "<title>" --body "<summary and verification>"
