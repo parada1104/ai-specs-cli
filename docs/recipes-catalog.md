@@ -190,7 +190,7 @@ generated files.
 |-----|----------|---------|---------|
 | `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
 | `runtime` | no | `container` | Managed only: `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere); absent means `container` |
-| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3` | Managed only: optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support) |
+| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd` | Managed only: optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support) |
 | `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
 | `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
 | `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
@@ -246,7 +246,7 @@ connection:
   because reconciliation only owns `<project>-*` servers and always carries
   foreign members back.
 - `image` optionally overrides the docker image for the CLI-managed container
-  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3`,
+  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`,
   currently published as `linux/arm64`). The pinned fork image already includes
   system-browser OAuth UI authorization support, so most users do not need to
   set `image`. To run a custom or locally built MetaMCP (for example on another

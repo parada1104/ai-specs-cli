@@ -18,9 +18,11 @@ import (
 )
 
 // GatewayMetaMCPImage is the single pin for the CLI-managed MetaMCP image
-// (public fork carrying the OAuth UI, backend refresh, and in-process
-// introspection fixes; currently published as linux/arm64).
-const GatewayMetaMCPImage = "ghcr.io/parada1104/metamcp:ai-dev-5520bd3"
+// (public fork carrying server-side RFC 9728 discovery, 5xx candidate fallback,
+// WWW-Authenticate resource_metadata parsing, runtime 401 refresh, pool
+// recovery, OAuth UI, and in-process introspection fixes; currently published
+// as linux/arm64).
+const GatewayMetaMCPImage = "ghcr.io/parada1104/metamcp:ai-dev-13ce5dd"
 
 // gatewayImageRuntimes are the commands the pinned MetaMCP image ships (probed
 // with `docker run --rm --entrypoint sh <image> -c 'command -v ...'`): the

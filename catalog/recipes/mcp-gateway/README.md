@@ -96,7 +96,7 @@ auth_env = "METAMCP_ENDPOINT_KEY"  # endpoint API key, value in ai-specs.env
 | `url` | `http://127.0.0.1:12010` | MetaMCP base URL |
 | `auth_env` | none | name of the variable holding the **endpoint** API key |
 | `runtime` | `container` | managed only: `local`, `container` or `remote` — where the gateway runs (see "Runtime and the server matrix") |
-| `image` | pinned `ghcr.io/parada1104/metamcp:ai-dev-5520bd3` | managed only: optional override for the CLI-managed container image; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support; see "Running a locally built MetaMCP image") |
+| `image` | pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd` | managed only: optional override for the CLI-managed container image; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support; see "Running a locally built MetaMCP image") |
 | `admin_email_env` / `admin_password_env` | `METAMCP_ADMIN_EMAIL` / `METAMCP_ADMIN_PASSWORD` | names of the variables holding the administrator session credentials; the values live in the global `ai-specs credentials` store (a process or `ai-specs.env` value of the same name overrides it) |
 
 ### Runtime and the server matrix
@@ -201,7 +201,7 @@ The wizard offers the same command right after `mcp-gateway` is configured with
 
 ### Running a locally built MetaMCP image
 
-The pinned image (`ghcr.io/parada1104/metamcp:ai-dev-5520bd3`, currently
+The pinned image (`ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`, currently
 published as `linux/arm64`) already includes the OAuth UI authorization fixes
 for the system browser, so most users do not need to override `image`. To test
 a custom or locally built MetaMCP (for example on another architecture), build
