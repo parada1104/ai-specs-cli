@@ -641,17 +641,17 @@ func runChangesTrackerClose(request changesTrackerArgs, root string, stdout, std
 			tip, tipOK := coverageGit(root, "rev-parse", "--verify", "--quiet", "refs/heads/"+target)
 			if tipOK {
 				tip = strings.TrimSpace(tip)
-				if rec, hasDelivery, dErr := ledger.ReadDelivery(loc, target); dErr == nil && hasDelivery && rec.ApprovedHeadSHA != "" && rec.ApprovedHeadSHA != tip {
+				if dErr == nil && hasDelivery && delivRec.ApprovedHeadSHA != "" && delivRec.ApprovedHeadSHA != tip {
 					fmt.Fprintf(stderr, "changes tracker: branch %s tip %s diverged from delivery approved_head_sha %s; refusing close to protect reused branch\n",
-						target, tip, rec.ApprovedHeadSHA)
+						target, tip, delivRec.ApprovedHeadSHA)
 					return 2
 				}
 			}
 		}
 		proofChoice, proofNote = "merged-sha", "merged_sha="+resolved
 	case !live:
-		if rec, hasDelivery, dErr := ledger.ReadDelivery(loc, target); dErr == nil && hasDelivery && rec.MergedSHA != "" && runner.ProveCommitInBase(root, rec.MergedSHA, integration).Merged {
-			proofChoice, proofNote = "delivery", "merged_sha="+rec.MergedSHA
+		if dErr == nil && hasDelivery && delivRec.MergedSHA != "" && runner.ProveCommitInBase(root, delivRec.MergedSHA, integration).Merged {
+			proofChoice, proofNote = "delivery", "merged_sha="+delivRec.MergedSHA
 		} else {
 			qRoot, qBranch := trackerGateQuote(root), trackerGateQuote(target)
 			fmt.Fprintf(stderr, "changes tracker: branch is not proven merged; refusing close\n"+

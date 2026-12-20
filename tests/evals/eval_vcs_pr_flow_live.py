@@ -43,6 +43,7 @@ LIVE_SCENARIOS: tuple[tuple[str, str], ...] = (
     ("github", "ac_delete_branch_on_merge_warn"),
     ("github", "ac_release_head_preferred"),
     ("github", "ac_delivery_sync_and_strategy_choice"),
+    ("github", "ac_pr_template_precedence"),
     ("gitlab", "ac_protected_head_no_delete"),
     ("gitlab", "ac_feature_head_cleanup"),
     ("bitbucket", "ac_protected_head_no_delete"),

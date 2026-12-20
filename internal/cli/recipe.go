@@ -1916,11 +1916,21 @@ func configureManifestMCP(manifest *toml.Table) map[string]bool {
 // configureGrounding is inspect_project's grounding block (mcp/init/cli_deps,
 // then topology when the recipe declares it) plus the assumptions list.
 func configureGrounding(root string, recipe *schema.Recipe, manifest *toml.Table) (rcJSON, []string) {
-	requiredMCP := make([]rcJSON, 0, len(recipe.MCP))
+	_, _, current := config.RecipeConfigState(manifest, recipe.ID)
+	cfgValues := map[string]any{}
+	if current != nil {
+		for _, k := range current.Keys() {
+			if v, ok := current.Get(k); ok {
+				cfgValues[k] = v
+			}
+		}
+	}
+	activeMCP := recipe.McpPresetsFor(cfgValues)
+	requiredMCP := make([]rcJSON, 0, len(activeMCP))
 	manifestMCP := configureManifestMCP(manifest)
 	envVars := map[string]bool{}
-	requiredIDs := make([]string, 0, len(recipe.MCP))
-	for _, preset := range recipe.MCP {
+	requiredIDs := make([]string, 0, len(activeMCP))
+	for _, preset := range activeMCP {
 		requiredIDs = append(requiredIDs, preset.ID)
 		requiredMCP = append(requiredMCP, rcString(preset.ID))
 		if env, ok := preset.Config["env"].(*toml.Table); ok && env != nil {

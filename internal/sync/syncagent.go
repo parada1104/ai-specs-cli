@@ -1288,7 +1288,7 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 			} else if lk.Managed[rel] == nil && !isCanonicalCommandCopy(a.sourceRoot, a.r.home, name, targetFile) {
 				// Preserve divergent unrecorded live command copies (e.g.
 				// user-modified .opencode/commands/<name>) before overwriting.
-				backup, berr := backupRetiredLauncher(a.sourceRoot, a.r.home, rel, targetFile)
+				backup, berr := BackupUserFile(a.sourceRoot, a.r.home, rel, targetFile)
 				if berr != nil {
 					fmt.Fprintf(errW, "    ✗ kept user-modified legacy command %s: cannot back it up before overwrite: %v\n", rel, berr)
 					return 1

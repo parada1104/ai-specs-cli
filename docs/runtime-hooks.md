@@ -34,12 +34,12 @@ The product owns a fixed set of abstract events mapped to each harness's native
 event. This map is the single source of truth used by every renderer
 (`internal/sync/hooksrender.go`).
 
-| abstract | claude | cursor | opencode | pi | omp |
-|----------|--------|--------|----------|-----|-----|
-| `pre-tool-use` | `PreToolUse` | `beforeShellExecution` (shell/MCP only; **no pre-file-write hook**) | `tool.execute.before` | `tool_call` | `tool_call` |
-| `post-tool-use` | `PostToolUse` | `afterShellExecution` | `tool.execute.after` | `tool_result` | `tool_result` |
-| `session-start` | `SessionStart` | `sessionStart` | — (observe-only) | `session_start` | `session_start` |
-| `stop` | `Stop` | `stop` | — (no equivalent) | `agent_end` | `agent_end` |
+| abstract | claude | cursor | opencode | pi | omp | antigravity |
+|----------|--------|--------|----------|-----|-----|-------------|
+| `pre-tool-use` | `PreToolUse` | `beforeShellExecution` (shell/MCP only; **no pre-file-write hook**) | `tool.execute.before` | `tool_call` | `tool_call` | `PreToolUse` |
+| `post-tool-use` | `PostToolUse` | `afterShellExecution` | `tool.execute.after` | `tool_result` | `tool_result` | `PostToolUse` |
+| `session-start` | `SessionStart` | `sessionStart` | — (observe-only) | `session_start` | `session_start` | `SessionStart` |
+| `stop` | `Stop` | `stop` | — (no equivalent) | `agent_end` | `agent_end` | `Stop` |
 
 Unsupported `(event, harness)` pairs (—) are **warned and skipped** — sync never
 emits broken wiring, and continues rendering the hook for harnesses that support
@@ -54,6 +54,7 @@ it.
 | **opencode** | generated TS plugin `.opencode/plugin/<recipe>-<hook>.ts` | `throw` on `exit 2` |
 | **pi** | generated TS extension `.pi/extensions/<recipe>-<hook>.ts` (imports `@earendil-works/pi-coding-agent`) | `return { block: true, reason }` on `exit 2` |
 | **omp** | generated TS extension `.omp/extensions/<recipe>-<hook>.ts` (imports `@oh-my-pi/pi-coding-agent`) | `return { block: true, reason }` on `exit 2` |
+| **antigravity** | managed `ai-specs-*` entries in `.agents/plugins/ai-specs/hooks.json` | `exit 2` (native plugin hook) |
 
 Only **Claude** natively honors the normalized contract, so it gets the command
 wired directly. Every other harness decides through a different channel, so sync
@@ -221,6 +222,7 @@ block are preserved.
 | omp | ✅ (this process) | same handler shape as pi |
 | opencode | ✅ (primary agent) | not subagent/MCP tool calls |
 | cursor | ⚠️ | no pre-file-write hook; shell/MCP gates only |
+| antigravity | ✅ | managed `ai-specs-*` entries in `.agents/plugins/ai-specs/hooks.json` |
 
 ## Dual-hook gates (worktree-flow + tracker-flow)
 

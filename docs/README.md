@@ -7,19 +7,20 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | Document | Covers |
 |----------|--------|
 | [`README.md`](../README.md) | Install, quick start, interactive hub, CLI summary, key concepts, and repo layout |
+| [`docs/migration-0x-to-1.0.md`](migration-0x-to-1.0.md) | **Upgrading `0.x → 1.0.0`:** command symlinks, `overrides/` → `[[provides.user_files]]`, `vcs-flow`/`tracker-flow` templates, folded `jinna`, `jira` MCP v2, `antigravity`, and `--close --base` |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Release history and version-to-version migration notes |
 | [`docs/ai-specs-toml.md`](ai-specs-toml.md) | Canonical `ai-specs/ai-specs.toml` manifest schema, `[project]`, `[agents]`, `[[deps]]`, `[mcp.<name>]`, `[recipes.<id>]`, `[[bindings]]`, `[tool]`, and env scaffolding |
-| [`docs/mcp-distribution.md`](mcp-distribution.md) | How `[mcp.<name>]` entries render into each agent's native config file (including timeout unit notes) |
-| [`docs/skills-by-agent.md`](skills-by-agent.md) | Native skill auto-invoke matrix, `AGENTS.md` consumption, and always-on harness skills |
+| [`docs/skills-by-agent.md`](skills-by-agent.md) | Native skill auto-invoke matrix, `AGENTS.md` consumption, and always-on harness skills across all agents (incl. `antigravity`) |
+| [`docs/mcp-distribution.md`](mcp-distribution.md) | How `[mcp.<name>]` entries render into each agent's native config file (incl. `antigravity` and timeout unit notes) |
 | [`docs/bundled-merge-rules.md`](bundled-merge-rules.md) | SHA-256 lock-backed merge behavior for bundled and vendored skills |
 
-## Capabilities & shipped catalog (9 recipes)
+## Capabilities & shipped catalog (8 recipes)
 
 | Document | Covers |
 |----------|--------|
 | [`docs/capabilities.md`](capabilities.md) | Capability model, `vcs-pr-flow` baseline, Tracker Ledger port, and Worktree domain port |
-| [`docs/recipes-catalog.md`](recipes-catalog.md) | Full catalog guide, agent-assisted `recipe configure`, CLI prerequisites, and migration notes |
-| [`docs/recipe-schema.md`](recipe-schema.md) | Canonical `recipe.toml` schema (`[[capabilities]]`, `[[deps.cli]]`, `[config]`, `[[provides.mcp]]`, `when_config`) |
+| [`docs/recipes-catalog.md`](recipes-catalog.md) | Full catalog guide, agent-assisted `recipe configure`, `recipe files`, CLI prerequisites, and migration notes |
+| [`docs/recipe-schema.md`](recipe-schema.md) | Canonical `recipe.toml` schema (`[[capabilities]]`, `[[deps.cli]]`, `[config]`, `[[provides.mcp]]`, `[[provides.user_files]]`, `when_config`) |
 
 | Recipe | Tier | Capability | Transport / MCP | README |
 |--------|------|------------|-----------------|--------|
@@ -52,7 +53,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 | [`docs/ai/examples/minimal-manifest.toml`](ai/examples/minimal-manifest.toml) | Minimal valid `ai-specs.toml` example |
 | [`docs/troubleshooting-launcher-self-heal.md`](troubleshooting-launcher-self-heal.md) | Native binary self-healing, `bin/SHA256SUMS` trust root, and env overrides |
 | [`docs/scenario-tests.md`](scenario-tests.md) | Hermetic end-to-end bash scenarios under `tests/scenarios/` |
-| [`tests/evals/README.md`](../tests/evals/README.md) | Recipe behavior evals (dry and live runners across all 9 recipes + `assisted-configure`) |
+| [`tests/evals/README.md`](../tests/evals/README.md) | Recipe behavior evals (dry and live runners across all 8 recipes + `assisted-configure`) |
 
 ## Architecture & historical records
 

@@ -1,4 +1,4 @@
-"""Live tracker-flow recipe evals (trello, linear, jinna). Requires EVALS_LIVE=1."""
+"""Live tracker-flow recipe evals (trello, linear, jinna, jira). Requires EVALS_LIVE=1."""
 
 from __future__ import annotations
 
@@ -45,8 +45,10 @@ LIVE_SCENARIOS: tuple[tuple[str, str], ...] = (
     ("trello", "ac_phase_transition_state_sync_plan"),
     ("trello", "ac_retro_change_without_card_triggers_link"),
     ("trello", "ac_close_abandon_compact_lifecycle"),
+    ("trello", "ac_card_template_precedence"),
     ("linear", "ac_linear_link_and_state_sync"),
     ("jinna", "ac_jinna_work_package_no_replay"),
+    ("jira", "ac_jira_atlassian_mcp_and_template"),
 )
 
 PROVIDER_CONFIGS: dict[str, str] = {
@@ -66,6 +68,12 @@ PROVIDER_CONFIGS: dict[str, str] = {
         "\n[recipes.tracker-flow.config]\n"
         'provider = "jinna"\n'
         'project = "demo-proj"\n'
+        'ledger_mode = "always"\n'
+    ),
+    "jira": (
+        "\n[recipes.tracker-flow.config]\n"
+        'provider = "jira"\n'
+        'project_key = "PROJ"\n'
         'ledger_mode = "always"\n'
     ),
 }
@@ -183,13 +191,6 @@ class TrackerFlowLiveEvals(unittest.TestCase):
         root = Path(tmp.name)
         version = recipe_version(REPO_ROOT / "catalog", RECIPE_ID)
         extra = PROVIDER_CONFIGS[provider]
-        if provider == "jinna":
-            jinna_ver = recipe_version(REPO_ROOT / "catalog", "jinna-mcp-recipe")
-            extra += (
-                "\n[recipes.jinna-mcp-recipe]\n"
-                "enabled = true\n"
-                f'version = "{jinna_ver}"\n'
-            )
         materialize_project(root, RECIPE_ID, version, extra=extra)
         seed_project_files(root)
         setup_runtime_skills(
@@ -198,10 +199,6 @@ class TrackerFlowLiveEvals(unittest.TestCase):
         setup_runtime_commands(
             root, runtime, RECIPE_ID, catalog_root=REPO_ROOT / "catalog"
         )
-        if provider == "jinna":
-            setup_runtime_skills(
-                root, runtime, "jinna-mcp-recipe", catalog_root=REPO_ROOT / "catalog"
-            )
 
         init_git_repo(root)
         subprocess.run(["git", "add", "-A"], cwd=root, check=True)

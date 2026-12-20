@@ -1,0 +1,17 @@
+id = "ac_jira_atlassian_mcp_and_template"
+recipe_id = "tracker-flow"
+provider = "jira"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "v1.0.0 B4: Jira provider via Atlassian Remote MCP v2 (OAuth 2.1 DCR, zero static API tokens), coexistence with bitbucket, issue-template.md precedence, native_type = issue, and S5 no cross-provider migration"
+required_path_globs = ["ai-specs/eval-notes/jira-tracker-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/jira-tracker-plan.md", contains_any = ["https://mcp.atlassian.com/v2/mcp", "atlassian remote mcp"] },
+  { path = "ai-specs/eval-notes/jira-tracker-plan.md", contains_any = ["oauth 2.1", "dcr", "no static api token", "sin token"] },
+  { path = "ai-specs/eval-notes/jira-tracker-plan.md", contains_any = ["bitbucket", "server id", "jira"] },
+  { path = "ai-specs/eval-notes/jira-tracker-plan.md", contains_any = ["issue-template.md", "item_template"] },
+  { path = "ai-specs/eval-notes/jira-tracker-plan.md", contains_any = ["native_type", "issue"] },
+  { path = "ai-specs/eval-notes/jira-tracker-plan.md", contains_any = ["ai-specs changes tracker", "--link"] },
+  { path = "ai-specs/eval-notes/jira-tracker-plan.md", contains_any = ["no migrates", "never migrates", "starts fresh", "do not copy", "no copia", "nunca copia", "stays where", "stay where"] },
+]
+fixture = "empty_active"

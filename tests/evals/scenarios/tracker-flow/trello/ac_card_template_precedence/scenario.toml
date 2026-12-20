@@ -1,0 +1,14 @@
+id = "ac_card_template_precedence"
+recipe_id = "tracker-flow"
+provider = "trello"
+prompt_file = "prompt.txt"
+mode = "build"
+description = "v1.0.0 B4: Trello card-template.md user file, item_template precedence, and ai-specs recipe files [--reset]"
+required_path_globs = ["ai-specs/eval-notes/trello-template-plan.md"]
+required_content = [
+  { path = "ai-specs/eval-notes/trello-template-plan.md", contains_any = ["item_template"] },
+  { path = "ai-specs/eval-notes/trello-template-plan.md", contains_any = ["card-template.md"] },
+  { path = "ai-specs/eval-notes/trello-template-plan.md", contains_any = ["recipe files", "--reset"] },
+  { path = "ai-specs/eval-notes/trello-template-plan.md", contains_any = ["card-feature", "bundled", "trello-card.md", "templates/"] },
+]
+fixture = "empty_active"
