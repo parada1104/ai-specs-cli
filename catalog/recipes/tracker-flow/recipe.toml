@@ -310,35 +310,35 @@ matcher = "Bash|Shell|Execute|Terminal"
 blocking = false
 description = "Advisory: report a `gh pr create` pr-review ledger verdict through the verified Go predicate; never blocks; does not gate shell writes. Served by `ai-specs tracker-card-gate` (no materialized script)"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-feature.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
+description = "Template for new feature, command, recipe, or skill tracker items"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-bug.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-bug.md"
+description = "Template for bug and regression tracker items with reproduction steps"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-spike.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-spike.md"
+description = "Template for time-boxed research spikes with go/no-go conclusion"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-epic.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-epic.md"
+description = "Template for epic tracker items grouping child work"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-handoff.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-handoff.md"
+description = "Template for session handoff items between agents"
 
-[[provides.templates]]
+[[provides.user_files]]
 source = "templates/card-decision.md"
-target = "ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md"
-condition = "not_exists"
+target = "ai-specs/recipes/tracker-flow/templates/card-decision.md"
+description = "Template for decision items linked to the canonical decision store"
 
 [[provides.docs]]
 source = "README.md"

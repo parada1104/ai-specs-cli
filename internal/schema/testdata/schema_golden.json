@@ -943,44 +943,7 @@
    "tags": [
     "tracker"
    ],
-   "templates": [
-    {
-     "condition": "not_exists",
-     "source": "templates/card-feature.md",
-     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md",
-     "update_policy": "auto"
-    },
-    {
-     "condition": "not_exists",
-     "source": "templates/card-bug.md",
-     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md",
-     "update_policy": "auto"
-    },
-    {
-     "condition": "not_exists",
-     "source": "templates/card-spike.md",
-     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md",
-     "update_policy": "auto"
-    },
-    {
-     "condition": "not_exists",
-     "source": "templates/card-epic.md",
-     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md",
-     "update_policy": "auto"
-    },
-    {
-     "condition": "not_exists",
-     "source": "templates/card-handoff.md",
-     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md",
-     "update_policy": "auto"
-    },
-    {
-     "condition": "not_exists",
-     "source": "templates/card-decision.md",
-     "target": "ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md",
-     "update_policy": "auto"
-    }
-   ],
+   "templates": [],
    "version": "2.0.0"
   },
   "catalog/recipes/vault-canonical-store/recipe.toml": {

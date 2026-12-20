@@ -201,8 +201,12 @@ func TestB1CleansRetiredRecipeArtifactsPreservingOverrides(t *testing.T) {
 			t.Errorf("retired artifact/dir survived: %s (err=%v)", gone, err)
 		}
 	}
-	if got, err := os.ReadFile(overrideTpl); err != nil || string(got) != customTpl {
-		t.Fatalf("overrides/templates/card-feature.md was altered or deleted: %q (err=%v)", got, err)
+	migratedTpl := filepath.Join(project, "ai-specs/recipes/tracker-flow/templates/card-feature.md")
+	if got, err := os.ReadFile(migratedTpl); err != nil || string(got) != customTpl {
+		t.Fatalf("templates/card-feature.md was not migrated verbatim: %q (err=%v)", got, err)
+	}
+	if _, err := os.Lstat(filepath.Join(project, "ai-specs/recipes/tracker-flow/overrides")); !os.IsNotExist(err) {
+		t.Fatalf("empty overrides/ directory survived migration (err=%v)", err)
 	}
 	if got, err := os.ReadFile(activeCustomREADME); err != nil || string(got) != "# user custom notes\n" {
 		t.Fatalf("user-authored active README was deleted: %q (err=%v)", got, err)

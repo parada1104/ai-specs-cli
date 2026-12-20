@@ -13,7 +13,7 @@
       "name": "help flag",
       "input": null,
       "rc": 0,
-      "stdout": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\nPath defaults to current directory.\n",
+      "stdout": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\n  files [\u003cid\u003e] [--root \u003cdir\u003e] [--reset \u003cid\u003e [--file \u003crel\u003e]]  Inspect or reset recipe user_files\nPath defaults to current directory.\n",
       "stderr": "",
       "tree": []
     },
@@ -21,7 +21,7 @@
       "name": "short help flag",
       "input": null,
       "rc": 0,
-      "stdout": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\nPath defaults to current directory.\n",
+      "stdout": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\n  files [\u003cid\u003e] [--root \u003cdir\u003e] [--reset \u003cid\u003e [--file \u003crel\u003e]]  Inspect or reset recipe user_files\nPath defaults to current directory.\n",
       "stderr": "",
       "tree": []
     },
@@ -29,7 +29,7 @@
       "name": "help word",
       "input": null,
       "rc": 0,
-      "stdout": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\nPath defaults to current directory.\n",
+      "stdout": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\n  files [\u003cid\u003e] [--root \u003cdir\u003e] [--reset \u003cid\u003e [--file \u003crel\u003e]]  Inspect or reset recipe user_files\nPath defaults to current directory.\n",
       "stderr": "",
       "tree": []
     },
@@ -38,7 +38,7 @@
       "input": null,
       "rc": 2,
       "stdout": "",
-      "stderr": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\nPath defaults to current directory.\n",
+      "stderr": "Usage: ai-specs recipe \u003csubcommand\u003e [args]\nSubcommands:\n  list [path]      List available and installed recipes\n  add \u003cid\u003e [path]  Add a recipe to the manifest\n  init \u003cid\u003e [path]   Print a read-only initialization brief\n  configure \u003cid\u003e [path] [options]  Inspect or apply recipe config non-interactively\n  remove \u003cid\u003e [path]  Remove a recipe from the manifest\n  files [\u003cid\u003e] [--root \u003cdir\u003e] [--reset \u003cid\u003e [--file \u003crel\u003e]]  Inspect or reset recipe user_files\nPath defaults to current directory.\n",
       "tree": []
     },
     {

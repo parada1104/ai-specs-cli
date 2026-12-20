@@ -133,7 +133,7 @@ text, and it never opens or binds a ledger row.
 
 ### Templates
 
-Templates install to `ai-specs/recipes/tracker-flow/overrides/templates/`:
+Templates install to `ai-specs/recipes/tracker-flow/templates/`:
 
 | Template | File | Use Case |
 |---|---|---|

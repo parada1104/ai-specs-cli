@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -133,6 +134,118 @@ type TemplateRef struct {
 type DocRef struct {
 	Source string
 	Target string
+}
+
+// UserFileRef declares a recipe-seeded, user-owned content file installed under
+// ai-specs/recipes/<recipe-id>/ and tracked with kind = "user-file".
+type UserFileRef struct {
+	Source      string
+	Target      string
+	WhenConfig  map[string]string
+	Description string
+}
+
+// AllowedUserFileExtensions lists the only file extensions permitted for
+// [[provides.user_files]] sources and targets (content/config only, never
+// scripts or executables).
+var AllowedUserFileExtensions = map[string]bool{
+	".md":   true,
+	".txt":  true,
+	".yml":  true,
+	".yaml": true,
+	".json": true,
+	".toml": true,
+}
+
+// ForbiddenUserFileSegments lists path segments forbidden anywhere inside a
+// [[provides.user_files]] target path.
+var ForbiddenUserFileSegments = map[string]bool{
+	"overrides": true,
+	"hooks":     true,
+	"bin":       true,
+	".git":      true,
+}
+
+// IsAllowedUserFileExtension reports whether p has an allowed declarative
+// content/config extension (case-insensitive).
+func IsAllowedUserFileExtension(p string) bool {
+	ext := strings.ToLower(path.Ext(strings.TrimSpace(p)))
+	return AllowedUserFileExtensions[ext]
+}
+
+// ValidateUserFileSource validates a [[provides.user_files]] source path:
+// relative, no leading slash, no backslashes, no ".." escape, stays inside
+// recipeDir when provided, and carries an allowed content/config extension.
+func ValidateUserFileSource(source, recipeDir, context string) error {
+	source = strings.TrimSpace(source)
+	if source == "" {
+		return ve("%s: missing or invalid required field 'source'", context)
+	}
+	if strings.Contains(source, `\`) {
+		return ve("%s.source: path must use forward slashes (got '%s')", context, source)
+	}
+	if strings.HasPrefix(source, "/") || filepath.IsAbs(source) {
+		return ve("%s.source: path must be relative to the recipe directory (got absolute path '%s')", context, source)
+	}
+	for _, seg := range strings.Split(source, "/") {
+		if seg == ".." {
+			return ve("%s.source: path must stay inside the recipe directory (got '%s')", context, source)
+		}
+	}
+	if recipeDir != "" {
+		root := resolvePy(recipeDir)
+		target := resolvePy(filepath.Join(recipeDir, filepath.Clean(filepath.FromSlash(source))))
+		if !withinDir(root, target) {
+			return ve("%s.source: path must stay inside the recipe directory (got '%s')", context, source)
+		}
+	}
+	if !IsAllowedUserFileExtension(source) {
+		return ve("%s.source: unsupported extension for user file '%s'; allowed: .md, .txt, .yml, .yaml, .json, .toml", context, source)
+	}
+	return nil
+}
+
+// ValidateUserFileTarget validates a [[provides.user_files]] target path:
+// relative, no leading slash, no backslashes, no ".." escape, strictly inside
+// ai-specs/recipes/<recipeID>/, no forbidden segments (overrides, hooks, bin,
+// .git), and carries an allowed content/config extension. It returns the
+// normalized POSIX target path.
+func ValidateUserFileTarget(recipeID, target, context string) (string, error) {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return "", ve("%s: missing or invalid required field 'target'", context)
+	}
+	if strings.Contains(target, `\`) {
+		return "", ve("%s.target: path must use forward slashes (got '%s')", context, target)
+	}
+	if strings.HasPrefix(target, "/") || filepath.IsAbs(target) {
+		return "", ve("%s.target: path must be relative to the project root (got absolute path '%s')", context, target)
+	}
+	rawParts := strings.Split(target, "/")
+	cleanParts := make([]string, 0, len(rawParts))
+	for _, seg := range rawParts {
+		if seg == ".." {
+			return "", ve("%s.target: path must not contain '..' (got '%s')", context, target)
+		}
+		if seg == "" || seg == "." {
+			continue
+		}
+		cleanParts = append(cleanParts, seg)
+	}
+	cleanTarget := strings.Join(cleanParts, "/")
+	prefix := "ai-specs/recipes/" + recipeID + "/"
+	if !strings.HasPrefix(cleanTarget, prefix) || len(cleanTarget) <= len(prefix) {
+		return "", ve("%s.target: path must resolve strictly inside '%s' (got '%s')", context, prefix, target)
+	}
+	for _, seg := range cleanParts {
+		if ForbiddenUserFileSegments[strings.ToLower(seg)] {
+			return "", ve("%s.target: path must not contain forbidden segment '%s' (got '%s')", context, seg, target)
+		}
+	}
+	if !IsAllowedUserFileExtension(strings.TrimSpace(cleanTarget)) {
+		return "", ve("%s.target: unsupported extension for user file '%s'; allowed: .md, .txt, .yml, .yaml, .json, .toml", context, target)
+	}
+	return cleanTarget, nil
 }
 
 type Capability struct{ ID string }
@@ -273,6 +386,7 @@ type Recipe struct {
 	Commands       []*CommandRef
 	MCP            []*McpPreset
 	Templates      []*TemplateRef
+	UserFiles      []*UserFileRef
 	Docs           []*DocRef
 	Capabilities   []*Capability
 	Hooks          []*Hook
@@ -850,6 +964,67 @@ func parseDocs(raw any, context string) ([]*DocRef, error) {
 	return out, nil
 }
 
+func parseUserFiles(raw any, context, recipeID, recipeDir string) ([]*UserFileRef, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	rawList, ok := asList(raw)
+	if !ok {
+		return nil, ve("%s.user_files: expected array of tables, got %s", context, pyTypeName(raw))
+	}
+	allowed := map[string]bool{
+		"source": true, "target": true, "when_config": true, "description": true,
+	}
+	out := []*UserFileRef{}
+	seenTargets := map[string]bool{}
+	for idx, item := range rawList {
+		itemCtx := fmt.Sprintf("%s.user_files[%d]", context, idx)
+		tbl, isTbl := item.(*toml.Table)
+		if !isTbl {
+			return nil, ve("%s: expected object, got %s", itemCtx, pyTypeName(item))
+		}
+		for _, k := range keys(tbl) {
+			if !allowed[k] {
+				return nil, ve("%s: unknown key '%s'", itemCtx, k)
+			}
+		}
+		source, err := requireString(tbl, "source", itemCtx)
+		if err != nil {
+			return nil, err
+		}
+		if err := ValidateUserFileSource(source, recipeDir, itemCtx); err != nil {
+			return nil, err
+		}
+		rawTarget, err := requireString(tbl, "target", itemCtx)
+		if err != nil {
+			return nil, err
+		}
+		target, err := ValidateUserFileTarget(recipeID, rawTarget, itemCtx)
+		if err != nil {
+			return nil, err
+		}
+		if seenTargets[target] {
+			return nil, ve("%s.target: duplicate user file target '%s'", itemCtx, target)
+		}
+		seenTargets[target] = true
+		whenConfig, err := parseWhenConfig(getOrNil(tbl, "when_config"), fmt.Sprintf("[provides.user_files][%d].when_config", idx))
+		if err != nil {
+			return nil, err
+		}
+		description, err := optStr(tbl, "description", itemCtx)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, &UserFileRef{
+			Source:      source,
+			Target:      target,
+			WhenConfig:  whenConfig,
+			Description: description,
+		})
+	}
+	return out, nil
+}
+
 // resolvePy mirrors Path.resolve(strict=False) (Python 3.14): follow
 // symlinks in every existing component, keep the non-existent tail.
 // filepath.EvalSymlinks alone fails when the final component is missing or a
@@ -1201,6 +1376,18 @@ func (r *Recipe) McpPresetsFor(values map[string]any) []*McpPreset {
 	return out
 }
 
+// UserFilesFor returns the [[provides.user_files]] entries in force for the
+// given effective config, in declaration order (same rule as CliDepsFor).
+func (r *Recipe) UserFilesFor(values map[string]any) []*UserFileRef {
+	out := []*UserFileRef{}
+	for _, uf := range r.UserFiles {
+		if r.WhenConfigHolds(uf.WhenConfig, values) {
+			out = append(out, uf)
+		}
+	}
+	return out
+}
+
 // FieldRequiredFor reports whether a config field is required over the given
 // effective config: its `required` flag, or its non-empty required_when holding.
 // A field of another branch (FieldAppliesFor false) is never required, so
@@ -1228,6 +1415,9 @@ func (r *Recipe) BranchKeys() []string {
 	}
 	for _, preset := range r.MCP {
 		add(preset.WhenConfig)
+	}
+	for _, uf := range r.UserFiles {
+		add(uf.WhenConfig)
 	}
 	if r.ConfigSchema != nil {
 		for _, field := range r.ConfigSchema.Fields {
@@ -1725,6 +1915,10 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 	if err != nil {
 		return nil, err
 	}
+	userFiles, err := parseUserFiles(getOrNil(provides, "user_files"), "[provides]", recipeID, recipeDir)
+	if err != nil {
+		return nil, err
+	}
 	docs, err := parseDocs(getOrNil(provides, "docs"), "[provides]")
 	if err != nil {
 		return nil, err
@@ -1763,6 +1957,13 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 			}
 		}
 	}
+	for idx, uf := range userFiles {
+		for _, key := range sortedKeys(uf.WhenConfig) {
+			if _, declared := configSchema.Fields[key]; !declared {
+				return nil, ve("[provides.user_files][%d].when_config: key '%s' is not a declared [config] field", idx, key)
+			}
+		}
+	}
 	for _, fieldKey := range sortedFieldKeys(configSchema.Fields) {
 		for _, key := range sortedKeys(configSchema.Fields[fieldKey].RequiredWhen) {
 			if _, declared := configSchema.Fields[key]; !declared {
@@ -1797,6 +1998,7 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 		Commands:       commands,
 		MCP:            mcp,
 		Templates:      templates,
+		UserFiles:      userFiles,
 		Docs:           docs,
 		RuntimeHooks:   runtimeHooks,
 		Capabilities:   capabilities,

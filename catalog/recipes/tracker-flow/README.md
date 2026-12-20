@@ -49,24 +49,31 @@ project-owned files from `ai-specs/recipes/trello-mcp-workflow/` to
 `ai-specs/recipes/tracker-flow/` when the target does not exist. It does not copy boards
 or cards to any provider.
 
-## Template override ownership
+## User-owned template files
 
-The card templates are governed `condition = "not_exists"` overrides. Sync records the
-last CLI-written bytes in `[managed.*]` in `ai-specs/.ai-specs.lock`:
+The card templates are declarative `[[provides.user_files]]` installed into
+`ai-specs/recipes/tracker-flow/templates/` (mode `0644`, never overwritten after
+local edits). Sync records the last CLI-written bytes in `[managed.*]` in
+`ai-specs/.ai-specs.lock` with `kind = "user-file"`. Legacy files under
+`ai-specs/recipes/tracker-flow/overrides/templates/` are migrated automatically
+on `ai-specs sync` without overwriting conflicting files.
 
-| State / policy | Behavior |
+| State | Behavior |
 |---|---|
-| Managed current | No rewrite and no warning. |
-| Managed stale + `auto` (default) | Refresh from the current catalog and update the lock. |
-| Managed stale + `confirm` or `never-force` | Preserve and warn; refresh explicitly when ready. |
-| User-modified or untracked custom | Preserve and warn; never force-overwrite. |
+| `current` | Matches recorded lock hash; refreshed cleanly if the catalog default updates. |
+| `modified` | User-edited; preserved silently without clobbering (0 warnings in `doctor`). |
+| `untracked` | Backfilled if byte-identical to default; otherwise preserved silently. |
+| `missing` | Recreated from catalog default on the next `ai-specs sync`. |
 
-To intentionally replace a customized template, delete that target and sync:
+Inspect or restore defaults with `ai-specs recipe files`:
 
 ```bash
-rm ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md
-ai-specs sync
+ai-specs recipe files tracker-flow
+ai-specs recipe files --reset tracker-flow --file card-feature.md
 ```
+
+`--reset` backs up any modified or divergent file into the project cache before
+restoring the catalog default and prints the exact backup path.
 
 Runtime hook scripts follow gate provenance instead of template policy. An explicit
 refresh (`ai-specs sync --refresh-gates`, or `rm <hook> && ai-specs sync`) replaces a

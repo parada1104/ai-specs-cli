@@ -165,40 +165,86 @@ func TestExtInitPortInitIdempotentWithoutOriginDirs(t *testing.T) {
 	extInitPortWantAbsent(t, e.path("ai-specs/.recipe"))
 }
 
-// test_gitignore_ignores_recipes_except_overrides.
+// test_gitignore_ignores_recipes_except_overrides (updated for v1.0.0 B2:
+// recipe internals hooks/, bin/, README.md are ignored while user files stay tracked).
 func TestExtInitPortGitignoreIgnoresRecipesExceptOverrides(t *testing.T) {
 	e := extInitPortNew(t)
 	e.gitInit()
 	e.ok("init", "--no-tui")
 	WriteFile(t, e.path("ai-specs/recipes/demo/README.md"), "bundled doc\n")
+	WriteFile(t, e.path("ai-specs/recipes/demo/hooks/gate.sh"), "#!/bin/sh\n")
+	WriteFile(t, e.path("ai-specs/recipes/demo/bin/tool"), "#!/bin/sh\n")
+	WriteFile(t, e.path("ai-specs/recipes/demo/templates/note.md"), "user file\n")
 	WriteFile(t, e.path("ai-specs/recipes/demo/overrides/config.toml"), "x = 1\n")
 	WriteFile(t, e.path("ai-specs/.deps/mydep/SKILL.md"), "# mydep\n")
 
 	extInitPortWantIgnored(t, e, "ai-specs/recipes/demo/README.md", true)
+	extInitPortWantIgnored(t, e, "ai-specs/recipes/demo/hooks/gate.sh", true)
+	extInitPortWantIgnored(t, e, "ai-specs/recipes/demo/bin/tool", true)
+	extInitPortWantIgnored(t, e, "ai-specs/recipes/demo/templates/note.md", false)
 	extInitPortWantIgnored(t, e, "ai-specs/recipes/demo/overrides/config.toml", false)
 	extInitPortWantIgnored(t, e, "ai-specs/.deps/mydep/SKILL.md", true)
 }
 
-// test_gitignore_committable_relocated_recipe_templates.
+// test_gitignore_committable_relocated_recipe_templates (updated for v1.0.0 B2:
+// user files under ai-specs/recipes/<id>/ stay tracked; bin/ and hooks/ remain ignored).
 func TestExtInitPortGitignoreCommittableRelocatedRecipeTemplates(t *testing.T) {
 	e := extInitPortNew(t)
 	e.gitInit()
 	e.ok("init", "--no-tui")
 	const (
+		trelloTpl  = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
+		vcsTpl     = "ai-specs/recipes/vcs-flow/pr-template.md"
+		wtHook     = "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh"
+		wtBareBin  = "ai-specs/recipes/worktree-flow/bin/worktree-cleanup.sh"
 		trelloOvr  = "ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"
-		wtOvr      = "ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh"
-		trelloBare = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
-		wtBare     = "ai-specs/recipes/worktree-flow/bin/worktree-cleanup.sh"
 	)
-	WriteFile(t, e.path(trelloOvr), "# feature\n")
-	WriteFile(t, e.path(wtOvr), "#!/bin/sh\n")
-	WriteFile(t, e.path(trelloBare), "# bare\n")
-	WriteFile(t, e.path(wtBare), "#!/bin/sh\n")
+	WriteFile(t, e.path(trelloTpl), "# feature\n")
+	WriteFile(t, e.path(vcsTpl), "# pr\n")
+	WriteFile(t, e.path(wtHook), "#!/bin/sh\n")
+	WriteFile(t, e.path(wtBareBin), "#!/bin/sh\n")
+	WriteFile(t, e.path(trelloOvr), "# legacy override\n")
 
+	extInitPortWantIgnored(t, e, trelloTpl, false)
+	extInitPortWantIgnored(t, e, vcsTpl, false)
 	extInitPortWantIgnored(t, e, trelloOvr, false)
-	extInitPortWantIgnored(t, e, wtOvr, false)
-	extInitPortWantIgnored(t, e, trelloBare, true)
-	extInitPortWantIgnored(t, e, wtBare, true)
+	extInitPortWantIgnored(t, e, wtHook, true)
+	extInitPortWantIgnored(t, e, wtBareBin, true)
+}
+
+// TestUserFilesNotIgnoredAfterSync verifies via `git check-ignore` that after
+// `ai-specs sync`, user files under ai-specs/recipes/<id>/ are NOT ignored while
+// CLI-owned recipe internals (hooks/, bin/, README.md) remain ignored.
+func TestUserFilesNotIgnoredAfterSync(t *testing.T) {
+	e := extInitPortNew(t)
+	e.gitInit()
+	e.ok("init", "--no-tui")
+	WriteFile(t, e.path("ai-specs/ai-specs.toml"), strings.Join([]string{
+		"[project]",
+		`name = "ignore-sync-test"`,
+		"subrepos = []",
+		"[agents]",
+		`enabled = ["claude"]`,
+		"[recipes.tracker-flow]",
+		"enabled = true",
+		"[recipes.tracker-flow.config]",
+		`provider = "trello"`,
+		`board_id = "BTfTuT6W"`,
+		"",
+	}, "\n"))
+	e.ok("sync")
+
+	const (
+		trackerCard = "ai-specs/recipes/tracker-flow/templates/card-feature.md"
+		vcsPR       = "ai-specs/recipes/vcs-flow/pr-template.md"
+		wtGate      = "ai-specs/recipes/worktree-flow/hooks/worktree-gate.sh"
+	)
+	WriteFile(t, e.path(vcsPR), "## PR Template\n")
+	WriteFile(t, e.path(wtGate), "#!/bin/sh\n")
+
+	extInitPortWantIgnored(t, e, trackerCard, false)
+	extInitPortWantIgnored(t, e, vcsPR, false)
+	extInitPortWantIgnored(t, e, wtGate, true)
 }
 
 var (
@@ -212,12 +258,6 @@ var (
 // ai-specs/recipes/ must nest under overrides/. Reads catalog/, never writes it.
 func TestExtInitPortCatalogNotExistsTemplateTargetsUseOverrides(t *testing.T) {
 	want := []string{
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md",
-		"ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md",
 		"ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh",
 	}
 	files, err := filepath.Glob(filepath.Join(repoRoot, "catalog", "recipes", "*", "recipe.toml"))

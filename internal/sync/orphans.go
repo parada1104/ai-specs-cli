@@ -260,6 +260,11 @@ func planRecipeArtifactPrune(root, home string, enabledIDs []string, hooks []any
 		if !ok || suffix == "overrides" || strings.HasPrefix(suffix, "overrides/") {
 			return ""
 		}
+		// User files are cleaned up by pruneInactiveUserFiles so modified edits
+		// are always preserved with a notice even when a recipe is disabled.
+		if record["kind"] == UserFileKind {
+			return ""
+		}
 		if enabled[id] && (record["kind"] != "gate" || !strings.HasPrefix(suffix, "hooks/") || launchers[rel]) {
 			return ""
 		}
@@ -277,7 +282,7 @@ func planRecipeArtifactPrune(root, home string, enabledIDs []string, hooks []any
 		}
 		// A retired recipe's template/doc target is gone: drop the record, but
 		// never delete a file this unit cannot prove ai-specs wrote.
-		if recipeRetired(record, enabled) && managedTargetAbsent(root, rel) {
+		if record["kind"] != UserFileKind && recipeRetired(record, enabled) && managedTargetAbsent(root, rel) {
 			stale = append(stale, rel)
 		}
 	}
@@ -471,7 +476,14 @@ func retiredGateLauncherModified(record map[string]any, rel, path string) (strin
 // the raw bytes, so a CRLF-only variant never reuses another snapshot. A vanished
 // file returns "".
 func backupRetiredLauncher(root, home, rel, path string) (string, error) {
-	data, err := os.ReadFile(path)
+	return backupFileWithExt(root, home, rel, path, ".sh")
+}
+
+// backupFileWithExt saves filePath's exact bytes under the immutable project
+// cache backups directory with the requested extension (preserving the original
+// extension for user files instead of always using .sh).
+func backupFileWithExt(root, home, rel, filePath, ext string) (string, error) {
+	data, err := os.ReadFile(filePath)
 	if os.IsNotExist(err) {
 		return "", nil
 	}
@@ -480,6 +492,9 @@ func backupRetiredLauncher(root, home, rel, path string) (string, error) {
 	}
 	sum := sha256.Sum256(data)
 	backup := projectcache.GateBackupPath(root, rel, hex.EncodeToString(sum[:]), home)
+	if ext != ".sh" {
+		backup = strings.TrimSuffix(backup, ".sh") + ext
+	}
 	if err := cachePathGuard(home, backup); err != nil {
 		return "", err
 	}

@@ -118,7 +118,7 @@ func retireVaultMCPScript(root, home, lockPath string, out io.Writer) error {
 	if existsRegular {
 		recordedSHA, _ := record["sha256"].(string)
 		current, hashErr := lock.Sha256OfFile(path)
-		if !recorded || recordedSHA == "" || (hashErr == nil && current != recordedSHA) {
+		if !recorded || recordedSHA == "" || hashErr != nil || current != recordedSHA {
 			backup, berr := backupRetiredLauncher(root, home, vaultMCPScriptPath, path)
 			if berr != nil {
 				fmt.Fprintf(out, "  ! kept vault-fs-mcp.sh %s: cannot back it up before removal: %v\n",

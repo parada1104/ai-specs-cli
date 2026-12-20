@@ -434,11 +434,14 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	for _, tpl := range loaded.Templates {
 		fmt.Fprintf(stdout, "  - template: %s → %s\n", tpl.Source, tpl.Target)
 	}
+	for _, uf := range loaded.UserFiles {
+		fmt.Fprintf(stdout, "  - user_file: %s → %s\n", uf.Source, uf.Target)
+	}
 	for _, d := range loaded.Docs {
 		fmt.Fprintf(stdout, "  - doc: %s → %s\n", d.Source, d.Target)
 	}
 	if len(loaded.Skills) == 0 && len(loaded.Commands) == 0 && len(loaded.MCP) == 0 &&
-		len(loaded.Templates) == 0 && len(loaded.Docs) == 0 {
+		len(loaded.Templates) == 0 && len(loaded.UserFiles) == 0 && len(loaded.Docs) == 0 {
 		fmt.Fprintln(stdout, "  (no primitives declared)")
 	}
 
@@ -2781,6 +2784,7 @@ Subcommands:
   init <id> [path]   Print a read-only initialization brief
   configure <id> [path] [options]  Inspect or apply recipe config non-interactively
   remove <id> [path]  Remove a recipe from the manifest
+  files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]  Inspect or reset recipe user_files
 Path defaults to current directory.
 `
 

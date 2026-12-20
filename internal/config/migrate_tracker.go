@@ -33,24 +33,26 @@ func MigrateTrackerRecipe(manifestPath string) (oldID, provider string, err erro
 // exist, so nothing moved. Callers keep both trees and tell the user to merge them.
 var ErrOverridesBothExist = errors.New("overrides already exist under the new recipe id")
 
-// MigrateRetiredRecipeOverrides moves the project-owned overrides tree
-// ai-specs/recipes/<oldID>/overrides to ai-specs/recipes/<newID>/overrides. It is
-// a no-op when the old tree is absent. A symlink at the old or new overrides dir,
-// the recipe dirs above them, or the path between them is refused before anything
-// moves. When the new tree already exists nothing moves and ErrOverridesBothExist
-// is returned.
+// MigrateRetiredRecipeOverrides moves a retired recipe's project-owned files
+// into the replacement recipe:
+//   - ai-specs/recipes/<oldID>/overrides/templates -> ai-specs/recipes/<newID>/templates
+//     (with lock records re-keyed and kind = "user-file")
+//   - any remaining ai-specs/recipes/<oldID>/overrides -> ai-specs/recipes/<newID>/overrides
+//     (preserving existing kind/policy and updating recipe = newID)
 //
-// The lock's [managed."<old overrides path>/..."] records are re-keyed under the new
-// path with recipe = newID and their sha256, source, kind and policy kept, so the
-// moved templates keep their ownership. The lock is read before the rename (an
-// unreadable lock refuses the move) and written only after it. If the lock write
-// fails, the rename (and a newly created newID recipe dir) is rolled back so the
-// overrides tree and lock remain consistent, returning moved = false with the error.
+// It is a no-op when the old overrides tree is absent. A symlink at any
+// involved directory refuses the move before anything changes. When the
+// destination tree already exists nothing moves and ErrOverridesBothExist is
+// returned. The lock is read before any rename and written only after; if the
+// lock write fails, all renames (and a newly created newID recipe dir) are
+// rolled back.
 func MigrateRetiredRecipeOverrides(root, oldID, newID string) (bool, error) {
 	oldRecipe := filepath.Join(root, "ai-specs", "recipes", oldID)
 	newRecipe := filepath.Join(root, "ai-specs", "recipes", newID)
 	oldDir := filepath.Join(oldRecipe, "overrides")
+	oldTemplates := filepath.Join(oldDir, "templates")
 	newDir := filepath.Join(newRecipe, "overrides")
+	newTemplates := filepath.Join(newRecipe, "templates")
 
 	if _, err := os.Lstat(oldDir); err != nil {
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
@@ -61,7 +63,7 @@ func MigrateRetiredRecipeOverrides(root, oldID, newID string) (bool, error) {
 	for _, p := range []string{
 		filepath.Join(root, "ai-specs"),
 		filepath.Join(root, "ai-specs", "recipes"),
-		oldRecipe, oldDir, newRecipe, newDir,
+		oldRecipe, oldDir, oldTemplates, newRecipe, newDir, newTemplates,
 	} {
 		fi, err := os.Lstat(p)
 		if err != nil {
@@ -74,8 +76,32 @@ func MigrateRetiredRecipeOverrides(root, oldID, newID string) (bool, error) {
 			return false, fmt.Errorf("%s is a symlink; move the overrides by hand", p)
 		}
 	}
-	if _, err := os.Lstat(newDir); err == nil {
-		return false, ErrOverridesBothExist
+	oldEntries, err := os.ReadDir(oldDir)
+	if err != nil {
+		return false, err
+	}
+	hasTemplates := false
+	hasOther := false
+	if fi, lerr := os.Lstat(oldTemplates); lerr == nil && fi.IsDir() {
+		hasTemplates = true
+		for _, entry := range oldEntries {
+			if entry.Name() != "templates" {
+				hasOther = true
+				break
+			}
+		}
+	} else {
+		hasOther = true
+	}
+	if hasTemplates {
+		if _, err := os.Lstat(newTemplates); err == nil {
+			return false, ErrOverridesBothExist
+		}
+	}
+	if hasOther {
+		if _, err := os.Lstat(newDir); err == nil {
+			return false, ErrOverridesBothExist
+		}
 	}
 	lockPath := filepath.Join(root, "ai-specs", ".ai-specs.lock")
 	lk, err := lock.LoadLock(lockPath)
@@ -87,31 +113,69 @@ func MigrateRetiredRecipeOverrides(root, oldID, newID string) (bool, error) {
 	if err := os.MkdirAll(newRecipe, 0o755); err != nil {
 		return false, err
 	}
-	if err := os.Rename(oldDir, newDir); err != nil {
+	cleanupNewRecipe := func() {
 		if createdNewRecipe {
 			_ = os.Remove(newRecipe)
 		}
-		return false, err
+	}
+	movedTemplates := false
+	movedOther := false
+	if hasTemplates {
+		if err := os.Rename(oldTemplates, newTemplates); err != nil {
+			cleanupNewRecipe()
+			return false, err
+		}
+		movedTemplates = true
+		if !hasOther {
+			_ = os.Remove(oldDir)
+		}
+	}
+	if hasOther {
+		if err := os.Rename(oldDir, newDir); err != nil {
+			if movedTemplates {
+				_ = os.MkdirAll(oldDir, 0o755)
+				_ = os.Rename(newTemplates, oldTemplates)
+			}
+			cleanupNewRecipe()
+			return false, err
+		}
+		movedOther = true
 	}
 	if !rekeyOverrideRecords(lk, oldID, newID) {
 		return true, nil
 	}
 	if err := lock.WriteLock(lockPath, lk); err != nil {
-		if rbErr := os.Rename(newDir, oldDir); rbErr != nil {
-			return true, fmt.Errorf("moved the overrides but cannot update %s: %w (and rollback failed: %v); the moved templates have no ownership record until the lock is fixed", lockPath, err, rbErr)
+		var rbErrs []error
+		if movedOther {
+			if rbErr := os.Rename(newDir, oldDir); rbErr != nil {
+				rbErrs = append(rbErrs, rbErr)
+			}
 		}
-		if createdNewRecipe {
-			_ = os.Remove(newRecipe)
+		if movedTemplates {
+			if !movedOther {
+				_ = os.MkdirAll(oldDir, 0o755)
+			}
+			if rbErr := os.Rename(newTemplates, oldTemplates); rbErr != nil {
+				rbErrs = append(rbErrs, rbErr)
+			}
 		}
+		if len(rbErrs) > 0 {
+			return true, fmt.Errorf("moved the overrides but cannot update %s: %w (and rollback failed: %v); the moved templates have no ownership record until the lock is fixed", lockPath, err, errors.Join(rbErrs...))
+		}
+		cleanupNewRecipe()
 		return false, fmt.Errorf("cannot update %s: %w; overrides move was rolled back", lockPath, err)
 	}
 	return true, nil
 }
 
-// rekeyOverrideRecords moves every managed record under ai-specs/recipes/<oldID>/overrides/
-// to the same suffix under the new id, with recipe set to newID. It reports whether any
-// record moved.
+// rekeyOverrideRecords moves managed records under ai-specs/recipes/<oldID>/overrides/:
+//   - overrides/templates/... -> ai-specs/recipes/<newID>/templates/... (recipe = newID, kind = "user-file")
+//   - any other overrides/... -> ai-specs/recipes/<newID>/overrides/... (recipe = newID)
+//
+// It reports whether any record moved.
 func rekeyOverrideRecords(lk *lock.Lock, oldID, newID string) bool {
+	oldTplPrefix := "ai-specs/recipes/" + oldID + "/overrides/templates/"
+	newTplPrefix := "ai-specs/recipes/" + newID + "/templates/"
 	oldPrefix := "ai-specs/recipes/" + oldID + "/overrides/"
 	newPrefix := "ai-specs/recipes/" + newID + "/overrides/"
 	var keys []string
@@ -128,7 +192,12 @@ func rekeyOverrideRecords(lk *lock.Lock, oldID, newID string) bool {
 		}
 		record["recipe"] = newID
 		delete(lk.Managed, key)
-		lk.Managed[newPrefix+strings.TrimPrefix(key, oldPrefix)] = record
+		if strings.HasPrefix(key, oldTplPrefix) {
+			record["kind"] = "user-file"
+			lk.Managed[newTplPrefix+strings.TrimPrefix(key, oldTplPrefix)] = record
+		} else {
+			lk.Managed[newPrefix+strings.TrimPrefix(key, oldPrefix)] = record
+		}
 	}
 	return len(keys) > 0
 }
