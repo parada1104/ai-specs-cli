@@ -26,7 +26,7 @@ func initTuiPTYVcsFlowRun(t *testing.T, stages []PTYStage) (PTYResult, initTuiPT
 }
 
 // vcsFlowInitAnswers answers the wizard in sorted key order (auto_switch_account,
-// base_branch, expected_owner, provider) with defaults, the provider keys last.
+// base_branch, expected_owner, pr_template, provider) with defaults, the provider keys last.
 func vcsFlowInitAnswers(providerKeys string) []PTYStage {
 	return []PTYStage{
 		{Marker: initTuiPTYName, Payload: initTuiPTYEnter},
@@ -37,6 +37,7 @@ func vcsFlowInitAnswers(providerKeys string) []PTYStage {
 		{Marker: "vcs-flow.auto_switch_account", Payload: initTuiPTYEnter},
 		{Marker: "vcs-flow.base_branch", Payload: initTuiPTYEnter},
 		{Marker: "vcs-flow.expected_owner", Payload: initTuiPTYEnter},
+		{Marker: "vcs-flow.pr_template", Payload: initTuiPTYEnter},
 		{Marker: "vcs-flow.provider", Payload: providerKeys},
 	}
 }

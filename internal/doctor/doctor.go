@@ -117,6 +117,7 @@ func (d *Doctor) Run() int {
 	d.checkOpenspecResidual()
 	d.checkStaleTemplateOverrides()
 	d.checkUserFiles()
+	d.checkVCSPrTemplate()
 	d.checkGateProvenance()
 	d.checkPendingArchive()
 

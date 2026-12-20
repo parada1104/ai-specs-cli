@@ -296,6 +296,7 @@ func TestConfigureRecipesVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
 			{Marker: "vcs-flow.auto_switch_account", Payload: "\r"},
 			{Marker: "vcs-flow.base_branch", Payload: "\r"},
 			{Marker: "vcs-flow.expected_owner", Payload: "\r"},
+			{Marker: "vcs-flow.pr_template", Payload: "\r"},
 			{Marker: "vcs-flow.provider", Payload: "j\r"}, // github -> gitlab
 			{Marker: "Configure anyway?", Payload: "n\r"},
 		},

@@ -976,7 +976,7 @@ func parseUserFiles(raw any, context, recipeID, recipeDir string) ([]*UserFileRe
 		"source": true, "target": true, "when_config": true, "description": true,
 	}
 	out := []*UserFileRef{}
-	seenTargets := map[string]bool{}
+	seenByTarget := map[string][]*UserFileRef{}
 	for idx, item := range rawList {
 		itemCtx := fmt.Sprintf("%s.user_files[%d]", context, idx)
 		tbl, isTbl := item.(*toml.Table)
@@ -1003,26 +1003,40 @@ func parseUserFiles(raw any, context, recipeID, recipeDir string) ([]*UserFileRe
 		if err != nil {
 			return nil, err
 		}
-		if seenTargets[target] {
-			return nil, ve("%s.target: duplicate user file target '%s'", itemCtx, target)
-		}
-		seenTargets[target] = true
 		whenConfig, err := parseWhenConfig(getOrNil(tbl, "when_config"), fmt.Sprintf("[provides.user_files][%d].when_config", idx))
 		if err != nil {
 			return nil, err
+		}
+		for _, prev := range seenByTarget[target] {
+			if !whenConfigDisjoint(prev.WhenConfig, whenConfig) {
+				return nil, ve("%s.target: duplicate user file target '%s'", itemCtx, target)
+			}
 		}
 		description, err := optStr(tbl, "description", itemCtx)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, &UserFileRef{
+		ref := &UserFileRef{
 			Source:      source,
 			Target:      target,
 			WhenConfig:  whenConfig,
 			Description: description,
-		})
+		}
+		seenByTarget[target] = append(seenByTarget[target], ref)
+		out = append(out, ref)
 	}
 	return out, nil
+}
+
+// whenConfigDisjoint reports whether two when_config predicates cannot match
+// simultaneously (they require different values for at least one shared key).
+func whenConfigDisjoint(a, b map[string]string) bool {
+	for k, va := range a {
+		if vb, ok := b[k]; ok && va != vb {
+			return true
+		}
+	}
+	return false
 }
 
 // resolvePy mirrors Path.resolve(strict=False) (Python 3.14): follow

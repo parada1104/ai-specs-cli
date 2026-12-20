@@ -76,6 +76,10 @@ compares `<workspace>` with `expected_owner`.
 
 ## Create the PR
 
+Resolve the PR body template (see **PR/MR Template Resolution** in `../SKILL.md`):
+use `[recipes.vcs-flow.config].pr_template` if set, otherwise the materialized
+`ai-specs/recipes/vcs-flow/pr-template.md`, otherwise the bundled default.
+
 Push explicitly first:
 
 ```bash

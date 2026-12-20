@@ -591,7 +591,13 @@ func ListUserFiles(root, home, recipeID string) ([]UserFileInfo, error) {
 		for _, uf := range loaded.UserFiles {
 			active := loaded.WhenConfigHolds(uf.WhenConfig, mergedCfg)
 			dest := filepath.Join(root, filepath.FromSlash(uf.Target))
-			state := ClassifyUserFile(dest, lk.Managed[uf.Target])
+			rec := lk.Managed[uf.Target]
+			var state string
+			if recSource, _ := rec["source"].(string); !active && recSource != "" && recSource != uf.Source {
+				state = UserFileMissing
+			} else {
+				state = ClassifyUserFile(dest, rec)
+			}
 			out = append(out, UserFileInfo{
 				RecipeID:    entry.ID,
 				Source:      uf.Source,

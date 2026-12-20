@@ -17,6 +17,7 @@ provider = "github"          # github | gitlab | bitbucket
 base_branch = "main"         # default
 expected_owner = ""          # empty skips owner checks
 auto_switch_account = false  # GitHub only
+pr_template = ""             # optional repo-relative PR/MR body template path
 ```
 
 If unset, fall back to the defaults above and to the runtime brief (`AGENTS.md`)
@@ -44,17 +45,23 @@ for branch context.
    git push -u $REMOTE <branch-name>
    ```
 
-5. Create the PR/MR against `base_branch` with the adapter's create command (see
+5. Resolve the PR/MR body template using the 3-step precedence in `vcs-merge-workflow`
+   (**PR/MR Template Resolution**): explicit `[recipes.vcs-flow.config].pr_template`,
+   then `ai-specs/recipes/vcs-flow/pr-template.md` (GitHub/Bitbucket) or
+   `ai-specs/recipes/vcs-flow/mr-template.md` (GitLab), then the bundled recipe default.
+   Populate it strictly from verified evidence (never invent results or check off
+   unverified items).
+6. Create the PR/MR against `base_branch` with the adapter's create command (see
    the adapter's command table). The `tracker-card-gate` shell hook grades
    the create command at the `pr-review` checkpoint; do not bypass the verdict with
    shell indirection.
-6. Record the PR/MR in the delivery ledger:
+7. Record the PR/MR in the delivery ledger:
 
    ```bash
    ai-specs delivery record --root <main-repo-root> --branch <branch-name> --pr-url <pr-url> --provider <provider> --base <base_branch>
    ```
 
-7. STOP. Do not merge. Report the PR/MR URL and wait for explicit user approval.
+8. STOP. Do not merge. Report the PR/MR URL and wait for explicit user approval.
 
 For the full merge workflow (approval → approved SHA → merge → cleanup), see the
 `vcs-merge-workflow` skill.
