@@ -3,10 +3,9 @@
 .internal/
 .deps/
 
-# Recipe materialization is CLI-owned; only declared overrides are committed.
-recipes/**
-!recipes/*/
-!recipes/*/overrides/
-!recipes/*/overrides/**
+# Recipe internals are CLI-owned; user files under recipes/<id>/ are committed.
+recipes/*/hooks/
+recipes/*/bin/
+recipes/*/README.md
 
 # --- end ai-specs ---
