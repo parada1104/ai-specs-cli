@@ -226,6 +226,11 @@ type statusReport struct {
 	// Siblings are the other subrepos holding the same change name (S8); absent when
 	// none does, so the report stays byte-identical for every other project.
 	Siblings []statusSibling `json:"siblings,omitempty"`
+	// PromotedSpecs are the canonical specs of the mode (odd/specs/ or openspec/specs/),
+	// sorted repository-relative paths an explore reads before scanning code. It is a
+	// report, never a grade: it never blocks, never changes the exit, and is absent
+	// when the tree holds none.
+	PromotedSpecs []string `json:"promoted_specs,omitempty"`
 	// needed are the unknown facts the phase depends on: they decide exit 3 and are
 	// reported in Unknown, never hidden behind a resolved-looking phase.
 	needed []statusFact
@@ -463,6 +468,7 @@ func collectStatus(root, narrow string) statusReport {
 	report.Posture = statusPosture(posture, report.Checkpoint)
 	report.postureNotes = append(report.postureNotes, posture.Notes...)
 	report.Siblings = statusSiblings(root, change)
+	report.PromotedSpecs = planbuild.PromotedSpecs(root, mode)
 	for _, sibling := range report.Siblings {
 		report.postureNotes = append(report.postureNotes, statusSiblingNote(change, sibling))
 	}
@@ -986,6 +992,9 @@ func statusLines(report statusReport) string {
 	if len(report.Delivery) > 0 {
 		fmt.Fprintf(&out, "delivery: %s\n", statusDeliveryLine(report.Delivery))
 	}
+	if line := statusPromotedSpecsLine(report.PromotedSpecs); line != "" {
+		fmt.Fprintf(&out, "specs:    %s\n", line)
+	}
 	if len(report.Review) > 0 {
 		fmt.Fprintf(&out, "review:   %s\n", statusFactValue(report.Review, "receipt"))
 	}
@@ -1002,6 +1011,15 @@ func statusLines(report statusReport) string {
 		fmt.Fprintf(&out, "advice:   %s\n", advice)
 	}
 	return out.String()
+}
+
+// statusPromotedSpecsLine summarizes the promoted specs an explore reads first: the
+// count and the first few paths; "" when there are none, so the line is absent.
+func statusPromotedSpecsLine(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d promoted (read before scanning code): %s", len(paths), statusJoin(paths))
 }
 
 // relayStatusNotes prints what reading the facts cost, once, under the verb's own

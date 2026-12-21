@@ -171,6 +171,10 @@
      {
       "key": null,
       "text": "Present an artifact-derived plan with intent, scope, key decisions, affected areas, risks, open questions, and labeled recommendations/assumptions; ask accept, adjust, or stop and block unresolved product decisions."
+     },
+     {
+      "key": null,
+      "text": "Before a broad codebase scan in explore, plan, or verify, read the promoted specs the request touches (`odd/specs/` in odd mode, `openspec/specs/` in openspec mode; `ai-specs changes status --json` lists them as `promoted_specs`) and pass their paths to any explorer subagent with the instruction to read them first; do not bulk-read task logs, evidence, or archives, and treat code as ground truth, reconciling any drift in the change's delta."
      }
     ]
    },

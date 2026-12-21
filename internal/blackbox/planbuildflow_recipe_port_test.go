@@ -526,8 +526,8 @@ func TestPlanBuildFlowPortClassicSDDCommandsUnchanged(t *testing.T) {
 
 func TestPlanBuildFlowPortRecipeBriefRulesPreserveStoreAndAddPhaseGuidance(t *testing.T) {
 	rules := pbfPortRules(t)
-	if len(rules) != 11 {
-		t.Fatalf("workflow_rules = %d, want 11", len(rules))
+	if len(rules) != 12 {
+		t.Fatalf("workflow_rules = %d, want 12", len(rules))
 	}
 	for i, want := range pbfPortFirstFiveRules {
 		if rules[i] != want {
@@ -937,5 +937,95 @@ func TestPlanBuildFlowPortReadmeAndCatalogDocumentPromotionRolesAndOrder(t *test
 				t.Errorf("promote at %d must precede archive-tail at %d", p, a)
 			}
 		})
+	}
+}
+
+// ---- plan-build-flow-read-promoted-specs ----
+
+// pbfPortSkillOnly is SKILL.md alone: the read-first contract must be in the always
+// loaded file, not only in a reference the agent may never open.
+func pbfPortSkillOnly(t *testing.T) string {
+	t.Helper()
+	return pbfPortRead(t, append(pbfPortRecipeDir(), "skills", pbfPortID, "SKILL.md")...)
+}
+
+func TestPlanBuildFlowPortSkillReadsPromotedSpecsFirstInBothModes(t *testing.T) {
+	skill := pbfPortNorm(strings.ToLower(pbfPortSkillOnly(t)))
+	pbfPortHas(t, skill,
+		"## 3.1 promoted specs first (explore, plan, verify)",
+		"`odd/specs/<domain>/spec.md` in `odd` mode",
+		"`openspec/specs/<domain>/spec.md` in `openspec` mode",
+		"`promoted_specs`",
+		"before any broad codebase scan",
+		"references/promoted-specs.md",
+	)
+}
+
+func TestPlanBuildFlowPortSkillCarriesTheExplorerDelegationContract(t *testing.T) {
+	skill := pbfPortNorm(strings.ToLower(pbfPortSkillOnly(t)))
+	pbfPortHas(t, skill,
+		"explorer delegation contract",
+		"pass the matching promoted spec paths in the prompt",
+		"read them **first**",
+		"invariants, api contracts, schemas/tables, state transitions, error codes, and entry-point file paths",
+		"instead of rediscovering the domain",
+	)
+	refs := pbfPortNorm(strings.ToLower(pbfPortSkill(t)))
+	pbfPortHas(t, refs, "read these promoted specs first, before scanning any source code", "report any drift")
+}
+
+func TestPlanBuildFlowPortSkillExcludesHistoricalLogsFromTheDefaultRead(t *testing.T) {
+	skill := pbfPortNorm(strings.ToLower(pbfPortSkillOnly(t)))
+	pbfPortHas(t, skill, "specs vs. history", "`odd/tasks/`, `odd/evidence/`", "`openspec/changes/archive/`",
+		"not bulk-read by default", "trace historical rationale")
+}
+
+func TestPlanBuildFlowPortSkillTrustsButVerifiesAndChecksVerifyCoherence(t *testing.T) {
+	skill := pbfPortNorm(strings.ToLower(pbfPortSkillOnly(t)))
+	pbfPortHas(t, skill,
+		"trust but verify",
+		"code is ground truth for current signatures and line numbers",
+		"surface the drift and reconcile it in the change's delta",
+		"(`added`/`modified`/`removed`) against the promoted spec of each touched domain",
+		"both the change's delta/tasks and the existing invariants of every touched promoted spec",
+	)
+}
+
+func TestPlanBuildFlowPortReferenceDocumentsPromotedSpecAuthoringHygiene(t *testing.T) {
+	ref := pbfPortNorm(strings.ToLower(pbfPortRead(t,
+		append(pbfPortRecipeDir(), "skills", pbfPortID, "references", "promoted-specs.md")...)))
+	pbfPortHas(t, ref,
+		"## 7. authoring discipline for promoted specs",
+		"invariants", "state transitions", "error codes", "entry-point file paths",
+		"narrative changelogs", "code dumps", "line numbers (they drift)",
+		"the promoter is the only writer",
+	)
+}
+
+func TestPlanBuildFlowPortReadmeDescribesTheSpecLoop(t *testing.T) {
+	readme := pbfPortNorm(pbfPortReadme(t))
+	pbfPortHas(t, readme, "## Spec loop: read → plan → verify → promote", "`promoted_specs`",
+		"1. **Read**", "2. **Plan**", "3. **Verify**", "4. **Promote**")
+}
+
+func TestPlanBuildFlowPortBriefRuleReadsPromotedSpecsFirst(t *testing.T) {
+	rules := pbfPortRules(t)
+	last := rules[len(rules)-1]
+	pbfPortHas(t, last, "read the promoted specs the request touches", "`odd/specs/`", "`openspec/specs/`",
+		"explorer subagent", "do not bulk-read task logs, evidence, or archives", "drift")
+	if n := len(last); n > 500 {
+		t.Errorf("promoted-spec brief rule is %d bytes; keep it terse (<= 500)", n)
+	}
+}
+
+func TestPlanBuildFlowPortMaterializationRendersThePromotedSpecRule(t *testing.T) {
+	e := pbfPortNew(t)
+	e.add()
+	e.syncOK()
+	content := e.agents()
+	pbfPortHas(t, content, "read the promoted specs the request touches")
+	a, b := strings.Index(content, "artifact-derived plan"), strings.Index(content, "read the promoted specs the request touches")
+	if a < 0 || b < 0 || a >= b {
+		t.Errorf("promoted-spec rule (%d) must follow the presentation rule (%d)", b, a)
 	}
 }
