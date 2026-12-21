@@ -10,6 +10,8 @@ and closes — **without** `/plan` or `/build` commands.
 - **Skill `plan-build-flow`** (bundled) — artifact-derived tiers in openspec mode
   (none / light / standard), ambient planning/build contract, PR artifact gate, pre-merge
 archive gate, and graceful degradation without an orchestrator.
+- **Promoted-spec loop** — explore, plan, and verify read the touched promoted
+  specs first (explorer subagents included); `ai-specs changes status` lists them.
 - **Doc** — this README at `ai-specs/recipes/plan-build-flow/README.md`.
 
 ## Planning tier (openspec mode, derived from the artifacts)
@@ -64,6 +66,38 @@ In `openspec` the tier is what the artifacts say, so there is no signal tier to 
 depth conflict to ask about: write the plan when the change needs one and the
 delta when it changes an observable rule, and keep any `Depth:` line matching
 what you wrote.
+
+## Spec loop: read → plan → verify → promote
+
+Promoted specs (`odd/specs/<domain>/spec.md` in `odd` mode,
+`openspec/specs/<domain>/spec.md` in `openspec` mode) are the canonical,
+already-merged contract of each domain. The skill closes the loop around them so
+every promoted spec pays for itself in later explores:
+
+1. **Read** — before any broad codebase scan in explore or plan, discover the
+   promoted specs (`ai-specs changes status --root <root> --json` lists them as
+   `promoted_specs`; the text report prints a `specs:` line when there are any;
+   the list never blocks) and read the ones the request touches. When the
+   orchestrator delegates exploration to an explorer subagent, the prompt names
+   those spec paths and tells the explorer to read them **first** — extracting
+   invariants, API contracts, schemas/tables, state transitions, error codes,
+   and entry-point file paths — so code inspection verifies details and gaps
+   instead of rediscovering the domain. Historical task logs, evidence, and
+   archives (`odd/tasks/`, `odd/evidence/`, `openspec/changes/archive/`) are
+   not bulk-read; they are opened only to trace a specific historical rationale.
+2. **Plan** — the delta (`ADDED` / `MODIFIED` / `REMOVED`) is authored
+   against the touched promoted specs, keyed by their requirement names. Specs
+   orient; code stays ground truth for current signatures and line numbers, and
+   any drift between them is surfaced and reconciled in the delta.
+3. **Verify** — the implementation is checked against both the change's
+   delta/tasks and the existing invariants of every touched promoted spec, so a
+   contract regression is caught before review.
+4. **Promote** — the promoter composes the delta into the canonical tree (see
+   the gates below). Promoted specs stay concise and scannable — invariants,
+   contracts, state transitions, error codes, entry points — never narrative
+   changelogs or code dumps.
+
+Details: `skills/plan-build-flow/references/promoted-specs.md`.
 
 ## Execution modes
 

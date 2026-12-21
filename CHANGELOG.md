@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`plan-build-flow` reads promoted specs first**: explore, plan, and verify now read the touched promoted specs (`odd/specs/` or `openspec/specs/`) before broad code scans; delegated explorers receive the spec paths and read them first; task logs, evidence and archives are not bulk-read; drift is reconciled in the change's delta and verify checks the touched promoted invariants. New `references/promoted-specs.md` (delegation prompt, drift procedure, authoring hygiene) and a terse brief rule.
+- **`ai-specs changes status` `promoted_specs`**: non-blocking, sorted list of the mode's promoted specs (excluding `tasks/`, `evidence/`, `changes/`, `archive/`) in `--json`, plus a `specs:` summary line in text output when non-empty.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

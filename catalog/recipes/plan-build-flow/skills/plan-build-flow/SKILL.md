@@ -34,6 +34,7 @@ Load these modular references when executing the corresponding step:
 |---|---|
 | [references/tier-and-plan-spec.md](references/tier-and-plan-spec.md) | Authoring a plan, `Depth:` coherence assertion, removed `full` tier, explore criteria, preflight & presentation details, full ODD companion & `openspec` plan grammar, persistence vs. readiness |
 | [references/gates-and-archive.md](references/gates-and-archive.md) | Verify receipt contract, promotion composition rules, `openspec/config.yaml`, pre-merge guardian hard blockers, local grade layer, in-flight plans & stale PRs |
+| [references/promoted-specs.md](references/promoted-specs.md) | Explore/plan preflight over promoted specs, explorer delegation prompt, specs vs. history, drift reconciliation, verify coherence, promoted-spec authoring hygiene |
 | [references/refutations-and-boundaries.md](references/refutations-and-boundaries.md) | R-a/R-b refutations and the 6 `Risk:` items, `high_risk_paths` / `product_exclude` / `require` / `risk_thresholds`, `changes next` & target branch, cross-repo submodule boundaries |
 
 ## 1. What plan and build mean (internal)
@@ -84,9 +85,42 @@ Trivial read-only questions write nothing.
   explicit **accept**, **adjust**, or **stop**. Unresolved product decisions block.
 - **Lifecycle**: **Plan** writes the plan and optional delta, then **stops**;
   **Build** runs `apply -> verify -> artifact/PR gates -> archive-tail (pre-merge)`.
+  Explore, plan, and verify read the touched promoted specs first (Section 3.1).
 
 Full table and interactive/automatic rules:
 [references/tier-and-plan-spec.md](references/tier-and-plan-spec.md).
+
+## 3.1 Promoted specs first (explore, plan, verify)
+
+Promoted specs are the canonical contract per domain: `odd/specs/<domain>/spec.md`
+in `odd` mode, `openspec/specs/<domain>/spec.md` in `openspec` mode.
+`ai-specs changes status --root <root> --json` lists them as `promoted_specs`
+(a report only: it never blocks).
+
+- **Explore/plan preflight** — before any broad codebase scan, list the promoted
+  specs, pick the domains the request touches, and read those specs first.
+- **Explorer delegation contract** — when delegating exploration to any explorer
+  subagent (a host `Explore`/`Agent` task, an orchestrator's explore phase),
+  pass the matching promoted spec paths in the prompt and instruct it to read
+  them **first**, extracting invariants, API contracts, schemas/tables, state
+  transitions, error codes, and entry-point file paths; code inspection then
+  verifies details and fills gaps instead of rediscovering the domain.
+- **Specs vs. history** — read canonical promoted specs first. Historical task
+  logs, evidence, and archives (`odd/tasks/`, `odd/evidence/`,
+  `openspec/changes/archive/`) are NOT bulk-read by default; open one only to
+  trace historical rationale.
+- **Trust but verify** — specs orient and preserve business invariants; code is
+  ground truth for current signatures and line numbers. When code contradicts a
+  promoted spec, surface the drift and reconcile it in the change's delta.
+- **Plan** — author the delta (`ADDED`/`MODIFIED`/`REMOVED`) against the
+  promoted spec of each touched domain, keyed by its requirement names.
+- **Verify** — check the implementation against BOTH the change's delta/tasks AND
+  the existing invariants of every touched promoted spec (contract regressions).
+
+Prompt skeleton, drift procedure, and authoring hygiene (keep promoted specs
+scannable: invariants, contracts, state transitions, error codes, entry points —
+no narrative changelogs or code dumps):
+[references/promoted-specs.md](references/promoted-specs.md).
 
 ## 4. When to invoke
 

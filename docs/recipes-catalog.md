@@ -346,6 +346,15 @@ In `openspec` mode it is the sole ceremony/depth classification source (`Light` 
 depth or tier — ODD owns the plan, and ai-specs grades only the spec artifacts and
 the objective refutations.
 
+Explore, plan, and verify read the promoted specs the request touches first
+(`odd/specs/<domain>/spec.md` in `odd` mode, `openspec/specs/<domain>/spec.md` in
+`openspec` mode): an orchestrator that delegates exploration passes those spec paths to
+the explorer and tells it to read them before scanning code; task logs, evidence and
+archives are not bulk-read; code stays ground truth and any drift is reconciled in the
+change's delta; verify checks both the delta and the touched promoted invariants.
+`ai-specs changes status` lists the promoted specs as `promoted_specs` in `--json`
+and as a `specs:` line in text — a report that never blocks or changes the exit.
+
 Delta specifications are promoted before archive by `ai-specs specs promote <slug> --root <root>`:
 in `odd` mode each `odd/changes/<slug>/specs/<domain>/spec.md` delta is composed into
 `odd/specs/<domain>/spec.md`; in `openspec` mode each
