@@ -80,8 +80,8 @@ The `trello` preset MUST be native Streamable HTTP (`type = "http"`, `url = "htt
 DCR, zero `TRELLO_API_KEY` / `TRELLO_TOKEN` in `ai-specs.env`). The `linear` preset MUST be native
 Streamable HTTP (`type = "http"`, `url = "https://mcp.linear.app/mcp"`, `timeout = 30000`, no `env` /
 no `oauth` block) with `when_config = { provider = "linear" }` (OAuth 2.1 DCR, zero API keys in
-`ai-specs.env`). `tracker-flow` MUST declare zero `[[deps.cli]]` (`npx` / Node.js) entries across all
-three providers (`trello`, `linear`, `jinna`).
+`ai-specs.env`). `tracker-flow` MUST declare `git` as its only `[[deps.cli]]` entry, for every
+provider: no provider CLI, `npx` or Node.js.
 Traces S2: "Linear integrado como provider de `tracker-flow`." (updated to native Streamable HTTP OAuth 2.1 DCR, matching Atlassian's official Trello Remote MCP).
 
 #### Scenario: Linear manifest renders only the linear HTTP server
