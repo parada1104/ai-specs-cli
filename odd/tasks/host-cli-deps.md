@@ -2,7 +2,7 @@
 
 - **Branch**: `feat/host-cli-deps` → `epic/host-deps-sin-direnv` (block A of 3)
 - **Card**: https://trello.com/c/Wg35x0zH
-- **Delta**: promoted; record in `odd/changes/archive/2026-12-22-host-cli-deps/`
+- **Delta**: `odd/changes/archive/2026-12-22-host-cli-deps/specs/`
 - **Why**: recipes need host tools that ai-specs either did not declare, checked against the wrong thing, or reported with a misleading message.
 
 ## Decisions (Robert)
