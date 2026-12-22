@@ -120,7 +120,7 @@ bound recipe has no `board_id`, and the Linear Tracking section when the bound r
 The Runtime Flow VCS supplemental bullet MUST be emitted from the bound `vcs-pr-flow`
 recipe id. Only the `vcs-flow` recipe carries a provider: its label is derived from
 `recipes.vcs-flow.config.provider` (`github` → GitHub and `gh`, `gitlab` → GitLab and
-`glab`, `bitbucket` → Bitbucket and its MCP, never a CLI), with `github` as the declared default. Any
+`glab`, `bitbucket` → Bitbucket and `bb`), with `github` as the declared default. Any
 other bound id renders the generic label.
 
 #### Scenario: Provider drives the label
