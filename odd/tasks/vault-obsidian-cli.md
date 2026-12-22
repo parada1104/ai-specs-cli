@@ -1,0 +1,32 @@
+# ODD Tasks: vault-obsidian-cli — Obsidian CLI first, vault MCP optional
+
+- **Branch:** `rparada1104/vault-obsidian-cli` (base `development` `68ffc1b5`; integrates into `epic/host-deps-sin-direnv`)
+- **Trello:** https://trello.com/c/h7kgrvSV (`h7kgrvSV`)
+- **Mode:** `odd`
+
+## Specs
+- S1: "La vía principal es el comando oficial `obsidian`. El MCP `vault-canonical` queda apagado por defecto y se activa por configuración, como hace `playwright-ui-flow` con el suyo."
+- S2: "Un proyecto que ya usa el MCP lo conserva al ejecutar `sync`."
+- S3: "Configurar pide solo el vault y la carpeta del proyecto. Sin variables de entorno ni direnv en la vía del CLI. Decide dónde guardar lo que cambia por persona sin meter rutas personales en archivos versionados."
+- S4: "`npx` y `CANONICAL_VAULT_PATH` se exigen solo con el MCP activo."
+- S5: "Detecta y explica por separado: falta la app, versión sin CLI, CLI sin activar (Ajustes → General → Command line interface) y vault no encontrado."
+- S6: "`vault-context` y los textos del brief pasan a describir el flujo con CLI: leer, buscar, crear decisiones y traspasos."
+- S7: "Evalúa si un envoltorio pequeño en el binario de ai-specs que fije vault y carpeta aporta lo suficiente; si no, no lo agregues."
+- S8: "La carpeta del proyecto pasa a ser una regla de la skill: dilo con claridad en la documentación, sin presentarlo como un bloqueo." and "Explica qué pasa donde no hay app de escritorio (servidor, contenedor, CI)."
+- S9: "Las cinco skills de kepano quedan fijadas a un commit, se descargan una sola vez, y la falta de red no rompe `sync` si ya están en caché. `defuddle` sigue opcional."
+
+## Tasks
+- [ ] T1 (S1, S3, S4) `recipe.toml`: `[config.mcp]` bool default false; `when_config` on the MCP preset, on `npx` (`mcp = "true"`) and on `obsidian` (`mcp = "false"`); `prompt = false` config fields the wizards skip
+- [ ] T2 (S2) sync writes `mcp = true` for a project that already used the MCP; the worktree bootstrap honours the same rule without writing
+- [ ] T3 (S5) `internal/obsidian`: passive and live detection, one state per cause; `ai-specs doctor` check
+- [ ] T4 (S3, S7) `ai-specs vault status|use|search|list|read|create`; personal vault name outside version control; configure step
+- [ ] T5 (S9) `ref` on recipe dep skills, shared source cache keyed by commit
+- [ ] T6 (S6, S8) `vault-context`, brief, README, catalog docs, CHANGELOG
+- [ ] T7 real-CLI check in an isolated container, temporary new and upgraded projects, `bin/SHA256SUMS`, close
+
+## Log
+- L1: "ai-specs-cli: vault-canonical-store con CLI de Obsidian obligatorio y MCP opcional. […] El éxito se mide en que activar la recipe y guardar o encontrar una nota sea simple." (full brief: Trello card `h7kgrvSV`)
+- L2: Facts measured against Obsidian 1.15.1 (linux/arm64, container without network, synthetic vault): every failure except "app not running" exits 0; with the setting off the CLI prints `Command line interface is not enabled…` and exits 0; `create` on an existing path silently writes `<name> 1.md`; `content=` turns `\n` and `\t` into control characters with no escape, and keeps everything else byte for byte; a misplaced `vault=` is ignored and the active vault is used; a note written straight to disk is not readable through the CLI for a moment.
+- L3: S7 decision: the wrapper is worth adding. The vault name is personal, so something outside the versioned brief has to resolve it for the agent; the same command then removes the four traps of L2 (exit code, duplicate note, altered content, wrong vault). It stays at the five verbs an agent needs; everything else goes through `obsidian` directly.
+- L4: S3 decision: the project folder is shared, so it stays in `[recipes.vault-canonical-store.config].vault_scope`. The vault name goes to `<git-common-dir>/ai-specs/vault.json` (one per clone, seen by every worktree, never versioned), or `ai-specs/.internal/vault.json` (already ignored) outside git. No path is stored: the CLI resolves it.
+- L5: S2 decision: absence of `mcp` alone does not prove prior use (a hand-written new manifest also lacks it). The evidence is what an earlier sync or configure left: a `vault-canonical` record in the lock's `[mcp]` tables, `CANONICAL_VAULT_PATH` in `ai-specs.env.example` or `ai-specs.env`, or a `[mcp.vault-canonical]` entry. An explicit `mcp` value is never changed.
