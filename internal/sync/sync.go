@@ -341,7 +341,8 @@ func (r *runner) run(opts options) int {
 	}
 
 	// C2: [recipes.tdd-flow.config].test_command moves to [project].test_command;
-	// a conflicting project value refuses before anything reads the manifest.
+	// a conflicting project value refuses before anything reads the manifest. The
+	// recipe itself is retired: dropRetiredRecipes removes its section below.
 	if action, err := config.MigrateTDDFlowTestCommand(tomlPath); err != nil {
 		fmt.Fprintf(r.stderr, "ERROR: cannot migrate [recipes.tdd-flow.config].test_command: %v\n", err)
 		return 1

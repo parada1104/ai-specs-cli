@@ -277,9 +277,9 @@ func TestSpAgPortPartialBriefRendersPresentKeys(t *testing.T) {
 
 func TestSpAgPortNoTrackerBindingOmitsTrelloSection(t *testing.T) {
 	ws, o := spAgPortWorkspace(t)
-	// tdd-flow has no tracker capability, so nothing binds to 'tracker'.
+	// vcs-flow has no tracker capability, so nothing binds to 'tracker'.
 	spAgPortManifest(t, ws, spAgPortHead("no-tracker-fixture", "'claude'")+
-		"\n[brief]\nintro = \"No tracker section expected.\"\n\n[recipes.tdd-flow]\ntest_command = './tests/run.sh'\n")
+		"\n[brief]\nintro = \"No tracker section expected.\"\n\n[recipes.vcs-flow]\nenabled = true\n")
 	spAgPortMust(t, ws, o, "sync")
 
 	agents := ReadFile(t, filepath.Join(ws, "AGENTS.md"))

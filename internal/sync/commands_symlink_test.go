@@ -165,7 +165,7 @@ func TestB1CleansRetiredRecipeArtifactsPreservingOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	activeCatalogREADME := filepath.Join(project, "ai-specs/recipes/worktree-flow/README.md")
-	activeCustomREADME := filepath.Join(project, "ai-specs/recipes/tdd-flow/README.md")
+	activeCustomREADME := filepath.Join(project, "ai-specs/recipes/vcs-flow/README.md")
 
 	spineWrite(t, wtGate, "#!/bin/sh\necho old gate\n", 0o755)
 	spineWrite(t, trGate, "#!/bin/sh\necho old tracker gate\n", 0o755)

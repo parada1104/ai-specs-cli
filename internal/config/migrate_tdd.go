@@ -9,11 +9,12 @@ import (
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
-// TDDFlowRecipeID is the tdd-flow recipe whose test_command moved to [project].
+// TDDFlowRecipeID is the retired tdd-flow recipe. Sync still moves the test_command
+// an old manifest declares under it to [project] before it drops the section.
 const TDDFlowRecipeID = "tdd-flow"
 
 var (
-	tddConfigHeaderRe = regexp.MustCompile(`^\s*\[\s*recipes\s*\.\s*tdd-flow\s*\.\s*config\s*\]`)
+	tddConfigHeaderRe = regexp.MustCompile(`^\s*\[\s*(?:recipes|"recipes"|'recipes')\s*\.\s*(?:tdd-flow|"tdd-flow"|'tdd-flow')\s*\.\s*(?:config|"config"|'config')\s*\]`)
 	projectHeaderRe   = regexp.MustCompile(`^\s*\[\s*project\s*\]`)
 	testCommandKeyRe  = regexp.MustCompile(`^\s*test_command\s*=`)
 	tomlBasicEscapeRe = regexp.MustCompile(`[\x00-\x1f"\\]`)

@@ -70,7 +70,8 @@ func loadMaterializeRecipes(manifest *toml.Table) []materializeRecipe {
 }
 
 // loadManifestBindings mirrors toml-read.read_bindings: [[bindings]] entries
-// whose capability and recipe are both present strings, in document order.
+// whose capability and recipe are both present strings, in document order. An
+// entry naming a retired recipe is skipped like the recipe itself.
 func loadManifestBindings(manifest *toml.Table) []shared.ManifestBinding {
 	out := []shared.ManifestBinding{}
 	value, ok := manifest.Get("bindings")
@@ -95,7 +96,8 @@ func loadManifestBindings(manifest *toml.Table) []shared.ManifestBinding {
 		}
 		capability, hasCapability := table.String("capability")
 		recipe, hasRecipe := table.String("recipe")
-		if hasCapability && hasRecipe {
+		_, retired := retiredRecipes[recipe]
+		if hasCapability && hasRecipe && !retired {
 			out = append(out, shared.ManifestBinding{Capability: capability, Recipe: recipe})
 		}
 	}

@@ -222,10 +222,10 @@ func scafPortRecipeProject(t *testing.T, extra string) (project, home string) {
 }
 
 func TestScafPortRecipeNamesAreExtractedFromTheNativeStdout(t *testing.T) {
-	project, home := scafPortRecipeProject(t, "\n[recipes.tdd-flow]\nenabled = true\n")
+	project, home := scafPortRecipeProject(t, "\n[recipes.worktree-flow]\nenabled = true\n")
 	r := scafPortSync(t, project, home)
 	scafPortWantOK(t, "sync", r)
-	scafPortContains(t, "stdout", r.Stdout, "  syncing recipes → tdd-flow\n")
+	scafPortContains(t, "stdout", r.Stdout, "  syncing recipes → worktree-flow\n")
 }
 
 func TestScafPortNoRecipesPrintsABareSyncingLine(t *testing.T) {

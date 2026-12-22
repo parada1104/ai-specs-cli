@@ -118,7 +118,6 @@ func MigrateJinnaMCPRecipe(manifestPath string) (migrated, setProvider bool, err
 	trackerCfgHeaderRe := regexp.MustCompile(`^\s*\[\s*recipes\s*\.\s*` + regexp.QuoteMeta(TrackerRecipeID) + `\s*\.\s*config\s*\]`)
 	modeLineRe := regexp.MustCompile(`^\s*mode\s*=`)
 	bindingRe := regexp.MustCompile(`^(\s*recipe\s*=\s*["'])` + regexp.QuoteMeta(jinnaRetiredID) + `(["'])`)
-	bindingsHeaderRe := regexp.MustCompile(`^\s*\[\[\s*bindings\s*\]\]`)
 
 	var insertLines []string
 	if setProvider {
