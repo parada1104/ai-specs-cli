@@ -9,7 +9,7 @@ capability is the contract.
 
 | Tier | Role | Speaks in terms of | Examples |
 |------|------|--------------------|----------|
-| **Foundational** | Encodes a reusable *pattern*; tool-agnostic and configurable | capabilities | `worktree-flow`, `tdd-flow` |
+| **Foundational** | Encodes a reusable *pattern*; tool-agnostic and configurable | capabilities | `worktree-flow`, `plan-build-flow` |
 | **Specific** | A concrete integration that *provides* a capability | a named tool/service | `tracker-flow`, `vault-canonical-store`, future `github-*`, `gitlab-*`, `jira-*` |
 
 A foundational recipe should never hardcode a vendor (Trello, Engram, Obsidian,

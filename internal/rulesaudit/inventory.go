@@ -34,7 +34,6 @@ const (
 var recipeCatalog = []string{
 	"worktree-flow",
 	"vcs-flow",
-	"tdd-flow",
 	"tracker-flow",
 	"vault-canonical-store",
 }
@@ -44,7 +43,6 @@ var recipeCatalog = []string{
 var recipeKeywordOrder = []string{
 	"worktree-flow",
 	"vcs-flow",
-	"tdd-flow",
 	"tracker-flow",
 	"vault-canonical-store",
 }
@@ -52,7 +50,6 @@ var recipeKeywordOrder = []string{
 var recipeKeywords = map[string][]string{
 	"worktree-flow":         {"worktree"},
 	"vcs-flow":              {"pull request", "git pr", "open pr"},
-	"tdd-flow":              {"tdd", "test-driven", "red-green", "run tests first"},
 	"tracker-flow":          {"trello", "trello board", "trello card", "linear issue"},
 	"vault-canonical-store": {"vault", "obsidian", "canonical vault"},
 }
@@ -317,7 +314,7 @@ func stackHints(root string) []string {
 func defaultRecipesForStack(stackHints []string) []string {
 	var recipes []string
 	if containsString(stackHints, "python") || containsString(stackHints, "node") {
-		recipes = append(recipes, "worktree-flow", "tdd-flow")
+		recipes = append(recipes, "worktree-flow")
 	}
 	if containsString(stackHints, "node") {
 		recipes = append(recipes, "vcs-flow")

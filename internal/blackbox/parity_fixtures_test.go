@@ -31,8 +31,7 @@ var (
 	// Every selector with an mcp_config_path/mcp_key pair; copilot only counts as enabled.
 	parityAllMCPAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp"}
 	parityAllRecipes   = []string{
-		"plan-build-flow", "playwright-ui-flow",
-		"tdd-flow", "tracker-flow",
+		"plan-build-flow", "playwright-ui-flow", "tracker-flow",
 		"vault-canonical-store", "vcs-flow", "worktree-flow",
 	}
 	// parityLegacyAllRecipes is the manifest the recipe-remove-configure golden was
@@ -128,14 +127,14 @@ func paritySetupRulesAuditInventory(t *testing.T, project string) {
 	parityPut(t, project, ".cursorrules", "Use the vault and open a pull request.\n")
 	parityPut(t, project, "AGENTS.md",
 		"# Project overview\n"+
-			"See the `tdd-flow` skill.\n"+
+			"See the `vcs-flow` skill.\n"+
 			"\n"+
 			"## Runtime notes\n"+
 			"The Trello board is the source of truth.\n"+
 			"\n"+
 			"### Conflict policy\n"+
 			"Follow the worktree flow.\n")
-	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"}, []string{"tdd-flow"}, ""))
+	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"}, []string{"vcs-flow"}, ""))
 	parityPut(t, project, "ai-specs/skills/local-skill/SKILL.md", "# local skill\n")
 	parityPut(t, project, "package-lock.json", "{}\n")
 	parityPut(t, project, "pyproject.toml", "[project]\nname = 'fixture'\n")
@@ -204,7 +203,7 @@ func paritySetupDoctorDegraded(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tracker-flow"},
 		"\n[recipes.tracker-flow.config]\n"+
 			"board_id = \"69ec097f13e2d38ecd89a557\"\n"+
-			"\n[recipes.tdd-flow]\n"+
+			"\n[recipes.vcs-flow]\n"+
 			"enabled = true\n"+
 			"version = \"9.9.9\"\n"+
 			"\n[brief]\n"+
@@ -270,9 +269,9 @@ func paritySetupHooksFiveRuntimes(t *testing.T, project string) {
 }
 
 func paritySetupCacheLayout(t *testing.T, project string) {
-	parityManifestPut(t, project, parityManifest(parityAllAgents, []string{"worktree-flow", "tdd-flow"}, ""))
+	parityManifestPut(t, project, parityManifest(parityAllAgents, []string{"worktree-flow"}, ""))
 	parityMkdirs(t, project, "ai-specs/skills")
-	// A local command colliding with the recipe-managed `tdd` command (local wins and warns).
+	// Local commands, one named like the retired /tdd recipe command: both are kept.
 	parityPut(t, project, "ai-specs/commands/tdd.md", "# local tdd override\n")
 	parityPut(t, project, "ai-specs/commands/local-only.md", "# local only\n")
 }
@@ -290,7 +289,7 @@ func parityLegCacheRoot(t *testing.T, project string) string {
 }
 
 func paritySetupOrphanCleanup(t *testing.T, project string) {
-	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"tdd-flow"},
+	parityManifestPut(t, project, parityManifest(parityClaude(), []string{"worktree-flow"},
 		"\n[[deps]]\n"+
 			"id = \"vendor-one\"\n"+
 			"source = \"../dep-src\"\n"+
@@ -312,7 +311,7 @@ func paritySetupOrphanCleanup(t *testing.T, project string) {
 	for _, scope := range []string{".recipe", ".deps"} {
 		WriteFile(t, filepath.Join(cache, scope, "stray.txt"), "keep me\n")
 	}
-	WriteFile(t, filepath.Join(cache, ".recipe/tdd-flow/SKILL.md"), "live\n")
+	WriteFile(t, filepath.Join(cache, ".recipe/worktree-flow/SKILL.md"), "live\n")
 	WriteFile(t, filepath.Join(cache, ".recipe/obsolete-recipe/SKILL.md"), "stale\n")
 	WriteFile(t, filepath.Join(cache, ".deps/vendor-one/SKILL.md"), "live\n")
 	WriteFile(t, filepath.Join(cache, ".deps/obsolete-dep/SKILL.md"), "stale\n")
@@ -432,7 +431,7 @@ func paritySetupROMirror(t *testing.T, project string) {
 // agree between two scratch roots (an environment artifact, not behavior).
 func paritySetupDoctorHealthy(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest([]string{"claude", "pi"},
-		[]string{"tdd-flow", "worktree-flow"}, ""))
+		[]string{"worktree-flow"}, ""))
 	parityAISpecsDirs(t, project)
 }
 
@@ -502,7 +501,7 @@ var parityCorpus = []parityFixture{
 		steps: []parityStep{
 			parityRoot("recipe", "list"),
 			parityRoot("recipe", "init", "worktree-flow"),
-			parityRoot("recipe", "add", "tdd-flow"),
+			parityRoot("recipe", "add", "vcs-flow"),
 			parityRoot("recipe", "list"),
 		},
 	},

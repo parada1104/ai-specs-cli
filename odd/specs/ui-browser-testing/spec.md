@@ -140,9 +140,9 @@ The shipped topology is one configurable recipe, `playwright-ui-flow`, which car
 
 ### Requirement: Configurability for project commands
 
-Projects MUST be able to configure how UI suites/smokes are invoked (e.g. a
-string command analogous to `tdd-flow`’s `test_command`), rather than hardcoding
-a single npm script name in skill text.
+Projects MUST be able to configure how UI suites/smokes are invoked (a string
+command, as `[project].test_command` is for the other tests), rather than
+hardcoding a single npm script name in skill text.
 
 Exact key names are design-owned; the skill MUST read them from
 `[recipes.<id>.config]`.
@@ -162,28 +162,26 @@ Exact key names are design-owned; the skill MUST read them from
   Playwright script and proposing a config value
 - AND MUST NOT silently invent a permanent default without recording it
 
----
-
 ### Requirement: Relationship to test-runner
 
-`ui-browser-testing` MUST complement `test-runner` (`tdd-flow`). Enabling UI
-recipes MUST NOT disable or replace `tdd-flow`. Guidance MAY cross-link: unit /
-integration via `tdd-flow`; browser UI via `ui-browser-testing`.
+`ui-browser-testing` MUST complement the project's non-UI tests, declared in
+`[project].test_command` and `[project.test_commands]`. Enabling UI recipes
+MUST NOT change those commands or what `ai-specs verify` runs. The skill MUST
+send unit / integration tests to the project test command and browser UI
+checks to `ui-browser-testing`, and MUST NOT name the retired `tdd-flow`
+recipe.
 
-#### Scenario: Both capabilities can be enabled
+#### Scenario: Both kinds of tests coexist
 
-- GIVEN a project enables `tdd-flow` and a Playwright-family recipe
+- GIVEN a project declares `[project].test_command` and enables `playwright-ui-flow`
 - WHEN sync runs
-- THEN both recipes MUST materialize successfully without fatal tag conflict
-  that forces choosing only one
-
----
+- THEN the recipe MUST materialize and `[project].test_command` MUST be unchanged
 
 ### Requirement: Evidence policy for UI verification
 
 UI suite/smoke runs that gate merge readiness MUST leave evidence (command +
 pass/fail observation) in the change’s verify/apply artifacts, PR body, or
-tracker update — same spirit as `tdd-flow` evidence policy.
+tracker update.
 
 #### Scenario: Smoke evidence recorded
 
@@ -191,8 +189,6 @@ tracker update — same spirit as `tdd-flow` evidence policy.
 - WHEN the run completes
 - THEN the agent MUST record the command used and the observed result before
   treating the UI check as done
-
----
 
 ### Requirement: MCP safety and secrets
 
@@ -342,13 +338,19 @@ The AGENTS.md brief MUST render `ui_test_command` and `ui_smoke_command` as thei
 
 ### Requirement: The browser check matches the browser that is launched
 
-The check MUST look for the exact Chromium revision each surface launches: for the CLI, the one named by the project's own `playwright-core` (the headless shell, or the full build in versions without it); for the MCP, the full build of the pinned `@playwright/mcp`. An incomplete download counts as missing. `[mcp.playwright].args` that choose another browser are checked as such or reported as "cannot be checked". On Linux, missing system libraries MUST be reported with `npx playwright install-deps chromium`, which needs sudo; ai-specs MUST NOT run it. `ai-specs deps install chromium` SHALL download what is missing after confirmation.
+The check MUST look for the exact Chromium revision each surface launches: for the CLI, the one named by the project's own `playwright-core`, resolved as Node does from the folder of `playwright_config` or, without it, from the project root (the headless shell, or the full build in versions without it); for the MCP, the full build of the pinned `@playwright/mcp`. An incomplete download counts as missing. `[mcp.playwright].args` that choose another browser are checked as such or reported as "cannot be checked". On Linux, missing system libraries MUST be reported with `npx playwright install-deps chromium`, which needs sudo; ai-specs MUST NOT run it. `ai-specs deps install chromium` SHALL download what is missing after confirmation.
 
 #### Scenario: Another revision does not count
 
 - GIVEN the browser cache holds a Chromium revision the project's Playwright does not use
 - WHEN `ai-specs deps` runs
 - THEN the Playwright CLI browser is `missing`
+
+#### Scenario: Playwright installed beside its config
+
+- GIVEN `playwright_config = "apps/web/playwright.config.ts"` and Playwright only in `apps/web/node_modules`
+- WHEN `ai-specs deps install chromium` runs and is confirmed
+- THEN the project's Playwright is found and its browser is installed from `apps/web`
 
 #### Scenario: Linux libraries are the user's
 

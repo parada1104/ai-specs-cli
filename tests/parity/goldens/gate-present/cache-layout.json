@@ -8,7 +8,7 @@
     "sync"
    ],
    "rc": 0,
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → worktree-flow, tdd-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing cursor\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing opencode\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing cursor\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing opencode\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing omp\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
    "stderr": "  ! cursor: no pre-file-write hook exists; skipping hook 'worktree-flow:worktree-gate' (matcher 'Edit|Write|MultiEdit|NotebookEdit') for cursor\n",
    "tree": [
     [
@@ -392,7 +392,7 @@
      [
       "file",
       "0o644",
-      "b26b7fabc44dd08677869640948f49682b64fe9d3beba5e8eaebcb936d20f937"
+      "756502db6fc8392324d4d18ec5ea15b742e3fb91758a24a5736af0ce114b635d"
      ]
     ],
     [
@@ -819,7 +819,7 @@
      [
       "file",
       "0o644",
-      "b26b7fabc44dd08677869640948f49682b64fe9d3beba5e8eaebcb936d20f937"
+      "756502db6fc8392324d4d18ec5ea15b742e3fb91758a24a5736af0ce114b635d"
      ]
     ],
     [

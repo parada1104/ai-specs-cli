@@ -41,9 +41,11 @@ func ProjectNeeds(projectRoot, home string, mcpArgs []string) []Need {
 	}
 	var probes []*probe
 	var wg sync.WaitGroup
-	playwright := false
+	playwright, testsDir := false, projectRoot
 	for _, entry := range enabledRecipes(projectRoot, home) {
-		playwright = playwright || entry.id == "playwright-ui-flow"
+		if entry.id == "playwright-ui-flow" {
+			playwright, testsDir = true, playwrightTestsDir(projectRoot, entry.values["playwright_config"])
+		}
 		for _, dep := range entry.recipe.CliDepsFor(entry.values) {
 			if !dep.Required {
 				continue
@@ -78,7 +80,7 @@ func ProjectNeeds(projectRoot, home string, mcpArgs []string) []Need {
 		}
 	}
 	if playwright {
-		for _, browser := range PlaywrightBrowsers(projectRoot, mcpArgs) {
+		for _, browser := range PlaywrightBrowsers(projectRoot, testsDir, mcpArgs) {
 			state := StateMissing
 			switch {
 			case browser.OK:

@@ -14,7 +14,7 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | [`docs/mcp-distribution.md`](mcp-distribution.md) | How `[mcp.<name>]` entries render into each agent's native config file (incl. `antigravity` and timeout unit notes) |
 | [`docs/bundled-merge-rules.md`](bundled-merge-rules.md) | SHA-256 lock-backed merge behavior for bundled and vendored skills |
 
-## Capabilities & shipped catalog (8 recipes)
+## Capabilities & shipped catalog (7 recipes)
 
 | Document | Covers |
 |----------|--------|
@@ -26,14 +26,13 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 |--------|------|------------|-----------------|--------|
 | `plan-build-flow` | Foundational | `plan-build-flow` | Ambient skill + CLI-served `plan-build-gate` | [`catalog/recipes/plan-build-flow/README.md`](../catalog/recipes/plan-build-flow/README.md) |
 | `worktree-flow` | Foundational | `worktree-isolation`, `worktree-cleanup` | `git` + CLI-served `worktree-gate` | [`catalog/recipes/worktree-flow/README.md`](../catalog/recipes/worktree-flow/README.md) |
-| `tdd-flow` | Foundational | — | Skill-only (uses `[project].test_command`) | [`catalog/recipes/tdd-flow/README.md`](../catalog/recipes/tdd-flow/README.md) |
 | `vcs-flow` | Specific | `vcs-pr-flow` | `gh` (`github`), `glab` + `jq` (`gitlab`), or Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR (`bitbucket`) | [`catalog/recipes/vcs-flow/README.md`](../catalog/recipes/vcs-flow/README.md) |
 | `tracker-flow` | Specific | `tracker` | HTTP OAuth (`trello`, `linear`, `jinna`, `jira`) + unified ledger | [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md) |
 | `vault-canonical-store` | Specific | `canonical-store` | `vault-canonical` MCP (`ai-specs mcp vault-fs`, `npx`) | [`catalog/recipes/vault-canonical-store/README.md`](../catalog/recipes/vault-canonical-store/README.md) |
 | `playwright-ui-flow` | Specific | `ui-browser-testing` | `npx` Playwright CLI + optional `playwright` MCP (`mcp = true`) | [`catalog/recipes/playwright-ui-flow/README.md`](../catalog/recipes/playwright-ui-flow/README.md) |
 | `mcp-gateway` | Specific | — | Opt-in managed MetaMCP gateway | [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md) |
 
-Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes-catalog.md`](recipes-catalog.md) and each replacement README): `session-context` (now core bundled skills), `git-pr-flow` / `gitlab-mr-flow` / `bitbucket-pr-flow` (unified in `vcs-flow`), `trello-mcp-workflow` (replaced by `tracker-flow`), `jinna-mcp-recipe` (folded into `tracker-flow` under `provider = "jinna"`), and `playwright-mcp` (merged into `playwright-ui-flow` with `mcp = true`).
+Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes-catalog.md`](recipes-catalog.md) and each replacement README): `session-context` (now core bundled skills), `tdd-flow` (use `[project].test_command` and `ai-specs verify`), `git-pr-flow` / `gitlab-mr-flow` / `bitbucket-pr-flow` (unified in `vcs-flow`), `trello-mcp-workflow` (replaced by `tracker-flow`), `jinna-mcp-recipe` (folded into `tracker-flow` under `provider = "jinna"`), and `playwright-mcp` (merged into `playwright-ui-flow` with `mcp = true`).
 
 ## Workflows, hooks, delivery & verification
 
@@ -53,7 +52,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 | [`docs/ai/examples/minimal-manifest.toml`](ai/examples/minimal-manifest.toml) | Minimal valid `ai-specs.toml` example |
 | [`docs/troubleshooting-launcher-self-heal.md`](troubleshooting-launcher-self-heal.md) | Native binary self-healing, `bin/SHA256SUMS` trust root, and env overrides |
 | [`docs/scenario-tests.md`](scenario-tests.md) | Hermetic end-to-end bash scenarios under `tests/scenarios/` |
-| [`tests/evals/README.md`](../tests/evals/README.md) | Recipe behavior evals (dry and live runners across all 8 recipes + `assisted-configure`) |
+| [`tests/evals/README.md`](../tests/evals/README.md) | Recipe behavior evals (dry and live runners across all 7 recipes + `assisted-configure`) |
 
 ## Architecture & historical records
 

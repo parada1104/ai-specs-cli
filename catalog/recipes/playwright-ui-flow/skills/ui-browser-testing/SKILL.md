@@ -3,7 +3,7 @@ name: ui-browser-testing
 description: >
   Canonical discipline for browser UI verification: when to run Playwright
   suites and smokes, how CLI vs MCP surfaces are chosen, and how to record
-  evidence before merge. Complements tdd-flow for non-UI tests.
+  evidence before merge. Complements the project's non-UI tests.
 license: MIT
 metadata:
   author: ai-specs
@@ -27,14 +27,14 @@ capability. Tool-specific how-to lives in thin adapters:
 Defer *how* on a surface to those adapters. Keep *when / whether / evidence*
 here.
 
-## Relationship to tdd-flow
+## Relationship to non-UI tests
 
-- **`tdd-flow` (`test-runner`)** — unit/integration RED/GREEN against a generic
-  `test_command`.
+- **`[project].test_command`** — unit/integration tests, run directly or through
+  `ai-specs verify`.
 - **This skill (`ui-browser-testing`)** — browser UI suites, smokes, and
   optional interactive exploration.
 
-Both may be enabled. Do not treat UI smokes as a substitute for unit TDD, and
+A project may use both. Do not treat UI smokes as a substitute for unit tests, and
 do not skip UI verification when the change touches user-facing UI.
 
 ## Configuration

@@ -263,7 +263,7 @@ func TestDocPortDoctorWritesNothing(t *testing.T) {
 	t.Run("unsynced two-agent project with recipes", func(t *testing.T) {
 		f := docPortEmpty(t)
 		WriteFile(t, f.manifest(), "[project]\nname = 'doctor-readonly'\n\n[agents]\nenabled = ['claude', 'pi']\n\n"+
-			"[recipes.tdd-flow]\nenabled = true\n\n[recipes.worktree-flow]\nenabled = true\n")
+			"[recipes.vcs-flow]\nenabled = true\n\n[recipes.worktree-flow]\nenabled = true\n")
 		mustMkdir(t, f.path("ai-specs/skills"))
 		mustMkdir(t, f.path("ai-specs/commands"))
 

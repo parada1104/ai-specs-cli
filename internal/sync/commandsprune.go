@@ -378,6 +378,12 @@ func migrateLegacyCommandsDir(root, home, dir string, removeDir bool, liveComman
 		}
 		relFile := filepath.ToSlash(filepath.Join(relDir, name))
 		rec := lk.Managed[relFile]
+		if rec != nil {
+			if err := backupEditedRetiredCommand(root, home, relFile, full, rec, errW); err != nil {
+				fmt.Fprintf(errW, "    ✗ %v\n", err)
+				return 1
+			}
+		}
 		if rec == nil && (known[name] || bundled[name]) {
 			if fi, lerr := os.Lstat(full); lerr == nil && fi.Mode().IsRegular() && !isCanonicalCommandCopy(root, home, name, full) {
 				backup, berr := BackupUserFile(root, home, relFile, full)
@@ -526,6 +532,11 @@ func planCommandPrune(root, home string, paths, enabledAgents []string, live map
 						return nil, fmt.Errorf("cache command changed after preflight: %s", item.path)
 					}
 					continue // Keep the file and its ownership record for the next sync.
+				}
+				if item.rel != "" {
+					if err := backupEditedRetiredCommand(root, home, item.rel, item.path, item.record, w); err != nil {
+						return nil, err
+					}
 				}
 				remove = append(remove, item.path)
 			}

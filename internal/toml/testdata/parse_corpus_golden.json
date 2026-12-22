@@ -10,9 +10,6 @@
   "../../catalog/recipes/playwright-ui-flow/recipe.toml": {
    "rejected": false
   },
-  "../../catalog/recipes/tdd-flow/recipe.toml": {
-   "rejected": false
-  },
   "../../catalog/recipes/tracker-flow/recipe.toml": {
    "rejected": false
   },

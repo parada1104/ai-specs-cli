@@ -68,22 +68,44 @@ var (
 )
 
 // PlaywrightBrowsers reports the browsers the project's Playwright tests and,
-// when mcpArgs is not nil, the Playwright MCP will launch.
-func PlaywrightBrowsers(projectRoot string, mcpArgs []string) []BrowserNeed {
-	needs := []BrowserNeed{cliBrowserNeed(projectRoot)}
+// when mcpArgs is not nil, the Playwright MCP will launch. testsDir is where the
+// tests resolve Playwright from (see playwrightTestsDir).
+func PlaywrightBrowsers(projectRoot, testsDir string, mcpArgs []string) []BrowserNeed {
+	needs := []BrowserNeed{cliBrowserNeed(testsDir)}
 	if mcpArgs != nil {
 		needs = append(needs, mcpBrowserNeed(projectRoot, mcpArgs))
 	}
 	return needs
 }
 
+// playwrightTestsDir is the folder of the recipe's playwright_config, from which
+// Node resolves the tests' Playwright, or the project root when it is not set or
+// does not exist (sync warns about that one).
+func playwrightTestsDir(projectRoot string, config any) string {
+	path, _ := config.(string)
+	if path == "" {
+		return projectRoot
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(projectRoot, path)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return projectRoot
+	}
+	if info.IsDir() {
+		return path
+	}
+	return filepath.Dir(path)
+}
+
 // cliBrowserNeed checks the build the project's own Playwright launches in a
 // headless test run.
-func cliBrowserNeed(projectRoot string) BrowserNeed {
-	need := BrowserNeed{Label: "Playwright CLI Chromium", Dir: projectRoot}
-	core, bin := projectPlaywrightCore(projectRoot)
+func cliBrowserNeed(testsDir string) BrowserNeed {
+	need := BrowserNeed{Label: "Playwright CLI Chromium", Dir: testsDir}
+	core, bin := projectPlaywrightCore(testsDir)
 	if core == "" {
-		if isFile(filepath.Join(projectRoot, ".pnp.cjs")) {
+		if usesPlugNPlay(testsDir) {
 			need.OK, need.Detail = true, "cannot be checked: the project uses Yarn Plug'n'Play"
 			return need
 		}
@@ -95,7 +117,7 @@ func cliBrowserNeed(projectRoot string) BrowserNeed {
 		need.OK, need.Detail = true, "cannot be checked: no Chromium revision in "+filepath.Join(core, "browsers.json")
 		return need
 	}
-	cache := browsersCacheDir(projectRoot)
+	cache := browsersCacheDir(testsDir)
 	if os.Getenv("PLAYWRIGHT_BROWSERS_PATH") == "0" {
 		cache = filepath.Join(core, ".local-browsers")
 	}
@@ -216,11 +238,23 @@ func missingLibs(ldd string) []string {
 	return libs
 }
 
+// usesPlugNPlay looks for Yarn's resolver from dir up to the repository root.
+func usesPlugNPlay(dir string) bool {
+	for ; ; dir = filepath.Dir(dir) {
+		if isFile(filepath.Join(dir, ".pnp.cjs")) {
+			return true
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil || filepath.Dir(dir) == dir {
+			return false
+		}
+	}
+}
+
 // projectPlaywrightCore finds the playwright-core the project's tests run, and
 // the npx binary name that drives it. Packages are resolved as Node does (so
-// pnpm links work), starting no higher than the repository root.
-func projectPlaywrightCore(projectRoot string) (core, bin string) {
-	for dir := projectRoot; ; dir = filepath.Dir(dir) {
+// pnpm links work), from testsDir up to the repository root.
+func projectPlaywrightCore(testsDir string) (core, bin string) {
+	for dir := testsDir; ; dir = filepath.Dir(dir) {
 		modules := filepath.Join(dir, "node_modules")
 		for _, pkg := range []string{"@playwright/test", "playwright", "playwright-core"} {
 			at, err := filepath.EvalSymlinks(filepath.Join(modules, filepath.FromSlash(pkg)))

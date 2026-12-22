@@ -354,12 +354,10 @@ class HarnessSmokeTests(unittest.TestCase):
         from tests.evals import (
             eval_mcp_gateway_live,
             eval_playwright_ui_flow_live,
-            eval_tdd_flow_live,
         )
 
         suites = (
             (eval_playwright_ui_flow_live, "run-live-playwright.sh"),
-            (eval_tdd_flow_live, "run-live-tdd.sh"),
             (eval_mcp_gateway_live, "run-live-mcp-gateway.sh"),
         )
         for mod, script_name in suites:
