@@ -13,7 +13,7 @@ import (
 func (d *Doctor) checkGatewayManaged() {
 	cfg := sync.GatewayManagedConfigFor(d.Root)
 	if cfg.Retired != "" {
-		d.add(WARN, "gateway-managed", cfg.Retired, "run ai-specs sync to move the connection into [mcp.*]")
+		d.add(WARN, "gateway-managed", cfg.Retired, cfg.RetiredFix)
 		return
 	}
 	if cfg.Invalid != "" {

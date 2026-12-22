@@ -34,6 +34,9 @@ type fakeGateway struct {
 	keys      []string
 	keysMade  []string
 	rejectNew bool
+	closed    []string // sign-up settings disabled, in arrival order
+	failClose bool
+	noAdmin   bool // sign-in is refused until someone signs up
 }
 
 // adminLogin is one administrator sign-in or sign-up the fake received.
@@ -66,6 +69,10 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 		case "/api/auth/sign-in/email":
 			f.signIns++
 			f.recordLogin(r)
+			if f.noAdmin && f.signUps == 0 {
+				http.Error(w, `{"message":"invalid"}`, http.StatusUnauthorized)
+				return
+			}
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: "ok", Path: "/"})
 			_, _ = w.Write([]byte(`{"user":{"email":"admin@ai-specs.local"}}`))
 		case "/api/auth/sign-up/email":
@@ -83,6 +90,17 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 					"result": map[string]any{"data": map[string]any{"success": true, "data": data}}})
 			}
 			switch {
+			case strings.HasSuffix(r.URL.Path, "frontend.config.setSignupDisabled"), strings.HasSuffix(r.URL.Path, "frontend.config.setSsoSignupDisabled"):
+				var body struct {
+					Disabled bool `json:"disabled"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				if f.failClose || r.Method != http.MethodPost || !body.Disabled {
+					http.Error(w, `{"error":{"message":"refused"}}`, http.StatusInternalServerError)
+					return
+				}
+				f.closed = append(f.closed, r.URL.Path[strings.LastIndex(r.URL.Path, ".")+1:])
+				_, _ = w.Write([]byte(`{"result":{"data":{"success":true}}}`)) // no data, as MetaMCP answers
 			case strings.HasSuffix(r.URL.Path, "apiKeys.list"):
 				rows := []map[string]any{}
 				for i, name := range f.keys {
@@ -1371,5 +1389,34 @@ func TestComposeServicesRestartUnlessStopped(t *testing.T) {
 		if !strings.Contains(string(body), want) {
 			t.Fatalf("compose lacks %q:\n%s", want, body)
 		}
+	}
+}
+
+// A new administrator leaves registration open to anyone who reaches the
+// gateway, and a signed-in user can run commands through STDIO servers.
+func TestGatewayUpClosesSignUpAfterCreatingTheAdmin(t *testing.T) {
+	boot := func(fake *fakeGateway) (Result, error) {
+		isolatedCredentials(t)
+		return Up(context.Background(), managedProject(t, fake.srv.URL), adminInfo(fake.srv.URL), Options{Home: t.TempDir(), Runner: noopRunner})
+	}
+	fake := newFakeGateway(t)
+	fake.noAdmin = true
+	if _, err := boot(fake); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(fake.closed, " "); fake.signUps != 1 || got != "setSignupDisabled setSsoSignupDisabled" {
+		t.Fatalf("sign-ups = %d, closed = %q; want both the form and SSO closed", fake.signUps, got)
+	}
+
+	// An existing administrator's container keeps the setting they chose.
+	fake = newFakeGateway(t)
+	if _, err := boot(fake); err != nil || len(fake.closed) != 0 {
+		t.Fatalf("closed = %v, err = %v", fake.closed, err)
+	}
+
+	fake = newFakeGateway(t)
+	fake.noAdmin, fake.failClose = true, true
+	if _, err := boot(fake); err == nil || !strings.Contains(err.Error(), "registration") || len(fake.keysMade) != 0 {
+		t.Fatalf("err = %v, keys = %v; want a refusal that names registration", err, fake.keysMade)
 	}
 }

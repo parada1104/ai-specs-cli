@@ -85,7 +85,7 @@ MCP servers into a MetaMCP gateway and hands every agent one endpoint.
   includes system-browser OAuth UI authorization support, so no override is
   needed for OAuth servers. To test a custom or locally built MetaMCP (for
   example on another architecture), run
-  `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#13ce5dd0b500a1c6ffec4bb6d6424236e0fd7edd`,
+  `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#664d234312f2d97c1607237fa821d70978242393`,
   set `[recipes.mcp-gateway.config] image = "metamcp:local"`, then (gateway
   stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
   image is inspected/pulled when absent; a failed pull errors naming the image

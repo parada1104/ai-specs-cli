@@ -230,7 +230,7 @@ connection, write a normal `[mcp.<name>]` entry instead.
   (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`, published
   for `linux/arm64` only; on another architecture `gateway up` stops before
   changing anything). To run your own build:
-  `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#13ce5dd0b500a1c6ffec4bb6d6424236e0fd7edd`,
+  `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#664d234312f2d97c1607237fa821d70978242393`,
   set `[recipes.mcp-gateway.config] image = "metamcp:local"`, then (gateway
   stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
   image is inspected when `gateway up` starts it and pulled when absent
@@ -283,8 +283,8 @@ before. A remote URL is never installed over. The recipe wizard offers the same
 command, and the doctor names it when the gateway is unreachable.
 
 With `runtime = "local"`, `gateway up` instead installs MetaMCP on this host
-from the fork's `main` pinned to commit `13ce5dd` and starts it
-(`ai-specs gateway down` stops it). You provide Node 20.19+, pnpm 10, git and a
+from the fork, pinned to commit `664d234`, and starts it on 127.0.0.1
+with registration closed (`ai-specs gateway down` stops it). You provide Node 20.19+, pnpm 10, git and a
 running Postgres 13+ whose URL is stored as `METAMCP_DATABASE_URL`; see the
 recipe README.
 

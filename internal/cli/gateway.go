@@ -43,7 +43,7 @@ docker compose up -d -- the named pgdata volume and the persisted compose
 secrets are kept, so only changed services are recreated.
 
 With [recipes.mcp-gateway.config] runtime = "local", MetaMCP is built from the
-pinned commit on main of https://github.com/parada1104/metamcp under
+pinned commit of https://github.com/parada1104/metamcp under
 <AI_SPECS_HOME>/metamcp/local/ and run on this host. You provide Node 20.19+,
 pnpm 10, git and a running Postgres 13+, with its URL in METAMCP_DATABASE_URL
 ("ai-specs credentials set METAMCP_DATABASE_URL"); nothing is installed for you.

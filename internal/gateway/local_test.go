@@ -155,6 +155,11 @@ func TestGatewayUpLocalInstallsStartsRestartsAndStops(t *testing.T) {
 	if strings.Contains(string(calls), fakeDatabasePassword) {
 		t.Fatal("the database URL reached an argument list")
 	}
+	// It runs commands on this host: registration closes on every first boot,
+	// also when the administrator already existed.
+	if got := strings.Join(fake.closed, " "); got != "setSignupDisabled setSsoSignupDisabled" {
+		t.Fatalf("closed = %q, want both the form and SSO", got)
+	}
 
 	// Reachable and running: a no-op.
 	up := info
@@ -255,5 +260,46 @@ func TestBuildLocalRefusesAnotherCommit(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(localRoot(home), ".build-*")); len(left) != 0 || localInstalled(home) {
 		t.Fatalf("left behind: %v", left)
+	}
+}
+
+func TestLocalBackendStaysOnLoopback(t *testing.T) {
+	log := fakeTools(t) + ".env"
+	t.Setenv(LocalDatabaseEnv, fakeDatabase(t))
+	t.Setenv("BACKEND_HOST", "0.0.0.0")
+	fake := newFakeGateway(t)
+	fake.failClose = true
+	info := adminInfo(fake.srv.URL)
+	info.Runtime = "local"
+	isolatedCredentials(t)
+	opts := Options{Home: t.TempDir(), PortBusy: func(string) bool { return false }}
+	t.Cleanup(func() { _, _ = Down(opts) })
+	for _, dir := range []string{"apps/backend", "apps/frontend"} {
+		if err := os.MkdirAll(filepath.Join(localSourceDir(opts.Home), dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(localSourceDir(opts.Home), localInstalledTag), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if plan := LocalPlan(info, opts); strings.Contains(plan, "all interfaces") || !strings.Contains(plan, "both on 127.0.0.1") {
+		t.Fatalf("plan:\n%s", plan)
+	}
+	// Registration that cannot be closed stops the gateway: the next run boots it again.
+	if _, err := Up(context.Background(), managedProject(t, fake.srv.URL), info, opts); err == nil || !strings.Contains(err.Error(), "registration") {
+		t.Fatalf("error = %v", err)
+	}
+	if localRunning(opts.Home, "backend") || localRunning(opts.Home, "frontend") {
+		t.Fatal("a gateway with open registration was left running")
+	}
+	raw, _ := os.ReadFile(log)
+	services := ""
+	for _, call := range strings.Split(string(raw), "== ") { // git also runs for the CLI itself, with the caller's environment
+		if strings.HasPrefix(call, "node -e") || strings.HasPrefix(call, "node dist") || strings.HasPrefix(call, "node node_modules") {
+			services += call
+		}
+	}
+	if !strings.Contains(services, "\nBACKEND_HOST=127.0.0.1\n") || strings.Contains(services, "BACKEND_HOST=0.0.0.0") {
+		t.Fatal("the services were not told to listen on loopback only")
 	}
 }

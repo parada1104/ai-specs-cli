@@ -173,3 +173,28 @@ func TestMigrateGatewayRefusesWithoutLosingData(t *testing.T) {
 		})
 	}
 }
+
+// An own [mcp.gateway] leaves the same lock record a v1.0.0 executor did, so
+// the record proves nothing: sync neither removes the section nor enables it.
+func TestMigrateGatewayOwnEntryIsNotAnExecutor(t *testing.T) {
+	const own = "[mcp.gateway]\ntype = \"http\"\nurl = \"https://mine.example/mcp\"\n\n"
+	section := gatewayBare + "\n[recipes.mcp-gateway.config]\nauth_env = \"GW_KEY\"\n"
+	lockRecord := "[mcp.\".mcp.json\"]\ngateway = \"abc\"\n"
+	path := gatewayProject(t, own+section, map[string]string{
+		"ai-specs/.ai-specs.lock": lockRecord, ".mcp.json": `{"url": "https://mine.example/mcp"}`,
+	})
+	before, _ := os.ReadFile(path)
+	plan, got, err := gatewayMigrate(t, path)
+	if err != nil || plan == nil || !plan.Undecided || plan.Provider != "" || got != string(before) {
+		t.Fatalf("plan=%+v err=%v manifest:\n%s", plan, err, got)
+	}
+	if strings.Contains(plan.Content, "recipes.mcp-gateway") || !strings.Contains(plan.Content, "mine.example") {
+		t.Fatalf("effective manifest:\n%s", plan.Content)
+	}
+
+	// The executor URL in a rendered config is proof.
+	path = gatewayProject(t, own+section, map[string]string{".mcp.json": `{"url": "http://127.0.0.1:4312/mcp"}`})
+	if plan, _, err = gatewayMigrate(t, path); err != nil || plan == nil || plan.Provider != "executor" || plan.Undecided {
+		t.Fatalf("plan=%+v err=%v", plan, err)
+	}
+}

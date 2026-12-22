@@ -9,7 +9,7 @@
 - MetaMCP is the only provider. executor, executor-cloud, composio and custom are retired.
 - A project already using one of them keeps its connection as a normal `[mcp.*]` entry, with a clear notice; `sync` never breaks.
 - Container by default, with our fork's pinned image. While it is published only for arm64, amd64 fails early and explains why.
-- Local install only when the user chooses it: MetaMCP from our fork's `main` (stable since its PR #8), pinned to a commit; Node, pnpm and Postgres are declared, never installed silently.
+- Local install only when the user chooses it: MetaMCP from our fork, pinned to a commit (since the review of #823, the one that keeps the backend on loopback); Node, pnpm and Postgres are declared, never installed silently.
 - The image pin is ready to move to version + digest once the fork publishes a multi-arch release (its `docker-publish.yml` builds amd64 and arm64 on a version tag; nobody creates that tag here).
 
 ## Checklist

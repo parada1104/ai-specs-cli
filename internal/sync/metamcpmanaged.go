@@ -722,8 +722,10 @@ type GatewayManagedConfig struct {
 	// Invalid is the validation error of an enabled recipe whose config is
 	// wrong (unknown mode or runtime, bad pairs); Active is then false.
 	Invalid string
-	// Retired is set, with Invalid, while a retired provider awaits sync.
+	// Retired is set, with Invalid, while the section waits for something: a
+	// sync that retires its provider, or the user's choice. RetiredFix says what.
 	Retired     string
+	RetiredFix  string
 	Active      bool
 	Base        string
 	Runtime     string
@@ -745,9 +747,13 @@ func GatewayManagedConfigFor(root string) GatewayManagedConfig {
 		}
 		return GatewayManagedConfig{}
 	}
+	if retired != nil && retired.Undecided {
+		msg := gatewayUndecided(retired)
+		return GatewayManagedConfig{Retired: msg, RetiredFix: gatewayUndecidedFix, Invalid: msg}
+	}
 	if retired != nil {
 		msg := "mcp-gateway: provider " + retired.Provider + " was retired; run ai-specs sync"
-		return GatewayManagedConfig{Retired: msg, Invalid: msg}
+		return GatewayManagedConfig{Retired: msg, RetiredFix: "run ai-specs sync to move the connection into [mcp.*]", Invalid: msg}
 	}
 	enabled, cfg, err := gatewayModeState(manifest)
 	if err != nil {

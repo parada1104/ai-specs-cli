@@ -302,7 +302,7 @@ func bootstrapGateway(root string, info Info, opts Options, result Result) (Resu
 	if keyName == "" {
 		keyName = apiKeyName
 	}
-	bootstrap, err := sync.EnsureGatewayAdmin(info.Base, email, password, "ai-specs", keyName)
+	bootstrap, err := sync.EnsureGatewayAdmin(info.Base, email, password, "ai-specs", keyName, info.Runtime == "local")
 	if err != nil {
 		return result, err
 	}

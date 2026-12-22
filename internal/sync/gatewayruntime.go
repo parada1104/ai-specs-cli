@@ -52,10 +52,11 @@ var GatewayMetaMCPPin = GatewayImagePin{
 // GatewayMetaMCPImage is the pinned image reference.
 var GatewayMetaMCPImage = GatewayMetaMCPPin.Ref()
 
-// The fork's stable branch is main; runtime "local" installs this commit of it.
+// runtime "local" installs this commit of the fork: ai-dev plus the change that
+// keeps the backend on loopback, which that runtime must never lack.
 const (
 	GatewayMetaMCPRepo   = "https://github.com/parada1104/metamcp"
-	GatewayMetaMCPCommit = "13ce5dd0b500a1c6ffec4bb6d6424236e0fd7edd"
+	GatewayMetaMCPCommit = "664d234312f2d97c1607237fa821d70978242393"
 )
 
 // gatewayImageRuntimes are the commands the pinned MetaMCP image ships (probed

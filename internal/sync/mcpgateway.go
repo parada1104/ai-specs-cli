@@ -39,7 +39,7 @@ func gatewayEffectiveManifest(path string) (manifest *toml.Table, retired *confi
 	if err != nil || plan == nil {
 		return manifest, nil, err
 	}
-	if plan.Provider != "" {
+	if plan.Provider != "" || plan.Undecided {
 		retired = plan
 	}
 	manifest, err = toml.Parse([]byte(plan.Content))
@@ -49,6 +49,9 @@ func gatewayEffectiveManifest(path string) (manifest *toml.Table, retired *confi
 // applyRetiredGateway adds the retired provider's connection, as the migrated
 // [mcp.<server_name>] entry will render it.
 func applyRetiredGateway(merged *mcpObj, retired *config.GatewayMigration, stderr io.Writer) {
+	if retired != nil && retired.Undecided {
+		warnf(stderr, "%s", gatewayUndecided(retired))
+	}
 	if retired == nil || retired.Declared || merged.has(retired.ServerName) {
 		return
 	}
@@ -64,8 +67,18 @@ func applyRetiredGateway(merged *mcpObj, retired *config.GatewayMigration, stder
 	merged.set(retired.ServerName, entry)
 }
 
+// gatewayUndecided says why an enabled section without a provider is not applied.
+func gatewayUndecided(plan *config.GatewayMigration) string {
+	return "mcp-gateway: [recipes.mcp-gateway] names no provider and [mcp." + plan.ServerName + "] is your own entry, so sync keeps your connection and does not use MetaMCP; " + gatewayUndecidedFix
+}
+
+const gatewayUndecidedFix = `set provider = "metamcp" in [recipes.mcp-gateway.config] to use it, or remove [recipes.mcp-gateway]`
+
 // reportGatewayMigration says what sync rewrote.
 func reportGatewayMigration(out io.Writer, plan *config.GatewayMigration) {
+	if plan.Undecided {
+		return // materialize warns: nothing was rewritten
+	}
 	if plan.Provider == "" {
 		fmt.Fprintln(out, `  ✓ set [recipes.mcp-gateway.config] provider = "metamcp" in ai-specs/ai-specs.toml`)
 		return

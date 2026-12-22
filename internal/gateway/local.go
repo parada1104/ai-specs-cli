@@ -1,6 +1,6 @@
 package gateway
 
-// runtime "local": MetaMCP built from the pinned commit of the fork's main and
+// runtime "local": MetaMCP built from the pinned commit of the fork and
 // run on this host, under <AI_SPECS_HOME>/metamcp/local. It needs Node, pnpm, git and a
 // Postgres the user already runs; none of them is installed or started here.
 
@@ -59,13 +59,13 @@ func LocalPlan(info Info, opts Options) string {
 		fmt.Fprintf(&b, "  plan: start the MetaMCP installed at %s\n", localSourceDir(home))
 	} else {
 		fmt.Fprintf(&b, "  plan: install MetaMCP on this host (a few minutes)\n")
-		fmt.Fprintf(&b, "    source:      %s (main)\n", sync.GatewayMetaMCPRepo)
+		fmt.Fprintf(&b, "    source:      %s\n", sync.GatewayMetaMCPRepo)
 		fmt.Fprintf(&b, "    commit:      %s\n", sync.GatewayMetaMCPCommit)
 		fmt.Fprintf(&b, "    destination: %s\n", localSourceDir(home))
 	}
 	fmt.Fprintf(&b, "    needs:       Node %s+, pnpm %d, git, a running Postgres %d+ whose URL is in %s\n",
 		localNodeMin, localPnpmMajor, localPostgresMin, LocalDatabaseEnv)
-	fmt.Fprintf(&b, "    ports:       %s on 127.0.0.1, and %s for the backend (MetaMCP listens on all interfaces there)\n",
+	fmt.Fprintf(&b, "    ports:       %s, and %s for the backend, both on 127.0.0.1\n",
 		Port(info.Base), localBackendPort)
 	return b.String()
 }
@@ -223,7 +223,10 @@ func upLocal(ctx context.Context, root string, info Info, opts Options) (Result,
 	}
 	// Signing in again is harmless, and a start after a failed first boot
 	// still needs the bootstrap.
-	return bootstrapGateway(root, info, opts, result)
+	if result, err = bootstrapGateway(root, info, opts, result); err != nil {
+		_ = stopLocal(home) // the next run boots it again instead of finding it "running"
+	}
+	return result, err
 }
 
 // buildLocal fetches exactly the pinned commit into a temporary directory and
@@ -293,6 +296,7 @@ func startLocal(ctx context.Context, root string, info Info, opts Options, logPa
 	env := localEnv(map[string]string{
 		"NODE_ENV": "production", "LOG_LEVEL": "info", "NEXT_TELEMETRY_DISABLED": "1",
 		"DATABASE_URL": database, "APP_URL": appURL, "NEXT_PUBLIC_APP_URL": appURL,
+		"BACKEND_HOST":                           "127.0.0.1",
 		"BETTER_AUTH_SECRET":                     composeAuthSecret(home),
 		"TRANSFORM_LOCALHOST_TO_DOCKER_INTERNAL": "false",
 	})

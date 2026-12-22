@@ -58,6 +58,10 @@ type GatewayMigration struct {
 	Declared bool
 	// NeedsAuth: the retired provider required a credential and none was named.
 	NeedsAuth bool
+	// Undecided: the section names no provider and [mcp.<ServerName>] is the
+	// user's own, so nothing tells a leftover from a new gateway. The manifest
+	// file stays as it is; Content, without the section, is what sync applies.
+	Undecided bool
 	// Content is the migrated manifest.
 	Content string
 }
@@ -90,15 +94,28 @@ func PlanGatewayMigration(manifestPath string) (*GatewayMigration, error) {
 	if name == "" {
 		name = GatewayDefaultServerName
 	}
+	declared := false
+	if servers, ok := manifest.Table("mcp"); ok && servers != nil {
+		_, declared = servers.Get(name)
+	}
 	if provider == "" {
 		// An empty provider = "" is the placeholder `recipe add` wrote, which
 		// never synced: it has no executor connection to keep.
 		_, placeholder := LookupNestedConfig(cfg, "provider")
+		evidence := noEvidence
+		if mode == "" {
+			evidence = executorEvidence(filepath.Dir(filepath.Dir(manifestPath)), name, value("url"))
+		}
 		switch {
 		case mode != "" && mode != "endpoint" && !placeholder:
 			return nil, nil
-		case mode == "endpoint" && !placeholder,
-			mode == "" && usedExecutor(filepath.Dir(filepath.Dir(manifestPath)), name, value("url")):
+		case evidence == lockEvidence && declared:
+			plan := &GatewayMigration{ServerName: name, Declared: true, Undecided: true}
+			if err := plan.rewrite(original, manifest); err != nil {
+				return nil, fmt.Errorf("mcp-gateway: [recipes.mcp-gateway] names no provider and [mcp.%s] is your own entry; set provider = \"metamcp\" in its config to use MetaMCP, or remove the section. ai-specs.toml was not modified.", name)
+			}
+			return plan, nil
+		case mode == "endpoint" && !placeholder, evidence != noEvidence:
 			provider = "executor"
 		case mode != "" && mode != "endpoint" && mode != "managed":
 			return nil, nil
@@ -111,7 +128,7 @@ func PlanGatewayMigration(manifestPath string) (*GatewayMigration, error) {
 	if !retired || mode == "managed" {
 		return nil, nil
 	}
-	plan := &GatewayMigration{Provider: provider, ServerName: name, URL: value("url")}
+	plan := &GatewayMigration{Provider: provider, ServerName: name, URL: value("url"), Declared: declared}
 	if plan.URL == "" {
 		plan.URL = row.url
 	}
@@ -122,9 +139,6 @@ func PlanGatewayMigration(manifestPath string) (*GatewayMigration, error) {
 		plan.Header, plan.Value = row.header, row.prefix+"${"+authEnv+"}"
 	} else {
 		plan.NeedsAuth = row.authRequired
-	}
-	if servers, ok := manifest.Table("mcp"); ok && servers != nil {
-		_, plan.Declared = servers.Get(name)
 	}
 	if err := plan.rewrite(original, manifest); err != nil {
 		return nil, err
@@ -138,13 +152,22 @@ func MigrateGatewayRecipe(manifestPath string) (*GatewayMigration, error) {
 	if err != nil || plan == nil {
 		return nil, err
 	}
+	if plan.Undecided {
+		return plan, nil
+	}
 	return plan, atomicWrite(manifestPath, plan.Content)
 }
 
-// usedExecutor tells a section synced when executor was the default (bare
+const (
+	noEvidence   = iota
+	urlEvidence  // a rendered agent config points at the executor
+	lockEvidence // the lock records a rendered server of that name, whoever declared it
+)
+
+// executorEvidence tells a section synced when executor was the default (bare
 // sections meant executor then) from a new one. The rendered agent configs
 // decide; without them, the lock's record of the rendered server does.
-func usedExecutor(root, serverName, url string) bool {
+func executorEvidence(root, serverName, url string) int {
 	if url == "" {
 		url = retiredGatewayProviders["executor"].url
 	}
@@ -155,23 +178,23 @@ func usedExecutor(root, serverName, url string) bool {
 			continue
 		}
 		if strings.Contains(string(body), url) {
-			return true
+			return urlEvidence
 		}
 		metamcp = metamcp || strings.Contains(string(body), "/metamcp/")
 	}
 	if metamcp {
-		return false
+		return noEvidence
 	}
 	lk, err := lock.LoadLock(filepath.Join(root, "ai-specs", ".ai-specs.lock"))
 	if err != nil {
-		return false
+		return noEvidence
 	}
 	for _, servers := range lk.MCP {
 		if _, ok := servers[serverName]; ok {
-			return true
+			return lockEvidence
 		}
 	}
-	return false
+	return noEvidence
 }
 
 var (

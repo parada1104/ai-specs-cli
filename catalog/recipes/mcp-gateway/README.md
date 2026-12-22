@@ -131,6 +131,7 @@ a MetaMCP the CLI manages itself: its own compose file under
 credentials kept in that 0600 file), no MetaMCP checkout to clone. It then waits
 until the gateway answers, creates the administrator through the MetaMCP API
 (`POST /api/auth/sign-up/email`; MetaMCP's own env bootstrap is unreliable),
+closes registration (the form and SSO) when it created that administrator,
 creates the endpoint API key, stores the administrator email and password in the
 global `ai-specs credentials` store, and writes only the endpoint API key into
 `ai-specs.env` — **only the keys nothing already sets**, and never into the manifest,
@@ -168,7 +169,7 @@ it for this host's architecture (matching the compose `platform: linux/<arch>`),
 point `image` at the tag, and restart the gateway:
 
 ```bash
-docker build -t metamcp:local https://github.com/parada1104/metamcp.git#13ce5dd0b500a1c6ffec4bb6d6424236e0fd7edd
+docker build -t metamcp:local https://github.com/parada1104/metamcp.git#664d234312f2d97c1607237fa821d70978242393
 ```
 
 ```toml
@@ -192,9 +193,9 @@ pulling anything. Docker itself is fine: build the image from the fork and set
 ### Local runtime
 
 With `runtime = "local"`, `ai-specs gateway up` installs MetaMCP on this host
-from the `main` branch of https://github.com/parada1104/metamcp, pinned to commit
-`13ce5dd0b500a1c6ffec4bb6d6424236e0fd7edd`, into
-`<AI_SPECS_HOME>/metamcp/local/13ce5dd/`. It asks first (or takes `--yes`).
+from https://github.com/parada1104/metamcp, pinned to commit
+`664d234312f2d97c1607237fa821d70978242393`, into
+`<AI_SPECS_HOME>/metamcp/local/664d234/`. It asks first (or takes `--yes`).
 
 You provide these; ai-specs installs and starts none of them:
 
@@ -211,9 +212,13 @@ ai-specs credentials set METAMCP_DATABASE_URL   # postgresql://USER:PASSWORD@HOS
 ai-specs gateway up
 ```
 
-The port in `url` (default 12010) is served on 127.0.0.1. The MetaMCP backend
-also uses port 12009 (not configurable) and listens on all interfaces: keep it
-behind a firewall on a shared network.
+The port in `url` (default 12010) and MetaMCP's backend port, 12009 (not
+configurable), are both served on 127.0.0.1 only.
+
+Any signed-in MetaMCP user can add stdio servers, which run commands where MetaMCP
+runs. So once the administrator exists, `gateway up` closes registration, both
+the form and SSO. To add another person, open it in the MetaMCP settings and close
+it again afterwards.
 
 - Running it again while it is up does nothing; when it is installed but
   stopped, it starts it.

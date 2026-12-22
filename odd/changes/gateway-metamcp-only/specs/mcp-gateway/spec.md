@@ -20,7 +20,10 @@ is a plain `[mcp.<server_name>]` entry with the same URL and credential referenc
 remove the recipe section and its bindings, keep comments, and print one notice. An
 existing entry of that name wins. The connection rendered for each agent MUST stay
 the same. A section with no `provider` counts as `executor` only when the project
-shows it was used that way. Paths that never write tracked files (`sync-agent`,
+shows it was used that way. When `[mcp.<server_name>]` is the user's own entry, the
+lock's record of that name is not such proof: `sync` MUST leave the manifest
+untouched, keep rendering that entry without MetaMCP, and warn with both ways out
+(set `provider = "metamcp"` or remove the section). Paths that never write tracked files (`sync-agent`,
 worktree bootstrap) MUST render the same connection without changing the manifest,
 and doctor MUST say to run `ai-specs sync`. A disabled section is left untouched.
 
@@ -31,6 +34,13 @@ and doctor MUST say to run `ai-specs sync`. A disabled section is left untouched
 - **THEN** exit 0, the manifest has `[mcp.gateway]` whose header references `${EXECUTOR_KEY}` and no `[recipes.mcp-gateway]`
 - **AND** one notice says the provider was retired and where the connection is now
 - **AND** a second sync changes nothing
+
+#### Scenario: Own entry and a section without provider
+
+- **GIVEN** a synced project with its own `[mcp.gateway]`, to which `[recipes.mcp-gateway]` is added without `provider`
+- **WHEN** `ai-specs sync` runs
+- **THEN** exit 0, `ai-specs.toml` is byte-identical and each agent keeps the user's URL
+- **AND** the warning names `provider = "metamcp"`
 
 #### Scenario: Incomplete custom provider is not guessed
 
@@ -57,11 +67,17 @@ anything, and MUST name the cause and the alternatives. An image set in
 
 With `runtime = "local"`, `ai-specs gateway up` SHALL, after confirmation or
 `--yes`, build MetaMCP from the pinned commit of the ai-specs fork under the CLI
-home and serve it on loopback. Node, pnpm, git and a running Postgres (URL in
+home and serve it, frontend and backend, on loopback only. Node, pnpm, git and a running Postgres (URL in
 `METAMCP_DATABASE_URL`) are the user's: each missing one MUST be named, and none is
 installed. The database URL MUST NOT appear in arguments, output or logs, and the
 processes MUST receive an allowlist of the caller's environment, not all of it.
 `ai-specs gateway down` stops it.
+
+#### Scenario: Not reachable from the network
+
+- **GIVEN** a running local gateway
+- **WHEN** another machine connects to the port in `url` or to the backend port
+- **THEN** both connections are refused
 
 #### Scenario: Missing Postgres
 
@@ -74,3 +90,17 @@ processes MUST receive an allowlist of the caller's environment, not all of it.
 - **GIVEN** the calling shell exports a variable MetaMCP does not need
 - **WHEN** the local gateway starts
 - **THEN** its processes do not receive that variable
+
+### Requirement: Registration closes with the first administrator
+
+A signed-in MetaMCP user can create stdio servers, which run commands. When
+`ai-specs gateway up` creates the administrator, and on every first boot of the
+local runtime, it MUST disable registration through the form and through SSO before
+it creates the endpoint key. If that fails, the command MUST exit non-zero and say
+registration is open, and the local runtime MUST NOT stay running.
+
+#### Scenario: Anonymous sign-up after gateway up
+
+- **GIVEN** `ai-specs gateway up` created the administrator
+- **WHEN** someone without a session posts to `/api/auth/sign-up/email`
+- **THEN** no account is created
