@@ -128,6 +128,7 @@ func materializeDepSkill(projectRoot, cliHome string, skill *schema.SkillRef, st
 		id:     skill.ID,
 		source: skill.URL,
 		path:   strings.Trim(skill.Path, "/"),
+		ref:    skill.Ref,
 	}
 	_, err := syncDepTarget(dep, projectRoot, cliHome, false, stdout, stderr)
 	return err
@@ -171,24 +172,20 @@ func syncDepTarget(dep vendorDepSpec, projectRoot, cliHome string, inProject boo
 	}
 	fmt.Fprintln(stdout)
 
-	tmp, err := os.MkdirTemp("", "ai-specs-vendor-")
+	tree, cleanup, err := vendorSourceTree(dep, cliHome, stderr)
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(tmp)
+	defer cleanup()
 
-	if err := cloneVendorSource(dep.source, tmp, dep.ref, stderr); err != nil {
-		return "", err
-	}
-
-	srcDir := tmp
+	srcDir := tree
 	if dep.path != "" {
-		srcDir = filepath.Join(tmp, filepath.FromSlash(dep.path))
+		srcDir = filepath.Join(tree, filepath.FromSlash(dep.path))
 	}
 	skillMD := filepath.Join(srcDir, "SKILL.md")
 	info, err := os.Stat(skillMD)
 	if err != nil || !info.Mode().IsRegular() {
-		rel, relErr := filepath.Rel(tmp, skillMD)
+		rel, relErr := filepath.Rel(tree, skillMD)
 		if relErr != nil {
 			rel = skillMD
 		}

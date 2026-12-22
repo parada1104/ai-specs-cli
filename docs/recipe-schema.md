@@ -60,6 +60,7 @@ Array of objects:
 | `source` | string | yes | `"bundled"` or `"dep"` |
 | `url` | string | yes for `dep` | Git URL to clone |
 | `path` | string | no | Subdirectory inside the repo |
+| `ref` | string | no | Full 40-character commit SHA a `dep` skill is pinned to. A pinned source is downloaded once per CLI home (`cache/vendor/`) and shared by every skill and project, so later syncs need no network. Branches, tags and short SHAs are rejected. Without `ref`, the source's default branch is cloned on every sync. |
 
 ### `commands`
 
@@ -433,6 +434,7 @@ Defines configuration fields that the recipe expects. Values can be overridden p
 | `enum` | array of strings | no | Closed set of allowed values. When present, sync rejects any manifest override outside the list. |
 | `validation` | table | no | Validation rules. Currently supports `validation.regex` for string pattern matching. |
 | `help_text` | string | no | Contextual help shown to the user during interactive config prompts (e.g., where to find a value, link to docs). Displayed by the TUI config wizard. |
+| `prompt` | boolean | no | `false` keeps the interactive wizards from asking for the field; it stays at its manifest value or default. Defaults to `true`. |
 Example:
 
 ```toml

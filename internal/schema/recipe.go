@@ -109,6 +109,7 @@ type SkillRef struct {
 	Source string // "bundled" or "dep"
 	URL    string
 	Path   string
+	Ref    string // full commit SHA a "dep" source is pinned to; "" follows its default branch
 }
 
 type CommandRef struct {
@@ -278,6 +279,9 @@ type ConfigField struct {
 	Validation map[string]any
 	Enum       []string
 	HelpText   string
+	// NoPrompt marks a field declared with prompt = false: the interactive wizards
+	// leave it at its manifest value or default.
+	NoPrompt bool
 }
 
 type ConfigTable struct {
@@ -803,6 +807,10 @@ func parseConflictsWith(raw any, recipeID, context string) ([]string, error) {
 	return out, nil
 }
 
+// fullCommitRE is the only shape a pinned dep skill accepts: a branch, a tag or an
+// abbreviated SHA can move or become ambiguous, so none of them can key a cache.
+var fullCommitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 func parseSkills(raw any, context string) ([]*SkillRef, error) {
 	rawList, ok := asList(raw)
 	if !ok {
@@ -834,7 +842,14 @@ func parseSkills(raw any, context string) ([]*SkillRef, error) {
 		if source == "dep" && url == "" {
 			return nil, ve("%s: source='dep' requires 'url'", itemCtx)
 		}
-		out = append(out, &SkillRef{ID: skillID, Source: source, URL: url, Path: path})
+		ref, err := optStr(tbl, "ref", itemCtx)
+		if err != nil {
+			return nil, err
+		}
+		if ref != "" && (source != "dep" || !fullCommitRE.MatchString(ref)) {
+			return nil, ve("%s.ref: must be a full 40-character commit SHA on a source='dep' skill", itemCtx)
+		}
+		out = append(out, &SkillRef{ID: skillID, Source: source, URL: url, Path: path, Ref: ref})
 	}
 	return out, nil
 }
@@ -1599,7 +1614,7 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 
 		allowedFieldKeys := map[string]bool{
 			"required": true, "required_when": true, "when_config": true, "type": true, "default": true,
-			"validation": true, "enum": true, "help_text": true,
+			"validation": true, "enum": true, "help_text": true, "prompt": true,
 		}
 		for _, fk := range keys(sub) {
 			if !allowedFieldKeys[fk] {
@@ -1664,6 +1679,12 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 			return nil, err
 		}
 
+		promptRaw := getOr(sub, "prompt", true)
+		prompt, isBool := promptRaw.(bool)
+		if !isBool {
+			return nil, ve("%s.config.%s.prompt: expected boolean, got %s", context, key, pyTypeName(promptRaw))
+		}
+
 		fields[key] = &ConfigField{
 			Required:     required,
 			RequiredWhen: requiredWhen,
@@ -1673,6 +1694,7 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 			Validation:   validation,
 			Enum:         enumValues,
 			HelpText:     helpText,
+			NoPrompt:     !prompt,
 		}
 	}
 	return &ConfigSchema{Fields: fields, Extra: extra, Tables: tables}, nil
