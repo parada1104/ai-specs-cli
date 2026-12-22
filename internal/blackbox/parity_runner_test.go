@@ -321,18 +321,24 @@ func parityBuildNorms() []parityNorm {
 				return parityRetiredJinnaName.ReplaceAllString(line, "")
 			})
 		}})
-	norms = append(norms, parityNorm{"N27-tracker-flow-git-dep", []string{"stdout"},
-		"host-cli-deps: tracker-flow declares git, so doctor reports one more OK line than the frozen goldens",
+	norms = append(norms, parityNorm{"N27-recipe-git-dep", []string{"stdout"},
+		"host-cli-deps: tracker-flow and vcs-flow declare git, so doctor reports one more OK line for each than the frozen goldens",
 		func(text string, c parityCtx) string {
-			const line = "  OK     recipe-dep       git available for tracker-flow\n"
-			if !c.verb("doctor") || !strings.Contains(text, line) {
+			if !c.verb("doctor") {
 				return text
 			}
-			text = strings.Replace(text, line, "", 1)
-			return parityDoctorOKCount.ReplaceAllStringFunc(text, func(found string) string {
-				n, _ := strconv.Atoi(parityDoctorOKCount.FindStringSubmatch(found)[1])
-				return fmt.Sprintf("Summary: %d OK", n-1)
-			})
+			for _, recipe := range []string{"tracker-flow", "vcs-flow"} {
+				line := "  OK     recipe-dep       git available for " + recipe + "\n"
+				if !strings.Contains(text, line) {
+					continue
+				}
+				text = strings.Replace(text, line, "", 1)
+				text = parityDoctorOKCount.ReplaceAllStringFunc(text, func(found string) string {
+					n, _ := strconv.Atoi(parityDoctorOKCount.FindStringSubmatch(found)[1])
+					return fmt.Sprintf("Summary: %d OK", n-1)
+				})
+			}
+			return text
 		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",
