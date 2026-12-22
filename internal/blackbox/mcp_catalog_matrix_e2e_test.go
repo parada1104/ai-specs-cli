@@ -71,7 +71,8 @@ var e2eCatalogMatrix = map[string]struct {
 		wantURL: "https://mcp.atlassian.com/v2/mcp",
 	},
 	"vault-canonical-store/vault-canonical": {
-		kind: "vault-fs",
+		kind:    "vault-fs",
+		cfgTOML: "mcp = true\n",
 	},
 	"vcs-flow/bitbucket": {
 		kind:    "http-dcr",

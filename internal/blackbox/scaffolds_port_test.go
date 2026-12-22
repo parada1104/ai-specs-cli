@@ -40,7 +40,8 @@ func scafPortInit(t *testing.T) (project, home string) {
 
 var scafPortVersionRe = regexp.MustCompile(`(?m)^version\s*=\s*"([^"]+)"`)
 
-// scafPortEnableVault appends the vault recipe at the version the catalog ships.
+// scafPortEnableVault appends the vault recipe, with its opt-in MCP, at the version
+// the catalog ships.
 func scafPortEnableVault(t *testing.T, project string) {
 	t.Helper()
 	recipe := ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", "vault-canonical-store", "recipe.toml"))
@@ -53,7 +54,7 @@ func scafPortEnableVault(t *testing.T, project string) {
 	if strings.Contains(text, "[recipes.vault-canonical-store]") {
 		return
 	}
-	WriteFile(t, path, text+"\n[recipes.vault-canonical-store]\nenabled = true\nversion = \""+m[1]+"\"\n")
+	WriteFile(t, path, text+"\n[recipes.vault-canonical-store]\nenabled = true\nversion = \""+m[1]+"\"\n\n[recipes.vault-canonical-store.config]\nmcp = true\n")
 }
 
 func scafPortSync(t *testing.T, project, home string, args ...string) Result {

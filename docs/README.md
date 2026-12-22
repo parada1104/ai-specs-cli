@@ -28,7 +28,7 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | `worktree-flow` | Foundational | `worktree-isolation`, `worktree-cleanup` | `git` + CLI-served `worktree-gate` | [`catalog/recipes/worktree-flow/README.md`](../catalog/recipes/worktree-flow/README.md) |
 | `vcs-flow` | Specific | `vcs-pr-flow` | `gh` (`github`), `glab` + `jq` (`gitlab`), or Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR (`bitbucket`) | [`catalog/recipes/vcs-flow/README.md`](../catalog/recipes/vcs-flow/README.md) |
 | `tracker-flow` | Specific | `tracker` | HTTP OAuth (`trello`, `linear`, `jinna`, `jira`) + unified ledger | [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md) |
-| `vault-canonical-store` | Specific | `canonical-store` | `vault-canonical` MCP (`ai-specs mcp vault-fs`, `npx`) | [`catalog/recipes/vault-canonical-store/README.md`](../catalog/recipes/vault-canonical-store/README.md) |
+| `vault-canonical-store` | Specific | `canonical-store` | Obsidian CLI (`ai-specs vault`) + optional `vault-canonical` MCP (`mcp = true`) | [`catalog/recipes/vault-canonical-store/README.md`](../catalog/recipes/vault-canonical-store/README.md) |
 | `playwright-ui-flow` | Specific | `ui-browser-testing` | `npx` Playwright CLI + optional `playwright` MCP (`mcp = true`) | [`catalog/recipes/playwright-ui-flow/README.md`](../catalog/recipes/playwright-ui-flow/README.md) |
 | `mcp-gateway` | Specific | — | Opt-in managed MetaMCP gateway | [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md) |
 

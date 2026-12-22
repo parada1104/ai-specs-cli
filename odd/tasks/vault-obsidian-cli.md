@@ -16,12 +16,12 @@
 - S9: "Las cinco skills de kepano quedan fijadas a un commit, se descargan una sola vez, y la falta de red no rompe `sync` si ya están en caché. `defuddle` sigue opcional."
 
 ## Tasks
-- [ ] T1 (S1, S3, S4) `recipe.toml`: `[config.mcp]` bool default false; `when_config` on the MCP preset, on `npx` (`mcp = "true"`) and on `obsidian` (`mcp = "false"`); `prompt = false` config fields the wizards skip
-- [ ] T2 (S2) sync writes `mcp = true` for a project that already used the MCP; the worktree bootstrap honours the same rule without writing
-- [ ] T3 (S5) `internal/obsidian`: passive and live detection, one state per cause; `ai-specs doctor` check
-- [ ] T4 (S3, S7) `ai-specs vault status|use|search|list|read|create`; personal vault name outside version control; configure step
-- [ ] T5 (S9) `ref` on recipe dep skills, shared source cache keyed by commit
-- [ ] T6 (S6, S8) `vault-context`, brief, README, catalog docs, CHANGELOG
+- [x] T1 (S1, S3, S4) `recipe.toml`: `[config.mcp]` bool default false; `when_config` on the MCP preset, on `npx` (`mcp = "true"`) and on `obsidian` (`mcp = "false"`); `prompt = false` config fields the wizards skip
+- [x] T2 (S2) sync writes `mcp = true` for a project that already used the MCP; the worktree bootstrap honours the same rule without writing
+- [x] T3 (S5) `internal/obsidian`: passive and live detection, one state per cause; `ai-specs doctor` check
+- [x] T4 (S3, S7) `ai-specs vault status|use|search|list|read|create`; personal vault name outside version control; configure step
+- [x] T5 (S9) `ref` on recipe dep skills, shared source cache keyed by commit
+- [x] T6 (S6, S8) `vault-context`, brief, README, catalog docs, CHANGELOG
 - [ ] T7 real-CLI check in an isolated container, temporary new and upgraded projects, `bin/SHA256SUMS`, close
 
 ## Log
@@ -30,3 +30,5 @@
 - L3: S7 decision: the wrapper is worth adding. The vault name is personal, so something outside the versioned brief has to resolve it for the agent; the same command then removes the four traps of L2 (exit code, duplicate note, altered content, wrong vault). It stays at the five verbs an agent needs; everything else goes through `obsidian` directly.
 - L4: S3 decision: the project folder is shared, so it stays in `[recipes.vault-canonical-store.config].vault_scope`. The vault name goes to `<git-common-dir>/ai-specs/vault.json` (one per clone, seen by every worktree, never versioned), or `ai-specs/.internal/vault.json` (already ignored) outside git. No path is stored: the CLI resolves it.
 - L5: S2 decision: absence of `mcp` alone does not prove prior use (a hand-written new manifest also lacks it). The evidence is what an earlier sync or configure left: a `vault-canonical` record in the lock's `[mcp]` tables, `CANONICAL_VAULT_PATH` in `ai-specs.env.example` or `ai-specs.env`, or a `[mcp.vault-canonical]` entry. An explicit `mcp` value is never changed.
+- L6: T3 detail: when the shell cannot find `obsidian` but the app ships `obsidian-cli`, the verbs use that copy; `doctor` still warns, because an unregistered command almost always means the setting is off.
+- L7: The generic dependency gate stays out of the way while `obsidian` is the only dependency in force: it would refuse to save the folder and the vault until the CLI works, and the vault step already explains what is missing.

@@ -105,6 +105,7 @@ func (d *Doctor) Run() int {
 	d.checkTrackedBundledLeftovers()
 	d.checkEnabledAgents()
 	d.checkRecipeCLIDeps()
+	d.checkVault()
 	d.checkRegisteredDeps()
 	d.checkTrackerLedger()
 	d.checkHarnessEnvLayout()

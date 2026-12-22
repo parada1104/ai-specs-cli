@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`vault-canonical-store` 2.0.0 works through the Obsidian CLI**: agents search, read and create notes with `ai-specs vault search|list|read|create`, which runs the official `obsidian` command. Setup asks only for the project folder and the vault, with no environment variables or direnv; the vault name stays on each machine, outside git. `ai-specs vault status` and `ai-specs doctor` tell apart a missing app, a version without the CLI, the CLI turned off, the app closed and an unknown vault.
+- **Pinned recipe skills**: `[[provides]].skills` accepts `ref`, a full commit SHA. The source is downloaded once per machine and later syncs work offline. The five `kepano/obsidian-skills` skills are pinned.
+- **`prompt = false` in recipe `[config]` fields** keeps a field out of the interactive wizards.
 - **`plan-build-flow` reads promoted specs first**: explore, plan, and verify now read the touched promoted specs (`odd/specs/` or `openspec/specs/`) before broad code scans; delegated explorers receive the spec paths and read them first; task logs, evidence and archives are not bulk-read; drift is reconciled in the change's delta and verify checks the touched promoted invariants. New `references/promoted-specs.md` (delegation prompt, drift procedure, authoring hygiene) and a terse brief rule.
 - **`ai-specs changes status` `promoted_specs`**: non-blocking, sorted list of the mode's promoted specs (excluding `tasks/`, `evidence/`, `changes/`, `archive/`) in `--json`, plus a `specs:` summary line in text output when non-empty.
 - **`ai-specs deps`**: lists the host tools and Playwright browsers the enabled recipes need for the active provider and mode, with their state and who provides them. `ai-specs deps install [gh glab jq chromium]` installs them only after a yes (`--yes` without a terminal). On Linux without Homebrew, `gh`, `glab` and `jq` come from their official release, pinned and SHA-256 checked, into `~/.local/bin` without sudo.
@@ -17,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ai-specs mcp login <name>` / `logout`**: one OAuth login per server for every agent, stored encrypted beside the global credentials. `jinna` now works in all agents, including Claude Code, Codex and Pi.
 
 ### Changed
+- **The `vault-canonical` MCP is off by default**: turn it on with `mcp = true` under `[recipes.vault-canonical-store.config]`; `npx` and `CANONICAL_VAULT_PATH` are required only then. A project that already used it keeps it: the first `ai-specs sync` writes `mcp = true`.
 - **direnv is no longer needed**: an MCP entry that references variables, or has an OAuth client, is written into every agent's config as `ai-specs mcp run <name>`, so it also works in agents opened from the Dock or an IDE. Precedence is unchanged: process environment, then `ai-specs.env`, then `ai-specs credentials`. Configs hold no values. Not launched, with a notice: a variable named as a secret in a command line, and `type = "sse"`. A server is not started when a value that carries a credential would reach its command line.
 - **`.envrc` is left alone**: new projects do not get one, and an existing one is never edited or removed. Its old ai-specs block also loads the application's `.env`, so `ai-specs doctor` only notes it.
 - **`ai-specs doctor` looks for values in all three sources**, also for your own `[mcp.*]` entries, and reports OAuth servers without a login.

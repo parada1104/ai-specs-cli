@@ -1,8 +1,8 @@
 [recipe]
 id = "vault-canonical-store"
 name = "Vault Canonical Store"
-description = "Durable decisions and handoffs in a configured vault MCP (e.g. Obsidian / filesystem)"
-version = "1.2.0"
+description = "Durable decisions and handoffs in your Obsidian vault through the Obsidian CLI, with an optional filesystem MCP (mcp = true)"
+version = "2.0.0"
 author = "ai-specs"
 license = "MIT"
 tags = ["storage"]
@@ -14,6 +14,16 @@ id = "canonical-store"
 event = "on-sync"
 action = "validate-config"
 
+# The official `obsidian` command ships with the desktop app; ai-specs never
+# installs it (the npm package `obsidian-cli` is an unrelated product). No
+# version_check: asking the command for its version starts the app.
+[[deps.cli]]
+binary = "obsidian"
+purpose = "Search, read and create vault notes with the Obsidian desktop app's command line interface"
+required = true
+install_url = "https://help.obsidian.md/cli"
+when_config = { mcp = "false" }
+
 [[deps.cli]]
 binary = "npx"
 purpose = "Run the filesystem MCP server for the canonical vault store"
@@ -21,44 +31,59 @@ required = true
 install_url = "https://nodejs.org/en/download"
 version_check = "npx --version"
 min_version = "8.0.0"
+when_config = { mcp = "true" }
 
 [config.vault_scope]
 required = false
 type = "string"
-help_text = "Relative path under the vault root for this project (e.g. nnodes/proyectos/ai-specs). Combined with CANONICAL_VAULT_PATH / Obsidian vault."
+help_text = "This project's folder inside the vault, e.g. work/projects/my-app. Shared with your team in ai-specs.toml; it may not exist yet."
 
 [config.decisions_folder]
 required = false
 type = "string"
 default = "decisiones"
+prompt = false
 help_text = "Folder name under vault_scope for durable decision notes."
 
 [config.sessions_folder]
 required = false
 type = "string"
 default = "sessions"
+prompt = false
 help_text = "Folder name under vault_scope for session handoffs / summaries."
+
+[config.mcp]
+required = false
+type = "bool"
+default = false
+prompt = false
+help_text = "Also render the `vault-canonical` filesystem MCP. It needs npx and an absolute CANONICAL_VAULT_PATH, and works without the Obsidian app (server, container, CI)."
 
 [provides]
 skills = [
   { id = "vault-context", source = "bundled" },
-  # kepano/obsidian-skills — Obsidian-native stack for LLM wiki / second-brain notes
-  { id = "obsidian-markdown", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", path = "plugins/obsidian/skills/obsidian-markdown" },
-  { id = "obsidian-bases", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", path = "plugins/obsidian/skills/obsidian-bases" },
-  { id = "json-canvas", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", path = "plugins/obsidian/skills/json-canvas" },
-  { id = "obsidian-cli", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", path = "plugins/obsidian/skills/obsidian-cli" },
-  { id = "defuddle", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", path = "plugins/obsidian/skills/defuddle" },
+  # kepano/obsidian-skills — Obsidian-native stack for LLM wiki / second-brain notes.
+  # Pinned: one download per machine. Move the five refs together.
+  { id = "obsidian-markdown", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", ref = "43d0e1faa2c671b07264cfd5e2406d6f5745eba5", path = "plugins/obsidian/skills/obsidian-markdown" },
+  { id = "obsidian-bases", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", ref = "43d0e1faa2c671b07264cfd5e2406d6f5745eba5", path = "plugins/obsidian/skills/obsidian-bases" },
+  { id = "json-canvas", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", ref = "43d0e1faa2c671b07264cfd5e2406d6f5745eba5", path = "plugins/obsidian/skills/json-canvas" },
+  { id = "obsidian-cli", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", ref = "43d0e1faa2c671b07264cfd5e2406d6f5745eba5", path = "plugins/obsidian/skills/obsidian-cli" },
+  { id = "defuddle", source = "dep", url = "https://github.com/kepano/obsidian-skills.git", ref = "43d0e1faa2c671b07264cfd5e2406d6f5745eba5", path = "plugins/obsidian/skills/defuddle" },
 ]
 
 [[provides.brief.context_sources]]
 key = "vault-canonical-note-taker"
 text = "Vault is the canonical note-taker for decisions, handoffs, and structured project context."
 
+[[provides.brief.workflow_rules]]
+key = "vault-cli"
+text = "Reach the vault with `ai-specs vault search|list|read|create` (Obsidian must be open) and stay inside this project's vault folder. Use the `vault-canonical` MCP only when it is configured and the CLI is unavailable. See the `vault-context` skill."
+
 [[provides.brief.mcp_descriptions]]
 key = "vault-canonical"
 text = "Canonical project notes in the vault (scoped to the project path)."
 
-# Canonical store served over the filesystem MCP.
+# Optional: rendered only with [recipes.vault-canonical-store.config].mcp = true.
 #
 # Path resolution: keep the vault root out of MCP args. OpenCode only expands
 # {env:VAR} at config-load (shell $VAR/${VAR} stay literal); other hosts expand
@@ -75,6 +100,7 @@ command = "ai-specs"
 args = ["mcp", "vault-fs"]
 env = { CANONICAL_VAULT_PATH = "$CANONICAL_VAULT_PATH" }
 timeout = 30000
+when_config = { mcp = "true" }
 
 # Retired target, kept as the migration marker: sync refuses to materialize it
 # and retires a lock-recorded copy (`ai-specs mcp vault-fs` serves the server).

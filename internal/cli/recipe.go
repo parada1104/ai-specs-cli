@@ -375,7 +375,8 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	// mcp env entry.
 	hasConfig := loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0
 	hasMcpEnv := false
-	for _, m := range loaded.MCP {
+	mcpPresets := announcedMCPPresets(loaded)
+	for _, m := range mcpPresets {
 		if config.Truthy(m.Config["env"]) {
 			hasMcpEnv = true
 			break
@@ -424,9 +425,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		}
 		fmt.Fprintf(stdout, "  - commands: %s\n", strings.Join(ids, ", "))
 	}
-	if len(loaded.MCP) > 0 {
-		ids := make([]string, len(loaded.MCP))
-		for i, m := range loaded.MCP {
+	if len(mcpPresets) > 0 {
+		ids := make([]string, len(mcpPresets))
+		for i, m := range mcpPresets {
 			ids[i] = m.ID
 		}
 		fmt.Fprintf(stdout, "  - mcp: %s\n", strings.Join(ids, ", "))
@@ -440,7 +441,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	for _, d := range loaded.Docs {
 		fmt.Fprintf(stdout, "  - doc: %s → %s\n", d.Source, d.Target)
 	}
-	if len(loaded.Skills) == 0 && len(loaded.Commands) == 0 && len(loaded.MCP) == 0 &&
+	if len(loaded.Skills) == 0 && len(loaded.Commands) == 0 && len(mcpPresets) == 0 &&
 		len(loaded.Templates) == 0 && len(loaded.UserFiles) == 0 && len(loaded.Docs) == 0 {
 		fmt.Fprintln(stdout, "  (no primitives declared)")
 	}
@@ -595,6 +596,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 			// recipe is configured (metamcp-guided-install S6).
 			offerGatewayUp(target, home, stdin, stdout, stderr)
 		}
+		if recipeID == vaultRecipeID {
+			offerVaultStep(target, seams.openWizard, stdin, stdout, ttyNow)
+		}
 		return 0
 	}
 
@@ -613,6 +617,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	}
 	if recipeID == "mcp-gateway" {
 		runGatewayAdminStep(target, stdin, stdout, false)
+	}
+	if recipeID == vaultRecipeID {
+		offerVaultStep(target, nil, stdin, stdout, false)
 	}
 	return 0
 }
@@ -3111,6 +3118,9 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		}
 	}
 
+	// A no-op unless vault-canonical-store is enabled without its MCP.
+	offerVaultStep(root, seams.openWizard, stdin, stdout, ttyNow)
+
 	// _offer_envrc, soft-failing like Python's `except Exception`: the loop's
 	// writes stand, the yellow line (rich Console() → stdout) prints, exit 0.
 	// config_wizard.py:264 passes no recipe_ids, so this offer stays aggregate.
@@ -3217,6 +3227,24 @@ func recipePrintCLIDepGuidance(r *schema.Recipe, values map[string]any, stdout i
 	}
 	fmt.Fprintln(stdout, "required CLI dependencies are still missing; install them and re-run, or continue with:")
 	fmt.Fprintln(stdout, "  ai-specs configure-recipes")
+}
+
+// announcedMCPPresets is the presets `recipe add` lists: all but those behind a
+// yes/no switch that is off by default (the vault's MCP), which the next sync
+// neither renders nor needs configured.
+func announcedMCPPresets(r *schema.Recipe) []*schema.McpPreset {
+	var out []*schema.McpPreset
+	for _, preset := range r.MCP {
+		off := false
+		for key := range preset.WhenConfig {
+			field := r.ConfigSchema.Fields[key]
+			off = off || (field.Type == "bool" && !r.WhenConfigHolds(preset.WhenConfig, nil))
+		}
+		if !off {
+			out = append(out, preset)
+		}
+	}
+	return out
 }
 
 // mergeRecipeConfig is the effective config a wizard run selects CLI deps by:

@@ -16,6 +16,7 @@ import (
 const (
 	vaultPortID  = "vault-canonical-store"
 	vaultPortURL = "https://github.com/kepano/obsidian-skills.git"
+	vaultPortRef = "43d0e1faa2c671b07264cfd5e2406d6f5745eba5"
 	vaultPortCmd = "ai-specs"
 )
 
@@ -86,9 +87,10 @@ func TestVaultPortRecipeValidatesAndProvidesCanonicalStore(t *testing.T) {
 	if !strings.Contains(res.Stdout, "Recipe '"+vaultPortID+"' added to the manifest.") {
 		t.Errorf("recipe add must add by its exact id:\n%s", res.Stdout)
 	}
-	if !strings.Contains(res.Stdout, "- mcp: vault-canonical") {
-		t.Errorf("recipe add plan must declare the vault-canonical MCP:\n%s", res.Stdout)
-	}
+	// The MCP is opt-in, so neither the plan nor the manifest turns it on.
+	trelloPortLacks(t, "recipe add plan", res.Stdout, "- mcp: vault-canonical")
+	trelloPortContains(t, "manifest", ReadFile(t, f.manifestPath()), "mcp = false")
+	trelloPortContains(t, "recipe add next steps", res.Stdout, "ai-specs vault use")
 	raw := vaultPortRecipe(t)
 	if got := trelloPortString(t, trelloPortTable(t, raw, "recipe"), "id"); got != vaultPortID {
 		t.Errorf("recipe id = %q", got)
@@ -130,6 +132,9 @@ func TestVaultPortRecipeDeclaresKepanoDepSkills(t *testing.T) {
 		if got := trelloPortString(t, skill, "path"); got != kv[1] {
 			t.Errorf("%s path = %q, want %q", kv[0], got, kv[1])
 		}
+		if got := trelloPortString(t, skill, "ref"); got != vaultPortRef {
+			t.Errorf("%s ref = %q, want the shared pin %q", kv[0], got, vaultPortRef)
+		}
 	}
 }
 
@@ -170,9 +175,9 @@ func TestVaultPortRecipeMCPUsesEnvOwnedVerbNotPathArg(t *testing.T) {
 	trelloPortLacks(t, "mcp_vaultfs.go", verb, "OBSIDIAN_VAULT_PATH")
 }
 
-func TestVaultPortRecipeVersionIs120(t *testing.T) {
-	if got := trelloPortString(t, trelloPortTable(t, vaultPortRecipe(t), "recipe"), "version"); got != "1.2.0" {
-		t.Errorf("recipe version = %q, want 1.2.0", got)
+func TestVaultPortRecipeVersionIs200(t *testing.T) {
+	if got := trelloPortString(t, trelloPortTable(t, vaultPortRecipe(t), "recipe"), "version"); got != "2.0.0" {
+		t.Errorf("recipe version = %q, want 2.0.0", got)
 	}
 }
 
@@ -213,6 +218,48 @@ func TestVaultPortReadmeDocumentsMCPAndSpacedPaths(t *testing.T) {
 	}
 }
 
+// A project synced by the version that always rendered the MCP keeps it, with the
+// choice written down; a project that never had it does not get it.
+func TestVaultPortSyncKeepsTheMCPOfAProjectThatUsedIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, config string
+		example      string
+		want         bool
+	}{
+		{name: "used", example: "CANONICAL_VAULT_PATH=\n", want: true},
+		{name: "never used", example: "", want: false},
+		{name: "switched off", config: "mcp = false\n", example: "CANONICAL_VAULT_PATH=\n", want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := trelloPortNewFixture(t)
+			WriteFile(t, f.manifestPath(), "[project]\nname = 'fixture-vault-upgrade'\n\n[agents]\nenabled = ['claude']\n\n"+
+				"[recipes."+vaultPortID+"]\nenabled = true # keep me\n\n"+
+				"[recipes."+vaultPortID+".config]\nvault_scope = 'work/fixture'\n"+tc.config)
+			WriteFile(t, filepath.Join(f.project, "ai-specs.env.example"), tc.example)
+			env := map[string]string{"CANONICAL_VAULT_PATH": "/tmp/vault"}
+			first := vaultPortSync(t, f, env)
+			_, err := os.Stat(filepath.Join(f.project, ".mcp.json"))
+			if got := err == nil; got != tc.want {
+				t.Errorf(".mcp.json rendered = %v, want %v:\n%s", got, tc.want, first.Output())
+			}
+			manifest := ReadFile(t, f.manifestPath())
+			if got := strings.Contains(manifest, "mcp = true"); got != tc.want {
+				t.Errorf("mcp = true written = %v, want %v:\n%s", got, tc.want, manifest)
+			}
+			if got := strings.Contains(first.Stdout, "kept the vault-canonical MCP"); got != tc.want {
+				t.Errorf("notice = %v, want %v:\n%s", got, tc.want, first.Stdout)
+			}
+			trelloPortContains(t, "manifest", manifest, "enabled = true # keep me")
+
+			second := vaultPortSync(t, f, env)
+			trelloPortLacks(t, "second sync", second.Stdout, "kept the vault-canonical MCP")
+			if got := ReadFile(t, f.manifestPath()); got != manifest {
+				t.Errorf("the second sync changed the manifest:\n%s", got)
+			}
+		})
+	}
+}
+
 func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
 	f := trelloPortNewFixture(t)
 	if res := RunWith(t, f.project, Options{Home: f.home}, "init"); res.Code != 0 {
@@ -221,7 +268,7 @@ func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
 	WriteFile(t, f.manifestPath(), "[project]\nname = 'fixture-vault-mcp'\n\n"+
 		"[agents]\nenabled = ['claude', 'cursor', 'opencode', 'pi', 'omp']\n\n"+
 		"[recipes."+vaultPortID+"]\nenabled = true\n\n"+
-		"[recipes."+vaultPortID+".config]\nvault_scope = 'nnodes/proyectos/fixture'\n")
+		"[recipes."+vaultPortID+".config]\nvault_scope = 'nnodes/proyectos/fixture'\nmcp = true\n")
 	vaultPortSync(t, f, map[string]string{"CANONICAL_VAULT_PATH": "/tmp/Mobile Documents/vault scope"})
 
 	wrapper := filepath.Join(f.project, "ai-specs", "recipes", vaultPortID, "bin", "vault-fs-mcp.sh")

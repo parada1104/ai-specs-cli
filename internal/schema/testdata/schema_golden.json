@@ -1007,12 +1007,32 @@
       "key": "vault-canonical",
       "text": "Canonical project notes in the vault (scoped to the project path)."
      }
+    ],
+    "workflow_rules": [
+     {
+      "key": "vault-cli",
+      "text": "Reach the vault with `ai-specs vault search|list|read|create` (Obsidian must be open) and stay inside this project's vault folder. Use the `vault-canonical` MCP only when it is configured and the CLI is unavailable. See the `vault-context` skill."
+     }
     ]
    },
    "capabilities": [
     "canonical-store"
    ],
    "cli_deps": [
+    {
+     "binary": "obsidian",
+     "install_url": "https://help.obsidian.md/cli",
+     "installer": "",
+     "min_version": "",
+     "purpose": "Search, read and create vault notes with the Obsidian desktop app's command line interface",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "",
+     "when_config": {
+      "mcp": "false"
+     }
+    },
     {
      "binary": "npx",
      "install_url": "https://nodejs.org/en/download",
@@ -1022,7 +1042,10 @@
      "release_policy": "",
      "repository": "",
      "required": true,
-     "version_check": "npx --version"
+     "version_check": "npx --version",
+     "when_config": {
+      "mcp": "true"
+     }
     }
    ],
    "commands": [],
@@ -1036,6 +1059,13 @@
       "type": "string",
       "validation": {}
      },
+     "mcp": {
+      "default": false,
+      "enum": null,
+      "help_text": "Also render the `vault-canonical` filesystem MCP. It needs npx and an absolute CANONICAL_VAULT_PATH, and works without the Obsidian app (server, container, CI).",
+      "type": "bool",
+      "validation": {}
+     },
      "sessions_folder": {
       "default": "sessions",
       "enum": null,
@@ -1046,7 +1076,7 @@
      "vault_scope": {
       "default": null,
       "enum": null,
-      "help_text": "Relative path under the vault root for this project (e.g. nnodes/proyectos/ai-specs). Combined with CANONICAL_VAULT_PATH / Obsidian vault.",
+      "help_text": "This project's folder inside the vault, e.g. work/projects/my-app. Shared with your team in ai-specs.toml; it may not exist yet.",
       "type": "string",
       "validation": {}
      }
@@ -1054,7 +1084,7 @@
     "tables": {}
    },
    "conflicts_with": [],
-   "description": "Durable decisions and handoffs in a configured vault MCP (e.g. Obsidian / filesystem)",
+   "description": "Durable decisions and handoffs in your Obsidian vault through the Obsidian CLI, with an optional filesystem MCP (mcp = true)",
    "docs": [
     {
      "source": "README.md",
@@ -1137,7 +1167,7 @@
      "update_policy": "auto"
     }
    ],
-   "version": "1.2.0"
+   "version": "2.0.0"
   },
   "catalog/recipes/vcs-flow/recipe.toml": {
    "author": "ai-specs",

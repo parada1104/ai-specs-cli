@@ -80,6 +80,7 @@ const (
 	routeWorktreeGate                       // direct passthrough to the importable worktree-gate runner
 	routeWorktreeCleanup                    // native: `worktree-cleanup`, the CLI-served post-merge cleanup (T3)
 	routeMCP                                // native: the MCP servers ai-specs starts for the agents (run, login, logout, vault-fs)
+	routeVault                              // native: the `vault` family — the canonical vault through the official obsidian command
 	routeTrackerCardGate                    // native: `tracker-card-gate`, the CLI-served Tracker card gate (T6)
 	routePlanBuildGate                      // native: `plan-build-gate`, the CLI-served planning gate (T7)
 	routeDelivery                           // native: `delivery`, usage for the delivery/PR ledger section (ROB-6)
@@ -263,6 +264,9 @@ func Route(args []string) route {
 		}
 		return route{kind: routeGates}
 	}
+	if args[0] == "vault" {
+		return route{kind: routeVault}
+	}
 	if args[0] == "mcp" {
 		return route{kind: routeMCP}
 	}
@@ -354,6 +358,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runPlanBuildGate(args[1:], stdin, stdout, stderr)
 	case routeMCP:
 		return runMCP(args[1:], home, stdin, stdout, stderr)
+	case routeVault:
+		return runVault(args[1:], stdin, stdout, stderr)
 	case routeVersion:
 		if len(args) > 1 {
 			fmt.Fprintf(stderr, "ERROR: unexpected positional argument: %s\n", args[1])

@@ -1,38 +1,146 @@
 # Vault Canonical Store recipe
 
-Provides the **`canonical-store`** capability: durable decisions and handoffs in
-a configured vault MCP (e.g. Obsidian over a filesystem MCP server). This is the
-concrete (tier-2) provider that foundational recipes consume when they need a
-canonical store.
+Keeps a project's durable decisions and handoffs in your Obsidian vault. Provides
+the **`canonical-store`** capability.
 
-## What it provides
+Agents reach the vault with the official
+[`obsidian` command](https://help.obsidian.md/cli), through `ai-specs vault`. No
+environment variables, no direnv, no server. A filesystem MCP is available as an
+[option](#optional-the-filesystem-mcp), off by default.
 
-- **Skill `vault-context`** — when and how to read/write canonical decisions and
-  handoffs, note shapes, and the rule of "Vault for durable record, operational
-  memory for searchable continuity".
-- **Obsidian skills (kepano)** — vendored on enable/sync from
-  [`kepano/obsidian-skills`](https://github.com/kepano/obsidian-skills):
-  `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`, `defuddle`.
-- **Capability `canonical-store`** — so a project can bind it wherever a
-  canonical store is needed.
-- **MCP preset `vault-canonical`** — invokes the built-in CLI server
-  `ai-specs mcp vault-fs`, which reads **`CANONICAL_VAULT_PATH` from the
-  environment** (not from a `${VAR}` argv) and launches
-  `@modelcontextprotocol/server-filesystem@2025.7.1` (with `zod@3`, see below).
+## Set up
 
-## Why `ai-specs mcp vault-fs` (not `${CANONICAL_VAULT_PATH}` in args)
+1. **Install Obsidian** 1.12.7 or later from <https://obsidian.md/download>. If you
+   already have it, run the installer again: updating inside the app does not
+   replace the part that carries the command.
+2. **Turn the command on**: Settings → General → Command line interface. Accept the
+   registration, then open a new terminal.
+3. **Enable the recipe**:
 
-Several agent hosts expand `${VAR}` in `.mcp.json` **only if the variable is
-already in the host process environment** when the config is parsed. A bare
-argv of `"${CANONICAL_VAULT_PATH}"` then reaches the filesystem server as a
-literal string (or empty). Workarounds like `"~/${path}"` can appear to work
-for home-relative values, but the durable model is:
+   ```bash
+   ai-specs recipe add vault-canonical-store
+   ```
 
-1. Set `CANONICAL_VAULT_PATH` to an **absolute** scoped vault directory.
-2. Pass that var through MCP `env`.
-3. Let `ai-specs mcp vault-fs` resolve it at exec time and pass one argv to the server (no script is materialized into the project).
+   It asks for two things: this project's **folder** in the vault, and the **vault**.
+4. Run `ai-specs sync`, and check it with `ai-specs vault status`.
 
-## Why `zod@3` is pinned, and why not to bump the package
+By hand, the same two values are:
+
+```toml
+# ai-specs/ai-specs.toml
+[recipes.vault-canonical-store]
+enabled = true
+
+[recipes.vault-canonical-store.config]
+vault_scope = "work/projects/my-app"   # relative to the vault; created on first use
+```
+
+```bash
+ai-specs vault use "My Vault"
+```
+
+The folder is the same for the whole team, so it lives in `ai-specs.toml`. The vault
+name can differ per person, so it stays on your machine, in the repository's git
+directory: every worktree sees it and it is never committed. If Obsidian knows only
+one vault, that one is used and there is nothing to choose.
+
+## Use
+
+```bash
+ai-specs vault search "rate limit"
+ai-specs vault list sessions
+ai-specs vault read decisiones/2026-01-31-rate-limit.md
+ai-specs vault create decisiones/2026-01-31-rate-limit.md < note.md
+```
+
+Paths are relative to the project folder. Agents get the same commands from the
+`vault-context` skill, with the shape of decision and handoff notes.
+
+`ai-specs vault` exists because the `obsidian` command leaves four things to the
+caller: it exits 0 when it fails, it rewrites `\n` and `\t` inside a note's text, it
+stores a second copy (`note 1.md`) when the note exists, and it uses whichever vault
+is active unless `vault=` comes first. For everything else, such as editing,
+properties or links, use `obsidian` directly.
+
+## If something is missing
+
+`ai-specs vault status` names one cause at a time:
+
+| State | Meaning | What to do |
+|---|---|---|
+| `app-missing` | Obsidian is not installed | Install it; ai-specs never does |
+| `app-without-cli` | The installed version has no command | Run the current installer |
+| `cli-off` | The command is not turned on | Settings → General → Command line interface |
+| `app-not-running` | Obsidian is closed, or a sandbox blocks its socket | Open Obsidian; run outside the sandbox |
+| `not-responding` | Obsidian did not answer in time | Look for a dialog waiting for you |
+| `vault-unset` | Obsidian knows several vaults | `ai-specs vault use "<vault name>"` |
+| `vault-not-found` | That vault does not exist, or its folder moved | Open it in Obsidian, or choose another |
+| `folder-unset` | `vault_scope` is missing or not a relative path | Set it in `ai-specs.toml` |
+
+`ai-specs doctor` reports the ones it can see without starting Obsidian.
+
+The npm package `obsidian-cli` is a different product. Do not install it for this.
+
+## The project folder is a rule, not a lock
+
+The `obsidian` command reaches **your whole vault**. `ai-specs vault` only accepts paths
+inside the project folder, but an agent that can run shell commands can also run
+`obsidian`, and nothing technical stops it there. What keeps agents in the folder is
+an instruction in the `vault-context` skill.
+
+If personal notes in the same vault are a concern, use a separate vault for projects,
+restrict `obsidian` in your agent's permission settings, or use the MCP: its tools are
+confined to one directory.
+
+## Without a desktop app (server, container, CI)
+
+The command talks to a running Obsidian window, so `ai-specs vault` cannot work there.
+`sync` still succeeds and never contacts Obsidian; `doctor` warns without failing. If
+agents need the notes on such a machine, copy or mount the vault folder and turn on
+the MCP, which needs only Node.js. Otherwise nothing is required.
+
+## Optional: the filesystem MCP
+
+```toml
+[recipes.vault-canonical-store.config]
+mcp = true
+```
+
+This renders the `vault-canonical` server for every enabled agent. Only then are `npx`
+and `CANONICAL_VAULT_PATH` required. Set the variable to the **absolute path of the
+project folder** and quote values that contain spaces (Obsidian iCloud paths under
+`Mobile Documents/`):
+
+```bash
+# ai-specs.env (gitignored)
+CANONICAL_VAULT_PATH="/Users/you/Library/Mobile Documents/iCloud~md~obsidian/Documents/my-vault/work/projects/my-app"
+```
+
+Then run `ai-specs sync` and restart the agent. Do not leave a nested `$OTHER_VAR` in
+the value: `ai-specs mcp vault-fs` rejects paths that still contain `$`.
+
+**Upgrading a project that already uses this MCP:** `ai-specs sync` writes
+`mcp = true` for you and nothing changes. To move to the CLI, set `mcp = false`, set
+`vault_scope`, and sync again.
+
+```text
+command: ai-specs
+args:    ["mcp", "vault-fs"]
+env:     CANONICAL_VAULT_PATH=${CANONICAL_VAULT_PATH}
+```
+
+The path travels in `env`, not in `args`, because several hosts expand `${VAR}` in
+arguments only if it is already set when they parse the file. The verb reads it when
+the server starts.
+
+To test the server without an agent:
+
+```bash
+python3 tests/smoke_vault_mcp_fs.py                               # temporary folder
+python3 tests/smoke_vault_mcp_fs.py --path "$CANONICAL_VAULT_PATH"
+```
+
+### Why `zod@3` is pinned, and why not to bump the package
 
 `ai-specs mcp vault-fs` launches two packages, not one:
 
@@ -73,7 +181,7 @@ broken outcomes:
 Neither expresses this recipe's contract, which is that `CANONICAL_VAULT_PATH` alone
 decides the scope. Keeping the pin keeps that guarantee.
 
-## Under the managed gateway (`runtime = "container"`)
+### Under the managed gateway (`runtime = "container"`)
 
 When the project registers its servers in the CLI-managed dockerized MetaMCP
 (`mcp-gateway` recipe, managed mode, container runtime), this server's
@@ -87,77 +195,20 @@ does not exist, `gateway up` refuses without rewriting the compose, and sync
 holds the server (keeping any existing registration) until both mounts are
 present. Under `local`/`remote` runtimes nothing changes.
 
-## Enable
+## Skills
 
-```toml
-[recipes.vault-canonical-store]
-enabled = true
-version = "1.2.0"
-
-[recipes.vault-canonical-store.config]
-decisions_folder = "decisiones"
-sessions_folder = "sessions"
-vault_scope = "nnodes/proyectos/my-project"
-```
-
-Put the value in project-root `ai-specs.env`, or store it with
-`ai-specs credentials set CANONICAL_VAULT_PATH`. The server reads it when it starts.
-Quote values that contain spaces (Obsidian iCloud paths under
-`Mobile Documents/`):
-
-```bash
-# ai-specs.env — good (fully resolved absolute path)
-CANONICAL_VAULT_PATH="/Users/you/Library/Mobile Documents/iCloud~md~obsidian/Documents/my-vault/nnodes/proyectos/my-project"
-```
-
-Do not leave nested `$OBSIDIAN_VAULT_PATH/...` references in the value:
-`ai-specs mcp vault-fs` rejects paths that still contain `$`.
-
-Then run `ai-specs sync` and **restart the agent** so it picks up env + MCP.
-Sync points every enabled harness at the built-in CLI server (no wrapper script
-is materialized into the project; legacy lock-recorded
-`ai-specs/recipes/vault-canonical-store/bin/vault-fs-mcp.sh` copies are retired
-automatically on sync):
-
-```text
-command: ai-specs
-args:    ["mcp", "vault-fs"]
-env:     CANONICAL_VAULT_PATH=${CANONICAL_VAULT_PATH}
-```
-
-### Prove the MCP path without a release / without sync
-
-`ai-specs mcp vault-fs` can be smoke-tested against the real filesystem MCP (no LLM, no
-published CLI). From a checkout that contains this recipe (e.g. the feature
-worktree):
-
-```bash
-# temp scope with spaces in the path
-python3 tests/smoke_vault_mcp_fs.py
-
-# or your absolute project scope
-python3 tests/smoke_vault_mcp_fs.py --path "$CANONICAL_VAULT_PATH"
-```
-
-Success prints `SMOKE_OK` and shows `Allowed directories: [<your path>]`.
-
-Live host connect (Claude Code / Cursor Agent) is opt-in via
-`EVALS_SCENARIOS=ac_mcp_live_scope ./tests/evals/run-live-vault.sh`. Obsidian CLI is
-**not** a subdirectory sandbox — it can operate on the whole vault.
-
-To sync a consumer project with the **unreleased** recipe, point the CLI home
-at the checkout (no GitHub release required):
-
-```bash
-AI_SPECS_HOME=/path/to/ai-specs-cli/.worktrees/vault-canonical-reinforce \
-  /path/to/ai-specs-cli/.worktrees/vault-canonical-reinforce/bin/ai-specs sync
-```
+- `vault-context`: when and how to read and write decisions and handoffs.
+- From [`kepano/obsidian-skills`](https://github.com/kepano/obsidian-skills):
+  `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`, `defuddle`. They
+  are pinned to one commit and downloaded once per machine; later syncs, in any
+  project, work offline. `defuddle` needs its own command only if you use that skill.
 
 ## Config
 
 | Key | Default | Meaning |
 |---|---|---|
-| `vault_scope` | — | Optional hint for the vault scope/path the agent should stay within. |
+| `vault_scope` | — | This project's folder, relative to the vault. Needed by `ai-specs vault`. |
+| `mcp` | `false` | Also render the `vault-canonical` filesystem MCP. |
 | `decisions_folder` | `decisiones` | Folder for decisions and conventions. |
 | `sessions_folder` | `sessions` | Folder for session summaries and handoffs. |
 
