@@ -108,8 +108,8 @@ test_command = "./tests/validate.sh"   # or ["go test ./...", "npm test"]
 `ai-specs sync` renders these into the runtime brief's Useful Commands section,
 labelled with their scope (`- Tests (web): ...`). An empty value, a wrong type or
 a subrepo key that is not in `subrepos` is an invalid declaration and renders no
-command line. `ai-specs sync` also migrates the retired
-`[recipes.tdd-flow.config].test_command` into `test_command` here.
+command line. `ai-specs sync` also moves the `[recipes.tdd-flow.config].test_command`
+of old manifests here before it removes the retired `tdd-flow` recipe.
 
 `repo_topology` is CLI-owned: planning, materialization/stamping, brief
 rendering, `doctor`, `status`, recipe-configure grounding, and the init TUI all

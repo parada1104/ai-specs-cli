@@ -8,7 +8,7 @@
     "sync"
    ],
    "rc": 1,
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → jinna-mcp-recipe, plan-build-flow, playwright-ui-flow, tdd-flow, tracker-flow\n  ▸ recipe jinna-mcp-recipe\n    ✓ bundled skill jinna-mcp-recipe\n  ▸ recipe plan-build-flow\n    ✓ bundled skill plan-build-flow\n  ▸ recipe playwright-ui-flow\n    ✓ bundled skill ui-browser-testing\n    ✓ bundled skill playwright-cli\n    ✓ bundled skill playwright-mcp\n    ✓ command ui-smoke\n  ▸ recipe tdd-flow\n    ✓ bundled skill tdd-flow\n  ▸ recipe tracker-flow\n",
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → plan-build-flow, playwright-ui-flow, tracker-flow\n  ▸ recipe plan-build-flow\n    ✓ bundled skill plan-build-flow\n  ▸ recipe playwright-ui-flow\n    ✓ bundled skill ui-browser-testing\n    ✓ bundled skill playwright-cli\n    ✓ bundled skill playwright-mcp\n    ✓ command ui-smoke\n  ▸ recipe tracker-flow\n",
    "stderr": "! CANONICAL_VAULT_PATH has no value in ai-specs.env — run ai-specs configure-recipes\n! OPENPROJECT_BASE_URL has no value in ai-specs.env — run ai-specs configure-recipes\n! OPENPROJECT_OAUTH_CLIENT_ID has no value in ai-specs.env — run ai-specs configure-recipes\n! OPENPROJECT_OAUTH_CLIENT_SECRET has no value in ai-specs.env — run ai-specs configure-recipes\n  ✗ recipe 'Tracker Flow': missing required config field 'board_id'\n",
    "tree": [
     [
@@ -40,7 +40,7 @@
      [
       "file",
       "0o644",
-      "73eeb5051f446a090661b2a6ab7756a0ec545c2afadd1aad1305b5bde661b3f4"
+      "3074a1931e4e05de155060f5b6d7cf653322445b0be50e69be3015246664bc95"
      ]
     ],
     [
@@ -64,7 +64,7 @@
      [
       "file",
       "0o644",
-      "ee2cd39168276a0292de748c572b99bcca87fb6f4ee666c5d203c9a9aa739aee"
+      "3fe6f81136e6e34006224ffd9dcc534c52f1c385f01f5ea4388ec9bbb03d846a"
      ]
     ],
     [

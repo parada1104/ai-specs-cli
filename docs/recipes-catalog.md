@@ -65,7 +65,6 @@ never touches the foundational layer.
 
 | Recipe | Tier | Focus | Provides capability | Installs MCP | Key config |
 |--------|------|-------|---------------------|--------------|------------|
-| [`tdd-flow`](#tdd-flow) | Foundational | Optional light red-green guidance (one skill) | — | — | — (test command is `[project].test_command`) |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
@@ -94,7 +93,6 @@ without a yes; the table says which tools ai-specs can install and which you bri
 | `playwright-ui-flow` | Node >= 20 (`npx`) | always | you |
 | `playwright-ui-flow` | Chromium | running UI tests or the Playwright MCP | ai-specs, after a yes |
 | `vault-canonical-store` | `npx` | always | you |
-| `tdd-flow` | nothing (the test command lives in `[project]`) | — | — |
 
 `tracker-flow` needs no CLI for its providers: all four use a remote HTTP OAuth MCP
 (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`,
@@ -120,36 +118,32 @@ Until synced, `ai-specs doctor` warns on unmigrated `[recipes.jinna-mcp-recipe]`
 `ai-specs/ai-specs.toml` and prints `  ✓ recipe 'session-context' is retired (now core: session-bootstrap, context-precedence); removed it from ai-specs/ai-specs.toml`.
 Drop any `ai-specs recipe add session-context` from your scripts: it is no longer a catalog recipe.
 
-## tdd-flow
+## tdd-flow (retired)
 
-**Optional light red-green guidance (version 2.0.0).** One short skill: when a
-deterministic test exists, write it first, make it pass, then refactor. The test
-command is no longer recipe config; declare it in `[project]` (see
-[`ai-specs-toml.md`](ai-specs-toml.md#project)). The recipe adds no `/tdd`
-command, no brief rules, no config and no capability.
+`tdd-flow` was removed from the catalog without a replacement recipe. What it needed is part of the
+CLI: declare the test command in `[project].test_command` (see
+[`ai-specs-toml.md`](ai-specs-toml.md#project)) and run it with
+[`ai-specs verify`](verify-receipt.md).
 
-- **Provides:** skill `tdd-flow` (bundled).
-- **Config:** none.
-- **Full README:** [`catalog/recipes/tdd-flow/README.md`](../catalog/recipes/tdd-flow/README.md)
-  (includes the migration from 1.0.0)
+On a project that still enables it, `ai-specs sync`:
 
-```toml
-[recipes.tdd-flow]
-enabled = true
+- first moves an old `[recipes.tdd-flow.config].test_command` to `[project].test_command`. If
+  `[project].test_command` already holds a different value, sync stops with
+  `ERROR: cannot migrate [recipes.tdd-flow.config].test_command: [project].test_command already set to a different value`
+  and leaves `ai-specs.toml` untouched: keep one of the two values and run it again;
+- removes `[recipes.tdd-flow]` and any `[[bindings]]` entry naming it, keeps your comments, and prints
+  `  ✓ recipe 'tdd-flow' is retired (use [project].test_command and ai-specs verify); removed it from ai-specs/ai-specs.toml`;
+- removes the skill, the `/tdd` command and the README older versions materialized. A README you edited
+  stays where it is; an edited `/tdd` command is saved to the project cache and sync prints its path.
 
-[project]
-test_command = "./tests/run.sh"
-```
-
-From 1.0.0, `ai-specs sync` moves `[recipes.tdd-flow.config].test_command` to
-`[project].test_command` automatically (see the README).
+Drop any `ai-specs recipe add tdd-flow` from your scripts: it is no longer a catalog recipe.
 
 ## playwright-ui-flow
 
 **Playwright UI test/smoke discipline + CLI surface, with an optional Playwright
 MCP.** Canonical `ui-browser-testing` capability: when to run suites/smokes,
-CLI-first precedence, and evidence before merge. Complements `tdd-flow` (does
-not replace it). Set `mcp = true` to also render the `playwright` MCP preset for
+CLI-first precedence, and evidence before merge. Complements the project's
+non-UI tests (`[project].test_command`); it does not replace them. Set `mcp = true` to also render the `playwright` MCP preset for
 exploratory automation. The former `playwright-mcp` recipe is merged here.
 
 - **Provides:** skills `ui-browser-testing`, `playwright-cli`, `playwright-mcp`,

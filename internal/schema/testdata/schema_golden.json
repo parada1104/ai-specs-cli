@@ -429,46 +429,6 @@
    "templates": [],
    "version": "1.0.0"
   },
-  "catalog/recipes/tdd-flow/recipe.toml": {
-   "author": "ai-specs",
-   "brief": null,
-   "capabilities": [],
-   "cli_deps": [],
-   "commands": [],
-   "config": {
-    "extra": {},
-    "fields": {},
-    "tables": {}
-   },
-   "conflicts_with": [],
-   "description": "Optional light red-green guidance; the test command lives in [project].test_command",
-   "docs": [
-    {
-     "source": "README.md",
-     "target": "ai-specs/recipes/tdd-flow/README.md"
-    }
-   ],
-   "hooks": [],
-   "id": "tdd-flow",
-   "init": null,
-   "license": "MIT",
-   "mcp": [],
-   "name": "TDD Flow",
-   "runtime_hooks": [],
-   "skills": [
-    {
-     "id": "tdd-flow",
-     "path": "",
-     "source": "bundled",
-     "url": ""
-    }
-   ],
-   "tags": [
-    "quality"
-   ],
-   "templates": [],
-   "version": "2.0.0"
-  },
   "catalog/recipes/tracker-flow/recipe.toml": {
    "author": "",
    "brief": {

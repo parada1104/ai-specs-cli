@@ -115,8 +115,8 @@ func initTuiRecipeTables(text string) []string {
 func TestInitTuiRenderManifestRoundtripTOML(t *testing.T) {
 	base, home, target := initTuiSandbox(t)
 	PopulateCatalog(t, home, "alpha-flow", initTuiRecipeBody("alpha-flow", "Alpha Flow", ""))
-	PopulateCatalog(t, home, "tdd-flow", initTuiRecipeBody("tdd-flow", "TDD Flow", ""))
-	res := initTuiWizard(t, base, home, target, initTuiPickRecipes(" \x1b[B \n", // select alpha-flow, then add tdd-flow
+	PopulateCatalog(t, home, "beta-flow", initTuiRecipeBody("beta-flow", "Beta Flow", ""))
+	res := initTuiWizard(t, base, home, target, initTuiPickRecipes(" \x1b[B \n", // select alpha-flow, then add beta-flow
 		PTYStage{Marker: initTuiNConfirm, Payload: "\n"}))
 	initTuiWantExit(t, res, 0)
 
@@ -125,7 +125,7 @@ func TestInitTuiRenderManifestRoundtripTOML(t *testing.T) {
 	initTuiWantHas(t, "manifest", text,
 		"[project]\nname = \"demo\"\n",
 		"[agents]\nenabled = [\"claude\", \"cursor\", \"opencode\"]\n",
-		"[recipes.alpha-flow]\nenabled = true\n\n[recipes.tdd-flow]\nenabled = true\n")
+		"[recipes.alpha-flow]\nenabled = true\n\n[recipes.beta-flow]\nenabled = true\n")
 	initTuiWantLacks(t, "manifest", text, "version =")
 }
 

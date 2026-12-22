@@ -211,10 +211,10 @@ func TestRulesPortReadOnlySnapshot(t *testing.T) {
 		"---\ndescription: workflow rules\nalwaysApply: true\n---\n# Workflow\nRun tests first.\n")
 	WriteFile(t, filepath.Join(project, ".cursorrules"), "Use the vault and open a pull request.\n")
 	WriteFile(t, filepath.Join(project, "AGENTS.md"),
-		"# Overview\nSee the `tdd-flow` skill.\n\n## Runtime notes\nThe Trello board is the source of truth.\n")
+		"# Overview\nSee the `worktree-flow` skill.\n\n## Runtime notes\nThe Trello board is the source of truth.\n")
 	WriteFile(t, filepath.Join(project, "ai-specs", "skills", "local-skill", "SKILL.md"), "# local skill\n")
 	WriteFile(t, filepath.Join(project, "ai-specs", "ai-specs.toml"),
-		"[project]\nname = 'rules-audit-readonly'\n\n[agents]\nenabled = ['claude', 'pi']\n\n[recipes.tdd-flow]\nenabled = true\n")
+		"[project]\nname = 'rules-audit-readonly'\n\n[agents]\nenabled = ['claude', 'pi']\n\n[recipes.vcs-flow]\nenabled = true\n")
 
 	beforeProject := rulesPortSnapshot(t, project)
 	beforeHome := rulesPortSnapshot(t, home)
@@ -258,18 +258,14 @@ func TestRulesPortCandidateRecipes(t *testing.T) {
 		{name: "git status", desc: "Policy", body: "Use git status to verify the tree.\n"},
 		{
 			name: "tdd and worktree keywords", desc: "TDD policy",
-			body: "Always run tdd in a worktree before opening a pull request.\n",
-			want: []string{"tdd-flow", "worktree-flow"},
-		},
-		{
-			name: "run tests alone is not tdd-flow", desc: "CI policy",
-			body:    "CI pipeline must run tests on every push.\n",
+			body:    "Always run tdd in a worktree before opening a pull request.\n",
+			want:    []string{"worktree-flow", "vcs-flow"},
 			wantNot: []string{"tdd-flow"},
 		},
 		{
-			name: "intentional tdd phrases match tdd-flow", desc: "TDD policy",
-			body: "Follow test-driven development: red-green-refactor cycle.\n",
-			want: []string{"tdd-flow"},
+			name: "tdd phrases do not suggest the retired tdd-flow", desc: "TDD policy",
+			body:    "Follow test-driven development: red-green-refactor cycle.\n",
+			wantNot: []string{"tdd-flow"},
 		},
 	}
 	for _, tc := range cases {
@@ -348,14 +344,14 @@ func TestRulesPortAgentsMDH1H3AndPreambleSections(t *testing.T) {
 func TestRulesPortManifestArrayFormRespectsEnabledFlag(t *testing.T) {
 	root := TempDir(t)
 	WriteFile(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
-		"[[recipes]]\nid = \"worktree-flow\"\nenabled = false\n\n[[recipes]]\nid = \"tdd-flow\"\nenabled = true\n")
+		"[[recipes]]\nid = \"worktree-flow\"\nenabled = false\n\n[[recipes]]\nid = \"vcs-flow\"\nenabled = true\n")
 	manifest := rulesPortSources(t, rulesPortRun(t, IsolatedHome(t, true), root))["manifest"].(map[string]any)
 	recipes := rulesPortStrings(t, manifest["recipes"])
 	if rulesPortHas(recipes, "worktree-flow") {
 		t.Errorf("recipes = %v, enabled = false entry must be filtered", recipes)
 	}
-	if !rulesPortHas(recipes, "tdd-flow") {
-		t.Errorf("recipes = %v, missing tdd-flow", recipes)
+	if !rulesPortHas(recipes, "vcs-flow") {
+		t.Errorf("recipes = %v, missing vcs-flow", recipes)
 	}
 }
 

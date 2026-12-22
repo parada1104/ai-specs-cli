@@ -158,7 +158,7 @@ Classification buckets (suggestions only):
 ### Recipes
 
 Named bundles of skills, commands, user-editable files (`[[provides.user_files]]`),
-and MCP presets from the installed CLI catalog (8 recipes in `v1.0.0`). Declared in
+and MCP presets from the installed CLI catalog (7 recipes). Declared in
 `[recipes.<id>]` with `enabled = true` (no version pin) and materialized by
 `ai-specs sync`. Customize declared files under `ai-specs/recipes/<id>/` and inspect
 or reset them with `ai-specs recipe files [--reset]`. See the
