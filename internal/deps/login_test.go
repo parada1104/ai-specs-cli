@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ai-specs.dev/ai-specs/internal/schema"
 )
 
 func stubTool(t *testing.T, dir, name, body string) {
@@ -34,6 +36,56 @@ func TestCheckLogin(t *testing.T) {
 				t.Errorf("CheckLogin = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// glab talks to the host of origin, so a login elsewhere does not count.
+func TestCheckLoginGlabFollowsOrigin(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin:/bin")
+	stubTool(t, dir, "glab", `case "$*" in *"get host") echo gitlab.com;; *"token --host gitlab.com") echo secret;; esac`)
+	stubTool(t, dir, "git", `cat "$PWD/origin" 2>/dev/null || exit 2`)
+	for origin, want := range map[string]LoginState{
+		"":                                     LoggedIn, // no origin: glab's default host
+		"git@gitlab.com:acme/app.git":          LoggedIn,
+		"https://git.example.com/acme/app":     LoggedOut,
+		"ssh://git@git.example.com:22/a/b.git": LoggedOut,
+	} {
+		root := t.TempDir()
+		if origin != "" {
+			if err := os.WriteFile(filepath.Join(root, "origin"), []byte(origin+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := CheckLogin("glab", root); got != want {
+			t.Errorf("origin %q: CheckLogin = %v, want %v", origin, got, want)
+		}
+	}
+}
+
+// The catalog's own recipe declares Docker, only where ai-specs runs the container.
+func TestGatewayRecipeDeclaresDocker(t *testing.T) {
+	recipe, err := schema.LoadRecipeToml("../../catalog/recipes/mcp-gateway/recipe.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		values map[string]any
+		want   bool
+	}{
+		{map[string]any{"mode": "endpoint"}, false},
+		{map[string]any{"mode": "managed"}, true},
+		{map[string]any{"mode": "managed", "runtime": "container"}, true},
+		{map[string]any{"mode": "managed", "runtime": "local"}, false},
+		{map[string]any{"mode": "managed", "runtime": "remote"}, false},
+	} {
+		got := false
+		for _, dep := range recipe.CliDepsFor(tc.values) {
+			got = got || (dep.Binary == "docker" && dep.Required)
+		}
+		if got != tc.want {
+			t.Errorf("%v: docker declared = %v, want %v", tc.values, got, tc.want)
+		}
 	}
 }
 

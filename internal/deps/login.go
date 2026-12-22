@@ -50,31 +50,25 @@ func CheckLogin(binary, projectRoot string) LoginState {
 	return LoginNone
 }
 
-// glabLogin looks for a token on the origin remote's host and on glab's default
-// host. `glab auth status` would need the network, so it is not used.
+// glabLogin looks for a token on the origin remote's host, or on glab's default
+// host when there is no origin. `glab auth status` would need the network, so it
+// is not used.
 func glabLogin(root string) LoginState {
-	hosts := []string{}
-	if host := originHost(root); host != "" {
-		hosts = append(hosts, host)
+	host := originHost(root)
+	if host == "" {
+		host = capture(root, "glab", "config", "get", "host")
 	}
-	if host := capture(root, "glab", "config", "get", "host"); host != "" {
-		hosts = append(hosts, host)
-	}
-	if len(hosts) == 0 {
+	if host == "" {
 		return LoginUnknown
 	}
-	keyring := false
-	for _, host := range hosts {
-		var seen nonBlank
-		if err := runQuiet(root, &seen, "glab", "config", "get", "token", "--host", host); err != nil {
-			return LoginUnknown
-		}
-		if seen {
-			return LoggedIn
-		}
-		keyring = keyring || capture(root, "glab", "config", "get", "use_keyring", "--host", host) == "true"
+	var seen nonBlank
+	if err := runQuiet(root, &seen, "glab", "config", "get", "token", "--host", host); err != nil {
+		return LoginUnknown
 	}
-	if keyring {
+	if seen {
+		return LoggedIn
+	}
+	if capture(root, "glab", "config", "get", "use_keyring", "--host", host) == "true" {
 		return LoginUnknown // the token may sit where this command does not look
 	}
 	return LoggedOut

@@ -7,6 +7,16 @@ author = "ai-specs"
 license = "MIT"
 tags = ["mcp", "gateway"]
 
+# Docker is yours to install; needed only where ai-specs runs the container.
+[[deps.cli]]
+binary = "docker"
+purpose = "run the MetaMCP gateway containers (ai-specs gateway up)"
+required = true
+install_url = "https://docs.docker.com/get-started/get-docker/"
+version_check = "docker compose version --short"
+min_version = "2.0.0"
+when_config = { mode = "managed", runtime = ["", "container"] }
+
 [config.mode]
 required = false
 type = "string"

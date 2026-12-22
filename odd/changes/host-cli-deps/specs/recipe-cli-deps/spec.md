@@ -140,11 +140,19 @@ prompt, use the network or fail for that reason. Worktree bootstrap prints nothi
 
 When an enabled recipe declares `gh` or `glab` and the tool is usable, `ai-specs
 doctor` SHALL report whether it holds a login, offline, and MUST NOT store or print
-a credential. When a recipe declares `docker`, doctor SHALL report whether the
-daemon answers.
+a credential. For `glab` the host of `origin` decides, or glab's default host when
+there is no `origin`. When a recipe declares `docker`, doctor SHALL report whether
+the daemon answers. The catalog's `mcp-gateway` MUST declare it wherever ai-specs
+runs the container, and nowhere else.
 
 #### Scenario: Installed but logged out
 
 - **GIVEN** `gh` is installed without a login
 - **WHEN** `ai-specs doctor` runs
 - **THEN** it reports a WARN that names `gh auth login`
+
+#### Scenario: Managed gateway without Docker
+
+- **GIVEN** `mcp-gateway` runs its container and Docker is not installed
+- **WHEN** `ai-specs deps` runs
+- **THEN** it exits non-zero and lists `docker` as missing and yours to install

@@ -62,7 +62,7 @@ Then run `ai-specs sync`.
 | --- | ---- | -------- | ------- | ----------- |
 | `ui_test_command` | string | no | _(unset)_ | Full UI suite command. |
 | `ui_smoke_command` | string | no | _(unset)_ | Fast smoke subset (e.g. `--grep @smoke`). |
-| `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. Appended as `--config <path>` to the commands shown in AGENTS.md. |
+| `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. Appended as `--config <path>` to the commands shown in AGENTS.md. The browser check looks for Playwright from its folder up. |
 | `mcp` | bool | no | `false` | Render the Playwright MCP server (`npx -y @playwright/mcp@0.0.88 --browser chromium --headless`) for exploration. |
 
 Suggested smoke convention: tag tests with `@smoke` and filter via

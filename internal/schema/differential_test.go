@@ -330,6 +330,17 @@ func projRecipe(r *Recipe) map[string]any {
 			}
 			dep["when_config"] = when
 		}
+		if len(d.WhenConfigAny) > 0 {
+			when := map[string]any{}
+			for k, values := range d.WhenConfigAny {
+				list := []any{}
+				for _, v := range values {
+					list = append(list, v)
+				}
+				when[k] = list
+			}
+			dep["when_config_any"] = when
+		}
 		deps = append(deps, dep)
 	}
 
