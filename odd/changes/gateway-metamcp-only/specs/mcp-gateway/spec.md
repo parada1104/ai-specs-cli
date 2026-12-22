@@ -1,6 +1,4 @@
-# mcp-gateway Specification
-
-## Requirements
+## ADDED Requirements
 
 ### Requirement: MetaMCP is the only gateway provider
 
