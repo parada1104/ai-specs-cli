@@ -11,7 +11,8 @@ Replaces the former `playwright-mcp` add-on recipe (see
 ## What it provides
 
 - **Skill `ui-browser-testing`** — when to run suites/smokes, CLI vs MCP
-  precedence, evidence policy; complements `tdd-flow`.
+  precedence, evidence policy; complements the project's non-UI tests
+  (`[project].test_command`).
 - **Skill `playwright-cli`** — how to invoke configured Playwright commands,
   install browsers, codegen.
 - **Skill `playwright-mcp`** — when/how to use the Playwright MCP tools. It

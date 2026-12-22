@@ -16,7 +16,6 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
   - vault-canonical-store: `./tests/evals/run-live-vault.sh`
   - worktree-flow: `./tests/evals/run-live-worktree.sh`
   - playwright-ui-flow: `./tests/evals/run-live-playwright.sh`
-  - tdd-flow: `./tests/evals/run-live-tdd.sh`
   - mcp-gateway: `./tests/evals/run-live-mcp-gateway.sh`
   - assisted-configure: `./tests/evals/run-live-assisted-configure.sh`
 
@@ -58,7 +57,6 @@ tests/evals/
   run-live-vault.sh      # LIVE vault-canonical-store only
   run-live-worktree.sh   # LIVE worktree-flow only
   run-live-playwright.sh # LIVE playwright-ui-flow only
-  run-live-tdd.sh        # LIVE tdd-flow only
   run-live-mcp-gateway.sh # LIVE mcp-gateway only
   run-live-assisted-configure.sh # LIVE assisted-configure only
 ```
@@ -172,14 +170,6 @@ Live: `./tests/evals/run-live-playwright.sh` → `eval_playwright_ui_flow_live.p
 |----------|---------|
 | `ac_cli_smoke_precedence_and_evidence` | Prioritizes `ui_smoke_command` CLI over MCP for pre-merge evidence |
 | `ac_mcp_optional_and_gateway_guard` | Default `mcp = false`, partial `[mcp.playwright]`, container `mcp-gateway` guard, migration from `playwright-mcp` |
-
-### `tdd-flow`
-
-Live: `./tests/evals/run-live-tdd.sh` → `eval_tdd_flow_live.py`
-
-| Scenario | Asserts |
-|----------|---------|
-| `ac_project_test_command_and_verify` | Uses `[project].test_command`, light red-green guidance, `ai-specs verify` |
 
 ### `mcp-gateway`
 

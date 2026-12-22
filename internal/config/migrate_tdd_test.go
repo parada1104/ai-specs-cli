@@ -24,6 +24,19 @@ func TestMigrateTDDFlowTestCommandMovesTheValueToProject(t *testing.T) {
 	}
 }
 
+func TestMigrateTDDFlowTestCommandMatchesQuotedHeaders(t *testing.T) {
+	path := writeVCSManifest(t, "[project]\nname = 'x'\n\n[recipes.\"tdd-flow\"]\nenabled = true\n\n"+
+		"[recipes.\"tdd-flow\".config]\ntest_command = \"make test\"\n")
+	action, err := MigrateTDDFlowTestCommand(path)
+	if err != nil || action != "migrated" {
+		t.Fatalf("MigrateTDDFlowTestCommand = (%q, %v), want migrated", action, err)
+	}
+	want := "[project]\nname = 'x'\ntest_command = \"make test\"\n\n[recipes.\"tdd-flow\"]\nenabled = true\n\n"
+	if got := readVCSManifest(t, path); got != want {
+		t.Fatalf("ai-specs.toml:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestMigrateTDDFlowTestCommandCreatesTheProjectTable(t *testing.T) {
 	path := writeVCSManifest(t, "[recipes.tdd-flow]\nenabled = true\n\n"+
 		"[recipes.tdd-flow.config]\ntest_command = \"make test\"\n")

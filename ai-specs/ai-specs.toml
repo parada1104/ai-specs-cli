@@ -29,7 +29,7 @@ enabled = ["claude", "cursor", "opencode", "pi", "omp", "antigravity"]
 #
 # Recipes follow the capability model (see docs/capabilities.md):
 #   foundational (consume capabilities): worktree-flow, vcs-flow,
-#     session-context, tdd-flow, plan-build-flow
+#     plan-build-flow
 #   specific (provide a capability): tracker-flow (tracker),
 #     vault-canonical-store (canonical-store)
 # Each capability has exactly one provider here, so sync auto-binds them; no
@@ -51,9 +51,6 @@ provider = "github"
 base_branch = "development"
 expected_owner = "parada1104"
 auto_switch_account = true
-
-[recipes.tdd-flow]
-enabled = true
 
 [recipes.tracker-flow]
 enabled = true
@@ -171,8 +168,8 @@ conflict_policy = [
   "Skills define reusable procedures. Engram provides searchable operational context, not final authority.",
   "Proposed agent plans are lowest authority until accepted and recorded in Trello, Vault, docs, or code.",
 ]
-# Most workflow rules are now contributed by worktree-flow, vcs-flow, tdd-flow, and
-# session-context recipes. Only project-specific rules remain here.
+# Most workflow rules are now contributed by the worktree-flow and vcs-flow recipes.
+# Only project-specific rules remain here.
 # worktree-flow already contributes: "Do not merge or push to `development` without a PR
 # and explicit human instruction." — the version below adds the explicit-human-instruction
 # emphasis for operations that bypass the PR (e.g. direct hotfix on dev).

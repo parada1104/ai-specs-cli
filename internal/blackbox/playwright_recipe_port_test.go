@@ -292,19 +292,6 @@ func TestPlaywrightRecipePortBriefUsesUISmokeConfigPlaceholder(t *testing.T) {
 		"{config.ui_smoke_command}")
 }
 
-func TestPlaywrightRecipePortTDDFlowPlusBaseMaterializes(t *testing.T) {
-	f := newRecipeFixture(t)
-	f.recipeAdd(t, "tdd-flow")
-	f.recipeAdd(t, pwBaseID)
-	pwSyncOK(t, f)
-	if p := filepath.Join(f.cache(t), ".recipe", "tdd-flow", "skills", "tdd-flow", "SKILL.md"); !isFile(p) {
-		t.Errorf("tdd-flow skill must materialize alongside the base recipe: %s", p)
-	}
-	if p := filepath.Join(f.cache(t), ".recipe", pwBaseID, "skills", "ui-browser-testing", "SKILL.md"); !isFile(p) {
-		t.Errorf("base discipline skill must materialize alongside tdd-flow: %s", p)
-	}
-}
-
 func TestPlaywrightRecipePortMCPPresetHasNoLiteralSecrets(t *testing.T) {
 	preset := pwMap(pwList(pwMap(pwRecipe(t, pwBaseID)["provides"])["mcp"])[0])
 	blob, err := json.Marshal(preset)
@@ -372,7 +359,8 @@ func TestPlaywrightRecipePortSkillFrontmatterAndAdapterDeferral(t *testing.T) {
 	pwWantIn(t, mcpAdapter, "playwright-mcp must name the base recipe", pwBaseID)
 	pwWantIn(t, mcpAdapter, "playwright-mcp must state how the MCP is enabled", "[recipes."+pwBaseID+".config].mcp = true")
 	pwWantIn(t, strings.ToLower(discipline), "discipline skill must bind evidence", "evidence")
-	pwWantIn(t, discipline, "discipline skill must bind TDD", "tdd-flow")
+	pwWantIn(t, discipline, "discipline skill must point non-UI tests at the project command", "[project].test_command")
+	pwWantNotIn(t, discipline, "discipline skill must not name the retired recipe", "tdd-flow")
 }
 
 func TestPlaywrightRecipePortCapabilitiesDocListsUIBrowserTesting(t *testing.T) {
