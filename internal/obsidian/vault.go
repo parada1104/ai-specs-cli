@@ -201,10 +201,16 @@ func (f *Folder) Create(name string, content []byte) (string, error) {
 	}
 	full := path.Join(f.path, rel)
 	args := []string{"create", "path=" + full}
-	if inlineSafe(content) {
+	inline := inlineSafe(content)
+	if inline {
 		args = append(args, "content="+string(content))
 	}
 	out, err := f.vault.command(args...)
+	var problem *Problem
+	if errors.As(err, &problem) && problem.State == NotResponding {
+		return "", &Problem{NotResponding, problem.Message + " The note may have been created, possibly without its text.",
+			fmt.Sprintf("Look at %s in Obsidian before trying again.", full)}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -221,6 +227,9 @@ func (f *Folder) Create(name string, content []byte) (string, error) {
 		// with this name appeared meanwhile and Obsidian numbered ours.
 		other, err := os.Stat(filepath.Join(f.vault.Dir, filepath.FromSlash(created)))
 		if err != nil || !os.SameFile(stored, other) {
+			if !inline {
+				return "", fmt.Errorf("another note took the name %s; Obsidian created %s instead, without your text: delete it and create the note under another name", rel, created)
+			}
 			return "", fmt.Errorf("another note took the name %s; Obsidian stored yours as %s", rel, created)
 		}
 	}

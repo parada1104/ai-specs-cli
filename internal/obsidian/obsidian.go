@@ -130,16 +130,21 @@ func withoutCLI() *Problem {
 // cliBeside maps a PATH hit to the command to run. Linux packages put the
 // desktop binary itself on PATH as `obsidian`: running it starts the app, so the
 // console command shipped next to it is used instead. guiOnly means there is none.
+// Outside the app's own directory a neighbour named obsidian-cli proves nothing:
+// it can be the unrelated npm package.
 func (h Host) cliBeside(found string) (cli string, guiOnly bool) {
 	real := found
 	if resolved, err := filepath.EvalSymlinks(found); err == nil {
 		real = resolved
 	}
 	dir := filepath.Dir(real)
+	if !h.Exists(filepath.Join(dir, "resources", "obsidian.asar")) {
+		return found, false
+	}
 	if beside := filepath.Join(dir, "obsidian-cli"); h.Exists(beside) {
 		return beside, false
 	}
-	return found, h.Exists(filepath.Join(dir, "resources", "obsidian.asar"))
+	return "", true
 }
 
 func (h Host) appDirs() []string {

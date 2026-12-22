@@ -128,6 +128,81 @@ func TestVaultUseChecksTheNameWhenItCan(t *testing.T) {
 	}
 }
 
+func TestMatchVaultRefusesAmbiguousNames(t *testing.T) {
+	for _, tc := range []struct {
+		names []string
+		name  string
+		want  string
+	}{
+		{[]string{"Work", "Home"}, "work", "Work"},
+		{[]string{"Work", "work"}, "work", ""},
+		{[]string{"Work", "Work"}, "Work", ""},
+		{[]string{"Work"}, "Other", ""},
+	} {
+		got, err := matchVault(tc.names, tc.name)
+		if got != tc.want || (tc.want == "") != (err != nil) {
+			t.Errorf("matchVault(%v, %q) = %q, %v; want %q", tc.names, tc.name, got, err, tc.want)
+		}
+	}
+}
+
+// The vault chosen before is never replaced without asking.
+func TestVaultStepKeepsTheChosenVault(t *testing.T) {
+	for name, answer := range map[string]scriptedSelect{
+		"kept":      {answer: "Work", ok: true},
+		"cancelled": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := vaultTestProject(t, "")
+			if err := obsidian.SaveVaultName(root, "Work"); err != nil {
+				t.Fatal(err)
+			}
+			p := &scriptedWizardPrompts{t: t, selectQ: []scriptedSelect{answer}}
+			runVaultStep(vaultTestHost(func([]string) string { return "Personal\n" }), root, p, &bytes.Buffer{})
+			if got, _ := obsidian.VaultName(root); got != "Work" {
+				t.Errorf("stored %q, want Work", got)
+			}
+			if len(p.transcript) != 1 || !strings.Contains(p.transcript[0], `choices=[Work Personal] | initial="Work"`) {
+				t.Errorf("transcript = %q", p.transcript)
+			}
+		})
+	}
+}
+
+// A submodule worktree outside its superproject uses the superproject's manifest,
+// even inside another ai-specs project.
+func TestVaultProjectOfASubmodule(t *testing.T) {
+	base := t.TempDir()
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "protocol.file.allow=always"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	lib, super, foreign := filepath.Join(base, "lib"), filepath.Join(base, "super"), filepath.Join(base, "foreign")
+	for _, dir := range []string{lib, super} {
+		git(base, "init", "-q", dir)
+		git(dir, "commit", "-q", "--allow-empty", "-m", "x")
+	}
+	git(super, "submodule", "--quiet", "add", lib, "mod")
+	manifest := func(scope string) string {
+		return "[recipes.vault-canonical-store]\nenabled = true\n[recipes.vault-canonical-store.config]\nvault_scope = \"" + scope + "\"\n"
+	}
+	skillsWriteFile(t, filepath.Join(super, "ai-specs", "ai-specs.toml"), manifest("right"))
+	skillsWriteFile(t, filepath.Join(foreign, "ai-specs", "ai-specs.toml"), manifest("wrong"))
+	tree := filepath.Join(foreign, "tree")
+	git(filepath.Join(super, "mod"), "worktree", "add", "-q", tree)
+	for _, start := range []string{tree, filepath.Join(super, "mod"), super} {
+		if _, scope, err := vaultProject(start); err != nil || scope != "right" {
+			t.Errorf("%s: scope %q, %v", start, scope, err)
+		}
+	}
+	if _, scope, err := vaultProject(foreign); err != nil || scope != "wrong" {
+		t.Errorf("foreign: scope %q, %v", scope, err)
+	}
+}
+
 func TestVaultStepAsksOnlyWhatItMust(t *testing.T) {
 	for _, tc := range []struct {
 		name, vaults string

@@ -51,6 +51,9 @@ func TestFindTellsTheCausesApart(t *testing.T) {
 		{name: "linux: desktop binary on PATH, console command beside it",
 			host:   findHost("linux", "/opt/Obsidian/obsidian", "/opt/Obsidian/obsidian-cli", "/opt/Obsidian/resources/obsidian.asar"),
 			binary: "/opt/Obsidian/obsidian-cli", onPath: true},
+		{name: "linux: an unrelated obsidian-cli beside the command is not used",
+			host:   findHost("linux", "/home/u/.local/bin/obsidian", "/home/u/.local/bin/obsidian-cli"),
+			binary: "/home/u/.local/bin/obsidian", onPath: true},
 		{name: "linux: desktop binary alone would start the app",
 			host: findHost("linux", "/opt/Obsidian/obsidian", "/opt/Obsidian/resources/obsidian.asar"), state: AppWithoutCLI},
 	} {

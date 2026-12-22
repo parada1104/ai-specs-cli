@@ -45,8 +45,9 @@ set. Pass that step on to the user: installing Obsidian and changing its setting
 are theirs to do. The npm package `obsidian-cli` is an unrelated product.
 
 **If the CLI is unavailable** (server, container, CI, app closed) and the runtime
-brief lists the `vault-canonical` MCP, use its tools instead; its paths start at
-the project folder too. With neither, say that the note was not stored and leave
+brief lists the `vault-canonical` MCP, use its tools instead. They take absolute
+paths: call `list_allowed_directories` first and build every path from the
+directory it returns, which is the project folder. With neither, say that the note was not stored and leave
 its text in your answer. Do not write it somewhere else as if it were canonical.
 
 ## Stay in the project folder

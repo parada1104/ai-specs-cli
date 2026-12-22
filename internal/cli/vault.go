@@ -18,6 +18,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/obsidian"
+	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/ai-specs/internal/sync"
 )
@@ -212,26 +213,19 @@ func vaultFail(stderr io.Writer, err error) int {
 	return 1
 }
 
-// vaultProject resolves the project root and its vault_scope.
-func vaultProject(explicit string) (root, scope string, err error) {
-	root = explicit
-	if root == "" {
-		if root, err = os.Getwd(); err != nil {
-			return "", "", err
-		}
-		for dir := root; ; dir = filepath.Dir(dir) {
-			if regularInitFile(filepath.Join(dir, "ai-specs", "ai-specs.toml")) {
-				root = dir
-				break
-			}
-			if dir == filepath.Dir(dir) {
-				break
-			}
-		}
+// vaultProject resolves the project that governs start (the working directory by
+// default) and its vault_scope.
+func vaultProject(start string) (root, scope string, err error) {
+	if start == "" {
+		start = "."
+	}
+	root, ok := planbuild.ProjectRoot(start)
+	if !ok {
+		return "", "", fmt.Errorf("no ai-specs project at %s; run: ai-specs init", start)
 	}
 	manifest, err := config.LoadManifest(filepath.Join(root, "ai-specs", "ai-specs.toml"))
 	if err != nil {
-		return "", "", fmt.Errorf("no readable ai-specs project at %s: %w", root, err)
+		return "", "", err
 	}
 	_, enabled, cfg := config.RecipeConfigState(manifest, vaultRecipeID)
 	if !enabled {
@@ -331,10 +325,10 @@ func vaultUse(host obsidian.Host, root, name string, stdout, stderr io.Writer) i
 		unchecked = problem
 	} else if names, err := client.Vaults(); err != nil {
 		unchecked = err
-	} else if i := slices.IndexFunc(names, func(known string) bool { return strings.EqualFold(known, name) }); i >= 0 {
-		name = names[i]
+	} else if known, err := matchVault(names, name); err != nil {
+		return vaultFail(stderr, err)
 	} else {
-		return vaultFail(stderr, fmt.Errorf("Obsidian has no vault named %q. Known vaults: %s", name, strings.Join(names, ", ")))
+		name = known
 	}
 	if err := obsidian.SaveVaultName(root, name); err != nil {
 		return vaultFail(stderr, err)
@@ -344,6 +338,30 @@ func vaultUse(host obsidian.Host, root, name string, stdout, stderr io.Writer) i
 		fmt.Fprintf(stdout, "Not checked yet: %v\n", unchecked)
 	}
 	return 0
+}
+
+// matchVault finds the one vault a name stands for. Obsidian ignores case and
+// picks by itself between equal names, so a name that fits two vaults is refused:
+// notes would otherwise land in whichever it chose.
+func matchVault(names []string, name string) (string, error) {
+	var exact, folded []string
+	for _, known := range names {
+		if known == name {
+			exact = append(exact, known)
+		}
+		if strings.EqualFold(known, name) {
+			folded = append(folded, known)
+		}
+	}
+	switch {
+	case len(folded) == 0:
+		return "", fmt.Errorf("Obsidian has no vault named %q. Known vaults: %s", name, strings.Join(names, ", "))
+	case len(folded) > 1:
+		return "", fmt.Errorf("Obsidian has several vaults named %q; rename one of them in Obsidian first", name)
+	case len(exact) == 1:
+		return exact[0], nil
+	}
+	return folded[0], nil
 }
 
 // vaultCLIOnly reports a recipe config whose only missing tool can be Obsidian's
@@ -394,17 +412,31 @@ func runVaultStep(host obsidian.Host, root string, prompts wizardPrompts, stdout
 		fmt.Fprintf(stdout, "  ! %s\n", strings.ReplaceAll(err.Error(), "\n", "\n    "))
 	}
 	name, ok := "", false
-	switch len(names) {
-	case 0:
+	switch {
+	case len(names) == 0:
 		name, ok = prompts.Text("Obsidian vault name (leave empty to choose it later)", current, nil)
-	case 1:
+	case len(names) == 1 && (current == "" || current == names[0]):
 		name, ok = names[0], true
 	default:
-		initial := names[0]
-		if slices.Contains(names, current) {
+		// A vault chosen before stays on offer, and stays the default, even when
+		// Obsidian does not list it now.
+		choices, initial := names, names[0]
+		if current != "" {
 			initial = current
+			if !slices.Contains(names, current) {
+				choices = append([]string{current}, names...)
+			}
 		}
-		name, ok = prompts.Select("Which Obsidian vault holds this project's notes?", names, initial)
+		name, ok = prompts.Select("Which Obsidian vault holds this project's notes?", choices, initial)
+	}
+	if !ok && current != "" {
+		return
+	}
+	if ok && name != current && len(names) > 0 {
+		if _, err := matchVault(names, name); err != nil {
+			fmt.Fprintf(stdout, "  ! %v\n", err)
+			return
+		}
 	}
 	if !ok || strings.TrimSpace(name) == "" {
 		fmt.Fprintln(stdout, later)

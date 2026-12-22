@@ -480,11 +480,12 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// own read failure) died with the driver: the native gate has neither
 		// a vendor tree to refuse over nor a second read to fail.
 		configureNow := hasConfig
+		configured := false
 		// A recipe with branch keys (vcs-flow's and tracker-flow's provider) walks
 		// the ROB-15 tree: provider -> CLI gate -> that provider's fields -> MCP -> env.
 		tree := hasConfig && len(loaded.BranchKeys()) > 0
 		if tree {
-			runRecipeAddTree(tomlPath, target, recipeID, loaded, seams, stdin, stdout, stderr)
+			configured = runRecipeAddTree(tomlPath, target, recipeID, loaded, seams, stdin, stdout, stderr)
 			configureNow = false
 		} else if hasConfig && recipeDepsDependOnConfig(loaded) {
 			// A recipe whose CLI deps follow its config takes the wizard-first arm,
@@ -597,7 +598,8 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 			offerGatewayUp(target, home, stdin, stdout, stderr)
 		}
 		if recipeID == vaultRecipeID {
-			offerVaultStep(target, seams.openWizard, stdin, stdout, ttyNow)
+			// A cancelled wizard is not followed by another question.
+			offerVaultStep(target, seams.openWizard, stdin, stdout, ttyNow && configured)
 		}
 		return 0
 	}
@@ -3008,6 +3010,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 
 	// The loop, in _enabled_recipe_ids' manifest order (the Python iterates
 	// read_recipes' insertion order — the prompt order is the contract).
+	askVault := ttyNow // a cancelled vault wizard is not followed by another question
 	for _, rid := range ids {
 		// read_recipe(catalog, rid): the Path join verbatim (an absolute id
 		// replaces the catalogue root, interior `..` kept) and the dir check
@@ -3042,6 +3045,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 				return 1
 			}
 			if !wok {
+				askVault = askVault && rid != vaultRecipeID
 				continue
 			}
 			if len(loaded.CliDeps) > 0 {
@@ -3119,7 +3123,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 	}
 
 	// A no-op unless vault-canonical-store is enabled without its MCP.
-	offerVaultStep(root, seams.openWizard, stdin, stdout, ttyNow)
+	offerVaultStep(root, seams.openWizard, stdin, stdout, askVault)
 
 	// _offer_envrc, soft-failing like Python's `except Exception`: the loop's
 	// writes stand, the yellow line (rich Console() → stdout) prints, exit 0.
