@@ -1,0 +1,17 @@
+[project]
+name = "gw"
+
+[agents]
+enabled = ["claude", "cursor", "opencode", "codex"]
+
+[mcp.docs]
+type = "http"
+url = "https://docs.example/mcp"
+
+[recipes.mcp-gateway]
+enabled = true
+
+[recipes.mcp-gateway.config]
+provider = "composio"
+auth_env = "COMPOSIO_KEY"
+server_name = "composio.tools"

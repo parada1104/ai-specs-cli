@@ -12,6 +12,10 @@ import (
 // checkGatewayManaged says nothing unless the recipe is enabled in managed mode.
 func (d *Doctor) checkGatewayManaged() {
 	cfg := sync.GatewayManagedConfigFor(d.Root)
+	if cfg.Retired != "" {
+		d.add(WARN, "gateway-managed", cfg.Retired, "run ai-specs sync to move the connection into [mcp.*]")
+		return
+	}
 	if cfg.Invalid != "" {
 		d.add(ERROR, "gateway-managed", cfg.Invalid, "fix [recipes.mcp-gateway.config] in ai-specs/ai-specs.toml")
 		return

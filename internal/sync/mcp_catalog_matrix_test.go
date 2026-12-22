@@ -535,9 +535,9 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				root, manifestPath := writeCase("container")
 				var buildErr, stdout, stderr bytes.Buffer
 				manifest, merged := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				handled, err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
-				if err != nil || !handled {
-					t.Fatalf("applyGatewayManaged: handled=%v err=%v stderr=%s", handled, err, stderr.String())
+				err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
+				if err != nil {
+					t.Fatalf("applyGatewayManaged: err=%v stderr=%s", err, stderr.String())
 				}
 				if fake.count("frontend.mcpServers.update") != 1 || fake.count("frontend.mcpServers.create") != 0 {
 					t.Fatalf("expected legacy STDIO->HTTP upgrade via update (not create); calls=%+v", fake.calls)
@@ -558,7 +558,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				stdout.Reset()
 				stderr.Reset()
 				_, merged2 := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				if _, err := applyGatewayManaged(merged2, manifest, root, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(merged2, manifest, root, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("second applyGatewayManaged: %v", err)
 				}
 				if !strings.Contains(stdout.String(), "0 change(s)") || fake.mutations() != 0 {
@@ -579,9 +579,9 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				root, manifestPath := writeCase("container")
 				var buildErr, stdout, stderr bytes.Buffer
 				manifest, merged := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				handled, err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
-				if err != nil || !handled {
-					t.Fatalf("applyGatewayManaged: handled=%v err=%v stderr=%s", handled, err, stderr.String())
+				err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
+				if err != nil {
+					t.Fatalf("applyGatewayManaged: err=%v stderr=%s", err, stderr.String())
 				}
 				if fake.server(srvName) != nil || fake.count("frontend.mcpServers.create") != 0 {
 					t.Fatalf("static-OAuth %q must NOT register in MetaMCP; servers=%+v", srvName, fake.servers)
@@ -657,7 +657,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				// Without compose mounts, container holds vault-canonical safely.
 				var buildErr, stdout, stderr bytes.Buffer
 				manifest, merged := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				if _, err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
 					t.Fatalf("applyGatewayManaged (missing mounts): %v", err)
 				}
 				if fake.server(srvName) != nil || !strings.Contains(stderr.String(), "not registered") {
@@ -669,7 +669,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				fake.calls = nil
 				stderr.Reset()
 				_, merged = buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				if _, err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
 					t.Fatalf("applyGatewayManaged (with mounts): %v\nstderr=%s", err, stderr.String())
 				}
 				got := fake.server(srvName)
@@ -704,7 +704,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				fake.endpoints = nil
 				stderr.Reset()
 				lManifest, lMerged := buildEffectiveRecipeMCP(t, lManifestPath, &buildErr)
-				if _, err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("local applyGatewayManaged: %v\nstderr=%s", err, stderr.String())
 				}
 				if lgot := fake.server(srvName); lgot == nil || lgot["type"] != "STDIO" || lgot["command"] != "ai-specs" {
@@ -729,7 +729,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				if cMerged.has("playwright") {
 					t.Fatalf("container runtime must drop playwright preset")
 				}
-				if _, err := applyGatewayManaged(cMerged, cManifest, cRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(cMerged, cManifest, cRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("container applyGatewayManaged: %v", err)
 				}
 				if fake.server(srvName) != nil {
@@ -754,7 +754,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				stdout.Reset()
 				stderr.Reset()
 				lManifest, lMerged := buildEffectiveRecipeMCP(t, lManifestPath, &buildErr)
-				if _, err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("local applyGatewayManaged: %v\nstderr=%s", err, stderr.String())
 				}
 				got := fake.server(srvName)
@@ -778,7 +778,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				stdout.Reset()
 				stderr.Reset()
 				rManifest, rMerged := buildEffectiveRecipeMCP(t, rManifestPath, &buildErr)
-				if _, err := applyGatewayManaged(rMerged, rManifest, rRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(rMerged, rManifest, rRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("remote applyGatewayManaged: %v\nstderr=%s", err, stderr.String())
 				}
 				if rgot := fake.server(srvName); rgot == nil || rgot["type"] != "STDIO" || rgot["command"] != "npx" {

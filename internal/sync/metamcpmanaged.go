@@ -26,8 +26,7 @@ import (
 )
 
 const (
-	gatewayModeEndpoint = "endpoint"
-	gatewayModeManaged  = "managed"
+	gatewayModeManaged = "managed"
 
 	gatewayDefaultAdminEmailEnv    = "METAMCP_ADMIN_EMAIL"
 	gatewayDefaultAdminPasswordEnv = "METAMCP_ADMIN_PASSWORD"
@@ -40,54 +39,48 @@ var (
 	gatewayVarRefRe  = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
 )
 
-// gatewayModeState resolves the recipe's mode and provider once, applying the
-// pair rules both entry points share. The returned config table is nil when the
-// recipe is not enabled.
-func gatewayModeState(manifest *toml.Table) (mode, provider string, enabled bool, cfg *toml.Table, err error) {
+// gatewayModeState validates the recipe's config, the one rule both entry points
+// share. The returned config table is nil when the recipe is not enabled.
+func gatewayModeState(manifest *toml.Table) (enabled bool, cfg *toml.Table, err error) {
 	_, enabled, cfg = config.RecipeConfigState(manifest, gatewayRecipeID)
 	if !enabled {
-		return "", "", false, cfg, nil
+		return false, cfg, nil
 	}
-	mode = gatewayConfigString(cfg, "mode")
-	if mode == "" {
-		mode = gatewayModeEndpoint
+	provider := gatewayConfigString(cfg, "provider")
+	if config.RetiredGatewayProvider(provider) {
+		return true, cfg, fmt.Errorf(
+			"mcp-gateway: provider %q was retired; set provider = %q in [recipes.mcp-gateway.config]", provider, gatewayMetaMCPProvider)
 	}
-	if mode != gatewayModeEndpoint && mode != gatewayModeManaged {
-		return mode, "", true, cfg, fmt.Errorf("mcp-gateway: unknown mode %q (valid: %s, %s)",
-			mode, gatewayModeEndpoint, gatewayModeManaged)
+	if provider != "" && provider != gatewayMetaMCPProvider {
+		return true, cfg, fmt.Errorf("mcp-gateway: unknown provider %q (valid: %s)", provider, gatewayMetaMCPProvider)
 	}
-	provider = gatewayConfigString(cfg, "provider")
-	if mode == gatewayModeManaged && provider != gatewayMetaMCPProvider {
-		return mode, provider, true, cfg, fmt.Errorf(
-			"mcp-gateway: mode %q requires provider %q", gatewayModeManaged, gatewayMetaMCPProvider)
-	}
-	if mode == gatewayModeEndpoint && provider == gatewayMetaMCPProvider {
-		return mode, provider, true, cfg, fmt.Errorf(
-			"mcp-gateway: provider %q requires mode %q", gatewayMetaMCPProvider, gatewayModeManaged)
+	switch mode := gatewayConfigString(cfg, "mode"); mode {
+	case "", gatewayModeManaged:
+	case "endpoint":
+		return true, cfg, fmt.Errorf(`mcp-gateway: mode "endpoint" was retired; remove the mode line from [recipes.mcp-gateway.config]`)
+	default:
+		return true, cfg, fmt.Errorf("mcp-gateway: unknown mode %q (valid: %s)", mode, gatewayModeManaged)
 	}
 	runtime := gatewayConfigString(cfg, "runtime")
-	if runtime != "" && runtime != gatewayRuntimeContainer && mode != gatewayModeManaged {
-		return mode, provider, true, cfg, fmt.Errorf(`mcp-gateway: runtime applies only to mode "managed"`)
-	}
 	if runtime != "" && runtime != gatewayRuntimeLocal && runtime != gatewayRuntimeContainer && runtime != gatewayRuntimeRemote {
-		return mode, provider, true, cfg, fmt.Errorf("mcp-gateway: unknown runtime %q (valid: %s, %s, %s)",
+		return true, cfg, fmt.Errorf("mcp-gateway: unknown runtime %q (valid: %s, %s, %s)",
 			runtime, gatewayRuntimeLocal, gatewayRuntimeContainer, gatewayRuntimeRemote)
 	}
-	return mode, provider, true, cfg, nil
+	return true, cfg, nil
 }
 
 // gatewayManagedActive reports whether the managed reconciler owns this project.
-// A hand-edited manifest that says managed without metamcp stays inactive: the
-// sync then fails with the pair error instead of half-registering anything.
+// An invalid config stays inactive: the sync then fails with its error instead
+// of half-registering anything.
 func gatewayManagedActive(manifest *toml.Table) bool {
-	mode, provider, enabled, _, err := gatewayModeState(manifest)
-	return err == nil && enabled && mode == gatewayModeManaged && provider == gatewayMetaMCPProvider
+	enabled, _, err := gatewayModeState(manifest)
+	return err == nil && enabled
 }
 
 // gatewayManagedManifestFile reports the same answer from the manifest file the
 // render path already has.
 func gatewayManagedManifestFile(manifestPath string) bool {
-	manifest, err := loadMaterializeManifest(manifestPath)
+	manifest, _, err := gatewayEffectiveManifest(manifestPath)
 	if err != nil {
 		return false
 	}
@@ -95,17 +88,13 @@ func gatewayManagedManifestFile(manifestPath string) bool {
 }
 
 // applyGatewayManaged reconciles the manifest's servers into the gateway and
-// replaces the rendered set with the project endpoint. handled is false whenever
-// the recipe is absent or in endpoint mode: the caller then takes the endpoint
-// path and nothing here runs.
+// replaces the rendered set with the project endpoint. Nothing runs when the
+// recipe is not enabled.
 func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string,
-	stdout, stderr io.Writer) (handled bool, err error) {
-	mode, _, enabled, cfg, err := gatewayModeState(manifest)
-	if err != nil {
-		return false, err
-	}
-	if !enabled || mode != gatewayModeManaged {
-		return false, nil
+	stdout, stderr io.Writer) error {
+	enabled, cfg, err := gatewayModeState(manifest)
+	if err != nil || !enabled {
+		return err
 	}
 	base := gatewayConfigString(cfg, "url")
 	if base == "" {
@@ -115,7 +104,7 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	passwordEnv := gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv)
 	email, password := gatewayEnvValue(root, emailEnv), gatewayEnvValue(root, passwordEnv)
 	if email == "" || password == "" {
-		return true, fmt.Errorf(
+		return fmt.Errorf(
 			"mcp-gateway: managed mode needs %s and %s (set them with `ai-specs credentials set <NAME>`, in ai-specs.env, or in the process environment)",
 			emailEnv, passwordEnv)
 	}
@@ -123,24 +112,24 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	slug := gatewayProjectSlug(manifest)
 	client := newMetaMCPClient(base)
 	if err := client.signIn(email, password); err != nil {
-		return true, err
+		return err
 	}
 	// A server whose preset carries an OAuth block bypasses the gateway: a
 	// per-user interactive login cannot run there, and an unauthenticated
-	// registration would be wrong. It renders directly in each runtime, as in
-	// unmanaged mode, so it stays out of the gateway's desired set. An oauth
-	// naming no recognized key is discarded, as the direct render does.
+	// registration would be wrong. It renders directly in each runtime, so it
+	// stays out of the gateway's desired set. An oauth naming no recognized key
+	// is discarded, as the direct render does.
 	direct, gatewayed := splitGatewayDirectAndManaged(merged, stderr)
 	changes, err := reconcileGateway(client, gatewayed, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
 	if err != nil {
-		return true, err
+		return err
 	}
 
 	// The project endpoint carries the gateway-held servers; the OAuth servers
 	// render directly beside it.
 	replaceWithGatewayManagedEndpoint(merged, direct, cfg, slug, stderr)
 	fmt.Fprintf(stdout, "mcp-gateway managed: %d change(s)\n", changes)
-	return true, nil
+	return nil
 }
 
 // splitGatewayDirectAndManaged partitions merged MCP servers into static-OAuth
@@ -185,7 +174,7 @@ func replaceWithGatewayManagedEndpoint(merged, direct *mcpObj, cfg *toml.Table, 
 	entry.set("url", mcpEndpointURL(base, slug))
 	if authEnv != "" {
 		headers := newMCPObj()
-		headers.set(gatewayProviderAuthHeader(gatewayMetaMCPProvider), "${"+authEnv+"}")
+		headers.set(gatewayMetaMCPAuthHeader, "${"+authEnv+"}")
 		entry.set("headers", headers)
 	} else {
 		warnf(stderr, "mcp-gateway: managed mode renders the endpoint without a credential; declare auth_env (the NAME of the variable holding the endpoint API key)")
@@ -196,13 +185,14 @@ func replaceWithGatewayManagedEndpoint(merged, direct *mcpObj, cfg *toml.Table, 
 // applyGatewayManagedOffline computes the managed gateway MCP shape purely from
 // the manifest (no HTTP, Docker, or credential lookups) so BootstrapOnly never
 // leaks raw [mcp.*] or recipe servers into linked-worktree configs.
-func applyGatewayManagedOffline(merged *mcpObj, manifest *toml.Table, stderr io.Writer) {
-	mode, _, enabled, cfg, err := gatewayModeState(manifest)
-	if err != nil || !enabled || mode != gatewayModeManaged {
-		return
+func applyGatewayManagedOffline(merged *mcpObj, manifest *toml.Table, stderr io.Writer) error {
+	enabled, cfg, err := gatewayModeState(manifest)
+	if err != nil || !enabled {
+		return err
 	}
 	direct, _ := splitGatewayDirectAndManaged(merged, stderr)
 	replaceWithGatewayManagedEndpoint(merged, direct, cfg, gatewayProjectSlug(manifest), stderr)
+	return nil
 }
 
 // reconcileGateway brings the gateway to the desired state and reports how many
@@ -731,7 +721,9 @@ func memberUUIDs(servers []struct {
 type GatewayManagedConfig struct {
 	// Invalid is the validation error of an enabled recipe whose config is
 	// wrong (unknown mode or runtime, bad pairs); Active is then false.
-	Invalid     string
+	Invalid string
+	// Retired is set, with Invalid, while a retired provider awaits sync.
+	Retired     string
 	Active      bool
 	Base        string
 	Runtime     string
@@ -744,18 +736,24 @@ type GatewayManagedConfig struct {
 
 // GatewayManagedConfigFor resolves managed mode for one project root.
 func GatewayManagedConfigFor(root string) GatewayManagedConfig {
-	manifest, err := loadMaterializeManifest(materializeManifestPath(root))
+	path := materializeManifestPath(root)
+	manifest, retired, err := gatewayEffectiveManifest(path)
 	if err != nil {
+		// A manifest that parses but cannot be migrated carries the reason.
+		if _, loadErr := loadMaterializeManifest(path); loadErr == nil {
+			return GatewayManagedConfig{Invalid: err.Error()}
+		}
 		return GatewayManagedConfig{}
 	}
-	if _, _, enabled, _, modeErr := gatewayModeState(manifest); enabled && modeErr != nil {
-		return GatewayManagedConfig{Invalid: modeErr.Error()}
+	if retired != nil {
+		msg := "mcp-gateway: provider " + retired.Provider + " was retired; run ai-specs sync"
+		return GatewayManagedConfig{Retired: msg, Invalid: msg}
 	}
-	if !gatewayManagedActive(manifest) {
-		return GatewayManagedConfig{}
-	}
-	_, _, _, cfg, err := gatewayModeState(manifest)
+	enabled, cfg, err := gatewayModeState(manifest)
 	if err != nil {
+		return GatewayManagedConfig{Invalid: err.Error()}
+	}
+	if !enabled {
 		return GatewayManagedConfig{}
 	}
 	base := gatewayConfigString(cfg, "url")

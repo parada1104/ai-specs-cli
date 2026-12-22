@@ -64,7 +64,9 @@ func TestGatewayManagedDoctor(t *testing.T) {
 	}{
 		{"absent", "[project]\nname = 'x'\n", "", nil},
 		{"disabled", "[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nmode = 'managed'\n", "", nil},
-		{"endpoint mode", "[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\n", "", nil},
+		{"retired provider", "[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\n", "", []Check{{WARN, "gateway-managed",
+			"mcp-gateway: provider composio was retired; run ai-specs sync",
+			"run ai-specs sync to move the connection into [mcp.*]"}}},
 		{"missing credentials", "", "", []Check{{WARN, "gateway-managed",
 			"mcp-gateway managed mode needs METAMCP_ADMIN_EMAIL and METAMCP_ADMIN_PASSWORD in the global credentials store (ai-specs credentials set)",
 			"run ai-specs credentials set METAMCP_ADMIN_EMAIL and ai-specs credentials set METAMCP_ADMIN_PASSWORD, then ai-specs gateway up to bootstrap the administrator and write the endpoint API key to ai-specs.env (never the manifest)"}}},

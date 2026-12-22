@@ -795,27 +795,6 @@ func TestGatewayUpContainerInstallsMissingLinuxThroughSeam(t *testing.T) {
 	}
 }
 
-// runtime local: gateway up refuses (L6 message), installs nothing.
-func TestGatewayUpRuntimeLocalRefuses(t *testing.T) {
-	root := managedProject(t, "http://127.0.0.1:12010")
-	home := t.TempDir()
-	calls := 0
-	_, err := Up(context.Background(), root, Info{Active: true, Base: "http://127.0.0.1:12010", Local: true, Runtime: "local", Slug: "my-app"}, Options{
-		Home: home, Out: &bytes.Buffer{},
-		Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { calls++; return nil },
-	})
-	want := `runtime "local": ai-specs does not install a host MetaMCP; start it on this host`
-	if err == nil || err.Error() != want {
-		t.Fatalf("error = %v, want %q", err, want)
-	}
-	if calls != 0 {
-		t.Fatalf("runner called %d times", calls)
-	}
-	if _, statErr := os.Stat(filepath.Join(home, "metamcp", "docker-compose.yml")); !os.IsNotExist(statErr) {
-		t.Fatalf("compose written for runtime local (stat err = %v)", statErr)
-	}
-}
-
 // runtime remote: even a local URL that does not answer installs nothing and
 // writes no compose.
 func TestGatewayUpRuntimeRemoteRefusesLocalURL(t *testing.T) {

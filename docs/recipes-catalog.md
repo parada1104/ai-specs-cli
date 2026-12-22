@@ -67,7 +67,7 @@ never touches the foundational layer.
 |--------|------|-------|---------------------|--------------|------------|
 | [`tdd-flow`](#tdd-flow) | Foundational | Optional light red-green guidance (one skill) | — | — | — (test command is `[project].test_command`) |
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
-| [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
+| [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MetaMCP gateway in front of the project's MCP servers (off by default) | — | `gateway` (computed from config) | `url`, `auth_env`, `runtime`, `server_name` |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
 | [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account`, `pr_template` |
@@ -186,58 +186,36 @@ mcp = true
 
 ## mcp-gateway
 
-**Opt-in MCP gateway entry for Executor or Composio.** Materializes exactly one
-standard `[mcp.<server_name>]` http entry, computed by the CLI from the recipe
-config and rendered by the normal per-agent MCP renderer. **Nothing is enabled by
-default**: a project that does not enable `[recipes.mcp-gateway]` gets unchanged
-generated files.
+**Opt-in MetaMCP gateway.** Sync registers every `[mcp.*]` server of the project
+in a [MetaMCP](https://github.com/parada1104/metamcp) gateway and leaves each
+agent with one http entry, `[mcp.<server_name>]`. MetaMCP is the only provider.
+**Nothing is enabled by default**: a project that does not enable
+`[recipes.mcp-gateway]` gets unchanged generated files. For a plain URL
+connection, write a normal `[mcp.<name>]` entry instead.
 
 - **Provides:** skill `mcp-gateway`; the MCP entry is computed, not a preset.
+- **Host requirements:** `runtime = "container"`: Docker with `docker compose`.
+  `runtime = "local"`: Node 20.19+, pnpm 10, git and a running Postgres 13+.
 - **Config:**
 
 | Key | Required | Default | Meaning |
 |-----|----------|---------|---------|
-| `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
-| `runtime` | no | `container` | Managed only: `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere); absent means `container` |
-| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd` | Managed only: optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support) |
-| `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
-| `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
-| `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
+| `provider` | no | `metamcp` | the only provider |
+| `mode` | no | `managed` | the only mode |
+| `runtime` | no | `container` | `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere) |
+| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd` | optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (the fork's `main` at that commit; currently `linux/arm64`, includes system-browser OAuth UI support) |
+| `url` | no | `http://127.0.0.1:12010` | MetaMCP base URL |
+| `auth_env` | no | — | **Name** of the env variable holding the endpoint API key (value in `ai-specs.env`, never in the manifest) |
 | `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
-| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email (the value lives in the global `ai-specs credentials` store) |
-| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password (the value lives in the global `ai-specs credentials` store) |
+| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | name of the variable holding the MetaMCP administrator email (the value lives in the global `ai-specs credentials` store) |
+| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | name of the variable holding the MetaMCP administrator password (the value lives in the global `ai-specs credentials` store) |
 
-- **Providers:**
+- **Coming from executor or composio:** `executor`, `executor-cloud`,
+  `composio` and `custom` were retired. `ai-specs sync` writes the connection a
+  project had as a normal `[mcp.<server_name>]` entry (same URL and header),
+  removes the recipe section and says so.
 
-| Provider | Default URL | Header |
-|----------|-------------|--------|
-| `executor` (local) | `http://127.0.0.1:4312/mcp` | `Authorization: Bearer ${<auth_env>}` (optional) |
-| `executor-cloud` | `https://mcp.executor.sh/mcp` | `Authorization: Bearer ${<auth_env>}` (required) |
-| `composio` | `https://connect.composio.dev/mcp` | `x-consumer-api-key: ${<auth_env>}` (required) |
-| `metamcp` | `http://127.0.0.1:12010` (managed only) | `x-api-key: ${<auth_env>}` (required) |
-| `custom` | none (set `url`) | `Authorization: Bearer ${<auth_env>}` (optional) |
-
-- **Credentials (by name only):** Executor — personal access token (Cloud or
-  self-host) or the Local server key; self-host endpoint is `<host>/mcp` (use
-  `custom`). Composio — consumer key `ck_...` from Dashboard → For You → AI
-  Clients (browser OAuth is also possible).
-- **Behavior:** a hand-written `[mcp.<server_name>]` in the manifest wins and the
-  skip is reported; disabling the recipe removes only the entry sync manages;
-  `ai-specs doctor` warns when `auth_env` is missing or empty in `ai-specs.env`.
-- **Manual equivalent (no recipe):**
-
-```toml
-[mcp.gateway]
-type = "http"
-url = "https://connect.composio.dev/mcp"
-headers = { "x-consumer-api-key" = "${COMPOSIO_CONSUMER_KEY}" }
-```
-
-### Managed mode (MetaMCP)
-
-With `mode = "managed"` (and `provider = "metamcp"`) the sync registers the
-project's MCP servers in a MetaMCP gateway and leaves the agents with a single
-connection:
+### What sync does
 
 - every `[mcp.<name>]` is reconciled in the gateway as `<project>-<name>`, STDIO
   with command/args/env or HTTP with url/headers;
@@ -255,14 +233,11 @@ connection:
   because reconciliation only owns `<project>-*` servers and always carries
   foreign members back.
 - `image` optionally overrides the docker image for the CLI-managed container
-  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`,
-  currently published as `linux/arm64`). The pinned fork image already includes
-  system-browser OAuth UI authorization support, so most users do not need to
-  set `image`. To run a custom or locally built MetaMCP (for example on another
-  architecture), run
-  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
-  the host arch, matching the compose `platform: linux/<arch>`), set
-  `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
+  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`, published
+  for `linux/arm64` only; on another architecture `gateway up` stops before
+  changing anything). To run your own build:
+  `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#13ce5dd0b500a1c6ffec4bb6d6424236e0fd7edd`,
+  set `[recipes.mcp-gateway.config] image = "metamcp:local"`, then (gateway
   stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
   image is inspected when `gateway up` starts it and pulled when absent
   locally; a failed pull errors naming the image (build it or clear `image`).
@@ -313,6 +288,12 @@ non-80 port — the default `http://127.0.0.1:12010` included — renders exactl
 before. A remote URL is never installed over. The recipe wizard offers the same
 command, and the doctor names it when the gateway is unreachable.
 
+With `runtime = "local"`, `gateway up` instead installs MetaMCP on this host
+from the fork's `main` pinned to commit `13ce5dd` and starts it
+(`ai-specs gateway down` stops it). You provide Node 20.19+, pnpm 10, git and a
+running Postgres 13+ whose URL is stored as `METAMCP_DATABASE_URL`; see the
+recipe README.
+
 There is **no reverse import**: a change made in the gateway UI does not flow back
 into `ai-specs.toml`; the manifest stays the only source of truth for this
 project's servers.
@@ -324,8 +305,8 @@ project's servers.
 enabled = true
 
 [recipes.mcp-gateway.config]
-provider = "composio"
-auth_env = "COMPOSIO_CONSUMER_KEY"
+provider = "metamcp"
+auth_env = "METAMCP_ENDPOINT_KEY"
 ```
 
 ## plan-build-flow

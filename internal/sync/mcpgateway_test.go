@@ -1,17 +1,20 @@
 package sync
 
-// mcp-gateway recipe (odd/tasks/mcp-gateway-recipe.md S1-S5, S7): one standard
-// http [mcp.<server_name>] entry, derived from the recipe config and a provider
-// table, handed to the existing MCP merge.
+// mcp-gateway recipe: MetaMCP is the only provider. A project still declaring a
+// retired one renders, before and after the manifest migration, exactly what
+// v1.0.0 rendered (testdata/gateway_retired, produced by the v1.0.0 binary).
 
 import (
 	"bytes"
+	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 
+	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
@@ -27,47 +30,78 @@ func gatewayManifest(t *testing.T, body string) *toml.Table {
 	return m
 }
 
-func gatewayEnabled(config string) string {
-	return "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\n" + config
+var gatewayGoldenTargets = []struct{ agent, file, target, key string }{
+	{"claude", "claude.json", ".mcp.json", "mcpServers"},
+	{"cursor", "cursor.json", ".cursor/mcp.json", "mcpServers"},
+	{"opencode", "opencode.json", "opencode.json", "mcp"},
+	{"codex", "codex.toml", ".codex/config.toml", "mcp_servers"},
 }
 
-// gatewayApply runs the recipe over the manifest's own servers, like
-// BuildRecipeMCP's merged object.
-func gatewayApply(t *testing.T, body string) (*mcpObj, string, error) {
+func assertGatewayGolden(t *testing.T, tomlPath, recipeMCP, golden string) {
 	t.Helper()
-	manifest := gatewayManifest(t, body)
-	merged := mcpReadServers(manifest)
-	var stderr bytes.Buffer
-	err := applyGatewayRecipeMCP(merged, manifest, &stderr)
-	return merged, stderr.String(), err
-}
-
-func gatewayEntry(t *testing.T, merged *mcpObj, name string) *mcpObj {
-	t.Helper()
-	entry, ok := merged.vals[name].(*mcpObj)
-	if !ok {
-		t.Fatalf("no %q entry in %v", name, merged.keys)
+	root := filepath.Dir(filepath.Dir(tomlPath))
+	for _, tc := range gatewayGoldenTargets {
+		target := filepath.Join(root, tc.target)
+		_ = os.Remove(target)
+		var stderr bytes.Buffer
+		if rc := RenderMCPFile(tomlPath, tc.agent, target, tc.key, RenderMCPOptions{RecipeMCPPath: recipeMCP}, io.Discard, &stderr); rc != 0 {
+			t.Fatalf("%s: rc=%d %s", tc.agent, rc, stderr.String())
+		}
+		got, _ := os.ReadFile(target)
+		want, err := os.ReadFile(filepath.Join(golden, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s differs from v1.0.0:\n%s\nwant:\n%s", tc.file, got, want)
+		}
 	}
-	return entry
 }
 
-func TestGatewayRecipeIsInertWithoutTheRecipe(t *testing.T) {
-	for name, body := range map[string]string{
-		"absent":   "",
-		"disabled": "\n[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\nauth_env = 'K'\n",
-		"others":   "\n[recipes.tdd-flow]\nenabled = true\n\n[mcp.mine]\ncommand = 'x'\n",
-	} {
+func TestGatewayRetiredProvidersRenderLikeV100(t *testing.T) {
+	for _, name := range []string{"executor", "executor-cloud", "composio", "custom", "old-default"} {
 		t.Run(name, func(t *testing.T) {
-			manifest := gatewayManifest(t, body)
-			merged := mcpReadServers(manifest)
-			before, _ := mcpJSONDumpsIndent2(merged)
-			var stderr bytes.Buffer
-			if err := applyGatewayRecipeMCP(merged, manifest, &stderr); err != nil {
-				t.Fatalf("error: %v", err)
+			golden := filepath.Join("testdata", "gateway_retired", name)
+			source, err := os.ReadFile(filepath.Join(golden, "ai-specs.toml"))
+			if err != nil {
+				t.Fatal(err)
 			}
-			after, _ := mcpJSONDumpsIndent2(merged)
-			if before != after || stderr.Len() != 0 {
-				t.Fatalf("not inert: before=%s after=%s stderr=%q", before, after, stderr.String())
+			path := filepath.Join(t.TempDir(), "ai-specs", "ai-specs.toml")
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, source, 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			// Before the migration: paths that never write compute it in memory.
+			manifest, retired, err := gatewayEffectiveManifest(path)
+			if err != nil || retired == nil || gatewayManagedActive(manifest) {
+				t.Fatalf("retired=%+v err=%v", retired, err)
+			}
+			merged := newMCPObj()
+			applyRetiredGateway(merged, retired, io.Discard)
+			doc, err := mcpJSONDumpsIndent2(merged)
+			if err != nil {
+				t.Fatal(err)
+			}
+			recipeMCP := filepath.Join(t.TempDir(), "recipe-mcp.json")
+			if err := os.WriteFile(recipeMCP, []byte(doc), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			assertGatewayGolden(t, path, recipeMCP, golden)
+
+			// After it: the manifest entry alone.
+			plan, err := config.MigrateGatewayRecipe(path)
+			if err != nil || plan == nil {
+				t.Fatalf("plan=%+v err=%v", plan, err)
+			}
+			assertGatewayGolden(t, path, "", golden)
+			if again, err := config.MigrateGatewayRecipe(path); err != nil || again != nil {
+				t.Fatalf("second run: plan=%+v err=%v", again, err)
+			}
+			if cfg := GatewayManagedConfigFor(filepath.Dir(filepath.Dir(path))); cfg.Active || cfg.Invalid != "" {
+				t.Fatalf("migrated project: %+v", cfg)
 			}
 		})
 	}
@@ -88,177 +122,44 @@ func TestGatewayRecipeConfigShape(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("config fields = %v, want %v", got, want)
 	}
-	mode := fields["mode"]
-	if mode == nil || mode.Required || mode.Default != "endpoint" || !reflect.DeepEqual(mode.Enum, []string{"endpoint", "managed"}) {
-		t.Fatalf("mode field = %+v, want optional with the endpoint/managed enum", mode)
+	for name, only := range map[string]string{"mode": "managed", "provider": "metamcp"} {
+		f := fields[name]
+		if f == nil || f.Required || f.Default != only || !reflect.DeepEqual(f.Enum, []string{only}) {
+			t.Fatalf("%s field = %+v, want optional, only %q", name, f, only)
+		}
+	}
+	if rt := fields["runtime"]; rt == nil || rt.Default != "container" || rt.Validation == nil {
+		t.Fatalf("runtime field = %+v", rt)
 	}
 	for _, name := range []string{"admin_email_env", "admin_password_env"} {
-		if f := fields[name]; f == nil || f.Required || f.Default == nil || f.Validation == nil {
-			t.Fatalf("%s field = %+v, want optional with a default and a name regex", name, f)
+		f := fields[name]
+		if f == nil || f.Required || f.Default == nil || f.Validation == nil || !strings.Contains(f.HelpText, "ai-specs credentials") {
+			t.Fatalf("%s field = %+v, want optional with a default, a name regex and the credentials store help", name, f)
 		}
 	}
-	provider := fields["provider"]
-	var ids []string
-	for _, row := range gatewayProviders {
-		ids = append(ids, row.id)
+	if f := fields["auth_env"]; f == nil || f.Validation == nil || !strings.Contains(f.HelpText, "ai-specs.env") {
+		t.Fatalf("auth_env must validate a name and point at ai-specs.env: %+v", f)
 	}
-	if provider == nil || !provider.Required || provider.Default != "executor" || !reflect.DeepEqual(provider.Enum, ids) {
-		t.Fatalf("provider field = %+v, want required, default executor, enum %v", provider, ids)
-	}
-	if f := fields["server_name"]; f == nil || f.Required || f.Default != "gateway" || f.Validation == nil {
-		t.Fatalf("server_name field = %+v", f)
-	}
-	for _, name := range []string{"url", "auth_env"} {
-		if f := fields[name]; f == nil || f.Required || f.Default != nil {
-			t.Fatalf("%s field = %+v, want optional with no default", name, f)
+	for values, binaries := range map[string]string{"": "docker", "container": "docker", "local": "node pnpm", "remote": ""} {
+		cfg := map[string]any{}
+		if values != "" {
+			cfg["runtime"] = values
 		}
-	}
-	if fields["auth_env"].Validation == nil || !strings.Contains(fields["auth_env"].HelpText, "ai-specs.env") {
-		t.Fatalf("auth_env must validate a name and point at ai-specs.env: %+v", fields["auth_env"])
-	}
-	// S4: the administrator values live in the global credentials store; an
-	// ai-specs.env or process value of the same name overrides it.
-	for _, name := range []string{"admin_email_env", "admin_password_env"} {
-		help := fields[name].HelpText
-		if !strings.Contains(help, "ai-specs credentials") || strings.Contains(help, "lives in ai-specs.env") {
-			t.Fatalf("%s help must point at the global credentials store: %q", name, help)
+		var names []string
+		for _, dep := range recipe.CliDepsFor(cfg) {
+			names = append(names, dep.Binary)
 		}
-	}
-	rt := fields["runtime"]
-	if rt == nil || rt.Required || rt.Default != nil || len(rt.Enum) != 0 || rt.Validation == nil {
-		t.Fatalf("runtime field = %+v, want optional string with no default/enum and validation regex so wizard does not clash with endpoint mode", rt)
-	}
-	raw, err := os.ReadFile(gatewayRecipeTOML)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), "[[provides.mcp]]") {
-		t.Fatal("the entry is computed in Go, not declared through provides.mcp")
+		if got := strings.Join(names, " "); got != binaries {
+			t.Fatalf("runtime %q deps = %q, want %q", values, got, binaries)
+		}
 	}
 }
 
-func TestGatewayRecipeRendersOneHTTPEntry(t *testing.T) {
-	merged, stderr, err := gatewayApply(t, gatewayEnabled("provider = 'executor-cloud'\nauth_env = 'EXECUTOR_TOKEN'\nserver_name = 'exec'\n"))
-	if err != nil || stderr != "" {
-		t.Fatalf("err=%v stderr=%q", err, stderr)
-	}
-	if !reflect.DeepEqual(merged.keys, []string{"exec"}) {
-		t.Fatalf("servers = %v, want exactly [exec]", merged.keys)
-	}
-	got, _ := mcpJSONDumpsIndent2(gatewayEntry(t, merged, "exec"))
-	want := "{\n  \"type\": \"http\",\n  \"url\": \"https://mcp.executor.sh/mcp\",\n  \"headers\": {\n    \"Authorization\": \"Bearer ${EXECUTOR_TOKEN}\"\n  }\n}"
-	if got != want {
-		t.Fatalf("entry = %s\nwant %s", got, want)
-	}
-
-	// Defaults: local Executor, default name, no auth declared -> no headers.
-	merged, stderr, err = gatewayApply(t, "\n[recipes.mcp-gateway]\nenabled = true\n")
-	if err != nil || stderr != "" {
-		t.Fatalf("err=%v stderr=%q", err, stderr)
-	}
-	entry := gatewayEntry(t, merged, "gateway")
-	if entry.vals["type"] != "http" || entry.vals["url"] != "http://127.0.0.1:4312/mcp" || entry.has("headers") {
-		t.Fatalf("default entry = %v", entry.vals)
-	}
-
-	// The existing renderer takes it as-is: written to a target, then planned.
-	desired := newMCPObj()
-	desired.set("gateway", entry)
-	doc, plan, err := mcpMergeIntoJSON(newMCPObj(), "mcpServers", desired, nil, nil, "claude")
-	if err != nil || !reflect.DeepEqual(plan.managed, []string{"gateway"}) || !strings.Contains(doc, "http://127.0.0.1:4312/mcp") {
-		t.Fatalf("merge: err=%v plan=%+v doc=%s", err, plan, doc)
-	}
-}
-
-func TestGatewayProvidersTableDrivesTheHeader(t *testing.T) {
-	cases := []struct{ provider, url, header, value string }{
-		{"executor-cloud", "https://mcp.executor.sh/mcp", "Authorization", "Bearer ${K}"},
-		{"composio", "https://connect.composio.dev/mcp", "x-consumer-api-key", "${K}"},
-		{"executor", "http://127.0.0.1:4312/mcp", "Authorization", "Bearer ${K}"},
-	}
-	for _, c := range cases {
-		merged, stderr, err := gatewayApply(t, gatewayEnabled("provider = '"+c.provider+"'\nauth_env = 'K'\n"))
-		if err != nil || stderr != "" {
-			t.Fatalf("%s: err=%v stderr=%q", c.provider, err, stderr)
-		}
-		entry := gatewayEntry(t, merged, "gateway")
-		headers, _ := entry.vals["headers"].(*mcpObj)
-		if entry.vals["url"] != c.url || headers == nil || !reflect.DeepEqual(headers.keys, []string{c.header}) || headers.vals[c.header] != c.value {
-			t.Fatalf("%s: entry = %v", c.provider, entry.vals)
-		}
-	}
-
-	// A config url wins over the row default; custom needs one.
-	merged, _, err := gatewayApply(t, gatewayEnabled("provider = 'composio'\nurl = 'https://example.test/mcp'\n"))
-	if err != nil || gatewayEntry(t, merged, "gateway").vals["url"] != "https://example.test/mcp" {
-		t.Fatalf("url override: err=%v merged=%v", err, merged.keys)
-	}
-	if _, _, err := gatewayApply(t, gatewayEnabled("provider = 'custom'\n")); err == nil || err.Error() != "mcp-gateway: provider custom requires url" {
-		t.Fatalf("custom without url: err=%v", err)
-	}
-	merged, _, err = gatewayApply(t, gatewayEnabled("provider = 'custom'\nurl = 'https://gw.test/mcp'\nauth_env = 'K'\n"))
-	if err != nil || gatewayEntry(t, merged, "gateway").vals["url"] != "https://gw.test/mcp" {
-		t.Fatalf("custom: err=%v", err)
-	}
-
-	// Unknown provider: error naming the valid ids.
-	_, _, err = gatewayApply(t, gatewayEnabled("provider = 'nope'\n"))
-	if err == nil {
-		t.Fatal("unknown provider must fail")
-	}
-	for _, row := range gatewayProviders {
-		if !strings.Contains(err.Error(), row.id) {
-			t.Fatalf("error %q must name %q", err, row.id)
-		}
-	}
-
-	// Auth-required provider without auth_env: warn naming the variable, no header.
-	merged, stderr, err := gatewayApply(t, gatewayEnabled("provider = 'composio'\n"))
-	if err != nil || !strings.Contains(stderr, "auth_env") || gatewayEntry(t, merged, "gateway").has("headers") {
-		t.Fatalf("missing auth_env: err=%v stderr=%q", err, stderr)
-	}
-}
-
-func TestGatewayRecipeYieldsToTheManifest(t *testing.T) {
-	body := "\n[mcp.gateway]\ncommand = 'mine'\n" + gatewayEnabled("provider = 'composio'\nauth_env = 'K'\n")
-	merged, stderr, err := gatewayApply(t, body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	entry := gatewayEntry(t, merged, "gateway")
-	if entry.vals["command"] != "mine" || entry.has("url") || entry.has("headers") {
-		t.Fatalf("manifest entry was touched: %v", entry.vals)
-	}
-	if !strings.Contains(stderr, "gateway") || !strings.Contains(stderr, "manifest wins") {
-		t.Fatalf("skip not reported: %q", stderr)
-	}
-}
-
-func TestGatewayRecipeDisableRemovesOnlyItsEntry(t *testing.T) {
-	existing, err := mcpParseJSONOrdered([]byte(`{"mcpServers": {"gateway": {"type": "http", "url": "http://127.0.0.1:4312/mcp"}, "other": {"command": "o"}, "mine": {"command": "m"}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Recipe disabled: the desired set no longer carries the entry.
-	merged, _, err := gatewayApply(t, "\n[recipes.mcp-gateway]\nenabled = false\n\n[mcp.other]\ncommand = 'o'\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	doc, plan, err := mcpMergeIntoJSON(existing.(*mcpObj), "mcpServers", merged, map[string]bool{"gateway": true, "other": true}, []string{"gateway", "other"}, "claude")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(plan.removed, []string{"gateway"}) || !reflect.DeepEqual(plan.managed, []string{"other"}) {
-		t.Fatalf("plan = %+v", plan)
-	}
-	if strings.Contains(doc, `"gateway"`) || !strings.Contains(doc, `"mine"`) || !strings.Contains(doc, `"other"`) {
-		t.Fatalf("doc = %s", doc)
-	}
-
-	// A user-owned entry of the same name (never recorded) is not removed.
-	existing, _ = mcpParseJSONOrdered([]byte(`{"mcpServers": {"gateway": {"command": "user"}}}`))
-	doc, plan, err = mcpMergeIntoJSON(existing.(*mcpObj), "mcpServers", newMCPObj(), map[string]bool{}, nil, "claude")
-	if err != nil || len(plan.removed) != 0 || !strings.Contains(doc, `"user"`) {
-		t.Fatalf("user entry: err=%v plan=%+v doc=%s", err, plan, doc)
+func TestGatewayRetiredEntryYieldsToTheManifest(t *testing.T) {
+	merged := mcpReadServers(gatewayManifest(t, "\n[mcp.gateway]\ncommand = 'mine'\n"))
+	applyRetiredGateway(merged, &config.GatewayMigration{Provider: "composio", ServerName: "gateway", URL: "https://x/mcp"}, io.Discard)
+	entry, _ := merged.vals["gateway"].(*mcpObj)
+	if entry == nil || entry.has("url") {
+		t.Fatalf("manifest entry was touched: %v", merged.vals)
 	}
 }

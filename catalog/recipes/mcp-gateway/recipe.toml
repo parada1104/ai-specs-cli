@@ -1,7 +1,7 @@
 [recipe]
 id = "mcp-gateway"
 name = "MCP Gateway"
-description = "Opt-in MCP gateway: one standard [mcp.<server_name>] http entry, or managed mode that registers every [mcp.*] in a MetaMCP gateway at sync"
+description = "Opt-in MCP gateway: sync registers every [mcp.*] in a MetaMCP gateway and each agent gets one connection to it"
 version = "1.0.0"
 author = "ai-specs"
 license = "MIT"
@@ -10,52 +10,53 @@ tags = ["mcp", "gateway"]
 [config.mode]
 required = false
 type = "string"
-default = "endpoint"
-enum = ["endpoint", "managed"]
-help_text = "endpoint: the agent entry points at the provider. managed: sync registers every [mcp.*] in a MetaMCP gateway and the agent entry points at the project endpoint (provider must be metamcp)."
+default = "managed"
+enum = ["managed"]
+help_text = "managed: sync registers every [mcp.*] in a MetaMCP gateway and the agent entry points at the project endpoint. For a plain URL connection, write a [mcp.<name>] entry instead."
 
 [config.provider]
-required = true
+required = false
 type = "string"
-default = "executor"
-enum = ["executor", "executor-cloud", "composio", "metamcp", "custom"]
-help_text = "Gateway provider: executor (local), executor-cloud, composio, metamcp (managed mode only), or custom (requires url)."
+default = "metamcp"
+enum = ["metamcp"]
+help_text = "Gateway provider: metamcp, the only one."
 
 [config.runtime]
 required = false
 type = "string"
+default = "container"
 validation = { regex = "^(local|container|remote)$" }
-help_text = "Managed mode only (leave empty for endpoint mode or for the safe container default in managed mode). Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register). Absent means container."
+help_text = "Where the MetaMCP gateway runs: local (a MetaMCP on this host; stdio servers run this host's binaries/commands), container (the CLI-managed dockerized MetaMCP; host binaries need a verified linux artifact mounted by ai-specs gateway up, portable commands must exist in the MetaMCP image), or remote (a gateway elsewhere; host binary paths never register)."
 
 [config.image]
 required = false
 type = "string"
-help_text = "Managed mode only. Docker image for the CLI-managed MetaMCP container. Empty means the pinned image; set it to run a locally built MetaMCP (e.g. one with the OAuth UI fix)."
+help_text = "Docker image for the CLI-managed MetaMCP container. Empty means the pinned image; set it to run a locally built MetaMCP (e.g. one with the OAuth UI fix)."
 
 [config.url]
 required = false
 type = "string"
-help_text = "MCP endpoint URL (in managed mode, the MetaMCP base URL). Optional: the provider supplies a default; mandatory for custom."
+help_text = "MetaMCP base URL. Optional: defaults to http://127.0.0.1:12010."
 
 [config.auth_env]
 required = false
 type = "string"
 validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
-help_text = "NAME of the environment variable holding the credential. The value lives in ai-specs.env, never in the manifest."
+help_text = "NAME of the environment variable holding the endpoint API key. The value lives in ai-specs.env, never in the manifest."
 
 [config.admin_email_env]
 required = false
 type = "string"
 default = "METAMCP_ADMIN_EMAIL"
 validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
-help_text = "Managed mode only. NAME of the environment variable holding the MetaMCP administrator email; the value lives in the global ai-specs credentials store (ai-specs credentials set <NAME>), and a process or ai-specs.env value of the same name overrides it."
+help_text = "NAME of the environment variable holding the MetaMCP administrator email; the value lives in the global ai-specs credentials store (ai-specs credentials set <NAME>), and a process or ai-specs.env value of the same name overrides it."
 
 [config.admin_password_env]
 required = false
 type = "string"
 default = "METAMCP_ADMIN_PASSWORD"
 validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
-help_text = "Managed mode only. NAME of the environment variable holding the MetaMCP administrator password; the value lives in the global ai-specs credentials store (ai-specs credentials set <NAME>), and a process or ai-specs.env value of the same name overrides it."
+help_text = "NAME of the environment variable holding the MetaMCP administrator password; the value lives in the global ai-specs credentials store (ai-specs credentials set <NAME>), and a process or ai-specs.env value of the same name overrides it."
 
 [config.server_name]
 required = false
@@ -70,3 +71,31 @@ skills = [{ id = "mcp-gateway", source = "bundled" }]
 [[provides.docs]]
 source = "README.md"
 target = "ai-specs/recipes/mcp-gateway/README.md"
+
+# Docker runs the CLI-managed gateway. 2.0.0 is the first `docker compose`
+# plugin, and the generated compose file uses nothing newer.
+[[deps.cli]]
+binary = "docker"
+purpose = "run the MetaMCP gateway containers (ai-specs gateway up)"
+install_url = "https://docs.docker.com/get-started/get-docker/"
+version_check = "docker compose version --short"
+min_version = "2.0.0"
+when_config = { runtime = "container" }
+
+# runtime = "local" runs MetaMCP on this host. Nothing is installed for you; it
+# also needs git and a running Postgres 13+ (URL in METAMCP_DATABASE_URL).
+[[deps.cli]]
+binary = "node"
+purpose = "run a local MetaMCP (runtime = \"local\")"
+install_url = "https://nodejs.org/en/download"
+version_check = "node --version"
+min_version = "20.19.0"
+when_config = { runtime = "local" }
+
+[[deps.cli]]
+binary = "pnpm"
+purpose = "build the local MetaMCP, pnpm 10 (runtime = \"local\")"
+install_url = "https://pnpm.io/installation"
+version_check = "pnpm --version"
+min_version = "10.0.0"
+when_config = { runtime = "local" }

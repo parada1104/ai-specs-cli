@@ -22,8 +22,8 @@ Subcommands:
   up [--root <dir>] [--yes] [--no-sync] [--recreate]
                              Install and start the MetaMCP gateway the mcp-gateway
                              recipe talks to, when it is not running yet; with
-                             --recreate, regenerate the compose and restart a
-                             live gateway
+                             --recreate, reinstall and restart a live gateway
+  down                       Stop the gateway of runtime = "local"
 Run 'ai-specs gateway up --help' for full options.
 `
 
@@ -41,6 +41,14 @@ API key goes to ai-specs.env. A gateway that already answers is left untouched, 
 the compose on any failure) and the compose is regenerated and restarted with
 docker compose up -d -- the named pgdata volume and the persisted compose
 secrets are kept, so only changed services are recreated.
+
+With [recipes.mcp-gateway.config] runtime = "local", MetaMCP is built from the
+pinned commit on main of https://github.com/parada1104/metamcp under
+<AI_SPECS_HOME>/metamcp/local/ and run on this host. You provide Node 20.19+,
+pnpm 10, git and a running Postgres 13+, with its URL in METAMCP_DATABASE_URL
+("ai-specs credentials set METAMCP_DATABASE_URL"); nothing is installed for you.
+--recreate rebuilds and restarts it. It does not start by itself after a restart
+of the machine: run "ai-specs gateway up" again. Stop it with "ai-specs gateway down".
 
 Options:
   --root <dir>   Project root (default: the current directory)
@@ -61,6 +69,8 @@ func runGatewayDispatch(args []string, home string, stdin io.Reader, stdout, std
 	switch subcmd {
 	case "up":
 		return runGatewayUp(args[1:], home, stdin, stdout, stderr)
+	case "down":
+		return runGatewayDown(args[1:], home, stdout, stderr)
 	case "--help", "-h", "help":
 		fmt.Fprint(stdout, gatewayUsage)
 		return 0
@@ -72,6 +82,33 @@ func runGatewayDispatch(args []string, home string, stdin io.Reader, stdout, std
 		fmt.Fprintln(stderr, "Run 'ai-specs gateway --help' for usage.")
 		return 2
 	}
+}
+
+// runGatewayDown stops the local gateway. A container gateway is docker's.
+func runGatewayDown(args []string, home string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		if args[0] == "--help" || args[0] == "-h" {
+			fmt.Fprintln(stdout, "Usage: ai-specs gateway down")
+			return 0
+		}
+		fmt.Fprintln(stderr, "Usage: ai-specs gateway down")
+		return 2
+	}
+	opts := gateway.Options{Home: home}
+	stopped, err := gateway.Down(opts)
+	if err != nil {
+		fmt.Fprintln(stderr, "ERROR: "+err.Error())
+		return 1
+	}
+	if stopped {
+		fmt.Fprintln(stdout, "gateway: stopped the local MetaMCP")
+		return 0
+	}
+	fmt.Fprintln(stdout, "gateway: no local MetaMCP is running")
+	if path := gateway.ContainerComposePath(opts); path != "" {
+		fmt.Fprintf(stdout, "to stop the container gateway: docker compose -f %s -p ai-specs-metamcp stop\n", path)
+	}
+	return 0
 }
 
 // runGatewayUp installs the gateway when it is missing and offers the first sync.
@@ -139,10 +176,6 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 		fmt.Fprintf(stdout, "gateway: already running at %s (nothing to do)\n", info.Base)
 		return 0
 	}
-	if info.Runtime == "local" {
-		fmt.Fprintln(stderr, `ai-specs gateway: runtime "local": ai-specs does not install a host MetaMCP; start it on this host`)
-		return 1
-	}
 	if !info.Local {
 		fmt.Fprintf(stderr, "ai-specs gateway: %s does not answer and it is not a local URL.\n", info.Base)
 		fmt.Fprintln(stderr, "Start it where it runs, or set [recipes.mcp-gateway.config] url to a local gateway so ai-specs can install one.")
@@ -151,6 +184,17 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 	if info.Runtime == "remote" {
 		fmt.Fprintln(stderr, `ai-specs gateway: runtime "remote": ai-specs does not install a remote MetaMCP; start it where it runs`)
 		return 1
+	}
+
+	opts := gateway.Options{Home: home, Out: stdout, Recreate: recreate}
+	local := info.Runtime == "local"
+	if local {
+		// Refuse before asking, and say what the answer would do.
+		if err := gateway.LocalPreflight(context.Background(), root, info, opts); err != nil {
+			fmt.Fprintln(stderr, "ERROR: "+err.Error())
+			return 1
+		}
+		fmt.Fprint(stdout, gateway.LocalPlan(info, opts))
 	}
 
 	terminal := openGatewayTerminal(stdin)
@@ -172,9 +216,18 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 			fmt.Fprintln(stderr, hint)
 			return 1
 		}
+		if !local {
+			if err := gateway.Preflight(context.Background(), info, opts); err != nil {
+				fmt.Fprintln(stderr, "ERROR: "+err.Error())
+				return 1
+			}
+		}
 		prompt := fmt.Sprintf("install and start a local MetaMCP gateway at %s?", info.Base)
 		if recreate && info.Reachable {
 			prompt = fmt.Sprintf("regenerate the compose and recreate the gateway at %s?", info.Base)
+			if local {
+				prompt = fmt.Sprintf("rebuild and restart the gateway at %s?", info.Base)
+			}
 		}
 		answer, answered := tui.Confirm(stdout, terminal, prompt, true)
 		if !answered || !answer {
@@ -183,7 +236,7 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 		}
 	}
 
-	result, err := gateway.Up(context.Background(), root, info, gateway.Options{Home: home, Out: stdout, Recreate: recreate})
+	result, err := gateway.Up(context.Background(), root, info, opts)
 	if err != nil {
 		fmt.Fprintln(stderr, "ERROR: "+err.Error())
 		return 1
@@ -196,7 +249,10 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 // printGatewayUpResult reports what a guided run did. It names variables and
 // paths only, never a value.
 func printGatewayUpResult(stdout io.Writer, info gateway.Info, result gateway.Result) {
-	if result.Recreated {
+	if result.LocalDir != "" {
+		fmt.Fprintf(stdout, "gateway: running on this host from %s (log %s)\n", result.LocalDir, result.LogPath)
+		fmt.Fprintln(stdout, "gateway: after a restart of this machine run `ai-specs gateway up` again; stop it with `ai-specs gateway down`")
+	} else if result.Recreated {
 		fmt.Fprintf(stdout, "gateway: recreated and started (%s)\n", result.ComposePath)
 	} else if result.Installed {
 		fmt.Fprintf(stdout, "gateway: installed and started (%s)\n", result.ComposePath)
@@ -267,10 +323,6 @@ func offerGatewayUp(root, home string, stdin io.Reader, stdout, stderr io.Writer
 	}
 	if info.Runtime == "remote" {
 		fmt.Fprintln(stdout, "  note: runtime is remote; start the gateway where it runs")
-		return
-	}
-	if info.Runtime == "local" {
-		fmt.Fprintln(stdout, "  note: runtime is local; start the gateway on this host yourself")
 		return
 	}
 	if !info.Local {

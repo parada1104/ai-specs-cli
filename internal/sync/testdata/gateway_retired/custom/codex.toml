@@ -1,0 +1,11 @@
+# managed-by: ai-specs (do not remove block): MCP servers
+[mcp_servers.docs]
+type = "http"
+url = "https://docs.example/mcp"
+
+[mcp_servers.gateway]
+type = "http"
+url = "https://gw.example/mcp"
+headers = { Authorization = "Bearer ${GW_KEY}" }
+
+# end managed-by: ai-specs: MCP servers

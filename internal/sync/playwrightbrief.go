@@ -87,16 +87,14 @@ func playwrightBriefSuppressed(section string, cfgNS, resolved map[string]any) b
 }
 
 // playwrightGatewayInContainer mirrors playwrightMCPRecipeIDs on the resolved
-// map: a managed MetaMCP gateway whose runtime is container (the default when
+// map: an enabled mcp-gateway whose runtime is container (the default when
 // unset). The resolved mcp-gateway entry carries its flat config keys.
 func playwrightGatewayInContainer(resolved map[string]any) bool {
 	if !resolvedEnabledSet(resolved)[gatewayRecipeID] {
 		return false
 	}
 	gw := mapValue(resolvedMap(resolved, "recipes"), gatewayRecipeID)
-	return playwrightStringDefault(gw, "mode", gatewayModeEndpoint) == gatewayModeManaged &&
-		playwrightStringDefault(gw, "provider", "") == gatewayMetaMCPProvider &&
-		playwrightStringDefault(gw, "runtime", gatewayRuntimeContainer) == gatewayRuntimeContainer
+	return playwrightStringDefault(gw, "runtime", gatewayRuntimeContainer) == gatewayRuntimeContainer
 }
 
 func playwrightStringDefault(m map[string]any, key, def string) string {
