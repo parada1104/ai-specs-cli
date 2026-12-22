@@ -33,7 +33,7 @@ func gatewayManifest(t *testing.T, body string) *toml.Table {
 var gatewayGoldenTargets = []struct{ agent, file, target, key string }{
 	{"claude", "claude.json", ".mcp.json", "mcpServers"},
 	{"cursor", "cursor.json", ".cursor/mcp.json", "mcpServers"},
-	{"opencode", "opencode.json", "opencode.json", "mcp"},
+	{"opencode", "opencode.golden.json", "opencode.json", "mcp"},
 	{"codex", "codex.toml", ".codex/config.toml", "mcp_servers"},
 }
 
