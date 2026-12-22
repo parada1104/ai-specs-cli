@@ -44,7 +44,8 @@ func vcsFlowInitAnswers(providerKeys string) []PTYStage {
 
 // ROB-6 S3 (init): a gitlab pick is gated on glab and jq only, never on gh.
 func TestInitTuiPTYVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
-	stages := append(vcsFlowInitAnswers(initTuiPTYDown+initTuiPTYEnter), // github -> gitlab
+	stages := append(vcsFlowInitAnswers(initTuiPTYDown+initTuiPTYEnter), recipeAddTTYDeclineInstalls("glab", "jq")...) // github -> gitlab
+	stages = append(stages,
 		PTYStage{Marker: "Configure anyway", Payload: "n\n"},
 		PTYStage{Marker: initTuiPTYConfirm, Payload: initTuiPTYEnter})
 	res, _ := initTuiPTYVcsFlowRun(t, stages)
@@ -58,12 +59,13 @@ func TestInitTuiPTYVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
 		t.Errorf("gitlab pick mentions gh after the provider answer:\n%q", after)
 	}
 	initTuiPTYWantContains(t, res, "2 required CLI tool(s) missing. Configure anyway?",
-		"Skipped vcs-flow (missing CLI deps)")
+		"Skipped vcs-flow (CLI deps not ready)")
 }
 
 // The github default keeps gating gh: the answer is taken first, then the gate names gh.
 func TestInitTuiPTYVcsFlowGithubDefaultStillGatesGh(t *testing.T) {
-	stages := append(vcsFlowInitAnswers(initTuiPTYEnter), // keep github
+	stages := append(vcsFlowInitAnswers(initTuiPTYEnter), recipeAddTTYDeclineInstalls("gh")...) // keep github
+	stages = append(stages,
 		PTYStage{Marker: "Configure anyway", Payload: "n\n"},
 		PTYStage{Marker: initTuiPTYConfirm, Payload: initTuiPTYEnter})
 	res, _ := initTuiPTYVcsFlowRun(t, stages)
@@ -80,7 +82,7 @@ func TestInitTuiPTYVcsFlowGithubDefaultStillGatesGh(t *testing.T) {
 		t.Errorf("github default did not gate gh:\n%q", panel)
 	}
 	initTuiPTYWantContains(t, res, "1 required CLI tool(s) missing. Configure anyway?",
-		"Skipped vcs-flow (missing CLI deps)")
+		"Skipped vcs-flow (CLI deps not ready)")
 }
 
 // A recipe whose deps do not depend on config keeps the legacy order: its CLI-dep
@@ -101,6 +103,6 @@ func TestInitTuiPTYNonConditionalRecipeGatesBeforeItsFieldsCheck(t *testing.T) {
 	})
 
 	initTuiPTYWantExit(t, res, 0)
-	initTuiPTYWantContains(t, res, "Configure anyway", "Skipped gated-dep (missing CLI deps)")
+	initTuiPTYWantContains(t, res, "Configure anyway", "Skipped gated-dep (CLI deps not ready)")
 	initTuiPTYWantAbsent(t, res, "Configure gated-dep now")
 }

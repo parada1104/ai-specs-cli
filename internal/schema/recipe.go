@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -364,6 +365,9 @@ type CliDep struct {
 	// WhenConfig gates the dep on the effective config: it is in force only when
 	// every key equals its value (see Recipe.CliDepsFor).
 	WhenConfig map[string]string
+	// WhenConfigAny holds the when_config keys written as a list: the dep is in
+	// force when each key equals one of its values, "" also matching an unset key.
+	WhenConfigAny map[string][]string
 }
 
 type InitWorkflow struct {
@@ -1288,7 +1292,7 @@ func parseCliDeps(raw any, context string) ([]*CliDep, error) {
 		if err != nil {
 			return nil, err
 		}
-		whenConfig, err := parseWhenConfig(getOrNil(tbl, "when_config"), ctx+".when_config")
+		whenConfig, whenConfigAny, err := parseDepWhenConfig(getOrNil(tbl, "when_config"), ctx+".when_config")
 		if err != nil {
 			return nil, err
 		}
@@ -1316,6 +1320,7 @@ func parseCliDeps(raw any, context string) ([]*CliDep, error) {
 			Repository:    repository,
 			ReleasePolicy: releasePolicy,
 			WhenConfig:    whenConfig,
+			WhenConfigAny: whenConfigAny,
 		})
 	}
 	return out, nil
@@ -1341,6 +1346,54 @@ func parseWhenConfig(raw any, context string) (map[string]string, error) {
 		out[key] = s
 	}
 	return out, nil
+}
+
+// parseDepWhenConfig is parseWhenConfig for [[deps.cli]], where a key may also
+// list the accepted values.
+func parseDepWhenConfig(raw any, context string) (map[string]string, map[string][]string, error) {
+	tbl, ok := raw.(*toml.Table)
+	if !ok {
+		single, err := parseWhenConfig(raw, context)
+		return single, nil, err
+	}
+	var single map[string]string
+	var anyOf map[string][]string
+	for _, key := range keys(tbl) {
+		value, _ := get(tbl, key)
+		switch v := value.(type) {
+		case string:
+			if single == nil {
+				single = map[string]string{}
+			}
+			single[key] = v
+		case []any:
+			if anyOf == nil {
+				anyOf = map[string][]string{}
+			}
+			for _, item := range v {
+				s, isStr := item.(string)
+				if !isStr {
+					return nil, nil, ve("%s.%s: expected a list of strings, got %s", context, key, pyTypeName(item))
+				}
+				anyOf[key] = append(anyOf[key], s)
+			}
+		default:
+			return nil, nil, ve("%s.%s: expected string, got %s", context, key, pyTypeName(value))
+		}
+	}
+	return single, anyOf, nil
+}
+
+// WhenKeys returns, sorted, every config key the dep's when_config reads.
+func (d *CliDep) WhenKeys() []string {
+	seen := map[string]string{}
+	for key := range d.WhenConfig {
+		seen[key] = ""
+	}
+	for key := range d.WhenConfigAny {
+		seen[key] = ""
+	}
+	return sortedKeys(seen)
 }
 
 // sortedKeys returns a map's keys in lexical order, so a validation error names
@@ -1371,11 +1424,30 @@ func sortedFieldKeys(fields map[string]*ConfigField) []string {
 func (r *Recipe) CliDepsFor(values map[string]any) []*CliDep {
 	out := []*CliDep{}
 	for _, dep := range r.CliDeps {
-		if r.WhenConfigHolds(dep.WhenConfig, values) {
+		if r.WhenConfigHolds(dep.WhenConfig, values) && r.whenAnyHolds(dep.WhenConfigAny, values) {
 			out = append(out, dep)
 		}
 	}
 	return out
+}
+
+// whenAnyHolds is WhenConfigHolds for the list form of a dep's when_config.
+func (r *Recipe) whenAnyHolds(when map[string][]string, values map[string]any) bool {
+	for key, accepted := range when {
+		if !slices.ContainsFunc(accepted, func(want string) bool {
+			if want == "" {
+				_, set := values[key]
+				field := r.ConfigSchema.Fields[key]
+				if !set && (field == nil || field.Default == nil) {
+					return true
+				}
+			}
+			return r.WhenConfigHolds(map[string]string{key: want}, values)
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 // McpPresetsFor returns the [[provides.mcp]] presets in force for the given
@@ -1425,7 +1497,9 @@ func (r *Recipe) BranchKeys() []string {
 		}
 	}
 	for _, dep := range r.CliDeps {
-		add(dep.WhenConfig)
+		for _, key := range dep.WhenKeys() {
+			seen[key] = ""
+		}
 	}
 	for _, preset := range r.MCP {
 		add(preset.WhenConfig)
@@ -1958,7 +2032,7 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 		return nil, err
 	}
 	for idx, dep := range cliDeps {
-		for _, key := range sortedKeys(dep.WhenConfig) {
+		for _, key := range dep.WhenKeys() {
 			if _, declared := configSchema.Fields[key]; !declared {
 				return nil, ve("[deps.cli][%d].when_config: key '%s' is not a declared [config] field", idx, key)
 			}

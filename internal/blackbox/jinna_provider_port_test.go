@@ -868,8 +868,9 @@ func TestJinnaPortCatalogRecipe(t *testing.T) {
 		if id, _ := jinnaPortTable(t, raw, "recipe").String("id"); id != "tracker-flow" {
 			t.Errorf("recipe id = %q", id)
 		}
-		if strings.Contains(text, "deps.cli") {
-			t.Errorf("recipe must not declare a CLI dependency:\n%s", text)
+		// git is the only CLI dependency: no provider needs one.
+		if strings.Count(text, "[[deps.cli]]") != 1 || !strings.Contains(text, `binary = "git"`) {
+			t.Errorf("recipe must declare git as its only CLI dependency:\n%s", text)
 		}
 		var mcp *toml.Table
 		for _, item := range jinnaPortArray(t, jinnaPortTable(t, raw, "provides"), "mcp") {

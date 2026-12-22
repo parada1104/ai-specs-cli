@@ -181,7 +181,19 @@
    "capabilities": [
     "plan-build-flow"
    ],
-   "cli_deps": [],
+   "cli_deps": [
+    {
+     "binary": "git",
+     "install_url": "https://git-scm.com/downloads",
+     "installer": "",
+     "min_version": "2.31.0",
+     "purpose": "Read branch and change state for the plan-build gates",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "git --version"
+    }
+   ],
    "commands": [],
    "config": {
     "extra": {},
@@ -285,6 +297,17 @@
    ],
    "cli_deps": [
     {
+     "binary": "node",
+     "install_url": "https://nodejs.org/en/download",
+     "installer": "",
+     "min_version": "20",
+     "purpose": "Run Playwright tests and the Playwright MCP",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "node --version"
+    },
+    {
      "binary": "npx",
      "install_url": "https://nodejs.org/en/download",
      "installer": "",
@@ -308,7 +331,7 @@
      "mcp": {
       "default": false,
       "enum": null,
-      "help_text": "Render the Playwright MCP server (`npx -y @playwright/mcp@latest --headless`) for exploration. Tune it with a partial `[mcp.playwright]` override.",
+      "help_text": "Render the Playwright MCP server (`npx -y @playwright/mcp@0.0.88 --browser chromium --headless`) for exploration. Tune it with a partial `[mcp.playwright]` override.",
       "type": "bool",
       "validation": {}
      },
@@ -367,7 +390,9 @@
      "config": {
       "args": [
        "-y",
-       "@playwright/mcp@latest",
+       "@playwright/mcp@0.0.88",
+       "--browser",
+       "chromium",
        "--headless"
       ],
       "command": "npx",
@@ -509,7 +534,19 @@
    "capabilities": [
     "tracker"
    ],
-   "cli_deps": [],
+   "cli_deps": [
+    {
+     "binary": "git",
+     "install_url": "https://git-scm.com/downloads",
+     "installer": "",
+     "min_version": "2.31.0",
+     "purpose": "Read the branch and worktree a tracker item is linked to",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "git --version"
+    }
+   ],
    "commands": [
     {
      "id": "tracker-workflow",
@@ -1145,10 +1182,21 @@
    ],
    "cli_deps": [
     {
+     "binary": "git",
+     "install_url": "https://git-scm.com/downloads",
+     "installer": "",
+     "min_version": "2.31.0",
+     "purpose": "Read the remote and branch state for PRs/MRs",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "git --version"
+    },
+    {
      "binary": "gh",
      "install_url": "https://cli.github.com/",
      "installer": "",
-     "min_version": "2.0.0",
+     "min_version": "2.40.0",
      "purpose": "Create and manage GitHub pull requests",
      "release_policy": "",
      "repository": "",
@@ -1162,7 +1210,7 @@
      "binary": "glab",
      "install_url": "https://gitlab.com/gitlab-org/cli#installation",
      "installer": "",
-     "min_version": "1.0.0",
+     "min_version": "1.37.0",
      "purpose": "Create and manage GitLab merge requests",
      "release_policy": "",
      "repository": "",
@@ -1318,7 +1366,7 @@
      "binary": "git",
      "install_url": "https://git-scm.com/downloads",
      "installer": "",
-     "min_version": "2.20.0",
+     "min_version": "2.31.0",
      "purpose": "Create and manage git worktrees under .worktrees/",
      "release_policy": "",
      "repository": "",

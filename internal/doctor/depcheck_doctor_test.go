@@ -189,7 +189,7 @@ func TestDoctorRecipeDepVersionBelowMinWarns(t *testing.T) {
 		"version_check", "verlow --version", "min_version", "2.0.0")})
 	f.stub("verlow", "#!/bin/sh\necho \"verlow 1.9.0\"\n")
 	_, rows := f.doctor()
-	f.requireRowContaining(rows, "WARN", "verlow missing/unusable for demo-recipe")
+	f.requireRowContaining(rows, "WARN", "verlow too old for demo-recipe")
 	f.forbidOKRow(rows, "verlow")
 }
 
@@ -344,7 +344,7 @@ func TestDoctorRecipeDepVersionComparison(t *testing.T) {
 	_, rows := f.doctor()
 	f.requireRow(rows, "OK", "pad-a available for demo-recipe")
 	f.requireRow(rows, "OK", "big-b available for demo-recipe")
-	f.requireRowContaining(rows, "WARN", "low-c missing/unusable for demo-recipe")
+	f.requireRowContaining(rows, "WARN", "low-c too old for demo-recipe")
 }
 
 // tests/test_dep_check.py::test_parse_version: 2.40.0 < 2.40.1 proves the probe
@@ -358,7 +358,7 @@ func TestDoctorRecipeDepVersionParsing(t *testing.T) {
 	f.stub("mix-b", "#!/bin/sh\necho \"mix-b 2.40.0\"\n")
 	f.stub("nop-c", "#!/bin/sh\necho nope\n")
 	_, rows := f.doctor()
-	f.requireRowContaining(rows, "WARN", "mix-a missing/unusable for demo-recipe")
+	f.requireRowContaining(rows, "WARN", "mix-a too old for demo-recipe")
 	f.requireRow(rows, "OK", "mix-b available for demo-recipe")
 	f.requireRow(rows, "OK", "nop-c available for demo-recipe")
 }

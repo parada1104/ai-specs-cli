@@ -38,8 +38,8 @@ Run exactly the configured string in the project root (or documented cwd).
 npx playwright test
 npx playwright test --grep @smoke
 
-# Browsers (once per machine/CI image)
-npx playwright install
+# Chromium (once per machine/CI image; ask the user first)
+ai-specs deps install
 
 # Authoring helpers
 npx playwright codegen <url>
@@ -55,6 +55,14 @@ configured command does not already include `--config`:
 - `npm run e2e -- --grep @smoke` → `npm run e2e -- --grep @smoke --config <path>`
 
 AGENTS.md shows the same effective commands.
+
+## Browsers
+
+Chromium is a requirement; system Google Chrome is not used. `ai-specs deps`
+shows what is missing and `ai-specs deps install` downloads it after a yes. The
+CLI and the MCP may need different Chromium builds. On Linux, missing system
+libraries need sudo (`npx playwright install-deps chromium`): give the user the
+command, do not run it.
 
 ## Pitfalls
 

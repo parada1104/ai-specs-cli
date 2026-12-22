@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,9 @@ var parityNewHelpLines = []struct{ id, line, why string }{
 		"change-ledger-v2 T8b: a verb the frozen goldens predate."}, {"N21-delivery-help-verb",
 		"  delivery record|show --root <repo-root> --branch <b>  Record or show a branch's delivery/PR record (ledger section)\n",
 		"ROB-6 T2: the delivery/PR ledger verb the frozen goldens predate."},
+	{"N26-deps-help-verb",
+		"  deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes need; install them after a yes\n",
+		"host-cli-deps: the host-needs verb the frozen goldens predate."},
 }
 
 // parityTreeDeviations are frozen tree entries a registered deviation replaces
@@ -164,6 +168,7 @@ var (
 	parityRetiredJinnaWarn   = regexp.MustCompile(`(?m)^  WARN\s+jinna-mcp-recipe\s+[^\n]*\n`)
 	parityRetiredJinnaTree   = regexp.MustCompile(`(?m)^ai-specs/recipes/jinna-mcp-recipe[^\n]*\n`)
 	parityRetiredJinnaEnv    = regexp.MustCompile(`(?m)^! OPENPROJECT_(?:BASE_URL|OAUTH_CLIENT_ID|OAUTH_CLIENT_SECRET) has no value in ai-specs\.env[^\n]*\n`)
+	parityDoctorOKCount      = regexp.MustCompile(`Summary: (\d+) OK`)
 	parityTrackerUserFiles   = regexp.MustCompile(`(  OK     user-files       )[67]( active user file\(s\) \(0 current, 0 modified)(?:, \d+ missing)?(\))`)
 )
 
@@ -314,6 +319,19 @@ func parityBuildNorms() []parityNorm {
 			text = parityTrackerUserFiles.ReplaceAllString(text, "${1}<USER_FILES_COUNT>${2}${3}")
 			return parityPWSyncList.ReplaceAllStringFunc(text, func(line string) string {
 				return parityRetiredJinnaName.ReplaceAllString(line, "")
+			})
+		}})
+	norms = append(norms, parityNorm{"N27-tracker-flow-git-dep", []string{"stdout"},
+		"host-cli-deps: tracker-flow declares git, so doctor reports one more OK line than the frozen goldens",
+		func(text string, c parityCtx) string {
+			const line = "  OK     recipe-dep       git available for tracker-flow\n"
+			if !c.verb("doctor") || !strings.Contains(text, line) {
+				return text
+			}
+			text = strings.Replace(text, line, "", 1)
+			return parityDoctorOKCount.ReplaceAllStringFunc(text, func(found string) string {
+				n, _ := strconv.Atoi(parityDoctorOKCount.FindStringSubmatch(found)[1])
+				return fmt.Sprintf("Summary: %d OK", n-1)
 			})
 		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},

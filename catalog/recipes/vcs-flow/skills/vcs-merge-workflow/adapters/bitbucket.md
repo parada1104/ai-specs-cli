@@ -2,7 +2,7 @@
 
 Transport: Atlassian's official Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`)
 over HTTP with **OAuth 2.1 Dynamic Client Registration (DCR)** — no API keys,
-passwords, `client_secret`, or `bb` CLI required. Read the shared preflight and
+passwords, `client_secret`, or CLI required. Read the shared preflight and
 the shared remote owner check in `../SKILL.md` first.
 
 Server ID: **`bitbucket`**. On first use, your runtime opens a browser login
@@ -41,7 +41,7 @@ Never invent operation names or guess parameter names.
 
 ## Preflight
 
-No `bb` CLI check is required. Before pushing:
+No CLI check is required. Before pushing:
 
 1. Call `executeRead(name="listBitbucketWorkspaces", inputs={})` via the
    `bitbucket` MCP server.
@@ -180,7 +180,10 @@ executeDestructive(
 Keep `closeSourceBranch: false` for protected heads. For feature heads, cleanup
 (worktree removal, remote branch deletion + verification, local branch removal,
 and base sync) is handled by `ai-specs worktree-cleanup`, whose git-based merge
-proof works without any `bb` CLI.
+proof needs no CLI. When a branch is kept as unmerged but its PR is merged, run
+`git fetch`, record the full 40-character `--approved-sha` (the PR source
+commit, which must be the branch tip) and `--merged-sha` (the merge commit) with
+`ai-specs delivery record`, then rerun `ai-specs worktree-cleanup`.
 
 ## Merge commit (for the delivery ledger)
 
@@ -203,11 +206,9 @@ ai-specs delivery record --root <main-repo-root> --branch <branch-name> \
 ```
 
 Note: `ai-specs delivery sync --root <main-repo-root> --branch <branch-name> --provider bitbucket`
-keeps an optional fail-open `bb` CLI probe if `bb` happens to be installed on
-`PATH`, and fails open when it is absent. The authoritative path for Bitbucket
-is reading the exact fields from `getBitbucketRepoPullRequest` and recording
-them with `ai-specs delivery record` (and running `ai-specs worktree-cleanup`
-after merge).
+queries nothing, because Bitbucket has no CLI: it prints the `delivery record`
+command to run. Read the exact fields from `getBitbucketRepoPullRequest`, record
+them, and run `ai-specs worktree-cleanup` after merge.
 
 ## Notes
 

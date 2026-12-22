@@ -245,7 +245,12 @@ ENTRY_READY=0
 # supplies the expected digest. No committed digest means no download is used.
 ASSET="$(_platform_asset || true)"
 TRUST_ROOT="${AI_SPECS_TRUST_ROOT_FILE:-$AI_SPECS_HOME/bin/SHA256SUMS}"
-if [ -n "$ASSET" ] && [ -f "$TRUST_ROOT" ] && command -v curl >/dev/null 2>&1; then
+NO_HASH_TOOL=""
+if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
+    NO_HASH_TOOL="neither shasum nor sha256sum is installed, so the release download cannot be verified"
+    echo -e "${YELLOW}warning:${NC} $NO_HASH_TOOL" >&2
+fi
+if [ -z "$NO_HASH_TOOL" ] && [ -n "$ASSET" ] && [ -f "$TRUST_ROOT" ] && command -v curl >/dev/null 2>&1; then
     EXPECTED="$(awk -v asset="$ASSET" '$2 == asset { print $1 }' "$TRUST_ROOT" | head -n 1)"
     if [ -n "$EXPECTED" ] && curl -fsSL "$(_release_base)/$ASSET" -o "$ENTRY_TMP"; then
         GOT="$(_sha256_of "$ENTRY_TMP" || true)"
@@ -269,6 +274,9 @@ if [ "$ENTRY_READY" -ne 1 ]; then
     rm -f "$ENTRY_TMP"
     echo -e "${RED}error: could not install the ai-specs binary${NC}" >&2
     echo "  No verifiable release asset for this platform and no usable Go toolchain." >&2
+    if [ -n "$NO_HASH_TOOL" ]; then
+        echo "  $NO_HASH_TOOL: install one of them and re-run." >&2
+    fi
     echo "  Install Go (https://go.dev/dl) and re-run, or point AI_SPECS_RELEASE_BASE at a mirror." >&2
     exit 1
 fi

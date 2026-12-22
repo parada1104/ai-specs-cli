@@ -70,7 +70,7 @@ var catalogMCPMatrix = map[string]catalogMCPExpectation{
 		kind:                 catalogMCPPlaywright,
 		extraRecipeConfigTOM: "mcp = true\n",
 		wantCommand:          "npx",
-		wantArgs:             []string{"-y", "@playwright/mcp@latest", "--headless"},
+		wantArgs:             []string{"-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"},
 		wantAntigravity:      true,
 	},
 	"tracker-flow/trello": {
@@ -395,7 +395,7 @@ func TestCatalogMCPMatrixDirectAndAllRuntimes(t *testing.T) {
 						cfg := rawEntry.(map[string]any)
 						if agent == "opencode" {
 							cmd, _ := cfg["command"].([]any)
-							want := []any{"npx", "-y", "@playwright/mcp@latest", "--headless"}
+							want := []any{"npx", "-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"}
 							if !reflect.DeepEqual(cmd, want) {
 								t.Fatalf("opencode playwright command = %v, want %v", cmd, want)
 							}
@@ -761,7 +761,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				if got == nil || got["type"] != "STDIO" || got["command"] != "npx" {
 					t.Fatalf("local playwright server = %+v (stderr=%s)", got, stderr.String())
 				}
-				if !reflect.DeepEqual(got["args"], []any{"-y", "@playwright/mcp@latest", "--headless"}) {
+				if !reflect.DeepEqual(got["args"], []any{"-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"}) {
 					t.Fatalf("local playwright args = %v", got["args"])
 				}
 				if !slices.Equal(lMerged.keys, []string{"gateway"}) {

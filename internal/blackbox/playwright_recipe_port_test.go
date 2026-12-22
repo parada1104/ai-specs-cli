@@ -167,10 +167,12 @@ func TestPlaywrightRecipePortDeclaresConfigKeysAndMCPPreset(t *testing.T) {
 		s, _ := a.(string)
 		args = append(args, s)
 	}
-	if !slices.Contains(args, "@playwright/mcp@latest") || !slices.Contains(args, "--headless") {
-		t.Errorf("mcp args = %v, want @playwright/mcp@latest and --headless", args)
+	if !slices.Equal(args, pwPresetArgs) {
+		t.Errorf("mcp args = %v, want %v", args, pwPresetArgs)
 	}
 }
+
+var pwPresetArgs = []string{"-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"}
 
 func TestPlaywrightRecipePortMCPUnsetRendersNoPlaywrightServer(t *testing.T) {
 	f := newRecipeFixture(t)
@@ -206,8 +208,8 @@ func TestPlaywrightRecipePortMCPTrueRendersNPXHeadlessServer(t *testing.T) {
 	if server.Command != "npx" {
 		t.Errorf("command = %q, want npx", server.Command)
 	}
-	if !slices.Contains(server.Args, "--headless") || !slices.Contains(server.Args, "@playwright/mcp@latest") {
-		t.Errorf("args = %v, want @playwright/mcp@latest and --headless", server.Args)
+	if !slices.Equal(server.Args, pwPresetArgs) {
+		t.Errorf("args = %v, want %v", server.Args, pwPresetArgs)
 	}
 }
 

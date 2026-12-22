@@ -99,8 +99,8 @@ func TestTrackerFlowCatalogPresetsPerProvider(t *testing.T) {
 	if got := ids(recipe.McpPresetsFor(map[string]any{"provider": "jira"})); !reflect.DeepEqual(got, []string{"jira"}) {
 		t.Errorf("jira presets = %v, want [jira]", got)
 	}
-	if len(recipe.CliDeps) != 0 {
-		t.Errorf("tracker-flow must declare zero cli_deps (zero npx across all providers), got %+v", recipe.CliDeps)
+	if len(recipe.CliDeps) != 1 || recipe.CliDeps[0].Binary != "git" {
+		t.Errorf("tracker-flow must declare git as its only cli_dep (zero npx across all providers), got %+v", recipe.CliDeps)
 	}
 	byID := map[string]*McpPreset{}
 	for _, p := range recipe.MCP {

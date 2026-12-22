@@ -208,6 +208,9 @@ _self_heal() {
             _HEAL_REASON="no committed digest for $asset"
         elif ! command -v curl >/dev/null 2>&1; then
             _HEAL_REASON="no curl to download $asset"
+        elif ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
+            _HEAL_REASON="neither shasum nor sha256sum is installed to verify $asset; install one of them"
+            echo "ai-specs: $_HEAL_REASON" >&2
         else
             echo "ai-specs: $why $dist_bin; fetching $asset from $base" >&2
             if curl -fsSL "$base/$asset" -o "$tmp"; then

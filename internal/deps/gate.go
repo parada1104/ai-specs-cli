@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -82,6 +83,9 @@ type GateRequest struct {
 	// InstallProvider installs one GitHub Release plan; nil means
 	// provider.InstallRelease with the production fetcher and version probe.
 	InstallProvider ProviderInstaller
+	// InstallRelease installs one pinned official release and returns its path;
+	// nil means InstallOfficial under Home.
+	InstallRelease func(binary string) (string, error)
 	// Stdin and Stdout are the streams a package-manager child inherits
 	// (subprocess.run inherits the process's own); Out doubles as the child's
 	// stderr.
@@ -119,7 +123,7 @@ func Gate(req GateRequest) (bool, error) {
 			// missing list survives — the recheck never ran.
 			fmt.Fprintf(out, "install offer skipped: %v\n", err)
 		default:
-			if fatal := runGatePlans(req, plans); fatal != nil {
+			if fatal := Offer(req, plans); fatal != nil {
 				return false, fatal
 			}
 			results = probe()
@@ -130,7 +134,13 @@ func Gate(req GateRequest) (bool, error) {
 	if len(missing) == 0 {
 		return true, nil
 	}
-	answer, _ := askGate(req, fmt.Sprintf("%d required CLI tool(s) missing. Configure anyway?", len(missing)), false)
+	problem := "missing"
+	for _, r := range missing {
+		if r.Found {
+			problem = "missing or not usable"
+		}
+	}
+	answer, _ := askGate(req, fmt.Sprintf("%d required CLI tool(s) %s. Configure anyway?", len(missing), problem), false)
 	return answer, nil
 }
 
@@ -184,11 +194,11 @@ func resolveGatePlans(req GateRequest, missing []Result) ([]Plan, error) {
 	return plans, nil
 }
 
-// runGatePlans is offer_and_install(plans, tty=True): a guidance plan (or a
+// Offer is offer_and_install(plans, tty=True): a guidance plan (or a package
 // plan with no command, which the legacy refuses to hand to a subprocess)
 // prints its arrow line and asks nothing; every other plan describes itself,
 // asks `Install <binary> now? (<display>)` and runs only on a yes.
-func runGatePlans(req GateRequest, plans []Plan) error {
+func Offer(req GateRequest, plans []Plan) error {
 	out := req.Out
 	if out == nil {
 		out = io.Discard
@@ -209,8 +219,14 @@ func runGatePlans(req GateRequest, plans []Plan) error {
 		}
 	}
 
+	release := req.InstallRelease
+	if release == nil {
+		release = func(binary string) (string, error) { return InstallOfficial(binary, req.Home) }
+	}
+
 	for _, plan := range plans {
-		if plan.Kind == KindGuidance || (plan.Kind != KindGitHubRelease && len(plan.Command) == 0) {
+		downloads := plan.Kind == KindGitHubRelease || plan.Kind == KindOfficial
+		if plan.Kind == KindGuidance || (!downloads && len(plan.Command) == 0) {
 			fmt.Fprintf(out, "  → %s: %s\n", plan.Binary, plan.Display)
 			continue
 		}
@@ -224,9 +240,12 @@ func runGatePlans(req GateRequest, plans []Plan) error {
 		if req.Suspend != nil {
 			req.Suspend()
 		}
-		if plan.Kind == KindGitHubRelease {
+		switch plan.Kind {
+		case KindGitHubRelease:
 			installProviderPlan(out, installer, plan)
-		} else {
+		case KindOfficial:
+			installOfficialPlan(out, release, plan)
+		default:
 			installPackagePlan(out, runner, plan)
 		}
 		if req.Resume != nil {
@@ -252,6 +271,25 @@ func installProviderPlan(out io.Writer, installer ProviderInstaller, plan Plan) 
 	}
 	if result.Verified {
 		fmt.Fprintf(out, "  ✓ %s installed (%s)\n", plan.Binary, result.Version)
+	}
+}
+
+// installOfficialPlan reports where the release landed and, when PATH will not
+// reach it, the exact line that fixes that.
+func installOfficialPlan(out io.Writer, install func(string) (string, error), plan Plan) {
+	path, err := install(plan.Binary)
+	if err != nil {
+		fmt.Fprintf(out, "  ! install %s failed: %v\n", plan.Binary, err)
+		if plan.GuidanceURL != "" {
+			fmt.Fprintf(out, "    see %s\n", plan.GuidanceURL)
+		}
+		return
+	}
+	fmt.Fprintf(out, "  ✓ %s installed at %s\n", plan.Binary, path)
+	if dir := filepath.Dir(path); !OnPath(dir) {
+		fmt.Fprintf(out, "  ! %s is not on PATH; %s\n", dir, PathAdvice(dir))
+	} else if found, err := lookPath(plan.Binary); err == nil && found != path {
+		fmt.Fprintf(out, "  ! PATH finds %s first; put %s earlier in PATH\n", found, dir)
 	}
 }
 

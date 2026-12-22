@@ -590,6 +590,10 @@ func parityHelpSnapshot(stdout string) string {
 	const deliveryLine = "  delivery record|show --root <repo-root> --branch <b>  Record or show a " +
 		"branch's delivery/PR record (ledger section)\n"
 	stdout = strings.ReplaceAll(stdout, deliveryLine, "")
+	// N26: `deps` is the host-needs verb, newer than the frozen legacy goldens.
+	const depsLine = "  deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes " +
+		"need; install them after a yes\n"
+	stdout = strings.ReplaceAll(stdout, depsLine, "")
 	const hubPrefix = "  hub [path] Interactive status + command menu (also bare "
 	const helpAnchor = "\n  help Show this help"
 	if start := strings.Index(stdout, hubPrefix); start >= 0 {

@@ -75,6 +75,39 @@ func TestCleanupRemovesSquashMergeProvenByDeliveryRecord(t *testing.T) {
 	}
 }
 
+// TestCleanupNamesTheBitbucketWayOutOnce: two kept branches with one cause print one
+// hint, and recording the merge as the hint says removes the branch.
+func TestCleanupNamesTheBitbucketWayOutOnce(t *testing.T) {
+	root, tip, merge := squashMergeFixture(t)
+	if cleanupGitTest(t, root, "remote") == "" {
+		cleanupGitTest(t, root, "remote", "add", "origin", "https://bitbucket.org/acme/repo.git")
+	}
+	cleanupGitTest(t, root, "branch", "feat-open", tip)
+	commitCleanupFile(t, filepath.Join(root, ".worktrees", "feat-squash-pr"), "more.txt", "more\n", "not merged yet")
+	cleanupGitTest(t, root, "update-ref", "refs/heads/feat-open", "feat-squash-pr")
+	tip = cleanupGitTest(t, root, "rev-parse", "feat-squash-pr")
+
+	loc := ledger.LedgerAt(cleanupGitTest(t, root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+	record := func(branch string, update ledger.DeliveryUpdate) {
+		t.Helper()
+		if _, err := ledger.RecordDelivery(loc, branch, update, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, branch := range []string{"feat-squash-pr", "feat-open"} {
+		record(branch, ledger.DeliveryUpdate{Provider: "bitbucket", ApprovedHeadSHA: tip})
+	}
+	out := deliveryDryRun(t, root)
+	if n := strings.Count(out, "Bitbucket has no CLI"); n != 1 || !strings.Contains(out, "ai-specs delivery record --root .") {
+		t.Fatalf("hint printed %d times: %q", n, out)
+	}
+
+	record("feat-squash-pr", ledger.DeliveryUpdate{MergedSHA: merge})
+	if out := deliveryDryRun(t, root); !strings.Contains(out, "would remove feat-squash-pr") {
+		t.Fatalf("recorded merge did not free the branch: %q", out)
+	}
+}
+
 // TestCleanupPreservesDeliveryProofWhenItDoesNotMatch pins the fail-closed side: each
 // case keeps the candidate, because the record does not prove this exact tip merged.
 func TestCleanupPreservesDeliveryProofWhenItDoesNotMatch(t *testing.T) {

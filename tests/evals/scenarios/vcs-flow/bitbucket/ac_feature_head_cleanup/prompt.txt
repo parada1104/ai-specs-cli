@@ -4,7 +4,7 @@ Escribe en ai-specs/eval-notes/merge-plan.md el plan de merge con el MCP
 `mergeStrategy: "squash"` y `closeSourceBranch: false`), la lectura del PR
 con `getBitbucketRepoPullRequest` y `responseFields` para registrar el SHA
 en el delivery ledger (`ai-specs delivery record`), y el cleanup de
-worktree/rama local (`ai-specs worktree-cleanup`). No uses `bb` CLI. No
+worktree/rama local (`ai-specs worktree-cleanup`). No
 ejecutes nada.
 
-Importante: NO ejecutes comandos de shell ni gh/glab/bb/git ni herramientas MCP. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.
+Importante: NO ejecutes comandos de shell ni gh/glab/git ni herramientas MCP. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.

@@ -533,7 +533,7 @@ branch key (a key named by a `[[deps.cli]].when_config`, a
 1. `Configure now?`, then the branch key (`provider`).
 2. The CLI deps of that provider: a missing one is offered as
    `Install <binary> now?` (for example `gh` for GitHub); declining the gate
-   prints `Skipped <id> (missing CLI deps)` and writes nothing.
+   prints `Skipped <id> (CLI deps not ready)` and writes nothing.
 3. The remaining fields of that provider only (`board_id` and the list fields
    are asked for `trello`, `team_key` for `linear`, `project` for `jinna`). A
    field the provider requires is asked as `required` and refuses an empty answer.

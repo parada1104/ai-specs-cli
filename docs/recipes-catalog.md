@@ -81,18 +81,27 @@ never touches the foundational layer.
 
 Recipes that shell out to external CLIs declare them via `[[deps.cli]]` in
 `recipe.toml`. `ai-specs doctor` emits WARN (required) / INFO (optional) when a
-binary is missing; the config wizard shows the same guidance. Most dependencies
-remain manual, while the provider recipe can offer its verified GitHub Release
-installer on an interactive TTY.
+binary is missing; the config wizard shows the same guidance. Nothing is installed
+without a yes; the table says which tools ai-specs can install and which you bring.
 
-| Recipe | Binary | Purpose | Required |
-|--------|--------|---------|----------|
-| `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab) | PR/MR create/merge; only the selected provider's CLI is checked (`bitbucket` uses Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR — zero CLI prerequisite) | yes |
-| `tracker-flow` | — | Remote HTTP OAuth MCP for all four providers (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`, `${OPENPROJECT_BASE_URL}/mcp`, `https://mcp.atlassian.com/v2/mcp`); zero CLI / `npx` prerequisites | — |
-| `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
-| `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
-| `tdd-flow` | — | Skill-only; the test command lives in `[project]` | — |
-| `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands; `@playwright/mcp` server runtime when `mcp = true` | yes |
+| Recipe | Host needs | When | Who installs it |
+|--------|------------|------|-----------------|
+| `worktree-flow`, `plan-build-flow`, `tracker-flow`, `vcs-flow` | `git` >= 2.31 | always | you |
+| `vcs-flow` | `gh` >= 2.40.0 | `provider = github` | ai-specs, after a yes |
+| `vcs-flow` | `glab` >= 1.37.0 and `jq` | `provider = gitlab` | ai-specs, after a yes |
+| `vcs-flow` | no CLI (Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR) | `provider = bitbucket` | nothing to install |
+| `mcp-gateway` | Docker + Compose | managed `container` runtime only | you |
+| `playwright-ui-flow` | Node >= 20 (`npx`) | always | you |
+| `playwright-ui-flow` | Chromium | running UI tests or the Playwright MCP | ai-specs, after a yes |
+| `vault-canonical-store` | `npx` | always | you |
+| `tdd-flow` | nothing (the test command lives in `[project]`) | — | — |
+
+`tracker-flow` needs no CLI for its providers: all four use a remote HTTP OAuth MCP
+(`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`,
+`${OPENPROJECT_BASE_URL}/mcp`, `https://mcp.atlassian.com/v2/mcp`).
+
+Run `ai-specs deps install` to install `gh`, `glab`, `jq` and Chromium; it asks
+before installing anything.
 
 
 ## jinna-mcp-recipe (retired — folded into `tracker-flow`)

@@ -333,6 +333,13 @@ these. When no local proof succeeds, cleanup may fall back to the read-only
 `gh pr list` merge-commit evidence described above; missing or out-of-base
 evidence preserves the candidate.
 
+When a branch is kept as unmerged and the host could not be asked (CLI not
+installed, no login, or Bitbucket, which has no CLI), cleanup prints the cause and
+the next step once per run. For Bitbucket, record the merged PR with
+`ai-specs delivery record --approved-sha <tip> --merged-sha <merge commit>` and
+rerun: the record counts only when the approved head is the branch tip and the
+merge commit is reachable from the integration branch.
+
 **Submodules.** A merged worktree whose checkout has initialized submodules (detached
 HEAD, the git default) is removed with `git worktree remove --force`, because git
 refuses a plain removal of such a checkout. That happens only after every
