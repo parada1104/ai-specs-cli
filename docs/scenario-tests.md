@@ -17,7 +17,8 @@ bash tests/scenarios/upgrade_from_0_24.sh               # direct: PASS/FAIL per 
 ```
 
 `tests/run.sh` does not run it: the scenario needs a real `v0.24.0` tag and the
-network, so it is not a hermetic phase. It skips on rc 77 and on
+network, so it is not a hermetic phase. CI runs every script here when the installer or
+worktree-flow change; see [Acceptance scenarios](acceptance.md#what-ci-runs). It skips on rc 77 and on
 `AI_SPECS_SKIP_SCENARIOS=1`. Its static shape (`bash -n`, no version literal) is
 pinned by `internal/blackbox`'s release-trust port.
 

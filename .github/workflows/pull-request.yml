@@ -1,0 +1,49 @@
+name: Pull request
+
+# The quick checks of every pull request: the suite, and the high-severity failures as a
+# new user would meet them, on the system with the oldest git that most people have.
+# The slow ones run only when their zone changes: acceptance-systems.yml and
+# acceptance-gateway.yml. docs/acceptance.md says what each scenario covers.
+#
+# No secrets and a read-only token, so it is safe on pull requests from forks.
+
+on:
+  pull_request:
+
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: validate.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.mod"
+      - run: ./tests/validate.sh
+
+  new-user:
+    name: new user
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # upgrades start from a release tag
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.mod"
+      - run: bash tests/acceptance/run.sh ubuntu:22.04

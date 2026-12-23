@@ -1,0 +1,76 @@
+name: Acceptance on every system
+
+# The new-user scenarios on every supported Ubuntu and Debian, and the longer
+# end-to-end ones. Only when the installer or worktree-flow change, or by hand.
+# See docs/acceptance.md.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - install.sh
+      - bin/ai-specs
+      - internal/home/**
+      - internal/upgrade/**
+      - catalog/recipes/worktree-flow/**
+      - internal/cli/worktreecleanup.go
+      - internal/hook/**
+      - internal/sync/hooks*.go
+      - internal/sync/worktree*.go
+      - tests/acceptance/**
+      - tests/scenarios/**
+      - .github/workflows/acceptance-systems.yml
+
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  new-user:
+    name: new user (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # upgrades start from a release tag
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.mod"
+      - run: bash tests/acceptance/run.sh
+
+  scenarios:
+    name: scenarios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # upgrades start from a release tag
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.mod"
+      # Exit 77 means "skipped": here it is a failure, nothing may be missing.
+      - run: bash tests/scenarios/fresh_install_home.sh
+      - run: bash tests/scenarios/upgrade_from_0_24.sh
+        if: ${{ !cancelled() }}
+      - run: bash tests/scenarios/ledger_cleanup_flow.sh
+        if: ${{ !cancelled() }}
+      - run: bash tests/scenarios/change_status_flow.sh
+        if: ${{ !cancelled() }}
