@@ -38,13 +38,33 @@ func TestEvaluateWorktreeOutcomes(t *testing.T) {
 		},
 		{
 			name: "a local proof merges",
-			obs:  WorktreeObservation{LocalMerged: true},
+			obs:  WorktreeObservation{LocalMerged: true, OwnCommits: true},
 			want: WorktreeOutcome{Merged: true, Reason: WorktreeReasonMerged},
 		},
 		{
 			name: "a provider merge commit proven in base merges",
-			obs:  WorktreeObservation{PRMergeCommit: "cafe", MergeCommitInBase: true},
+			obs:  WorktreeObservation{PRMergeCommit: "cafe", MergeCommitInBase: true, OwnCommits: true},
 			want: WorktreeOutcome{Merged: true, Reason: WorktreeReasonMerged},
+		},
+		{
+			name: "a local proof without commits of its own preserves",
+			obs:  WorktreeObservation{LocalMerged: true},
+			want: WorktreeOutcome{Reason: WorktreeReasonNoCommits},
+		},
+		{
+			name: "a delivery record without commits of its own preserves",
+			obs:  WorktreeObservation{DeliveryMerged: true},
+			want: WorktreeOutcome{Reason: WorktreeReasonNoCommits},
+		},
+		{
+			name: "a provider merge commit without commits of its own preserves",
+			obs:  WorktreeObservation{PRMergeCommit: "cafe", MergeCommitInBase: true},
+			want: WorktreeOutcome{Reason: WorktreeReasonNoCommits},
+		},
+		{
+			name: "own commits alone are not merge proof",
+			obs:  WorktreeObservation{OwnCommits: true},
+			want: WorktreeOutcome{Reason: WorktreeReasonUnmerged},
 		},
 		{
 			name: "a provider merge commit outside the base preserves",
@@ -144,6 +164,7 @@ func assertWorktreeCorpusNonVacuous(t *testing.T, cases []worktreeCorpusCase) {
 		WorktreeReasonDirty,
 		WorktreeReasonMerged,
 		WorktreeReasonUnmerged,
+		WorktreeReasonNoCommits,
 	} {
 		if !reasons[reason] {
 			t.Fatalf("corpus mutation guard: no fixture pins reason %q", reason)

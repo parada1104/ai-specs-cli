@@ -471,7 +471,9 @@ File-writing change work runs in a dedicated worktree; pure exploration stays
 outside one. The bundled cleanup command (`ai-specs worktree-cleanup`) removes only merged + clean worktrees
 (detecting regular, squash, and rebase merges by patch-id, plus a PR merge commit
 proven reachable from a resolved base candidate), preserves dirty and unmerged
-ones, and never touches the main worktree.
+ones, and never touches the main worktree. A remote branch is deleted only when every
+push to it came from this clone, its remote tip is the commit that was checked, and the remote
+integration branch contains it.
 
 - **Provides:** skill `worktree-flow`, commands `/worktree-new`,
   `/worktree-clean`, the CLI verb `ai-specs worktree-cleanup`, and a
@@ -499,8 +501,8 @@ ones, and never touches the main worktree.
 - **Worktree ledger port (cleanup classification):** cleanup classifies each
   candidate through the pure `ledger.EvaluateWorktree` domain port of the same Go
   binary — a deterministic evaluator over a normalized observation (`detached`,
-  `dirty`, `localMerged`, `prMergeCommit`, `mergeCommitInBase`) returning `detached`
-  / `dirty` / `merged` / `unmerged` in safety order. It reuses no Tracker
+  `dirty`, `ownCommits`, `localMerged`, `prMergeCommit`, `mergeCommitInBase`) returning `detached`
+  / `dirty` / `no commits of its own` / `merged` / `unmerged` in safety order. It reuses no Tracker
   witness/store/checkpoint, and its accepted observations are pinned by a JSON golden
   corpus under
   `catalog/recipes/worktree-flow/gate/ledger/testdata/worktree-ledger-corpus/`.
@@ -518,7 +520,7 @@ ones, and never touches the main worktree.
   |-----|------|---------|-------------|
   | `worktrees_dir` | string | `.worktrees` | Directory holding per-change worktrees. |
   | `integration_branch` | string | `main` | Branch worktrees are created from and merged into. |
-  | `auto_remove_merged` | boolean | `true` | Whether merged worktrees are eligible for cleanup. |
+  | `auto_remove_merged` | boolean | `true` | `false` turns every removal off: worktrees, local branches and remote branches. |
   | `gate_mode` | string | `always` | Main-worktree gate mode. `always` keeps the current block (+ worktree guidance), `ask` blocks and tells the agent to ask the user for a destination (worktree / feature branch / explicit protected-branch override), and `off` disables the gate. |
   | `gate_scope` | string | `auto` | Scope policy: `auto` / `superrepo` / `subrepo`; only proven canonical `<superrepo>/openspec/changes/**` planning paths are excepted. |
   | `gate_impl` | string | `auto` | Gate implementation: `auto` / `go` (see "Gate implementation" above). |

@@ -1,8 +1,8 @@
 # worktree-clean
 
 Reclaim git worktrees whose branch has been merged into the integration branch,
-and delete their remote branches from the main worktree after independent
-verification.
+and delete their remote branches when there is proof that they are yours and
+already in the remote integration branch.
 
 ## When to use
 
@@ -53,6 +53,11 @@ sync snapshot, it performs no destructive action.
    - `would remove <name>` — merged + clean, eligible for removal.
    - `skipped <name> (dirty)` — has uncommitted changes; left untouched.
    - `skipped <name> (unmerged)` — branch not merged yet; left untouched.
+   - `skipped <name> (no commits of its own)` — new worktree; left untouched.
+   - `kept …` — branches that stay, with the reason. Do not delete them unless the
+     user asks.
+   The preview does not contact the remote, so it does not say whether a remote
+   branch will be deleted or kept.
 
 3. Apply the cleanup once the preview looks right:
 
