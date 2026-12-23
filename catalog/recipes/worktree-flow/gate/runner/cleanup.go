@@ -804,7 +804,7 @@ func containedWorktree(worktree string) string {
 		}
 		// A submodule's gitfile points at .../modules/<name> instead.
 		gitDir := git(filepath.Dir(path), "rev-parse", "--absolute-git-dir")
-		if gitDir == "" || gitDir != git(filepath.Dir(path), "rev-parse", "--path-format=absolute", "--git-common-dir") {
+		if gitDir == "" || gitDir != gitCommonFresh(filepath.Dir(path), git) {
 			found = filepath.Dir(path)
 			return filepath.SkipAll
 		}

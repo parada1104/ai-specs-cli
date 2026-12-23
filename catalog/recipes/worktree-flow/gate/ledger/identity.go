@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"ai-specs.dev/worktree-gate/gitpath"
 )
 
 const (
@@ -217,17 +219,14 @@ func localFacts(dir string, args ...string) string {
 // commonDir derives the absolute Git common dir of dir, mirroring
 // gitfacts.go::gitCommonWith and then resolving symlinks (A2's realpath).
 func commonDir(dir string, facts Facts) string {
-	value := facts(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	value := gitpath.Absolute(dir, facts(dir, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 	if value == "" {
-		value = facts(dir, "rev-parse", "--git-common-dir")
+		value = gitpath.Absolute(dir, facts(dir, "rev-parse", "--git-common-dir"))
 	}
 	if value == "" {
 		return ""
 	}
-	if !filepath.IsAbs(value) {
-		value = filepath.Join(dir, value)
-	}
-	return realPath(filepath.Clean(value))
+	return realPath(value)
 }
 
 // realPath resolves symlinks. A leaf that does not exist yet (a .git directory

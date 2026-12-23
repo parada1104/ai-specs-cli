@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/worktree-gate/gitpath"
 	"ai-specs.dev/worktree-gate/shared"
 )
 
@@ -32,15 +33,11 @@ func trackerCommonDir(root string) string {
 	if !ok || code != 0 {
 		return ""
 	}
-	raw := strings.TrimSpace(out)
-	if raw == "" {
+	common := gitpath.Absolute(root, out)
+	if common == "" {
 		return ""
 	}
-	candidate := raw
-	if !filepath.IsAbs(candidate) {
-		candidate = filepath.Join(root, candidate)
-	}
-	return resolvePy(candidate)
+	return resolvePy(common)
 }
 
 // trackerWitnessPath mirrors doctor._tracker_witness_path.
