@@ -22,7 +22,10 @@ if [ $# -eq 0 ]; then
     case "$(uname -m)" in arm64 | aarch64) set -- arm64 ;; *) set -- amd64 ;; esac
 fi
 
-rm -rf "$OUT"
+if [ -n "$(ls -A "$OUT" 2>/dev/null)" ]; then
+    echo "stage.sh: $OUT is not empty; give it a new directory" >&2
+    exit 1
+fi
 mkdir -p "$OUT/src" "$OUT/old" "$OUT/release" "$OUT/old-release"
 cd "$ROOT"
 if [ -n "${SOURCE_REF:-}" ]; then

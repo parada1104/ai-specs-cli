@@ -65,6 +65,7 @@ project() {
 
 # tools <dir>: the tool names an agent of that project gets, through the command that
 # sync wrote in its config. The gateway starts each server on first use, so it retries.
+# Always assign the result first: inside another command's arguments its failure is lost.
 tools() {
     local names="" _
     for _ in 1 2 3 4 5 6 7 8; do
@@ -84,13 +85,14 @@ tools() {
 }
 
 gw_1() {
-    local out code
+    local out code mine
     project "$HOME/demo" everything
     ai-specs gateway up --yes </dev/null
     grep -q '"run"' .mcp.json || die "the agent's config does not launch the gateway: $(cat .mcp.json)"
     code="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:12010/metamcp/demo/mcp)"
     [ "$code" = 401 ] || die "without the key the endpoint answers $code, expected 401"
-    has "$(tools "$HOME/demo")" "demo-everything__"
+    mine="$(tools "$HOME/demo")"
+    has "$mine" "demo-everything__"
     out="$(ai-specs doctor 2>&1)" || die "doctor failed: $out"
     has "$out" "0 ERROR"
     has "$out" "OK     gateway-auth-env"
@@ -107,19 +109,20 @@ gw_2() {
 
 # GW-2's way out, and a second project on a running gateway (GW-3 of the report).
 gw_3() {
-    local mine
+    local mine first
     cd "$HOME/other/demo"
     sed -i 's/^name = "demo"/name = "second"/' ai-specs/ai-specs.toml
     ai-specs sync </dev/null
     mine="$(tools "$HOME/other/demo")"
     has "$mine" "second-solo__"
     lacks "$mine" "demo-everything__"
-    lacks "$(tools "$HOME/demo")" "second-solo__"
+    first="$(tools "$HOME/demo")"
+    lacks "$first" "second-solo__"
 }
 
 # What removes or restarts something in the gateway leaves the neighbour's alone.
 gw_4() {
-    local before
+    local before mine
     before="$(tools "$HOME/demo")"
     cd "$HOME/other/demo"
     ai-specs gateway up --recreate --yes </dev/null
@@ -128,7 +131,9 @@ gw_4() {
     mv toml.new ai-specs/ai-specs.toml
     printf '\n[mcp.renamed]\ncommand = "npx"\nargs = ["-y", "@modelcontextprotocol/server-everything@2026.8.31"]\n' >>ai-specs/ai-specs.toml
     ai-specs sync </dev/null
-    lacks "$(tools "$HOME/other/demo")" "second-solo__"
+    mine="$(tools "$HOME/other/demo")"
+    has "$mine" "second-renamed__"
+    lacks "$mine" "second-solo__"
     [ "$(tools "$HOME/demo")" = "$before" ] || die "removing a server changed the other project's tools"
 }
 

@@ -10,8 +10,12 @@ on:
       - catalog/recipes/mcp-gateway/**
       - internal/gateway/**
       - internal/mcpbridge/**
+      - internal/credentials/**
       - internal/cli/gateway.go
+      - internal/cli/mcp*.go
       - internal/sync/gateway*.go
+      - internal/sync/mcplaunch.go
+      - internal/sync/mcprender.go
       - internal/sync/metamcp*.go
       - tests/acceptance/gateway.sh
       - tests/acceptance/lib.sh

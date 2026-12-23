@@ -54,8 +54,9 @@ finish() {
     fi
 }
 
+# To stderr: a scenario may be capturing the output of the helper that fails.
 die() {
-    echo "ASSERT: $*"
+    echo "ASSERT: $*" >&2
     exit 1
 }
 
