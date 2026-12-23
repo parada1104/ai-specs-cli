@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	neturl "net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1029,6 +1028,8 @@ func mcpTranslateGeneric(servers *mcpObj) *mcpObj {
 			continue
 		}
 		newCfg := mcpShallowCopy(cfg)
+		// An oauth block is for `ai-specs mcp run`; no agent config carries one.
+		newCfg.del("oauth")
 		if env, ok := newCfg.get("env"); ok && mcpJSONTruthy(env) {
 			if eo, ok := env.(*mcpObj); ok {
 				newEnv := newMCPObj()
@@ -1130,8 +1131,8 @@ func mcpTranslateOpencode(servers *mcpObj) *mcpObj {
 // schema without emitting "variables" (which would disable the entire plugin
 // until manually configured in /plugin). Literal stdio (command/args/env) and
 // Streamable HTTP (url/headers) servers are emitted verbatim. Servers using
-// oauth, legacy sse, or env-var references in url, headers, or stdio.env are
-// omitted (notices are emitted by mcpOAuthNotices / mcpAntigravityNotices).
+// legacy sse or env-var references are omitted (notices are emitted by
+// mcpAntigravityNotices).
 func mcpTranslateAntigravity(servers *mcpObj) *mcpObj {
 	out := newMCPObj()
 	for _, name := range servers.keys {
@@ -1184,99 +1185,50 @@ func mcpTranslateAntigravity(servers *mcpObj) *mcpObj {
 
 var mcpEnvBracedSyntaxRe = regexp.MustCompile(`\{env:([A-Za-z_][A-Za-z0-9_]*)\}`)
 
-func mcpHasEnvRef(s string) bool {
-	return mcpOpencodeBracedVarRe.MatchString(s) ||
-		mcpOpencodeBareVarRe.MatchString(s) ||
-		mcpEnvBracedSyntaxRe.MatchString(s)
-}
-
-func mcpObjHasEnvRef(o *mcpObj) bool {
-	if o == nil {
-		return false
-	}
-	for _, k := range o.keys {
-		if s, ok := o.vals[k].(string); ok && mcpHasEnvRef(s) {
-			return true
-		}
-	}
-	return false
-}
-
-func mcpRawMapHasEnvRef(raw any) bool {
-	switch v := toml.PlainValue(raw).(type) {
-	case map[string]any:
-		for _, item := range v {
-			if s, ok := item.(string); ok && mcpHasEnvRef(s) {
-				return true
-			}
-		}
-	case []any:
-		return len(v) > 0
-	}
-	return false
-}
-
 const antigravityEnvOmitReason = "Antigravity plugin configs do not expand shell env vars without plugin variables (which would disable the plugin until configured); register it manually in ~/.gemini/config/mcp_config.json or use literal values"
 
 func antigravityMCPSkipReason(cfg *mcpObj) string {
-	mcpType, _ := cfg.get("type")
-	typeStr, _ := mcpType.(string)
-	if typeStr == "sse" {
+	if t, _ := cfg.get("type"); t == "sse" {
 		return "Antigravity supports Streamable HTTP only; legacy SSE servers are not written"
 	}
-	if mcpIsHTTPType(mcpType) {
-		urlVal, _ := cfg.get("url")
-		if urlStr, ok := urlVal.(string); ok && mcpHasEnvRef(urlStr) {
-			return "env-var reference in url; " + antigravityEnvOmitReason
-		}
-		if headers, ok := cfg.get("headers"); ok && mcpJSONTruthy(headers) {
-			if ho, ok := headers.(*mcpObj); ok && mcpObjHasEnvRef(ho) {
-				return "env-var reference in headers; " + antigravityEnvOmitReason
-			}
-		}
-		return ""
-	}
-	for _, envKey := range []string{"env", "environment"} {
-		if env, ok := cfg.get(envKey); ok && mcpJSONTruthy(env) {
-			switch e := env.(type) {
-			case *mcpObj:
-				if mcpObjHasEnvRef(e) {
-					return "env-var reference in " + envKey + "; " + antigravityEnvOmitReason
-				}
-			case []any:
-				if len(e) > 0 {
-					return "env-var reference in " + envKey + "; " + antigravityEnvOmitReason
-				}
-			}
-		}
+	if names, _ := mcpEntryVariables(cfg); len(names) > 0 {
+		return "env-var reference to " + strings.Join(names, ", ") + "; " + antigravityEnvOmitReason
 	}
 	return ""
 }
 
-// OmitsMCPServerForAgent reports whether sync omits a specific server entry for
-// agent (e.g. OAuth clients, or for Antigravity legacy SSE or env-var
-// references in url, headers, or stdio env).
+// OmitsMCPServerForAgent reports whether sync omits one server entry, as
+// declared, for agent: only Antigravity omits any, for an entry ai-specs cannot
+// launch that uses legacy SSE or env-var references. Doctor uses it so it does
+// not require a file sync never writes.
 func OmitsMCPServerForAgent(agent string, cfg map[string]any) bool {
-	if OmitsMCPOAuth(agent) && HasMCPOAuthClient(cfg["oauth"]) {
-		return true
-	}
 	if agent != "antigravity" {
 		return false
 	}
-	typeStr, _ := cfg["type"].(string)
-	if typeStr == "sse" {
-		return true
-	}
-	if mcpIsHTTPType(typeStr) {
-		if urlStr, ok := cfg["url"].(string); ok && mcpHasEnvRef(urlStr) {
-			return true
-		}
-		if mcpRawMapHasEnvRef(cfg["headers"]) {
-			return true
-		}
+	entry := mcpNormalizeServer(mcpFromPlain(cfg))
+	if launch, _ := mcpLaunchable(entry); launch {
 		return false
 	}
-	return mcpRawMapHasEnvRef(cfg["env"]) || mcpRawMapHasEnvRef(cfg["environment"])
+	return antigravityMCPSkipReason(entry) != ""
+}
+
+// mcpFromPlain is mcpToOrdered for a config that already went through plain Go
+// maps, whose key order is gone.
+func mcpFromPlain(v any) any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return mcpToOrdered(v)
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := newMCPObj()
+	for _, k := range keys {
+		out.set(k, mcpFromPlain(m[k]))
+	}
+	return out
 }
 
 func mcpAntigravityNotices(agent string, servers *mcpObj, target string) []string {
@@ -1289,9 +1241,6 @@ func mcpAntigravityNotices(agent string, servers *mcpObj, target string) []strin
 		if !ok {
 			continue
 		}
-		if _, client := mcpOAuthClient(cfg); client {
-			continue // already reported by mcpOAuthNotices
-		}
 		if reason := antigravityMCPSkipReason(cfg); reason != "" {
 			out = append(out, fmt.Sprintf("server %q skipped for %s: %s", name, target, reason))
 		}
@@ -1300,172 +1249,34 @@ func mcpAntigravityNotices(agent string, servers *mcpObj, target string) []strin
 }
 
 func mcpTranslateServers(agent string, servers *mcpObj) *mcpObj {
-	if OmitsMCPOAuth(agent) {
-		// shortcut: the entry needs a literal url and client id these runtimes
-		// cannot read from the environment, so the user adds it by hand
-		// (recipe README); render it once sync can resolve the references.
-		kept := newMCPObj()
-		for _, name := range servers.keys {
-			if cfg, ok := servers.vals[name].(*mcpObj); ok {
-				if _, client := mcpOAuthClient(cfg); client {
-					continue
-				}
-			}
-			kept.set(name, servers.vals[name])
-		}
-		servers = kept
-	}
-	var out *mcpObj
 	switch agent {
 	case "opencode":
-		out = mcpTranslateOpencode(servers)
+		return mcpTranslateOpencode(servers)
 	case "antigravity":
-		out = mcpTranslateAntigravity(servers)
+		return mcpTranslateAntigravity(servers)
 	default:
-		out = mcpTranslateGeneric(servers)
+		return mcpTranslateGeneric(servers)
 	}
-	for _, name := range out.keys {
-		src, srcOK := servers.vals[name].(*mcpObj)
-		dst, dstOK := out.vals[name].(*mcpObj)
-		if srcOK && dstOK {
-			mcpApplyOAuth(agent, src, dst)
-		}
-	}
-	return out
 }
 
-// mcpApplyOAuth renders a preset's recipe-neutral `oauth` block (client_id,
-// client_secret, scope, redirect_uri; credentials as `$VAR` references) into
-// each runtime's own pre-registered OAuth client keys and env-reference
-// syntax. An oauth naming no neutral key, or rendering to no key for this
-// runtime, is discarded; a literal client_secret is never written. Entries
-// with oauth for the runtimes OmitsMCPOAuth names (codex, claude, pi) are
-// omitted earlier, in mcpTranslateServers. An HTTP
-// entry carrying oauth also gets its url references in the runtime's syntax.
-func mcpApplyOAuth(agent string, src, dst *mcpObj) {
-	if !src.has("oauth") {
-		return
-	}
-	dst.del("oauth")
-	neutral, ok := mcpOAuthClient(src)
-	if !ok {
-		return
-	}
-	str := func(k string) string {
-		v, _ := neutral.get(k)
-		s, _ := v.(string)
-		return s
-	}
-	ref := func(s, open, close string) string {
-		if name, isRef := mcpEnvVarRefName(s); isRef {
-			return open + name + close
-		}
-		return s
-	}
-	clientID, secret, scope, redirect := str("client_id"), str("client_secret"), str("scope"), str("redirect_uri")
-	if mcpOAuthSecretLiteral(neutral) {
-		secret = ""
-	}
-	var port int
-	var path string
-	if u, err := neturl.Parse(redirect); err == nil && redirect != "" {
-		port, _ = strconv.Atoi(u.Port())
-		path = u.Path
-	}
-	block, key := newMCPObj(), "oauth"
-	setIf := func(k string, v any) {
-		switch x := v.(type) {
-		case string:
-			if x == "" {
-				return
-			}
-		case int:
-			if x == 0 {
-				return
-			}
-		}
-		block.set(k, v)
-	}
-	switch agent {
-	case "cursor":
-		key = "auth"
-		if u, isStr := dst.vals["url"].(string); isStr {
-			dst.set("url", mcpOpencodeBracedVarRe.ReplaceAllString(u, "$${env:${1}}"))
-		}
-		setIf("CLIENT_ID", ref(clientID, "${env:", "}"))
-		setIf("CLIENT_SECRET", ref(secret, "${env:", "}"))
-		if scopes := strings.Fields(scope); len(scopes) > 0 {
-			list := make([]any, len(scopes))
-			for i, s := range scopes {
-				list[i] = s
-			}
-			block.set("scopes", list)
-		}
-	case "opencode":
-		if u, isStr := dst.vals["url"].(string); isStr {
-			dst.set("url", mcpEnvRefsForOpencode(u))
-		}
-		setIf("clientId", ref(clientID, "{env:", "}"))
-		setIf("clientSecret", ref(secret, "{env:", "}"))
-		setIf("scope", scope)
-		setIf("callbackPort", port)
-		setIf("redirectUri", redirect)
-	case "omp":
-		setIf("clientId", ref(clientID, "${", "}"))
-		setIf("clientSecret", ref(secret, "${", "}"))
-		setIf("scope", scope)
-		setIf("redirectUri", redirect)
-		setIf("callbackPort", port)
-		setIf("callbackPath", path)
-	}
-	if block.len() == 0 {
-		return
-	}
-	dst.set(key, block)
-}
-
-// mcpOAuthNotices explains, per server, an oauth block that sync does not
-// write to target as declared. It never echoes a configured value.
-func mcpOAuthNotices(agent string, servers *mcpObj, target string) []string {
+// mcpOAuthNotices reports an oauth block that names no client setting, which
+// nothing uses.
+func mcpOAuthNotices(servers *mcpObj) []string {
 	var out []string
 	for _, name := range servers.keys {
 		cfg, ok := servers.vals[name].(*mcpObj)
 		if !ok || !cfg.has("oauth") {
 			continue
 		}
-		neutral, client := mcpOAuthClient(cfg)
-		switch {
-		case !client:
-			out = append(out, fmt.Sprintf("server %q: oauth names none of %s; block not written to %s",
-				name, strings.Join(mcpOAuthNeutralKeys, ", "), target))
-		case OmitsMCPOAuth(agent):
-			out = append(out, fmt.Sprintf("server %q uses OAuth; not written to %s: %s",
-				name, target, mcpOAuthOmittedBecause[agent]))
-		case mcpOAuthSecretLiteral(neutral):
-			out = append(out, fmt.Sprintf("server %q: oauth client_secret is not a $VAR reference; not written to %s",
-				name, target))
+		if _, client := mcpOAuthClient(cfg); !client {
+			out = append(out, fmt.Sprintf("server %q: oauth names none of %s; the block is ignored",
+				name, strings.Join(mcpOAuthNeutralKeys, ", ")))
 		}
 	}
 	return out
 }
 
-// mcpOAuthOmittedBecause names the runtimes sync leaves OAuth servers out of,
-// and why: their generated entry could not log in.
-var mcpOAuthOmittedBecause = map[string]string{
-	"codex":       "Codex does not expand environment references in url",
-	"claude":      "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`",
-	"pi":          "Pi does not expand environment references in url or oauth; add it by hand",
-	"antigravity": "Antigravity plugin configs do not support OAuth client config or shell env-var expansion without plugin variables; register it manually in ~/.gemini/config/mcp_config.json",
-}
-
-// OmitsMCPOAuth reports whether sync leaves servers with an OAuth client out
-// of agent's MCP config; doctor uses it so it does not require that file.
-func OmitsMCPOAuth(agent string) bool {
-	_, ok := mcpOAuthOmittedBecause[agent]
-	return ok
-}
-
-// mcpOAuthNeutralKeys are the recipe-neutral oauth keys sync knows how to render.
+// mcpOAuthNeutralKeys are the recipe-neutral oauth keys ai-specs understands.
 var mcpOAuthNeutralKeys = []string{"client_id", "client_secret", "scope", "redirect_uri"}
 
 // mcpOAuthClient returns cfg's neutral oauth block when it names at least one
@@ -1473,35 +1284,15 @@ var mcpOAuthNeutralKeys = []string{"client_id", "client_secret", "scope", "redir
 func mcpOAuthClient(cfg *mcpObj) (*mcpObj, bool) {
 	raw, _ := cfg.get("oauth")
 	neutral, ok := raw.(*mcpObj)
-	if !ok || !mcpOAuthNamesClient(func(k string) any { return neutral.vals[k] }) {
+	if !ok {
 		return nil, false
 	}
-	return neutral, true
-}
-
-func mcpOAuthNamesClient(get func(string) any) bool {
 	for _, k := range mcpOAuthNeutralKeys {
-		if s, _ := get(k).(string); s != "" {
-			return true
+		if s, _ := neutral.vals[k].(string); s != "" {
+			return neutral, true
 		}
 	}
-	return false
-}
-
-// HasMCPOAuthClient reports whether a raw oauth value (*toml.Table or plain
-// map) names an OAuth client, so sync omits its server where OmitsMCPOAuth:
-// mcpOAuthClient's rule, shared so doctor counts only the servers written.
-func HasMCPOAuthClient(oauth any) bool {
-	m, ok := toml.PlainValue(oauth).(map[string]any)
-	return ok && mcpOAuthNamesClient(func(k string) any { return m[k] })
-}
-
-// mcpOAuthSecretLiteral reports a client_secret that is not a `$VAR` reference:
-// a literal secret is never copied into a runtime config.
-func mcpOAuthSecretLiteral(neutral *mcpObj) bool {
-	s, _ := neutral.vals["client_secret"].(string)
-	_, isRef := mcpEnvVarRefName(s)
-	return s != "" && !isRef
+	return nil, false
 }
 
 func mcpIsHTTPType(t any) bool {
@@ -2285,6 +2076,10 @@ func mcpHasLoneSurrogate(s string) bool {
 	return false
 }
 
+// mcpLaunch is a variable so the frozen renderer oracle can check the per-agent
+// translation of the entries it declares.
+var mcpLaunch = mcpLaunchServers
+
 // RenderMCPFile renders one agent's MCP configuration and returns its exit code.
 func RenderMCPFile(tomlPath, agent, targetPath, mcpKey string, opts RenderMCPOptions, stdout, stderr io.Writer) int {
 	if !mcpIsFile(tomlPath) {
@@ -2315,9 +2110,15 @@ func RenderMCPFile(tomlPath, agent, targetPath, mcpKey string, opts RenderMCPOpt
 		return 0
 	}
 
-	for _, notice := range mcpOAuthNotices(agent, servers, targetPath) {
+	for _, notice := range mcpLaunchNotices(servers) {
 		fmt.Fprintf(stderr, "    ! %s\n", notice)
 	}
+	for _, notice := range mcpOAuthNotices(servers) {
+		fmt.Fprintf(stderr, "    ! %s\n", notice)
+	}
+	launched := mcpLaunch(servers, mcpProjectRoot(tomlPath))
+	mcpPassEnvironment(agent, servers, launched)
+	servers = launched
 	for _, notice := range mcpAntigravityNotices(agent, servers, targetPath) {
 		fmt.Fprintf(stderr, "    ! %s\n", notice)
 	}

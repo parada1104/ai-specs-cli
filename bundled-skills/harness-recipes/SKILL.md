@@ -28,7 +28,7 @@ in `harness-lifecycle`. Skills/deps live in `harness-skills-deps`.
 ai-specs recipe list [path]           # see catalog + installed
 ai-specs recipe add <id> [path]       # declare in ai-specs.toml (+ placeholders)
 ai-specs recipe init <id> [path]      # read-only setup brief (optional but useful)
-ai-specs configure-recipes [path]     # fill config / CLI deps / .envrc.example
+ai-specs configure-recipes [path]     # fill config / CLI deps / ai-specs.env
 ai-specs sync [path]                  # materialize skills, docs, brief fragments
 ```
 
@@ -48,6 +48,10 @@ terminal it prompts nothing; set values with `ai-specs recipe configure <id> --s
 | `ai-specs configure-recipes` | Interactive/config pass for recipe fields and deps. |
 
 After any add/config change: `ai-specs sync` (see `harness-lifecycle`).
+
+MCP values go in `ai-specs.env` or `ai-specs credentials set <NAME>`; servers read
+them directly (restart the agent). A server with an OAuth client (`jinna`) also
+needs `ai-specs mcp login <name>` once.
 
 ## Assisted non-interactive configure
 

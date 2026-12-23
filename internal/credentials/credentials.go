@@ -443,3 +443,8 @@ func writeTemp(dir string, data []byte) (string, error) {
 	}
 	return name, nil
 }
+
+// Lock serializes work across goroutines and processes on dir, creating it when
+// absent. It is the store's own write lock: never hold it while writing a Store
+// with the same directory.
+func Lock(dir string) (func(), error) { return acquireLock(dir) }

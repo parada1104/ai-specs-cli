@@ -32,7 +32,7 @@ func TestOptionalEnvDoctorWarnsOnlyForTheRequiredVariable(t *testing.T) {
 	res := RunWith(t, project, Options{Home: home}, "doctor")
 
 	out := res.Output()
-	recipeAddWantContains(t, "doctor", out, "missing/empty in ai-specs.env: REQ_TOKEN")
+	recipeAddWantContains(t, "doctor", out, "no value for: REQ_TOKEN")
 	recipeAddWantAbsent(t, "doctor", out, "OPENPROJECT_AUTH", "OPT_REGION")
 }
 
@@ -42,8 +42,8 @@ func TestOptionalEnvDoctorIsGreenOnceTheRequiredVariableIsSet(t *testing.T) {
 	res := RunWith(t, project, Options{Home: home}, "doctor")
 
 	out := res.Output()
-	recipeAddWantAbsent(t, "doctor", out, "missing/empty in ai-specs.env")
-	recipeAddWantContains(t, "doctor", out, "ai-specs.env has 1 required MCP env key(s)")
+	recipeAddWantAbsent(t, "doctor", out, "no value for:")
+	recipeAddWantContains(t, "doctor", out, "1 required MCP env value(s) set")
 }
 
 func TestOptionalEnvOfferPromptsOnlyForTheRequiredVariable(t *testing.T) {

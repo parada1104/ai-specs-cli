@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="${CANONICAL_VAULT_PATH:-}"
 if [[ -z "$ROOT" ]]; then
   echo "vault-fs-mcp: CANONICAL_VAULT_PATH is unset or empty." >&2
-  echo "Set it in .envrc to an absolute vault scope path, then restart the agent." >&2
+  echo "Set it to an absolute vault scope path in ai-specs.env or with: ai-specs credentials set CANONICAL_VAULT_PATH, then restart the agent." >&2
   exit 1
 fi
 
@@ -22,7 +22,7 @@ fi
 # Reject unresolved nested shell refs left over from naive .env assignment.
 if [[ "$ROOT" == *'$'* ]]; then
   echo "vault-fs-mcp: CANONICAL_VAULT_PATH still contains '\$' ($ROOT)." >&2
-  echo "Use an absolute path, or set it in .envrc so the shell expands nested vars." >&2
+  echo "Set an absolute path in ai-specs.env or with: ai-specs credentials set CANONICAL_VAULT_PATH, then restart the agent." >&2
   exit 1
 fi
 

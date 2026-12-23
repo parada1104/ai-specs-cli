@@ -16,7 +16,19 @@ preserves every other top-level key the file already contains.
 | Pi       | `.pi/mcp.json`           | `mcpServers`   | JSON   | Pi resolves project servers from `.pi/mcp.json` only; the root `.mcp.json` is Claude Code's file and pi ignores it |
 | Oh My Pi | `.omp/mcp.json`          | `mcpServers`   | JSON   | dedicated file, same reason as pi |
 | Copilot  | (no MCP support)         | —              | —      | reads AGENTS.md only |
-| Antigravity | `.agents/plugins/ai-specs/mcp_config.json` | `mcpServers` | JSON | isolated plugin bundle (no `variables` emitted — defining plugin `variables` disables the whole plugin until configured in `/plugin`). Literal stdio (`command`/`args`/`env`) and Streamable HTTP (`url`/`headers`) servers are rendered verbatim. Any server with `oauth`, legacy `sse`, or env-var references (`$VAR`, `${VAR}`, `{env:VAR}`) in `url`, `headers`, or `stdio.env` is omitted with a non-fatal notice recommending manual registration in `~/.gemini/config/mcp_config.json` or literal values |
+| Antigravity | `.agents/plugins/ai-specs/mcp_config.json` | `mcpServers` | JSON | isolated plugin bundle (no `variables` emitted — defining plugin `variables` disables the whole plugin until configured in `/plugin`). Literal stdio and Streamable HTTP servers are rendered verbatim; entries with variables or an OAuth client get the `ai-specs mcp run` launcher like every agent. Only entries that are not launched and need what Antigravity cannot express (legacy `sse`, or a secret variable in the command line) are omitted with a non-fatal notice |
+
+## Variables and OAuth
+
+An entry that references variables or has an OAuth client is rendered, for every
+agent, as `<ai-specs> mcp run <name> --root <project>`, so no agent has to expand
+references or hold a secret. Keys the agent reads itself (`timeout`, `enabled`)
+are kept. Entries with a secret variable in the command line, and `type = "sse"`
+entries, are written as declared. Details:
+[ai-specs.toml environment variables](ai-specs-toml.md#environment-variables-harness-env).
+For Codex (`env_vars`), Cursor and Gemini (`env` references) the entry also names
+the variables, never their values, because those agents do not forward their own
+environment to stdio servers and the process environment has precedence.
 
 ## Timeout units note (verified against Pi source)
 

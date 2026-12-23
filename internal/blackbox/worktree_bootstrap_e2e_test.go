@@ -190,7 +190,11 @@ func TestWorktreeBootstrapNestedAndExternalE2E(t *testing.T) {
 	}
 	assertZeroDirty(t, nested)
 
-	// 2. External linked worktree (sibling dir outside primary repo)
+	// 2. External linked worktree (sibling dir outside primary repo). A primary
+	// checkout with the block older versions wrote gets it in the worktree too.
+	if err := os.WriteFile(filepath.Join(repo, ".envrc"), []byte("# managed-by: ai-specs (do not remove block)\ndotenv_if_exists ai-specs.env\n# end managed-by: ai-specs\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	extParent := t.TempDir()
 	if resolved, err := filepath.EvalSymlinks(extParent); err == nil {
 		extParent = resolved
@@ -382,7 +386,7 @@ func TestWorktreeBootstrapSymlinkedRoot(t *testing.T) {
 }
 
 func TestWorktreeBootstrapManagedGatewayNoRawServerLeak(t *testing.T) {
-	runCase := func(t *testing.T, authLine string, expectAntigravityFile bool) {
+	runCase := func(t *testing.T, authLine string, plain bool) {
 		t.Helper()
 		home := setupWBHome(t)
 		repo := setupWBRepo(t, home, "", ".env\n.envrc\nai-specs.env\n")
@@ -428,50 +432,43 @@ url = "http://localhost:12010"
 		nested := filepath.Join(repo, ".worktrees", "gw-wt")
 		wbRunGitWorktreeAdd(t, home, repo, nested, "feat/gw-wt")
 
+		// The gateway entry carries its address, or is launched when an auth
+		// header needs a variable.
+		wantGateway := func(name, text string) {
+			t.Helper()
+			want := "http://localhost:12010/metamcp/wb-demo/mcp"
+			if !plain {
+				text = strings.Join(strings.Fields(text), "")
+				want = `"gateway":{"command":"ai-specs","args":["mcp","run","gateway","--root",`
+			}
+			if !strings.Contains(text, want) {
+				t.Errorf("%s missing %s:\n%s", name, want, text)
+			}
+		}
+
 		// .mcp.json must emit gateway and never leak raw servers.
 		data, err := os.ReadFile(filepath.Join(nested, ".mcp.json"))
 		if err != nil {
 			t.Fatalf("missing .mcp.json: %v", err)
 		}
 		text := string(data)
-		if !strings.Contains(text, `"gateway"`) {
-			t.Errorf(".mcp.json missing gateway entry:\n%s", text)
-		}
-		if !strings.Contains(text, "http://localhost:12010/metamcp/wb-demo/mcp") {
-			t.Errorf(".mcp.json missing managed gateway endpoint URL:\n%s", text)
-		}
+		wantGateway(".mcp.json", text)
 		for _, leaked := range []string{`"local_api"`, `"vault-canonical"`} {
 			if strings.Contains(text, leaked) {
 				t.Errorf(".mcp.json leaked raw server %s:\n%s", leaked, text)
 			}
 		}
 
-		// Antigravity mcp_config.json skips servers with ${ENV} headers, so it is
-		// written when auth_env is unset; either way, raw servers must never leak.
 		agPath := filepath.Join(nested, ".agents", "plugins", "ai-specs", "mcp_config.json")
-		agData, agErr := os.ReadFile(agPath)
-		if expectAntigravityFile {
-			if agErr != nil {
-				t.Fatalf("missing %s: %v", agPath, agErr)
-			}
-			agText := string(agData)
-			if !strings.Contains(agText, `"gateway"`) {
-				t.Errorf("mcp_config.json missing gateway entry:\n%s", agText)
-			}
-			if !strings.Contains(agText, "http://localhost:12010/metamcp/wb-demo/mcp") {
-				t.Errorf("mcp_config.json missing managed gateway endpoint URL:\n%s", agText)
-			}
-			for _, leaked := range []string{`"local_api"`, `"vault-canonical"`} {
-				if strings.Contains(agText, leaked) {
-					t.Errorf("mcp_config.json leaked raw server %s:\n%s", leaked, agText)
-				}
-			}
-		} else if agErr == nil {
-			agText := string(agData)
-			for _, leaked := range []string{`"local_api"`, `"vault-canonical"`} {
-				if strings.Contains(agText, leaked) {
-					t.Errorf("mcp_config.json leaked raw server %s:\n%s", leaked, agText)
-				}
+		agData, err := os.ReadFile(agPath)
+		if err != nil {
+			t.Fatalf("missing %s: %v", agPath, err)
+		}
+		agText := string(agData)
+		wantGateway("mcp_config.json", agText)
+		for _, leaked := range []string{`"local_api"`, `"vault-canonical"`} {
+			if strings.Contains(agText, leaked) {
+				t.Errorf("mcp_config.json leaked raw server %s:\n%s", leaked, agText)
 			}
 		}
 		assertZeroDirty(t, nested)

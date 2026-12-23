@@ -1013,14 +1013,12 @@ func wizardResolved(t *testing.T, path string) string {
 
 // S28 end to end at the wizard: the manifest is staged first, then the offer
 // collects the enabled recipe's variable, prompts (hidden, per the secret
-// name), writes ai-specs.env, regenerates the example, ensures the managed
-// .envrc block and runs direnv allow — with the offer's lines on the env
-// module's own streams (stdout), the wizard's staged line still on stderr.
-// direnv is kept off PATH so no subprocess runs and the S33 branch shows.
+// name), writes ai-specs.env and regenerates the example — with the offer's
+// lines on the env module's own streams (stdout), the wizard's staged line
+// still on stderr.
 func TestInitWizardOffersHarnessEnvAfterStaging(t *testing.T) {
 	f := newWizardFixture(t)
 	f.seedRecipe(t, "env-one", envOfferRecipeBody("env-one"))
-	t.Setenv("PATH", t.TempDir())
 
 	text := enterText() // name: keep "demo"
 	text = append(text, wizardTyped("sekret")...)
@@ -1047,7 +1045,7 @@ func TestInitWizardOffersHarnessEnvAfterStaging(t *testing.T) {
 		"  TRELLO_API_KEY — required by test-mcp (env-one)",
 		"? TRELLO_API_KEY  (hidden input) ",
 		"✓ wrote " + filepath.Join(resolved, "ai-specs.env"),
-		"✓ root .envrc managed block → " + filepath.Join(resolved, ".envrc"),
+		"MCP servers read these values directly; restart your agent",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
@@ -1060,12 +1058,8 @@ func TestInitWizardOffersHarnessEnvAfterStaging(t *testing.T) {
 	if got := readFile(t, filepath.Join(f.target, "ai-specs.env")); !strings.Contains(got, "TRELLO_API_KEY=sekret\n") {
 		t.Errorf("ai-specs.env = %q, want the scripted answer", got)
 	}
-	envrcPath := filepath.Join(f.target, ".envrc")
-	if _, err := os.Stat(envrcPath); err != nil {
-		t.Fatalf("the offer did not create the root .envrc: %v", err)
-	}
-	if !strings.Contains(readFile(t, envrcPath), "dotenv_if_exists ai-specs.env") {
-		t.Errorf(".envrc lacks the managed block:\n%s", readFile(t, envrcPath))
+	if envExistsFile(filepath.Join(f.target, ".envrc")) {
+		t.Error("the offer must not write .envrc")
 	}
 	if !envExistsFile(filepath.Join(f.target, "ai-specs.env.example")) {
 		t.Error("the offer did not regenerate the example")
@@ -1075,9 +1069,8 @@ func TestInitWizardOffersHarnessEnvAfterStaging(t *testing.T) {
 	if !strings.Contains(errOut, "✓ staged manifest → "+res.Staged) {
 		t.Errorf("stderr lacks the staged line:\n%s", errOut)
 	}
-	// S33: no direnv on PATH → the Python's three-line message on stderr.
-	if !strings.Contains(errOut, "direnv is not installed or could not be run.") {
-		t.Errorf("stderr lacks the S33 direnv line:\n%s", errOut)
+	if strings.Contains(errOut+out, "direnv") {
+		t.Errorf("the offer must not mention direnv:\n%s\n%s", out, errOut)
 	}
 }
 

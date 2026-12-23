@@ -2381,7 +2381,7 @@ func TestRecipeConfigureDatetimePathsPinTheRecordedDeviation(t *testing.T) {
 // the LEGACY bytes (the production const mirrors it; the differential is what
 // pins the two together).
 const configureRecipesUsageFixture = `Usage: ai-specs configure-recipes [path] [--help]
-Configure enabled recipes (config fields, CLI deps, ai-specs.env + root .envrc).
+Configure enabled recipes (config fields, CLI deps, ai-specs.env).
 Arguments:
   path    Target project root (default: current directory)
 Flags:
@@ -2516,6 +2516,8 @@ func TestConfigureRecipesDifferentialAgainstShell(t *testing.T) {
 
 			out, errOut, code := runOne(bin,
 				append([]string{"configure-recipes"}, tc.args...), skillsListEnv(tc.home), dir)
+			// The usage no longer names .envrc.
+			rec.Stdout = strings.Replace(rec.Stdout, " + root .envrc", "", 1)
 			skillsCheckCase(t, rec, tokens, input, out, errOut, code, tokens.tree(t, tc.target))
 		})
 	}

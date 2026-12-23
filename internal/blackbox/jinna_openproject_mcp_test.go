@@ -50,27 +50,23 @@ func jinnaOPWantEntry(t *testing.T, f *jinnaPortFx, rel string, want string) {
 	}
 }
 
-// jinnaOPWantNoEntry requires that rel, when sync wrote it at all, carries no
-// jinna server.
-func jinnaOPWantNoEntry(t *testing.T, path string) {
+// jinnaOPWantLauncher requires that rel starts jinna through `ai-specs mcp run`
+// and carries neither the OpenProject address nor a variable reference.
+func jinnaOPWantLauncher(t *testing.T, path string) {
 	t.Helper()
-	text, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(text), "jinna") || strings.Contains(string(text), "OPENPROJECT") {
-		t.Errorf("%s carries the jinna entry:\n%s", path, text)
+	text := ReadFile(t, path)
+	compact := stripNameRefs(strings.Join(strings.Fields(text), ""))
+	if !strings.Contains(compact, `"mcp","run","jinna","--root",`) || strings.Contains(compact, "OPENPROJECT") {
+		t.Errorf("%s must start jinna with ai-specs mcp run:\n%s", path, text)
 	}
 }
 
-// jinnaOPOmitWarnings are the sync warnings for the runtimes that get no jinna entry.
-var jinnaOPOmitWarnings = map[string]string{
-	".mcp.json":    "Claude Code does not expand environment references in oauth; register it with `claude mcp add-json`",
-	".pi/mcp.json": "Pi does not expand environment references in url or oauth; add it by hand",
-}
+// nameRefRe is an env pair that forwards a variable by name, which Cursor needs.
+var nameRefRe = regexp.MustCompile(`"[A-Z0-9_]+":"\$\{env:[A-Z0-9_]+\}",?`)
+
+func stripNameRefs(compact string) string { return nameRefRe.ReplaceAllString(compact, "") }
+
+var jinnaOPRuntimeFiles = []string{".mcp.json", ".cursor/mcp.json", "opencode.json", ".pi/mcp.json", ".omp/mcp.json"}
 
 func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 	f := jinnaPortNew(t, "claude", "cursor", "opencode", "pi", "omp")
@@ -79,33 +75,11 @@ func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 	res := f.sync(jinnaPortPathOpts{})
 	f.wantExit(res, 0)
 
-	for rel, reason := range jinnaOPOmitWarnings {
-		t.Run(rel+" omits jinna", func(t *testing.T) {
-			jinnaOPWantNoEntry(t, filepath.Join(f.project, rel))
-			out := res.Stdout + res.Stderr
-			want := rel + ": " + reason
-			if n := strings.Count(out, want); n != 1 || !strings.Contains(out, `! server "jinna" uses OAuth; not written to `) {
-				t.Errorf("sync output has %d of %q:\n%s\n%s", n, want, res.Stdout, res.Stderr)
-			}
+	for _, rel := range jinnaOPRuntimeFiles {
+		t.Run(rel, func(t *testing.T) {
+			jinnaOPWantLauncher(t, filepath.Join(f.project, rel))
 		})
 	}
-	t.Run(".cursor/mcp.json", func(t *testing.T) {
-		jinnaOPWantEntry(t, f, filepath.Join(".cursor", "mcp.json"),
-			`{"type":"http","url":"${env:OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
-				`"auth":{"CLIENT_ID":"${env:OPENPROJECT_OAUTH_CLIENT_ID}","CLIENT_SECRET":"${env:OPENPROJECT_OAUTH_CLIENT_SECRET}","scopes":["mcp"]}}`)
-	})
-	t.Run("opencode.json", func(t *testing.T) {
-		jinnaOPWantEntry(t, f, "opencode.json",
-			`{"type":"remote","url":"{env:OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
-				`"oauth":{"clientId":"{env:OPENPROJECT_OAUTH_CLIENT_ID}","clientSecret":"{env:OPENPROJECT_OAUTH_CLIENT_SECRET}",`+
-				`"scope":"mcp","callbackPort":8787,"redirectUri":"http://localhost:8787/callback"}}`)
-	})
-	t.Run(".omp/mcp.json", func(t *testing.T) {
-		jinnaOPWantEntry(t, f, filepath.Join(".omp", "mcp.json"),
-			`{"type":"http","url":"${OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
-				`"oauth":{"clientId":"${OPENPROJECT_OAUTH_CLIENT_ID}","clientSecret":"${OPENPROJECT_OAUTH_CLIENT_SECRET}",`+
-				`"scope":"mcp","redirectUri":"http://localhost:8787/callback","callbackPort":8787,"callbackPath":"/callback"}}`)
-	})
 
 	t.Run("ai-specs.env.example lists exactly the three OpenProject variables", func(t *testing.T) {
 		text := ReadFile(t, filepath.Join(f.project, "ai-specs.env.example"))
@@ -126,8 +100,8 @@ func TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime(t *testing.T) {
 	})
 }
 
-// With only Claude Code and Pi enabled no runtime gets the jinna entry, and
-// doctor requires neither config file.
+// Every runtime starts jinna through ai-specs, so no jinna CLI is ever needed
+// and doctor names the missing login.
 func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 	f := jinnaPortNew(t, "claude", "pi")
 	f.wantExit(f.recipeAdd("tracker-flow"), 0)
@@ -140,8 +114,8 @@ func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 	if _, err := os.Stat(f.cacheBin()); err == nil {
 		t.Errorf("no managed jinna provider may be installed, found %s", f.cacheBin())
 	}
-	for rel := range jinnaOPOmitWarnings {
-		jinnaOPWantNoEntry(t, filepath.Join(f.project, rel))
+	for _, rel := range []string{".mcp.json", ".pi/mcp.json"} {
+		jinnaOPWantLauncher(t, filepath.Join(f.project, rel))
 	}
 
 	_ = os.Remove(filepath.Join(f.home, "dist"))
@@ -151,10 +125,8 @@ func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 	}
 	doctor := RunWith(t, f.project, Options{Home: f.home}, "doctor")
 	f.wantExit(doctor, 0)
-	for _, check := range []string{"mcp-claude", "mcp-pi"} {
-		if strings.Contains(doctor.Stdout, check) {
-			t.Errorf("doctor must not check %s:\n%s", check, doctor.Stdout)
-		}
+	if !strings.Contains(doctor.Stdout, "ai-specs mcp login jinna") {
+		t.Errorf("doctor must name the login command:\n%s", doctor.Stdout)
 	}
 	for _, row := range jinnaPortDepRows(doctor.Stdout) {
 		if strings.Contains(row.body, "jinna") {
@@ -173,10 +145,7 @@ func TestJinnaOpenProjectMcpIgnoresStaleModeKey(t *testing.T) {
 			f.appendManifest("\n[recipes.tracker-flow.config]\nprovider = 'jinna'\nmode = '" + mode + "'\n")
 			res := f.sync(jinnaPortPathOpts{})
 			f.wantExit(res, 0)
-			jinnaOPWantEntry(t, f, "opencode.json",
-				`{"type":"remote","url":"{env:OPENPROJECT_BASE_URL}/mcp","timeout":30000,`+
-					`"oauth":{"clientId":"{env:OPENPROJECT_OAUTH_CLIENT_ID}","clientSecret":"{env:OPENPROJECT_OAUTH_CLIENT_SECRET}",`+
-					`"scope":"mcp","callbackPort":8787,"redirectUri":"http://localhost:8787/callback"}}`)
+			jinnaOPWantLauncher(t, filepath.Join(f.project, "opencode.json"))
 			if strings.Contains(ReadFile(t, filepath.Join(f.project, "opencode.json")), "jinna-remote") {
 				t.Errorf("the stale mode key must not register jinna-remote")
 			}

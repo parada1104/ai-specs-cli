@@ -21,6 +21,10 @@ const (
 
 var vaultPortArgs = []string{"mcp", "vault-fs"}
 
+// vaultPortRunArgs is how the generated configs start the server, which reads
+// CANONICAL_VAULT_PATH, followed by --root <project>.
+var vaultPortRunArgs = []string{"mcp", "run", "vault-canonical"}
+
 var vaultPortKepano = [][2]string{
 	{"obsidian-markdown", "plugins/obsidian/skills/obsidian-markdown"},
 	{"obsidian-bases", "plugins/obsidian/skills/obsidian-bases"},
@@ -251,13 +255,18 @@ func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
 			if cfg.Command != vaultPortCmd {
 				t.Errorf("command = %q, want %q", cfg.Command, vaultPortCmd)
 			}
-			if !reflect.DeepEqual(cfg.Args, vaultPortArgs) {
-				t.Errorf("args = %v, want %v", cfg.Args, vaultPortArgs)
+			if !reflect.DeepEqual(cfg.Args[:min(3, len(cfg.Args))], vaultPortRunArgs) {
+				t.Errorf("args = %v, want %v --root <project>", cfg.Args, vaultPortRunArgs)
 			}
 			// The spaced path must not be baked into rendered MCP args.
 			trelloPortLacks(t, "args", strings.Join(cfg.Args, " "), "Mobile", "${CANONICAL_VAULT_PATH}")
-			if _, ok := cfg.Env["CANONICAL_VAULT_PATH"]; !ok {
-				t.Errorf("env lacks CANONICAL_VAULT_PATH: %v", cfg.Env)
+			// Cursor does not forward its environment, so its entry names the variable.
+			want := map[string]string(nil)
+			if agent == "cursor" {
+				want = map[string]string{"CANONICAL_VAULT_PATH": "${env:CANONICAL_VAULT_PATH}"}
+			}
+			if !reflect.DeepEqual(cfg.Env, want) {
+				t.Errorf("env = %v, want %v", cfg.Env, want)
 			}
 		})
 	}
@@ -275,11 +284,12 @@ func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
 	if !ok {
 		t.Fatalf("opencode.json lacks vault-canonical")
 	}
-	if want := append([]string{vaultPortCmd}, vaultPortArgs...); !reflect.DeepEqual(demo.Command, want) {
-		t.Errorf("opencode command = %v, want %v", demo.Command, want)
+	want := append([]string{vaultPortCmd}, vaultPortRunArgs...)
+	if !reflect.DeepEqual(demo.Command[:min(len(want), len(demo.Command))], want) {
+		t.Errorf("opencode command = %v, want %v --root <project>", demo.Command, want)
 	}
 	trelloPortLacks(t, "opencode command", strings.Join(demo.Command, " "), "$CANONICAL_VAULT_PATH")
-	if got := demo.Environment["CANONICAL_VAULT_PATH"]; got != "{env:CANONICAL_VAULT_PATH}" {
-		t.Errorf("opencode environment CANONICAL_VAULT_PATH = %q", got)
+	if len(demo.Environment) != 0 {
+		t.Errorf("opencode environment = %v, want none", demo.Environment)
 	}
 }

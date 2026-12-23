@@ -2730,7 +2730,12 @@ func runRecipeConfigure(args []string, home string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, fatal)
 		return 1
 	}
-	return emit(report, code)
+	rc := emit(report, code)
+	// Hints go to stderr: stdout may be the --json report.
+	if code == 0 && !opts.dryRun {
+		sync.PrintMCPLoginHints(root, home, stderr)
+	}
+	return rc
 }
 
 // ── GO-20 U6e (T5): `configure-recipes` and the recipe dispatcher ──
@@ -2778,7 +2783,7 @@ func runRecipeConfigure(args []string, home string, stdout, stderr io.Writer) in
 // byte: a QUOTED heredoc (`cat <<'EOF'`), so the text is literal and the
 // trailing newline after the last line is part of the output.
 const configureRecipesUsage = `Usage: ai-specs configure-recipes [path] [--help]
-Configure enabled recipes (config fields, CLI deps, ai-specs.env + root .envrc).
+Configure enabled recipes (config fields, CLI deps, ai-specs.env).
 Arguments:
   path    Target project root (default: current directory)
 Flags:
@@ -3143,11 +3148,10 @@ func configureRecipesEnabledIDs(manifest *toml.Table) []string {
 // depInstallPackageMap is dep_install._PACKAGE_MAP: binary → (brew formula,
 // apt package). Empty strings mean guidance-only for that side.
 var depInstallPackageMap = map[string][2]string{
-	"gh":     {"gh", "gh"},
-	"glab":   {"glab", "glab"},
-	"jq":     {"jq", "jq"},
-	"direnv": {"direnv", "direnv"},
-	"git":    {"git", "git"},
+	"gh":   {"gh", "gh"},
+	"glab": {"glab", "glab"},
+	"jq":   {"jq", "jq"},
+	"git":  {"git", "git"},
 }
 
 // depGuidanceOnly is dep_install._GUIDANCE_ONLY — always guidance, never a

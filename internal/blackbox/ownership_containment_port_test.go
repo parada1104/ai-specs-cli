@@ -452,7 +452,7 @@ func TestOwnPortSymlinkedAISpecsMirrorDoesNotWriteOutside(t *testing.T) {
 }
 
 func TestOwnPortSymlinkedScaffoldingFilesDoNotWriteOutside(t *testing.T) {
-	for _, rel := range []string{".gitignore", "ai-specs/.gitignore", ".envrc", "ai-specs.env.example"} {
+	for _, rel := range []string{".gitignore", "ai-specs/.gitignore", "ai-specs.env.example"} {
 		t.Run(rel, func(t *testing.T) {
 			f := ownPortNew(t)
 			f.dropClaude()

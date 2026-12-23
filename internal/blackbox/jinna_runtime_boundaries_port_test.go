@@ -18,7 +18,7 @@ var jinnaBoundaryPhrases = []string{
 	"slow",
 	"unavailable",
 	"automatic retries",
-	"proxy",
+	"forwards each message once",
 	"endpoint switching",
 	"write replay",
 }
@@ -53,10 +53,10 @@ func TestJinnaRuntimeBoundariesPortDocsKeepTheLocalLiveRuntimeBoundary(t *testin
 
 func TestJinnaRuntimeBoundariesPortDocsPreserveTheNoFallbackWording(t *testing.T) {
 	readme, skill := jinnaBoundaryDocs()
-	for path, wording := range map[string]string{
-		readme: "never proxies, automatically switches, or replays failed writes",
-		skill:  "do not automatically proxy, switch, or replay writes",
-	} {
+	// The local bridge is how every runtime reaches jinna, so the promise is
+	// about what it never does, not about there being no process in between.
+	const wording = "no endpoint switching, no write replay, and no automatic retries"
+	for _, path := range []string{readme, skill} {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			if !strings.Contains(jinnaBoundaryNormalized(t, path), wording) {
 				t.Errorf("%s must keep %q", filepath.Base(path), wording)

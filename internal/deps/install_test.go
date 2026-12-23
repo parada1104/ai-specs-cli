@@ -133,6 +133,29 @@ func TestInstallOfficialNeverOverwritesAForeignFile(t *testing.T) {
 	}
 }
 
+// An own older copy that PATH finds first would hide the one apt installs.
+func TestResolvePlanNamesAnOwnCopyThatWouldHideApt(t *testing.T) {
+	archive := targz(t, "pkg/bin/gh", tar.TypeReg, "one")
+	home, dest := fakeRelease(t, archive, archive)
+	stubTool(t, func() string { _ = os.MkdirAll(filepath.Dir(dest), 0o755); return filepath.Dir(dest) }(), "gh", "exit 0")
+	withSystem(t, "linux")
+	previous := lookPath
+	lookPath = func(name string) (string, error) {
+		switch name {
+		case "gh":
+			return dest, nil
+		case "apt-get":
+			return "/usr/bin/apt-get", nil
+		}
+		return "", os.ErrNotExist
+	}
+	t.Cleanup(func() { lookPath = previous })
+	plan, err := ResolvePlan(PlanRequest{Binary: "gh"}, home)
+	if err != nil || plan.Installable() || !strings.Contains(plan.Display, dest) {
+		t.Errorf("plan = %+v, %v; want guidance naming %s", plan, err, dest)
+	}
+}
+
 func TestResolvePlanPrefersTheOfficialReleaseOverApt(t *testing.T) {
 	withArch(t, "arm64")
 	withSystem(t, "linux")

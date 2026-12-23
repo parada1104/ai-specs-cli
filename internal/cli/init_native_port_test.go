@@ -164,6 +164,13 @@ func TestInitPortClassicInitIsByteIdenticalToTheLegacyGolden(t *testing.T) {
 	// Same relative tree and bytes, except the lock, whose sha256 rows cover
 	// per-project content and are compared stripped below.
 	got := initPortSnapshot(t, e.target)
+	// env-sin-direnv: the manifest template's MCP comment no longer names .envrc.
+	const manifestRel = "ai-specs/ai-specs.toml"
+	frozenComment := strings.Replace(readFile(t, filepath.Join(e.target, manifestRel)),
+		"# Entries that reference $VARIABLES are started with `ai-specs mcp run`, which\n# reads them from the environment, ai-specs.env or `ai-specs credentials`.\n",
+		"# Environment variables are loaded from .envrc; agents interpolate at runtime.\n", 1)
+	sum := sha256.Sum256([]byte(frozenComment))
+	got[manifestRel] = [2]string{"file", hex.EncodeToString(sum[:])}
 	var wantKeys, gotKeys []string
 	for rel := range golden.RawTree {
 		wantKeys = append(wantKeys, rel)

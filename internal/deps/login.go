@@ -61,6 +61,30 @@ func glabLogin(root string) LoginState {
 	if host == "" {
 		return LoginUnknown
 	}
+	state := glabHostLogin(root, host)
+	if state == LoggedOut {
+		if real := sshHost(root, host); real != "" && real != host {
+			state = glabHostLogin(root, real)
+		}
+	}
+	return state
+}
+
+// sshHost is the host an SSH alias of ~/.ssh/config stands for. `ssh -G` only
+// prints the configuration, without connecting.
+func sshHost(root, alias string) string {
+	if strings.HasPrefix(alias, "-") {
+		return ""
+	}
+	for _, line := range strings.Split(capture(root, "ssh", "-G", alias), "\n") {
+		if host, ok := strings.CutPrefix(strings.TrimSpace(line), "hostname "); ok {
+			return strings.TrimPrefix(host, "altssh.") // gitlab.com's SSH over port 443
+		}
+	}
+	return ""
+}
+
+func glabHostLogin(root, host string) LoginState {
 	var seen nonBlank
 	if err := runQuiet(root, &seen, "glab", "config", "get", "token", "--host", host); err != nil {
 		return LoginUnknown

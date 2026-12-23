@@ -14,6 +14,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -276,7 +277,14 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		result.EndpointURL = endpointURL(info)
 		return result, nil
 	}
-	return bootstrapGateway(root, info, opts, result)
+	result, err = bootstrapGateway(root, info, opts, result)
+	if errors.Is(err, sync.ErrSignUpOpen) {
+		// Stopped, so the next run closes registration instead of finding it "running".
+		if stopErr := composeStop(ctx, composePath, opts); stopErr != nil {
+			err = fmt.Errorf("%w (and the gateway could not be stopped: %v)", err, stopErr)
+		}
+	}
+	return result, err
 }
 
 // bootstrapGateway is the first boot of a gateway that answers: administrator,
@@ -667,6 +675,10 @@ func composeUp(ctx context.Context, composePath string, opts Options) error {
 		return fmt.Errorf("mcp-gateway: docker compose up failed: %w; see the docker output above", err)
 	}
 	return nil
+}
+
+func composeStop(ctx context.Context, composePath string, opts Options) error {
+	return opts.runner()(ctx, "docker", []string{"compose", "-f", composePath, "-p", composeProject, "stop"}, opts.Out, opts.Out)
 }
 
 // waitHealthy blocks until the gateway answers or the timeout expires.

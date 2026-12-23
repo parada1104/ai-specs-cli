@@ -64,13 +64,13 @@ through the installed CLI.
 ### Zero-dirty bootstrap & non-copying env inheritance
 
 - **Nested linked worktrees** (inside `primaryRoot`, e.g. `.worktrees/<slug>`):
-  `.envrc` is **not** created unless a local `.env`, local regular `ai-specs.env`,
-  or existing `.envrc` already exists, preserving parent `direnv` inheritance.
+  no `.envrc` is written; MCP servers read the primary checkout's values.
 - **External linked worktrees** (outside `primaryRoot`, e.g. `~/orca/workspaces/...`):
   each allowlisted file in `inherit_env` (`ai-specs.env`, optionally `.env`) is
   symlinked from `primaryRoot` only when absent locally, present in `primaryRoot`,
   and confirmed gitignored (`git check-ignore -q`). Local files are never
-  overwritten. `.envrc` is written only when gitignored.
+  overwritten. `.envrc` is written only when gitignored and the primary
+  checkout's `.envrc` already has the old `# managed-by: ai-specs` block.
 - **Env fallback precedence:**
   `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
 - `ai-specs doctor` reports inherited provenance cleanly with no false warnings.

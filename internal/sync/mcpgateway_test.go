@@ -2,14 +2,18 @@ package sync
 
 // mcp-gateway recipe: MetaMCP is the only provider. A project still declaring a
 // retired one renders, before and after the manifest migration, exactly what
-// v1.0.0 rendered (testdata/gateway_retired, produced by the v1.0.0 binary).
+// v1.0.0 rendered (testdata/gateway_retired, produced by the v1.0.0 binary),
+// except that an entry with a credential is started through `ai-specs mcp run`,
+// which must reach the same URL with the same header.
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -58,10 +62,67 @@ func assertGatewayGolden(t *testing.T, tomlPath, recipeMCP, golden string) {
 	}
 }
 
+// assertGatewayLaunched checks that every agent starts the connection through
+// ai-specs and that it resolves to what v1.0.0 wrote into claude.json.
+func assertGatewayLaunched(t *testing.T, tomlPath, recipeMCP, golden string) {
+	t.Helper()
+	root := filepath.Dir(filepath.Dir(tomlPath))
+	raw, err := os.ReadFile(filepath.Join(golden, "claude.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v100 struct {
+		MCPServers map[string]struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(raw, &v100); err != nil {
+		t.Fatal(err)
+	}
+	name := "gateway"
+	if _, ok := v100.MCPServers[name]; !ok {
+		name = "composio.tools"
+	}
+	want := v100.MCPServers[name]
+	const placeholder = "test-placeholder-value"
+	for header, value := range want.Headers {
+		variable := value[strings.Index(value, "${")+2 : len(value)-1]
+		t.Setenv(variable, placeholder)
+		want.Headers[header] = strings.ReplaceAll(value, "${"+variable+"}", placeholder)
+	}
+	home, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch, err := ResolveMCPLaunch(root, home, name)
+	if err != nil || launch.URL != want.URL || !reflect.DeepEqual(launch.Headers, want.Headers) {
+		t.Fatalf("launch = %q (%d headers) err=%v, want v1.0.0's %q", launch.URL, len(launch.Headers), err, want.URL)
+	}
+	for _, tc := range gatewayGoldenTargets {
+		target := filepath.Join(root, tc.target)
+		_ = os.Remove(target)
+		var stderr bytes.Buffer
+		if rc := RenderMCPFile(tomlPath, tc.agent, target, tc.key, RenderMCPOptions{RecipeMCPPath: recipeMCP}, io.Discard, &stderr); rc != 0 {
+			t.Fatalf("%s: rc=%d %s", tc.agent, rc, stderr.String())
+		}
+		body, _ := os.ReadFile(target)
+		got := string(body)
+		if strings.Contains(got, want.URL) || strings.Contains(got, placeholder) || !strings.Contains(got, "https://docs.example/mcp") ||
+			!regexp.MustCompile(`"mcp",\s*"run",\s*"`+regexp.QuoteMeta(name)+`"`).MatchString(got) {
+			t.Errorf("%s does not start the gateway through ai-specs:\n%s", tc.target, got)
+		}
+	}
+}
+
 func TestGatewayRetiredProvidersRenderLikeV100(t *testing.T) {
 	for _, name := range []string{"executor", "executor-cloud", "composio", "custom", "old-default"} {
 		t.Run(name, func(t *testing.T) {
 			golden := filepath.Join("testdata", "gateway_retired", name)
+			assertGateway := assertGatewayLaunched
+			if name == "old-default" { // no credential: nothing to load, so the URL stays in the config
+				assertGateway = assertGatewayGolden
+			}
 			source, err := os.ReadFile(filepath.Join(golden, "ai-specs.toml"))
 			if err != nil {
 				t.Fatal(err)
@@ -89,14 +150,14 @@ func TestGatewayRetiredProvidersRenderLikeV100(t *testing.T) {
 			if err := os.WriteFile(recipeMCP, []byte(doc), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			assertGatewayGolden(t, path, recipeMCP, golden)
+			assertGateway(t, path, recipeMCP, golden)
 
 			// After it: the manifest entry alone.
 			plan, err := config.MigrateGatewayRecipe(path)
 			if err != nil || plan == nil {
 				t.Fatalf("plan=%+v err=%v", plan, err)
 			}
-			assertGatewayGolden(t, path, "", golden)
+			assertGateway(t, path, "", golden)
 			if again, err := config.MigrateGatewayRecipe(path); err != nil || again != nil {
 				t.Fatalf("second run: plan=%+v err=%v", again, err)
 			}

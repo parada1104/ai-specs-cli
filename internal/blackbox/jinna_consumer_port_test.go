@@ -106,22 +106,11 @@ func TestJinnaConsumerPortStandaloneLifecycleMaterializesOpenProjectHTTPMcp(t *t
 		t.Errorf("the tracker-flow skill was not materialized: %s", skill)
 	}
 
-	t.Run(".mcp.json", func(t *testing.T) {
-		// Claude Code registers jinna with `claude mcp add-json`; sync writes no entry.
-		jinnaOPWantNoEntry(t, filepath.Join(consumer, ".mcp.json"))
-	})
-	t.Run("cursor", func(t *testing.T) {
-		server := jinnaConsumerServer(t, filepath.Join(consumer, ".cursor", "mcp.json"), "mcpServers")
-		if server["url"] != "${env:OPENPROJECT_BASE_URL}/mcp" || server["command"] != nil || server["env"] != nil {
-			t.Errorf("cursor server = %v", server)
-		}
-	})
-	t.Run("opencode.json", func(t *testing.T) {
-		server := jinnaConsumerServer(t, filepath.Join(consumer, "opencode.json"), "mcp")
-		if server["url"] != "{env:OPENPROJECT_BASE_URL}/mcp" || server["command"] != nil || server["environment"] != nil {
-			t.Errorf("opencode server = %v", server)
-		}
-	})
+	for _, rel := range []string{".mcp.json", ".cursor/mcp.json", "opencode.json"} {
+		t.Run(rel, func(t *testing.T) {
+			jinnaOPWantLauncher(t, filepath.Join(consumer, filepath.FromSlash(rel)))
+		})
+	}
 
 	if logged, _ := os.ReadFile(logPath); len(logged) != 0 {
 		t.Errorf("the native lifecycle must never run the jinna CLI, got %q", logged)

@@ -13,8 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ai-specs deps`**: lists the host tools and Playwright browsers the enabled recipes need for the active provider and mode, with their state and who provides them. `ai-specs deps install [gh glab jq chromium]` installs them only after a yes (`--yes` without a terminal). On Linux without Homebrew, `gh`, `glab` and `jq` come from their official release, pinned and SHA-256 checked, into `~/.local/bin` without sudo.
 - **`ai-specs sync` names missing host tools in one `host needs:` line**, and `ai-specs doctor` checks the `gh`/`glab` login (offline) and the Docker daemon.
 - **`mcp-gateway` with `runtime = "local"`**: `ai-specs gateway up` can build and run MetaMCP on this host from the pinned commit of our fork, after confirmation. Node, pnpm, git and Postgres (`METAMCP_DATABASE_URL`) are yours. It listens on 127.0.0.1 only. `ai-specs gateway down` stops it.
+- **`ai-specs mcp run <name>`**: starts one MCP entry with its variables, and bridges HTTP servers to the agent. Agent configs call it for you.
+- **`ai-specs mcp login <name>` / `logout`**: one OAuth login per server for every agent, stored encrypted beside the global credentials. `jinna` now works in all agents, including Claude Code, Codex and Pi.
 
 ### Changed
+- **direnv is no longer needed**: an MCP entry that references variables, or has an OAuth client, is written into every agent's config as `ai-specs mcp run <name>`, so it also works in agents opened from the Dock or an IDE. Precedence is unchanged: process environment, then `ai-specs.env`, then `ai-specs credentials`. Configs hold no values. Not launched, with a notice: a secret variable in a command line, and `type = "sse"`.
+- **`.envrc` is left alone**: new projects do not get one, and an existing one is never edited or removed. Its old ai-specs block also loads the application's `.env`, so `ai-specs doctor` only notes it.
+- **`ai-specs doctor` looks for values in all three sources**, also for your own `[mcp.*]` entries, and reports OAuth servers without a login.
 - **MetaMCP is the only `mcp-gateway` provider**: `executor`, `executor-cloud`, `composio` and `custom` were retired. `ai-specs sync` moves an existing connection to a plain `[mcp.<server_name>]` entry and says so; agents keep the same URL and header.
 - **`ai-specs gateway up` checks the host first**: it tells apart Docker missing, Compose missing and a stopped daemon, and on an architecture without a published image it stops before touching anything. The image is pinned by tag and digest.
 - **`ai-specs gateway up` closes MetaMCP registration** (the form and SSO) once it has created the administrator: any signed-in user can add servers that run commands.
