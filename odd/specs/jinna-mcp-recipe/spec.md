@@ -151,8 +151,8 @@ syncing with exit 0 and MUST get the HTTP `jinna` server.
 
 - **Given** a project with `jinna-mcp-recipe` enabled
 - **When** `ai-specs sync` runs
-- **Then** every enabled runtime config MUST carry a `jinna` entry whose url is the instance `/mcp` endpoint and whose OAuth client is the configured one
-- **And** no entry MUST carry a command, an `env` table, or an API token
+- **Then** every enabled runtime config MUST carry a `jinna` entry that runs `ai-specs mcp run jinna`, which connects to the instance `/mcp` endpoint with the configured OAuth client
+- **And** no entry MUST carry a value or an API token
 - **And** no jinna CLI install MUST be attempted or required.
 
 #### Scenario: Retired mode key still syncs
@@ -165,69 +165,25 @@ syncing with exit 0 and MUST get the HTTP `jinna` server.
 ### Requirement: Render pre-registered OAuth per runtime
 
 A recipe HTTP preset MAY declare a runtime-neutral `oauth` table with `client_id`, `client_secret`,
-`scope` and `redirect_uri`. `client_id` and `client_secret` MUST be environment references (`$VAR`),
-never literals; `scope` and `redirect_uri` are literals, and `redirect_uri` MUST be a literal URL because
-`callbackPort` and `callbackPath` are read from it. `sync` MUST render it in each runtime's own
-pre-registered OAuth client keys and environment-reference syntax:
+`scope` and `redirect_uri`. `client_id` and `client_secret` MUST be environment references, never
+literals; `redirect_uri` MUST be a literal loopback URL. The server MUST render the same way for every
+runtime with an MCP file, as an entry launched by ai-specs (see mcp-env-rendering), and no runtime
+receives an `oauth` block. The user logs in once with `ai-specs mcp login jinna`, for all runtimes.
 
-| Runtime | Rendered keys |
-|---|---|
-| cursor (`.cursor/mcp.json`) | `auth.CLIENT_ID`, `auth.CLIENT_SECRET` (`${env:VAR}`), `auth.scopes`; url references as `${env:VAR}` |
-| opencode (`opencode.json`) | `oauth.clientId`, `oauth.clientSecret` (`{env:VAR}`), `oauth.scope`, `oauth.callbackPort`, `oauth.redirectUri`; url references as `{env:VAR}` |
-| omp (`.omp/mcp.json`) | `oauth.clientId`, `oauth.clientSecret` (`${VAR}`), `oauth.scope`, `oauth.redirectUri`, `oauth.callbackPort`, `oauth.callbackPath` |
-| claude (`.mcp.json`) | no entry: Claude Code does not expand environment references in `oauth`; the server is omitted with a warning |
-| pi (`.pi/mcp.json`) | no entry: Pi does not expand environment references in `url` or `oauth`; the server is omitted with a warning |
-| codex (`.codex/config.toml`) | no entry: Codex does not expand environment references in `url`; the server is omitted with a warning |
+The managed gateway MUST NOT register the server: a personal login cannot run there. An `oauth` table
+naming none of the four neutral keys MUST be discarded with a warning. A `client_secret` that is not an
+environment reference MUST NOT be written to any config, and the warning MUST NOT echo it.
 
-For claude, pi and codex, `sync` MUST omit the server from that target and print one warning per server
-and target, with these texts (`<path>` is the target file):
+#### Scenario: One preset, every runtime
 
-- codex: `server "jinna" uses OAuth; not written to <path>: Codex does not expand environment references in url`
-- claude: `server "jinna" uses OAuth; not written to <path>: Claude Code does not expand environment references in oauth; register it with `claude mcp add-json``
-- pi: `server "jinna" uses OAuth; not written to <path>: Pi does not expand environment references in url or oauth; add it by hand`
-
-Cursor, OpenCode and Oh My Pi still render the entry.
-
-`ai-specs doctor` MUST NOT require `.mcp.json`, `.pi/mcp.json` or `.codex/config.toml` when the only MCP
-servers that `sync` would write to that file are OAuth servers. It MUST count MCP servers once per id, using
-the merged `oauth`, so that a partial `[mcp.jinna]` without `oauth` plus the recipe preset is one OAuth server.
-
-An HTTP entry without `oauth` MUST render exactly as before. An `oauth` table naming none of the four
-neutral keys MUST be discarded, as before this support, and `sync` MUST warn; it MUST NOT write an empty
-block, and the managed gateway MUST NOT treat it as OAuth. A `client_secret` that is not an environment
-reference MUST NOT be written to any runtime config, and the warning MUST NOT echo it.
-
-#### Scenario: One preset, three runtime shapes
-
-- **Given** the `jinna` preset above
-- **When** `sync` renders cursor, opencode and omp
-- **Then** each config MUST carry its runtime's keys from the table with references, never values
-- **And** every rendering runtime MUST use the redirect URI `http://localhost:8787/callback`.
-
-#### Scenario: OAuth server is omitted from Codex, Claude Code and Pi
-
-- **Given** the `jinna` preset above and Codex, Claude Code and Pi enabled
-- **When** `sync` renders `.codex/config.toml`, `.mcp.json` and `.pi/mcp.json`
-- **Then** none of those files MUST carry a `jinna` entry
-- **And** `sync` MUST warn once for each target with the warning text given above.
-
-#### Scenario: Doctor does not require a config file with only OAuth servers
-
-- **Given** Codex, Claude Code or Pi enabled and the `jinna` preset as the only MCP server for that runtime, so `sync` writes no `.codex/config.toml`, `.mcp.json` or `.pi/mcp.json`
-- **When** `ai-specs doctor` runs
-- **Then** it MUST NOT report `ERROR mcp-codex`, `ERROR mcp-claude` or `ERROR mcp-pi` for the missing file and MUST exit 0 for those checks
-- **And** with another MCP server without `oauth` for that runtime, a missing file MUST still be an error.
+- **Given** the `jinna` preset and all supported agents enabled
+- **When** `ai-specs sync` runs
+- **Then** every generated MCP file MUST carry a `jinna` entry that runs `ai-specs mcp run jinna`
+- **And** no file MUST carry the instance URL, the client id, the client secret or an OAuth block.
 
 #### Scenario: Unrecognized or literal OAuth values are not written
 
 - **Given** an `oauth` table holding only runtime-specific keys such as `clientId`, or a literal `client_secret`
 - **When** `sync` renders the runtime configs
-- **Then** no empty `oauth` or `auth` block and no literal secret MUST be written
+- **Then** no `oauth` or `auth` block and no literal secret MUST be written
 - **And** `sync` MUST warn without echoing the secret.
-
-Pinned: `TestMCPRenderOAuthPerRuntime`, `TestMCPRenderOAuthOmittedRuntimes`,
-`TestMCPRenderOAuthWithoutNeutralKeysDiscarded`, `TestMCPRenderOAuthLiteralSecretNotWritten`,
-`TestMCPOAuthClientRecognizesNeutralKeys` (`internal/sync/mcpoauth_test.go`),
-`TestCheckEnabledAgentsOmittedRuntimesSkipOAuthOnlyMcp` (`internal/doctor/checks_agents_test.go`), and
-`TestJinnaOpenProjectMcpRendersHTTPOAuthPerRuntime`, `TestJinnaOpenProjectMcpNeedsNoJinnaCLI`
-(`internal/blackbox/jinna_openproject_mcp_test.go`).
