@@ -78,9 +78,9 @@ Options:
 
 const trackerClassifyUsage = `Usage: ai-specs tracker classify
 
-Read one hook event JSON object from stdin and print the two-line kind/tool/hint
-protocol tracker-card-gate.sh reads: "path" plus the file path, or "shell" plus
-one pr_create line per detected gh pr create. Prints nothing when the event has
+Read one hook event JSON object from stdin and print the kind/tool/hint protocol
+the tracker gate reads: "path" plus one line per written file (several only for an
+OpenCode patch), or "shell" plus one pr_create line per detected gh pr create. Prints nothing when the event has
 no path and no gh pr create. Exits 1 with nothing printed when the event cannot
 be classified the way the python reference does.
 
