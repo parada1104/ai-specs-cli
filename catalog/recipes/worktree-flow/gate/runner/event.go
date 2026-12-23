@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 const maxHeredocShellDepth = 4
@@ -40,17 +42,35 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 		tool, _ = tc["name"].(string)
 	}
 	cwd, trusted := eventCwd(raw, processCwd)
-	for _, key := range []string{"file_path", "notebook_path"} {
+	mode := "path"
+	var paths []string
+	// filePath is OpenCode's name for the target of edit and write.
+	for _, key := range []string{"file_path", "notebook_path", "filePath"} {
 		if p, ok := ti[key].(string); ok && p != "" {
-			src := cwdSourceNone
-			base := ""
-			if trusted {
-				src = cwdSourceEvent
-				base = cwd
-			}
-			return Event{Mode: "path", Tool: tool, Cwd: cwd, CwdTrusted: trusted,
-				Candidates: []WriteCandidate{{Path: p, Base: base, Source: src}}}
+			paths = append(paths, p)
+			break
 		}
+	}
+	// OpenCode's apply_patch and patch name their targets inside the patch text.
+	// Those are always files, never internal URIs, hence the separate mode.
+	if text, ok := ti["patchText"].(string); ok {
+		if targets := shared.PatchTargets(text); len(targets) > 0 {
+			mode = "patch"
+			paths = append(paths, targets...)
+		}
+	}
+	if len(paths) > 0 {
+		src := cwdSourceNone
+		base := ""
+		if trusted {
+			src = cwdSourceEvent
+			base = cwd
+		}
+		event := Event{Mode: mode, Tool: tool, Cwd: cwd, CwdTrusted: trusted}
+		for _, p := range paths {
+			event.Candidates = append(event.Candidates, WriteCandidate{Path: p, Base: base, Source: src})
+		}
+		return event
 	}
 	if p, ok := tcArgs["Path"].(string); ok && p != "" {
 		src := cwdSourceNone

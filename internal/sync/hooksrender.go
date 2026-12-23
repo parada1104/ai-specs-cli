@@ -617,6 +617,22 @@ func hooksMatcherLiteral(h *mcpObj) string {
 	return hooksJSONDumpsCompact(v)
 }
 
+// hooksOpencodeMatcherLiteral adds OpenCode's patch tools to a matcher that names
+// a file-write tool: OpenCode gives some models apply_patch (patch in later
+// versions) instead of edit and write, and recipe matchers use Claude's names.
+// The shim matches case-insensitively, so the tokens are compared the same way.
+func hooksOpencodeMatcherLiteral(h *mcpObj) string {
+	matcher, _ := hooksGet(h, "matcher").(string)
+	for _, part := range strings.Split(matcher, "|") {
+		for token := range hooksFileWriteTokens {
+			if strings.EqualFold(pyStrip(part), token) {
+				return hooksJSONDumpsCompact(matcher + "|apply_patch|patch")
+			}
+		}
+	}
+	return hooksMatcherLiteral(h)
+}
+
 // hooksHookCommand returns the CLI command a resolved hook is served by. A
 // CLI-served hook (cli-served-recipes T2) carries `command` instead of
 // `script_path`; every renderer wires that command and never a script path.
@@ -959,7 +975,7 @@ func hooksRenderOpencode(h *mcpObj, nativeEvent, projectRoot, guardRoot string) 
 	b.WriteString("import { isAbsolute } from \"node:path\";\n")
 	b.WriteString("import { statSync } from \"node:fs\";\n\n")
 	b.WriteString(hooksSpawnDecl(command, scriptPath, cliServed))
-	b.WriteString("const MATCHER = " + hooksMatcherLiteral(h) + ";\n")
+	b.WriteString("const MATCHER = " + hooksOpencodeMatcherLiteral(h) + ";\n")
 	b.WriteString("const ENV = {\n")
 	b.WriteString(envLines)
 	b.WriteString("};\n\n")

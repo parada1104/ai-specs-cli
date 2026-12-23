@@ -13,7 +13,9 @@
 // - `throw` makes spawnSync itself throw (child-process exception)
 // Records accumulate on `globalThis.__WT_RECORDS__` for the harness to emit.
 
-export function spawnSync(command, options) {
+export function spawnSync(command, args, options) {
+  // The args array is optional, as in node: a CLI-served hook passes one.
+  if (!Array.isArray(args)) options = args;
   const cfg = globalThis.__WT_TEST_DOUBLE__ ?? {};
   if (cfg.throw) {
     throw new Error(cfg.throw);
