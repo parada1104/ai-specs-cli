@@ -95,7 +95,7 @@ func assertUntouched(t *testing.T, path, body string, mode os.FileMode) {
 // preservedLine is the one output line about a preserved post-merge.
 func preservedLine(t *testing.T, output, shown string) {
 	t.Helper()
-	want := "preserved " + shown + ": it is not managed by ai-specs; to opt in, add: exec ai-specs worktree-cleanup\n"
+	want := "preserved " + shown + ": it is not managed by ai-specs; to opt in, add this line to it, before any exit or exec: ai-specs worktree-cleanup || true\n"
 	if strings.Count(output, want) != 1 || strings.Count(output, "post-merge") != 1 {
 		t.Fatalf("output = %q, want exactly one line %q", output, want)
 	}
@@ -130,6 +130,76 @@ func TestSyncPreservesAVersionedHuskyPostMerge(t *testing.T) {
 	}
 	assertUntouched(t, hook, userPostMergeHook, 0o755)
 	preservedLine(t, stderr, ".husky/post-merge")
+}
+
+// husky 9 points core.hooksPath at .husky/_, whose wrappers it rewrites on every
+// install and which end in exit: the file to edit is .husky/<hook>. The two bodies
+// are husky 9.1.7's. Following the printed line has to run the cleanup and keep the
+// project's own hook running.
+func TestSyncNamesTheEditableHuskyHook(t *testing.T) {
+	const wrapper = "#!/usr/bin/env sh\n. \"$(dirname \"$0\")/h\""
+	const runner = "#!/usr/bin/env sh\nn=$(basename \"$0\")\ns=$(dirname \"$(dirname \"$0\")\")/$n\n\n" +
+		"[ ! -f \"$s\" ] && exit 0\n\nsh -e \"$s\" \"$@\"\nc=$?\n\nexit $c\n"
+	home, _ := spineEnv(t)
+	project := spineProject(t, cliServedManifest)
+	resolvedConfigGit(t, project, "init", "-q")
+	resolvedConfigGit(t, project, "config", "user.email", "t@example.com")
+	resolvedConfigGit(t, project, "config", "user.name", "t")
+	resolvedConfigGit(t, project, "commit", "-q", "--allow-empty", "-m", "init")
+	resolvedConfigGit(t, project, "config", "core.hooksPath", ".husky/_")
+	husky := filepath.Join(project, ".husky")
+	spineWrite(t, filepath.Join(husky, "_", "h"), runner, 0o644)
+	for _, hook := range []string{"post-merge", "post-checkout"} {
+		spineWrite(t, filepath.Join(husky, "_", hook), wrapper, 0o755)
+	}
+
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\n%s\n%s", rc, stdout, stderr)
+	}
+	optIn := map[string]string{}
+	for hook, line := range map[string]string{
+		"post-merge":    "ai-specs worktree-cleanup || true",
+		"post-checkout": "ai-specs worktree-cleanup --if-integration || true",
+	} {
+		assertUntouched(t, filepath.Join(husky, "_", hook), wrapper, 0o755)
+		want := "preserved .husky/_/" + hook + ": it is not managed by ai-specs; to opt in, add this line to .husky/" + hook +
+			", before any exit or exec: " + line + "\n"
+		if strings.Count(stderr, want) != 1 {
+			t.Fatalf("stderr = %q, want once %q", stderr, want)
+		}
+		optIn[hook] = line
+	}
+
+	// A stand-in ai-specs that fails: under sh -e it must not stop the project's hook.
+	bin, ran := t.TempDir(), filepath.Join(t.TempDir(), "ran")
+	spineWrite(t, filepath.Join(bin, "ai-specs"), "#!/bin/sh\necho \"cli $*\" >> '"+ran+"'\nexit 1\n", 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	resolvedConfigGit(t, project, "branch", "topic")
+	spineWrite(t, filepath.Join(husky, "post-merge"), optIn["post-merge"]+"\nexec sh -c 'echo mine >> \""+ran+"\"'\n", 0o644)
+	spineWrite(t, filepath.Join(husky, "post-checkout"), optIn["post-checkout"]+"\n", 0o644)
+	resolvedConfigGit(t, project, "checkout", "-q", "topic")
+	resolvedConfigGit(t, project, "commit", "-q", "--allow-empty", "-m", "topic")
+	resolvedConfigGit(t, project, "checkout", "-q", "-")
+	resolvedConfigGit(t, project, "merge", "-q", "topic")
+	want := "cli worktree-cleanup --if-integration\ncli worktree-cleanup --if-integration\ncli worktree-cleanup\nmine\n"
+	if got := readFileString(t, ran); got != want {
+		t.Fatalf("hooks ran %q, want %q", got, want)
+	}
+}
+
+// A directory named _ without husky's runner is an ordinary hooks directory.
+func TestSyncTreatsAnUnderscoreHooksPathAsOrdinary(t *testing.T) {
+	home, _ := spineEnv(t)
+	project := spineProject(t, cliServedManifest)
+	resolvedConfigGit(t, project, "init", "-q")
+	resolvedConfigGit(t, project, "config", "core.hooksPath", "hooks/_")
+	spineWrite(t, filepath.Join(project, "hooks", "_", "post-merge"), userPostMergeHook, 0o755)
+	rc, stdout, stderr := runCLIServedSync(t, home, project)
+	if rc != 0 {
+		t.Fatalf("sync rc=%d\n%s\n%s", rc, stdout, stderr)
+	}
+	preservedLine(t, stderr, "hooks/_/post-merge")
 }
 
 func TestSyncRefreshesEarlierPostMergeHooks(t *testing.T) {

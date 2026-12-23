@@ -185,13 +185,34 @@ func materializeWorktreeCLIHook(projectRoot, target string, body []byte, owned f
 	}
 	switch {
 	case isLink, err == nil && !owned(existing):
-		fmt.Fprintf(out, "  ! preserved %s: it is not managed by ai-specs; to opt in, add: exec ai-specs %s\n",
-			shownHookPath(projectRoot, dest), optIn)
+		editable := "it"
+		if hook, ok := huskyUserHook(dest); ok {
+			editable = shownHookPath(projectRoot, hook)
+		}
+		// Not exec, which would skip the rest of the user's hook; and husky runs it
+		// with sh -e, where a failed cleanup would too.
+		fmt.Fprintf(out, "  ! preserved %s: it is not managed by ai-specs; to opt in, add this line to %s, before any exit or exec: ai-specs %s || true\n",
+			shownHookPath(projectRoot, dest), editable, optIn)
 		return nil
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
 		return shared.Refuse(fmt.Sprintf("cannot inspect %s: %v", target, err))
 	}
 	return shared.WriteTemplateContent(dest, body, 0o755)
+}
+
+// huskyUserHook returns the project's file behind a husky 9 wrapper. husky points
+// core.hooksPath at <dir>/_, rewrites the wrappers there on every install, and each
+// one hands over to _/h, which runs <dir>/<hook> and exits: a line added to the
+// wrapper is lost or never runs.
+func huskyUserHook(dest string) (string, bool) {
+	dir := filepath.Dir(dest)
+	if filepath.Base(dir) != "_" {
+		return "", false
+	}
+	if info, err := os.Stat(filepath.Join(dir, "h")); err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	return filepath.Join(filepath.Dir(dir), filepath.Base(dest)), true
 }
 
 // shownHookPath names the file git actually runs, which core.hooksPath or a

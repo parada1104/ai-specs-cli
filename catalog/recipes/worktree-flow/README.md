@@ -254,7 +254,8 @@ the fallback.
 worktree-flow marker, or is byte for byte a hook an earlier version generated),
 and the same applies to `post-checkout` by marker. Any other hook, including a
 versioned one under `core.hooksPath`, and any symlink is preserved, and sync
-prints the line to add to opt in. The hook carries no policy: the
+prints the line to add to opt in, before any `exit` or `exec`. With husky 9 it
+names `.husky/<hook>`, because husky rewrites `.husky/_`. The hook carries no policy: the
 verb reads the project's snapshot, so a customized project never silently falls
 back to `.worktrees`/current HEAD during automatic cleanup. A local edit of a
 marked hook is overwritten on the next sync. The hook keeps its git resolution
