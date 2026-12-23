@@ -27,7 +27,7 @@
 # The worktree gate ships inside the CLI (no separate gate sums), so a version
 # bump only needs this file regenerated from the exact committed tree.
 
-805d9b53585e57d3163656acf382192f0f2c82161407e3cd7b8ca6e7e157670f  ai-specs-darwin-amd64
-4e4b23333af889ffc47675094d67f3acc66eae859f8f842dfb52cbc7ab571644  ai-specs-darwin-arm64
-0fb3a2ffdad31c2638bf2395bce974848fb5cd72784b2995956d5a3e0fe837d0  ai-specs-linux-amd64
-357c4a28fe2afda132f8db16459a508f5befffcbee295e01d3a65598a3d8ac3c  ai-specs-linux-arm64
+befbbb34162af849bcba84838ea6415f7a85bfb58f70a12f2d09c45dacfd7cf6  ai-specs-darwin-amd64
+0f3eb4a15251f8024eecd4fdf2d2ab39e6535409e4f110adac5ff2de7e4d5a7b  ai-specs-darwin-arm64
+181629b105deb6fa6cf0ae0b52bca93f8384f32a56976bdd172eea52ca927256  ai-specs-linux-amd64
+9a3f3b78a9253041bc70efc024ca7a68a5dc696aa7eb328967c74bb4408f6b75  ai-specs-linux-arm64

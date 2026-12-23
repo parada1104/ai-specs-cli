@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,8 +10,8 @@ import (
 	"testing"
 )
 
-// Ownership tests: cleanup may only destroy what this clone created, committed to
-// and published. Every test uses a real local bare remote.
+// Ownership tests: cleanup may only destroy work done in this clone's worktrees that
+// the base already has. Every test uses a real local bare remote.
 
 func ownershipRepo(t *testing.T) (root, remote string) {
 	t.Helper()
@@ -255,7 +256,8 @@ func TestCleanupPreservesAFastForwardedFreshWorktree(t *testing.T) {
 	}
 }
 
-func TestCleanupKeepsTheRemoteOfABranchSomeoneElseCreated(t *testing.T) {
+// A merged branch goes whoever created it.
+func TestCleanupDeletesAMergedBranchSomeoneElseCreated(t *testing.T) {
 	root, remote := ownershipRepo(t)
 	other := filepath.Join(t.TempDir(), "other")
 	cleanupGitTest(t, root, "clone", "-q", remote, other)
@@ -267,14 +269,90 @@ func TestCleanupKeepsTheRemoteOfABranchSomeoneElseCreated(t *testing.T) {
 	cleanupGitTest(t, root, "worktree", "add", "-q", "-b", "theirs", wt, "origin/theirs")
 	commitCleanupFile(t, wt, "mine.txt", "mine\n", "mine on top")
 	cleanupGitTest(t, wt, "push", "-q", "origin", "theirs")
-	tip := remoteTip(t, remote, "theirs")
 	mergeAndPush(t, root, "theirs")
 
+	cleanupOK(t, root)
+	wantGone(t, root, remote, wt, "theirs")
+}
+
+// squashAndPush integrates branch as a hosting provider's squash merge does.
+func squashAndPush(t *testing.T, root, branch string) {
+	t.Helper()
+	cleanupGitTest(t, root, "merge", "-q", "--squash", branch)
+	cleanupGitTest(t, root, "commit", "-qm", branch+" (#1)")
+	cleanupGitTest(t, root, "push", "-q", "origin", "main")
+}
+
+// Someone else's later commit on the branch: the remote tip goes once the remote
+// base has that very commit, and stays until then.
+func TestCleanupDeletesTheRemoteTipTheBaseContains(t *testing.T) {
+	root, remote := ownershipRepo(t)
+	wt := ownedWorktree(t, root, "feat-pair")
+	mergeAndPush(t, root, "feat-pair")
+	theirs := colleague(t, remote, "feat-pair", "hotfix.txt")
+	cleanupGitTest(t, root, "fetch", "-q", "origin")
+
 	out := cleanupOK(t, root)
-	if got := remoteTip(t, remote, "theirs"); got != tip {
-		t.Fatalf("remote tip = %q, want %s", got, tip)
+	wantOutput(t, out, "kept origin/feat-pair and local feat-pair (remote tip is not the commit that was checked)")
+	if got := remoteTip(t, remote, "feat-pair"); got != theirs {
+		t.Fatalf("remote tip = %q, want the colleague's %s", got, theirs)
 	}
-	wantOutput(t, out, "kept origin/theirs and local theirs (no proof that every push to it came from this clone)")
+
+	host := filepath.Join(t.TempDir(), "host")
+	cleanupGitTest(t, root, "clone", "-q", remote, host)
+	cleanupGitTest(t, host, "merge", "-q", "--no-ff", "--no-edit", "origin/feat-pair")
+	cleanupGitTest(t, host, "push", "-q", "origin", "main")
+	cleanupGitTest(t, root, "pull", "-q", "--ff-only", "origin", "main")
+	cleanupOK(t, root)
+	wantGone(t, root, remote, wt, "feat-pair")
+}
+
+// After a squash the base has the content and not the commits, and comparing content
+// cannot see a commit that only takes work back. Someone else's push then keeps the
+// branch, fetched or already pulled into the worktree.
+func TestCleanupKeepsAColleaguesCommitThatUndoesSquashedWork(t *testing.T) {
+	for name, undo := range map[string]func(t *testing.T, clone string){
+		"removes an added file": func(t *testing.T, clone string) {
+			cleanupGitTest(t, clone, "rm", "-q", "extra.txt")
+			cleanupGitTest(t, clone, "commit", "-qm", "drop extra")
+		},
+		"restores an edited file": func(t *testing.T, clone string) {
+			cleanupGitTest(t, clone, "checkout", "-q", "origin/main~1", "--", "base.txt")
+			cleanupGitTest(t, clone, "commit", "-qm", "restore base")
+		},
+		"undoes its own change": func(t *testing.T, clone string) {
+			commitCleanupFile(t, clone, "try.txt", "try\n", "try")
+			cleanupGitTest(t, clone, "revert", "--no-edit", "HEAD")
+		},
+	} {
+		for _, pulled := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, pulled=%v", name, pulled), func(t *testing.T) {
+				root, remote := ownershipRepo(t)
+				commitCleanupFile(t, root, "base.txt", "one\n", "base")
+				cleanupGitTest(t, root, "push", "-q", "origin", "main")
+				wt := ownedWorktree(t, root, "feat")
+				commitCleanupFile(t, wt, "extra.txt", "extra\n", "extra")
+				commitCleanupFile(t, wt, "base.txt", "two\n", "edit base")
+				cleanupGitTest(t, wt, "push", "-q", "origin", "feat")
+				squashAndPush(t, root, "feat")
+
+				clone := filepath.Join(t.TempDir(), "clone")
+				cleanupGitTest(t, root, "clone", "-q", "-b", "feat", remote, clone)
+				undo(t, clone)
+				cleanupGitTest(t, clone, "push", "-q", "origin", "feat")
+				theirs := remoteTip(t, remote, "feat")
+				cleanupGitTest(t, root, "fetch", "-q", "origin")
+				if pulled {
+					cleanupGitTest(t, wt, "merge", "-q", "--ff-only", "origin/feat")
+				}
+
+				out := cleanupOK(t, root)
+				if got := remoteTip(t, remote, "feat"); got != theirs {
+					t.Fatalf("remote tip = %q, want the colleague's %s\n%s", got, theirs, out)
+				}
+			})
+		}
+	}
 }
 
 func TestCleanupMatchesRemoteRefNamesExactly(t *testing.T) {

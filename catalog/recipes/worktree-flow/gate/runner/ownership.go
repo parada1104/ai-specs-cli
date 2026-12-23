@@ -191,6 +191,14 @@ func repositoryPath(url string) string {
 	return host[strings.LastIndex(host, "@")+1:] + "/" + strings.TrimSuffix(strings.TrimRight(repo, "/"), ".git")
 }
 
+// remoteBaseContains reports whether the live base of that remote has tip itself in
+// its history. Only this makes the author irrelevant: the proofs that compare content
+// miss a commit that takes work back. A tip that was not fetched is not proven.
+func remoteBaseContains(repoRoot, remote, base, tip string) bool {
+	baseTip, err := remoteBranchTip(repoRoot, remote, base)
+	return err == nil && baseTip != "" && candidateHasMergedTipCleanup(repoRoot, tip, baseTip)
+}
+
 // remoteBaseKeepReason proves the checked commit against the live tip of the base
 // on the branch's own remote, without fetching: a merge that only another remote
 // has does not make this one safe. It returns "" when proven, else why not.

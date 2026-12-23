@@ -824,9 +824,10 @@ func staleBranchObservationCleanup(repoRoot string, record localBranchRecord, ca
 }
 
 // removeRemoteBranchCleanup deletes the remote branch only when the verdict
-// computed here holds: the live tip is the checked commit, this clone created
-// and published it, and the remote base already has it. kept means the branch
-// stays for a later pass, so the caller must keep the local one too.
+// computed here holds: the remote base has the live tip in its history, or, after a
+// squash or a rebase, has the work of a tip that is the checked commit and that this
+// clone created and published. kept means the branch stays for a later pass, so the
+// caller must keep the local one too.
 func removeRemoteBranchCleanup(repoRoot string, record worktreeRecord, remote, base string, cfg cleanupConfig, out io.Writer) (kept bool, err error) {
 	if err := assertDeletable("remote branch deletion", record.branch, cfg.protected); err != nil {
 		return false, err
@@ -862,6 +863,8 @@ func removeRemoteBranchCleanup(repoRoot string, record worktreeRecord, remote, b
 	}
 	reason := ""
 	switch {
+	case remoteBaseContains(repoRoot, remote, base, tip):
+		// Merged for good: no commit is lost, whoever pushed them.
 	case tip != record.sha:
 		reason = "remote tip is not the commit that was checked"
 	case !publishedFromHere(repoRoot, remote, record.branch, tip):
