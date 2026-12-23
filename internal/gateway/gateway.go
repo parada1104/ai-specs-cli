@@ -43,7 +43,7 @@ const (
 	composeDBUser   = "metamcp_user"
 	composeDBName   = "metamcp_db"
 	defaultAdmin    = "admin@ai-specs.local"
-	apiKeyName      = "ai-specs-endpoint"
+	apiKeyName      = sync.GatewayAPIKeyName
 )
 
 // Info is what the caller needs to decide whether an install is possible.
@@ -386,15 +386,8 @@ func bootstrapGateway(root string, info Info, opts Options, result Result) (Resu
 	result.CreatedAPIKey = bootstrap.CreatedKey
 	result.EndpointURL = endpointURL(info)
 
-	apiKeyEnv := map[string]string{} // only the endpoint API key; admin values live in ai-specs credentials
-	if info.AuthEnv == "" {
-		if opts.Out != nil {
-			fmt.Fprintf(opts.Out, "  ! the recipe declares no auth_env: the endpoint API key was created as %q but not written anywhere; declare auth_env to store its value\n", keyName)
-		}
-	} else {
-		apiKeyEnv[info.AuthEnv] = bootstrap.APIKey
-	}
-	path, wrote, err := sync.MergeHarnessEnvMissing(root, apiKeyEnv)
+	// Only the endpoint API key: the admin values live in ai-specs credentials.
+	path, wrote, err := sync.MergeHarnessEnvMissing(root, map[string]string{info.AuthEnv: bootstrap.APIKey})
 	if err != nil {
 		return result, err
 	}

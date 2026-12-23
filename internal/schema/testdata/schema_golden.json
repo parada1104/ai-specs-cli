@@ -71,7 +71,7 @@
       }
      },
      "auth_env": {
-      "default": null,
+      "default": "METAMCP_ENDPOINT_KEY",
       "enum": null,
       "help_text": "NAME of the environment variable holding the endpoint API key. The value lives in ai-specs.env, never in the manifest.",
       "type": "string",

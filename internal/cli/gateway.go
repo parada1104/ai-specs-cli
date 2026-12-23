@@ -269,7 +269,7 @@ func printGatewayUpResult(stdout io.Writer, info gateway.Info, result gateway.Re
 		fmt.Fprintf(stdout, "gateway: stored %s in ai-specs credentials (%s)\n",
 			strings.Join(result.StoredCredentials, ", "), result.CredentialsDir)
 	}
-	if info.AuthEnv != "" && result.EnvPath != "" {
+	if result.EnvPath != "" {
 		if result.EnvWrote {
 			fmt.Fprintf(stdout, "gateway: wrote the endpoint API key (%s) to %s\n", info.AuthEnv, result.EnvPath)
 		} else {

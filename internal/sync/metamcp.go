@@ -527,6 +527,10 @@ func (c *metamcpClient) ensureAPIKey(name string) (string, bool, error) {
 	return created.Key, true, nil
 }
 
+// GatewayAPIKeyName names the endpoint key in the gateway: the first boot
+// creates it and sync looks it up.
+const GatewayAPIKeyName = "ai-specs-endpoint"
+
 // findAPIKey returns the value of the key called name, "" when there is none.
 func (c *metamcpClient) findAPIKey(name string) (string, error) {
 	raw, err := c.callRaw(http.MethodGet, c.base+metamcpTRPCPrefix+"apiKeys.list?input=%7B%7D", nil)
