@@ -407,8 +407,35 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 // loadMaterializeManifest reads the manifest exactly as the Python
 // load_recipes_from_manifest path does. A missing manifest is a fatal
 // acquisition error.
+//
+// A pending vault MCP migration reads as already applied, so the worktree
+// bootstrap, which may not write the manifest, renders what a full sync renders.
 func loadMaterializeManifest(path string) (*toml.Table, error) {
-	return config.LoadManifest(path)
+	manifest, err := config.LoadManifest(path)
+	if err != nil {
+		return nil, err
+	}
+	if !vaultMCPPending(filepath.Dir(filepath.Dir(path)), manifest) {
+		return manifest, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseWithVaultMCP(path, string(raw))
+}
+
+// parseWithVaultMCP parses manifest text, the file's own or another in-memory
+// migration's, with a pending vault MCP migration applied.
+func parseWithVaultMCP(path, text string) (*toml.Table, error) {
+	manifest, err := toml.Parse([]byte(text))
+	if err != nil {
+		return nil, err
+	}
+	if vaultMCPPending(filepath.Dir(filepath.Dir(path)), manifest) {
+		return config.ManifestWithRecipeConfig(text, vaultMCPRecipeID, vaultMCPOnValue)
+	}
+	return manifest, nil
 }
 
 // materializeBindingWarnings prints the best-effort warnings carried by a

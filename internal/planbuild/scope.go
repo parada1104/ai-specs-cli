@@ -191,6 +191,31 @@ func centralManifestRoot(repoRoot string) (string, bool) {
 	return dir, found
 }
 
+// ProjectRoot is the root whose manifest governs start, which may be any directory
+// of a project: the nearest manifest inside start's own repository, then the
+// superproject's for a submodule, then the nearest ancestor's.
+func ProjectRoot(start string) (string, bool) {
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return "", false
+	}
+	toplevel := gitToplevel(dir)
+	for {
+		if info, err := os.Stat(ManifestPath(dir)); err == nil && !info.IsDir() {
+			return dir, true
+		}
+		if parent := filepath.Dir(dir); parent != dir && (toplevel == "" || !samePath(dir, toplevel)) {
+			dir = parent
+			continue
+		}
+		break
+	}
+	if toplevel == "" {
+		return "", false
+	}
+	return centralManifestRoot(toplevel)
+}
+
 // ancestorManifestRoot is the nearest ancestor of repoRoot holding a manifest.
 func ancestorManifestRoot(repoRoot string) (string, bool) {
 	dir := filepath.Dir(repoRoot)

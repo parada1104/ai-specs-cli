@@ -122,6 +122,9 @@ func providedBy(need deps.Need, home string) string {
 		}
 		return "this host"
 	}
+	if need.Advice != "" {
+		return "you: " + need.Advice
+	}
 	if need.State == deps.StateNotOnPath {
 		return "you: " + deps.PathAdvice(filepath.Dir(need.Result.ResolvedPath))
 	}
@@ -155,6 +158,9 @@ func installDeps(opts depsOptions, needs []deps.Need, home string, stdin io.Read
 		if named(need.Binary) {
 			listed[need.Binary] = true
 			switch {
+			case need.Advice != "":
+				fmt.Fprintf(stdout, "  ! %s: %s; %s\n", need.Binary, need.State, need.Advice)
+				code = 1
 			case need.State == deps.StateNotOnPath:
 				fmt.Fprintf(stdout, "  ! %s: %s; %s\n", need.Binary, need.Result.Detail, deps.PathAdvice(filepath.Dir(need.Result.ResolvedPath)))
 				code = 1

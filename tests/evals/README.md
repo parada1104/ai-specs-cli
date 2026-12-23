@@ -184,6 +184,8 @@ Live: `./tests/evals/run-live-mcp-gateway.sh` → `eval_mcp_gateway_live.py`
 Live: `./tests/evals/run-live-vault.sh` → `eval_vault_canonical_live.py`
 
 **Guidance scenarios** write notes under `ai-specs/eval-notes/` (skill behavior).
+The recipe's default path, the Obsidian CLI, needs a desktop app and has no live
+scenario; the MCP scenarios turn on `mcp = true`.
 
 **MCP path smoke (no sync / no release / no LLM):**
 

@@ -71,7 +71,7 @@ never touches the foundational layer.
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
 | [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account`, `pr_template` |
 | [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear, jinna/OpenProject or Jira via `provider`) + item-per-change gate | `tracker` | `trello`, `linear`, `jinna`, `jira` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `project_key` (jira), `item_template`, `default_list`, `epic_list`, `gate_mode` |
-| [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in a vault MCP | `canonical-store` | `vault-canonical` | `vault_scope`, `decisions_folder`, `sessions_folder` |
+| [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in your Obsidian vault through the Obsidian CLI; optional filesystem MCP (`mcp = true`) | `canonical-store` | `vault-canonical` (off by default) | `vault_scope`, `mcp`, `decisions_folder`, `sessions_folder` |
 
 ---
 
@@ -92,7 +92,8 @@ without a yes; the table says which tools ai-specs can install and which you bri
 | `mcp-gateway` | Docker + Compose | managed `container` runtime only | you |
 | `playwright-ui-flow` | Node >= 20 (`npx`) | always | you |
 | `playwright-ui-flow` | Chromium | running UI tests or the Playwright MCP | ai-specs, after a yes |
-| `vault-canonical-store` | `npx` | always | you |
+| `vault-canonical-store` | `obsidian`, the command line interface of the Obsidian desktop app | `mcp = false` (default) | you |
+| `vault-canonical-store` | `npx` | `mcp = true` | you |
 
 `tracker-flow` needs no CLI for its providers: all four use a remote HTTP OAuth MCP
 (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`,
@@ -671,28 +672,40 @@ gate_mode = "warn"
 ## vault-canonical-store
 
 **Concrete provider for the `canonical-store` capability.** Durable decisions
-and handoffs in a configured vault MCP (e.g. Obsidian over a filesystem MCP
-server). Defines when to read/write canonical context, plus decision- and
-handoff-note shapes. The rule: Vault holds the deliberate, human-auditable
-record; operational memory holds searchable continuity. Ships an MCP preset for
-`@modelcontextprotocol/server-filesystem` (pinned `2025.7.1`) served by
-`ai-specs mcp vault-fs`, which reads absolute `CANONICAL_VAULT_PATH` from the
-environment at run time (not a bare `${VAR}` MCP arg). The generated entry is
-`command: ai-specs` with `args: [mcp, vault-fs]`, so no script is materialized
-into the project. Also vendors the
-kepano Obsidian skills (`obsidian-markdown`, `obsidian-bases`, `json-canvas`,
-`obsidian-cli`, `defuddle`) for LLM wiki / second-brain note formats. Set the
-absolute path in `ai-specs.env` or with `ai-specs credentials set
-CANONICAL_VAULT_PATH`; quote in `ai-specs.env` when the Obsidian path contains
-spaces (e.g. iCloud `Mobile Documents/`).
+and handoffs in your Obsidian vault. Defines when to read/write canonical
+context, plus decision- and handoff-note shapes. The rule: Vault holds the
+deliberate, human-auditable record; operational memory holds searchable
+continuity.
 
-- **Provides:** skill `vault-context`; kepano dep skills above; capability
-  `canonical-store`; MCP preset `vault-canonical`.
+Agents use `ai-specs vault search|list|read|create`, which runs the official
+[`obsidian` command](https://help.obsidian.md/cli) against the user's vault and
+this project's folder. It needs the Obsidian desktop app, installed by the user,
+with Settings → General → Command line interface turned on, and no environment
+variables. `ai-specs vault status` tells apart a missing app, a version without the
+CLI, the CLI turned off, the app closed and an unknown vault. The vault name is
+stored per clone, outside git.
+
+The `obsidian` command reaches the whole vault: staying in the project folder is a
+rule in the `vault-context` skill, not a technical limit.
+
+`mcp = true` also renders the `vault-canonical` filesystem MCP
+(`@modelcontextprotocol/server-filesystem`, pinned `2025.7.1`, served by
+`ai-specs mcp vault-fs`). It is the option for machines without a desktop app
+(server, container, CI) and the only case that needs `npx` and an absolute
+`CANONICAL_VAULT_PATH`, set in `ai-specs.env` or with `ai-specs credentials set
+CANONICAL_VAULT_PATH`. A project that already used this MCP keeps it: the first
+`sync` writes `mcp = true`.
+
+- **Provides:** skill `vault-context`; the kepano Obsidian skills
+  (`obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`,
+  `defuddle`), pinned to one commit and downloaded once per machine; capability
+  `canonical-store`; MCP preset `vault-canonical` when `mcp = true`.
 - **Config:**
 
   | Key | Type | Default | Description |
   |-----|------|---------|-------------|
-  | `vault_scope` | string | — | Optional hint for the vault scope/path to stay within. |
+  | `vault_scope` | string | — | This project's folder, relative to the vault. |
+  | `mcp` | bool | `false` | Also render the `vault-canonical` filesystem MCP. |
   | `decisions_folder` | string | `decisiones` | Folder for decisions and conventions. |
   | `sessions_folder` | string | `sessions` | Folder for session summaries and handoffs. |
 
@@ -701,9 +714,7 @@ spaces (e.g. iCloud `Mobile Documents/`).
 ```toml
 [recipes.vault-canonical-store]
 enabled = true
-version = "1.2.0"
 
 [recipes.vault-canonical-store.config]
-decisions_folder = "decisiones"
-sessions_folder = "sessions"
+vault_scope = "work/projects/my-app"
 ```

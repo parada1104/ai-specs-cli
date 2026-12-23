@@ -35,6 +35,9 @@ func (d *Doctor) collectRecipeDepResults() []depResult {
 // the mapping is testable without a real PATH or catalog.
 func (d *Doctor) emitRecipeDepChecks(results []depResult) {
 	for _, r := range results {
+		if r.RecipeID == vaultRecipeID && r.Binary == vaultCLIBinary {
+			continue // checkVault tells the causes apart
+		}
 		switch {
 		case r.OK:
 			d.add(OK, "recipe-dep", r.Binary+" available for "+r.RecipeID)

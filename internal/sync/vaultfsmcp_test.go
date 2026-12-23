@@ -20,6 +20,9 @@ import (
 const vaultMCPManifest = cliServedManifest + `
 [recipes.vault-canonical-store]
 enabled = true
+
+[recipes.vault-canonical-store.config]
+mcp = true
 `
 
 const vaultMCPScript = "ai-specs/recipes/vault-canonical-store/bin/vault-fs-mcp.sh"

@@ -385,6 +385,12 @@ func (r *runner) run(opts options) int {
 		reportGatewayMigration(r.stdout, plan)
 	}
 
+	// The vault MCP is opt-in now; a project that already used it is opted in once.
+	if err := migrateVaultMCP(root, tomlPath, r.stdout); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "ai-specs sync")
 	fmt.Fprintf(r.stdout, "  root:    %s\n", root)

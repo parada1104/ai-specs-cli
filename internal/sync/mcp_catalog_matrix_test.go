@@ -97,10 +97,11 @@ var catalogMCPMatrix = map[string]catalogMCPExpectation{
 		wantAntigravity:      true,
 	},
 	"vault-canonical-store/vault-canonical": {
-		kind:            catalogMCPVaultFS,
-		wantCommand:     "ai-specs",
-		wantArgs:        []string{"mcp", "vault-fs"},
-		wantAntigravity: false,
+		kind:                 catalogMCPVaultFS,
+		extraRecipeConfigTOM: "mcp = true\n",
+		wantCommand:          "ai-specs",
+		wantArgs:             []string{"mcp", "vault-fs"},
+		wantAntigravity:      false,
 	},
 	"vcs-flow/bitbucket": {
 		kind:                 catalogMCPHTTPDCR,

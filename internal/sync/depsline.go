@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/deps"
+	"ai-specs.dev/ai-specs/internal/obsidian"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
@@ -64,7 +65,33 @@ func stringArgs(v any, fallback []string) []string {
 
 // HostNeeds is deps.ProjectNeeds with the Playwright MCP args resolved.
 func HostNeeds(projectRoot, home string) []deps.Need {
-	return deps.ProjectNeeds(projectRoot, home, PlaywrightMCPArgs(projectRoot, home))
+	needs := deps.ProjectNeeds(projectRoot, home, PlaywrightMCPArgs(projectRoot, home))
+	for i := range needs {
+		if needs[i].Binary == "obsidian" {
+			describeObsidian(&needs[i])
+		}
+	}
+	return needs
+}
+
+// obsidianHost is the machine describeObsidian looks at; tests replace it.
+var obsidianHost = obsidian.DefaultHost
+
+// describeObsidian replaces the PATH probe, which calls an installed app missing
+// while its command is not registered, and takes the desktop binary Linux packages
+// put on PATH for the command.
+func describeObsidian(need *deps.Need) {
+	binary, onPath, problem := obsidianHost().Find()
+	switch {
+	case problem == nil && onPath:
+		need.State, need.Result.ResolvedPath = deps.StateOK, binary
+	case problem == nil || problem.State == obsidian.CLIOff:
+		need.State, need.Advice = "not registered", obsidian.EnableCLI
+	case problem.State == obsidian.AppWithoutCLI:
+		need.State, need.Advice = "without CLI", problem.Next
+	default:
+		need.State, need.Advice = deps.StateMissing, problem.Next
+	}
 }
 
 // hostNeedsLine words the needs that are not met, "" when all are. Each tool
@@ -95,7 +122,7 @@ func installableNeed(need deps.Need, home string) bool {
 	if need.Browser != nil {
 		return len(need.Browser.Install) > 0
 	}
-	if need.State == deps.StateNotOnPath {
+	if need.State == deps.StateNotOnPath || need.Advice != "" {
 		return false // `ai-specs deps` prints the PATH line
 	}
 	plan, err := need.Plan(home)

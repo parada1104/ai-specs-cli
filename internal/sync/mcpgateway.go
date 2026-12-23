@@ -42,7 +42,7 @@ func gatewayEffectiveManifest(path string) (manifest *toml.Table, retired *confi
 	if plan.Provider != "" || plan.Undecided {
 		retired = plan
 	}
-	manifest, err = toml.Parse([]byte(plan.Content))
+	manifest, err = parseWithVaultMCP(path, plan.Content)
 	return manifest, retired, err
 }
 
