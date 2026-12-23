@@ -222,7 +222,14 @@ connection, write a normal `[mcp.<name>]` entry instead.
   `x-api-key: ${<auth_env>}` and the individual `[mcp.*]` servers stop being
   rendered;
 - reconciliation is complete: deleting an `[mcp.*]` from the manifest removes it
-  from the namespace and **deletes** the server, so no orphans accumulate;
+  from the namespace and **deletes** the server, so no orphans accumulate, and
+  names it;
+- each server description records which project wrote it, as hashes of its
+  `origin` remote and repository location. When another project already uses the
+  name `<project>` in the gateway, sync fails and writes nothing there, and
+  `ai-specs doctor` warns: set a different `[project].name`, or, if nobody else
+  uses that name any more, delete the listed servers in MetaMCP. Servers registered by an earlier version that the project no
+  longer declares are warned about and never deleted;
 - servers the operator registered by hand (globals) are untouched: add them to
   the project namespace once in the gateway UI and every later sync keeps them,
   because reconciliation only owns `<project>-*` servers and always carries
