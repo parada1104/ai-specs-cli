@@ -2,7 +2,7 @@
 
 - **Branch**: `feat/env-sin-direnv` → stacked on `feat/gateway-metamcp-only` → `epic/host-deps-sin-direnv` (block C of 3)
 - **Card**: https://trello.com/c/Wg35x0zH
-- **Delta**: `odd/changes/env-sin-direnv/specs/` (mcp-env-rendering, harness-env-scaffold, project-doctor, recipe-cli-deps, jinna-mcp-recipe, vault-canonical-store, mcp-gateway)
+- **Delta**: `odd/changes/env-sin-direnv/specs/` (mcp-env-rendering, harness-env-scaffold, project-doctor, recipe-cli-deps, jinna-mcp-recipe, vault-canonical-store, mcp-gateway, sync-output-verbosity)
 
 ## Decisions
 
@@ -21,3 +21,4 @@
 - [x] T4 bridge tests (sessions, renewals, streams, OAuth, no secret in output).
 - [x] T5 validate in containers; new and existing project; SHA256SUMS; specs promoted.
 - [x] T6 follow-ups of the review of #822: `glab` login behind an SSH alias; an own older copy in `~/.local/bin` that would hide the apt one. And of #823: a failed close of MetaMCP registration is retried by the next `gateway up`.
+- [x] T7 `sync` on Alpine/BusyBox (`mktemp` templates), found while reviewing #823; already present in 1.0.0.

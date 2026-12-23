@@ -491,17 +491,17 @@ func (r *runner) run(opts options) int {
 	// Recipe capture block (lib/sync.sh L226-272). The three -t temps are
 	// created BEFORE the cleanup is registered, so an early failure strands
 	// them exactly like the shell (reproduce, do not improve).
-	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX.json")
+	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX.json")
+	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 	// The shell's EXIT trap registers here, covering all five temps; the two
 	// capture files are created after. defer runs when run returns — the whole
@@ -518,11 +518,11 @@ func (r *runner) run(opts options) int {
 
 	recipeOutFile, ok = r.mktemp()
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 	recipeErrFile, ok = r.mktemp()
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 
 	recipeRC := 0
@@ -820,20 +820,20 @@ func (r *runner) runWorktreeBootstrap(opts options) int {
 	}
 
 	// Offline, cache-only materialization into temporary JSON descriptors.
-	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX.json")
+	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
 		removeIfSet(recipeMcpTemp)
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX.json")
+	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX")
 	if !ok {
 		removeIfSet(recipeMcpTemp)
 		removeIfSet(resolvedConfigTemp)
-		return 1
+		return r.noTempFiles()
 	}
 	defer func() {
 		removeIfSet(recipeMcpTemp)

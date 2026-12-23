@@ -277,7 +277,7 @@ func (r *runner) runAgentStandaloneFanout(root string, opts agentOptions, p plan
 	// Resolved-config for subrepo AGENTS.md enrichment: deliberately
 	// copy-free/hook-free/lock-free (--resolved-config-only), merged onto the
 	// script's stdout by the shell's `2>&1` (one fd, kernel write order).
-	resolvedConfigTemp, mkErrText, ok := r.mktempCapture("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, mkErrText, ok := r.mktempCapture("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
 		fmt.Fprint(s.errW, mkErrText)
 		return 1
