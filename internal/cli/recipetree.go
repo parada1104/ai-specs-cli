@@ -54,7 +54,7 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 			fmt.Fprintln(stdout, wizardFailed)
 			return
 		case !outcome.Proceed:
-			fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+			fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", recipeID)
 			return
 		}
 	}

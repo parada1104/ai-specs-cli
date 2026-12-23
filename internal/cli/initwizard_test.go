@@ -824,7 +824,7 @@ func TestInitWizardDepGateSeam(t *testing.T) {
 		if f.gateCalls != 1 {
 			t.Errorf("gate calls = %d, want 1", f.gateCalls)
 		}
-		if !strings.Contains(f.stderr.String(), "Skipped cfg-deps (missing CLI deps)") {
+		if !strings.Contains(f.stderr.String(), "Skipped cfg-deps (CLI deps not ready)") {
 			t.Errorf("stderr lacks the legacy Skipped line:\n%s", f.stderr.String())
 		}
 		if strings.Contains(f.stdout.String(), "Configure cfg-deps now?") {
@@ -904,7 +904,7 @@ func TestInitWizardDepGateSeam(t *testing.T) {
 		if f.gateCalls != 1 {
 			t.Errorf("gate calls = %d, want 1 — the gate fires even for a recipe without config fields (legacy order)", f.gateCalls)
 		}
-		if !strings.Contains(f.stderr.String(), "Skipped dep-only (missing CLI deps)") {
+		if !strings.Contains(f.stderr.String(), "Skipped dep-only (CLI deps not ready)") {
 			t.Errorf("stderr lacks the legacy Skipped line:\n%s", f.stderr.String())
 		}
 	})

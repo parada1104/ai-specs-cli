@@ -20,7 +20,9 @@ func (d *Doctor) checkRecipeCLIDeps() {
 	if !d.hasRecipeTables() {
 		return
 	}
-	d.emitRecipeDepChecks(d.collectRecipeDepResults())
+	results := d.collectRecipeDepResults()
+	d.emitRecipeDepChecks(results)
+	d.checkHostTools(results)
 }
 
 // collectRecipeDepResults is doctor._collect_recipe_dep_results: the aggregate
@@ -41,8 +43,12 @@ func (d *Doctor) emitRecipeDepChecks(results []depResult) {
 			if guidance == "" {
 				guidance = "install the required CLI"
 			}
-			d.add(WARN, "recipe-dep",
-				r.Binary+" missing/unusable for "+r.RecipeID+": "+r.Purpose, guidance)
+			// A tool that is there but unusable is never called missing.
+			problem := r.Binary + " missing/unusable for " + r.RecipeID + ": " + r.Purpose
+			if state := deps.StateOf(r); state != deps.StateMissing {
+				problem = r.Binary + " " + state + " for " + r.RecipeID + ": " + r.Detail
+			}
+			d.add(WARN, "recipe-dep", problem, guidance)
 		default:
 			d.add(INFO, "recipe-dep",
 				"optional "+r.Binary+" not found for "+r.RecipeID+": "+r.Purpose, r.InstallURL)

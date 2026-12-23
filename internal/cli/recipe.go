@@ -510,7 +510,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 							fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
 							writeConfig = false
 						case !outcome.Proceed:
-							fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+							fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", recipeID)
 							writeConfig = false
 						}
 					}
@@ -541,7 +541,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 				}
 			case !outcome.Proceed:
 				if hasConfig {
-					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+					fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", recipeID)
 					configureNow = false
 				} else {
 					recipePrintCLIDepGuidance(loaded, manifestRecipeConfig(tomlPath, recipeID), stdout)
@@ -3039,7 +3039,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 					fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", outcome.Err)
 					return 1
 				case !outcome.Proceed:
-					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", rid)
+					fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", rid)
 					continue
 				}
 			}
@@ -3066,7 +3066,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", outcome.Err)
 				return 1
 			case !outcome.Proceed:
-				fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", rid)
+				fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", rid)
 				continue
 			}
 		}
@@ -3152,7 +3152,7 @@ var depInstallPackageMap = map[string][2]string{
 
 // depGuidanceOnly is dep_install._GUIDANCE_ONLY — always guidance, never a
 // blind Node install.
-var depGuidanceOnly = map[string]bool{"npx": true, "bb": true}
+var depGuidanceOnly = map[string]bool{"npx": true}
 
 // depGuidanceDisplay is dep_install.resolve_install_plan's GUIDANCE half for
 // `_print_cli_dep_guidance`'s one line: guidance-only or unknown binaries
@@ -3238,7 +3238,7 @@ func manifestRecipeConfig(manifestPath, recipeID string) map[string]any {
 // config (`when_config`): the dep gate then runs only once the answers are known.
 func recipeDepsDependOnConfig(r *schema.Recipe) bool {
 	for _, dep := range r.CliDeps {
-		if len(dep.WhenConfig) > 0 {
+		if len(dep.WhenKeys()) > 0 {
 			return true
 		}
 	}
@@ -3253,7 +3253,7 @@ func recipeForConfig(r *schema.Recipe, answers map[string]any) *schema.Recipe {
 	narrowed.CliDeps = nil
 	for _, dep := range r.CliDepsFor(answers) {
 		cp := *dep
-		cp.WhenConfig = nil
+		cp.WhenConfig, cp.WhenConfigAny = nil, nil
 		narrowed.CliDeps = append(narrowed.CliDeps, &cp)
 	}
 	return &narrowed

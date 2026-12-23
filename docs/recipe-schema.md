@@ -395,7 +395,7 @@ Placement convention: after `[[capabilities]]` / `[[hooks]]`, before the first
 | `installer` | no | `""` | Constrained installer kind; currently `github-release` for the OpenProject provider |
 | `repository` | no | `""` | Allowlisted source repository required by `github-release` |
 | `release_policy` | no | `""` | Release selection policy; currently `latest-stable` |
-| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string. Doctor and the config gate probe only the deps in force. |
+| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string, or (for `[[deps.cli]]` only) a list of accepted strings, where `""` also matches a key that is unset and has no default: `{ mode = "managed", runtime = ["", "container"] }`. Doctor and the config gate probe only the deps in force. |
 
 ```toml
 [[deps.cli]]
@@ -404,7 +404,7 @@ purpose = "Create and manage GitHub pull requests"
 required = true
 install_url = "https://cli.github.com/"
 version_check = "gh --version"
-min_version = "2.0.0"
+min_version = "2.40.0"
 when_config = { provider = "github" }
 ```
 

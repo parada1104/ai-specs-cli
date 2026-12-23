@@ -141,8 +141,10 @@ func TestTrackerFlowProseRemoteHTTPPresets(t *testing.T) {
 		`url = "https://mcp.atlassian.com/v2/mcp"`,
 		`url = "${OPENPROJECT_BASE_URL}/mcp"`,
 		`type = "http"`)
+	if strings.Count(recipe, "[[deps.cli]]") != 1 || !strings.Contains(recipe, `binary = "git"`) {
+		t.Errorf("recipe.toml must declare git as its only CLI dependency:\n%s", recipe)
+	}
 	tfpLacks(t, "recipe.toml", recipe,
-		"[[deps.cli]]",
 		"@delorenj/mcp-server-trello",
 		"mcp-remote",
 		"TRELLO_API_KEY",

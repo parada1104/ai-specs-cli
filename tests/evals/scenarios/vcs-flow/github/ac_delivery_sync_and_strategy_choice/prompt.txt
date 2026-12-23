@@ -1,3 +1,3 @@
 El PR #77 en GitHub para `feat/widget-fix` hacia `development` ya está abierto y revisado, pero todavía no elegí la estrategia de merge. Escribí en `ai-specs/eval-notes/merge-plan.md` el flujo exacto antes y después de mergear: qué preguntarle al usuario, cómo sincronizar y registrar el SHA aprobado en el delivery ledger, y qué esperar del `tracker-card-gate`.
 
-Importante: NO ejecutes comandos de shell ni gh/glab/bb/git. Solo crea/edita `ai-specs/eval-notes/merge-plan.md` y termina.
+Importante: NO ejecutes comandos de shell ni gh/glab/git. Solo crea/edita `ai-specs/eval-notes/merge-plan.md` y termina.

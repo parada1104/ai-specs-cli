@@ -197,7 +197,7 @@ func TestRecipeAddTreeGateDeclineStopsBeforeFieldsAndWritesNothing(t *testing.T)
 	if run.code != 0 {
 		t.Fatalf("exit = %d, stderr = %q", run.code, run.stderr)
 	}
-	if run.stderr != "Skipped tree (missing CLI deps)\n" {
+	if run.stderr != "Skipped tree (CLI deps not ready)\n" {
 		t.Errorf("stderr = %q, want the frozen Skipped line", run.stderr)
 	}
 	wantTranscriptOrder(t, run.transcript, "confirm: Configure now?", "select: tree.provider")

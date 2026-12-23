@@ -278,7 +278,7 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 				return false, outcome.Err
 			}
 			if !outcome.Proceed {
-				fmt.Fprintf(req.Stderr, "Skipped %s (missing CLI deps)\n", rid)
+				fmt.Fprintf(req.Stderr, "Skipped %s (CLI deps not ready)\n", rid)
 				return true, nil
 			}
 			return false, nil

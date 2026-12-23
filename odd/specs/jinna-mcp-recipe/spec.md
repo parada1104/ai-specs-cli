@@ -140,7 +140,7 @@ url = "${OPENPROJECT_BASE_URL}/mcp"
 oauth = { client_id = "$OPENPROJECT_OAUTH_CLIENT_ID", client_secret = "$OPENPROJECT_OAUTH_CLIENT_SECRET", scope = "mcp", redirect_uri = "http://localhost:8787/callback" }
 ```
 
-The recipe MUST NOT declare a CLI dependency, a `{dep:jinna}` command marker, a stdio command, or a
+The recipe MUST NOT declare a CLI dependency other than `git`, a `{dep:jinna}` command marker, a stdio command, or a
 `mode` config field, and MUST NOT register a second `jinna-remote` server. The server id stays `jinna`
 so `tracker-flow` with `provider = "jinna"` keeps reusing it.
 

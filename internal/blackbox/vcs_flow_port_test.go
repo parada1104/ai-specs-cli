@@ -134,6 +134,9 @@ func TestVcsFlowPortRecipeDepsAreConditionalOnProvider(t *testing.T) {
 	got := map[string]string{}
 	for _, cli := range clis {
 		binary, _ := cli.String("binary")
+		if binary == "git" {
+			continue // every provider needs git
+		}
 		when, ok := cli.Table("when_config")
 		if !ok {
 			t.Errorf("dep %s must declare when_config", binary)

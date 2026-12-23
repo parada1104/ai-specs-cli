@@ -19,6 +19,14 @@ event = "on-sync"
 action = "check-playwright-env"
 
 [[deps.cli]]
+binary = "node"
+purpose = "Run Playwright tests and the Playwright MCP"
+required = true
+install_url = "https://nodejs.org/en/download"
+version_check = "node --version"
+min_version = "20"
+
+[[deps.cli]]
 binary = "npx"
 purpose = "Run the project's Playwright UI test/smoke command"
 required = true
@@ -44,7 +52,7 @@ help_text = "Optional path to playwright.config.* when non-standard; appended as
 required = false
 type = "bool"
 default = false
-help_text = "Render the Playwright MCP server (`npx -y @playwright/mcp@latest --headless`) for exploration. Tune it with a partial `[mcp.playwright]` override."
+help_text = "Render the Playwright MCP server (`npx -y @playwright/mcp@0.0.88 --browser chromium --headless`) for exploration. Tune it with a partial `[mcp.playwright]` override."
 
 [init]
 prompt = "init.md"
@@ -81,7 +89,9 @@ text = "Interactive browser automation for UI exploration, debugging, and locato
 [[provides.mcp]]
 id = "playwright"
 command = "npx"
-args = ["-y", "@playwright/mcp@latest", "--headless"]
+# Pinned so the browser check knows the Chromium build this version launches.
+# Change it together with internal/deps/playwright.go.
+args = ["-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"]
 timeout = 30000
 
 [[provides.docs]]

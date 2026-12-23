@@ -207,12 +207,11 @@ the boundary the gate existed for, so the CI layer was dropped — it only re-ra
 verb that runs locally anyway.
 
 So the grade is produced locally, before the pull request exists, by
-`ai-specs changes finish --root .`, and reproduced with the evaluator built from
-the branch the change merges **into** — never from the candidate:
+`ai-specs changes finish --root .`, and reproduced with the installed CLI against
+the branch the change merges **into**:
 
 ```bash
-go build -o /tmp/evaluator ./cmd/ai-specs
-/tmp/evaluator gates premerge \
+ai-specs gates premerge \
   --root <candidate-worktree> --change <branch-last-segment> \
   --base <integration-branch-sha>
 ```

@@ -111,12 +111,23 @@ func CheckOne(dep *schema.CliDep, recipeID, home string) Result {
 	}
 	if !Which(dep.Binary) {
 		res.Detail = "not found on PATH"
+		if path := installedOffPath(dep.Binary, home); path != "" {
+			res.ResolvedPath = path
+			res.Detail = path + offPathDetail
+		}
 		return res
 	}
 	res.Found = true
 	version := ""
 	if dep.VersionCheck != "" {
-		parsed := parseVersion(runVersionCheck(dep.VersionCheck))
+		output, failed := runVersionCheck(dep.VersionCheck)
+		parsed := parseVersion(output)
+		// Docker's check asks for the Compose plugin: failing without a version
+		// means it is not there. Other tools keep degrading to "version unknown".
+		if dep.Binary == "docker" && failed && len(parsed) == 0 {
+			res.Detail = "`" + dep.VersionCheck + "` failed"
+			return res
+		}
 		if len(parsed) > 0 {
 			version = joinVersion(parsed)
 		}
@@ -145,12 +156,30 @@ func CheckOne(dep *schema.CliDep, recipeID, home string) Result {
 // every enabled recipe, in manifest order. A missing or unreadable manifest
 // yields no results (the legacy `return []`).
 func CheckProject(projectRoot, home string) []Result {
-	manifestPath := filepath.Join(projectRoot, "ai-specs", "ai-specs.toml")
-	info, err := os.Stat(manifestPath)
-	if err != nil || info.IsDir() {
-		return nil
+	var out []Result
+	for _, entry := range enabledRecipes(projectRoot, home) {
+		// check_project_deps overwrites the recipe id with the MANIFEST key
+		// after probing, so a recipe.toml whose declared id differs from its
+		// directory still reports the key the manifest (and doctor) names.
+		results := CheckRecipeFor(entry.recipe, home, entry.values)
+		for i := range results {
+			results[i].RecipeID = entry.id
+		}
+		out = append(out, results...)
 	}
-	raw, err := os.ReadFile(manifestPath)
+	return out
+}
+
+type enabledRecipe struct {
+	id     string
+	recipe *schema.Recipe
+	values map[string]any
+}
+
+// enabledRecipes reads the manifest's enabled recipes with their config, in
+// manifest order; an unreadable manifest or recipe is skipped.
+func enabledRecipes(projectRoot, home string) []enabledRecipe {
+	raw, err := os.ReadFile(filepath.Join(projectRoot, "ai-specs", "ai-specs.toml"))
 	if err != nil {
 		return nil
 	}
@@ -162,7 +191,7 @@ func CheckProject(projectRoot, home string) []Result {
 	if !ok || recipes == nil {
 		return nil
 	}
-	var out []Result
+	var out []enabledRecipe
 	for _, recipeID := range recipes.Keys() {
 		cfg, ok := recipes.Table(recipeID)
 		if !ok {
@@ -175,14 +204,7 @@ func CheckProject(projectRoot, home string) []Result {
 		if err != nil {
 			continue
 		}
-		// check_project_deps overwrites the recipe id with the MANIFEST key
-		// after probing, so a recipe.toml whose declared id differs from its
-		// directory still reports the key the manifest (and doctor) names.
-		results := CheckRecipeFor(recipe, home, recipeConfigValues(cfg))
-		for i := range results {
-			results[i].RecipeID = recipeID
-		}
-		out = append(out, results...)
+		out = append(out, enabledRecipe{id: recipeID, recipe: recipe, values: recipeConfigValues(cfg)})
 	}
 	return out
 }
@@ -198,29 +220,31 @@ func ReadCatalogRecipe(home, recipeID string) (*schema.Recipe, error) {
 }
 
 // runVersionCheck is dep_check._run_version_check: shell=True, capture both
-// streams, 5s timeout, and "" on any failure (timeout included). stdout is
+// streams, 5s timeout, and "" on a timeout or a shell that cannot run. stdout is
 // concatenated before stderr, exactly as the legacy
-// `(proc.stdout or "") + (proc.stderr or "")` did. A non-zero exit is NOT a
-// failure here; its output is still returned, exactly as the legacy
-// `subprocess.run(check=False)` did.
-func runVersionCheck(cmd string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+// `(proc.stdout or "") + (proc.stderr or "")` did. failed reports a non-zero
+// exit; its output is still returned.
+func runVersionCheck(cmd string) (output string, failed bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	proc := exec.CommandContext(ctx, "sh", "-c", cmd)
+	proc.WaitDelay = time.Second // a grandchild holding the pipes cannot outlast the bound
 	var stdout, stderr strings.Builder
 	proc.Stdout = &stdout
 	proc.Stderr = &stderr
 	err := proc.Run()
 	if ctx.Err() != nil {
-		return ""
+		return "", false
 	}
 	if err != nil {
 		if _, isExit := err.(*exec.ExitError); !isExit {
-			return ""
+			return "", false
 		}
 	}
-	return stdout.String() + stderr.String()
+	return stdout.String() + stderr.String(), err != nil
 }
+
+const probeTimeout = 5 * time.Second
 
 var versionRe = regexp.MustCompile(`\d+(?:\.\d+)*`)
 

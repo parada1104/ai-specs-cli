@@ -271,11 +271,10 @@ and [references/gates-and-archive.md](references/gates-and-archive.md).
 
 **There is no third layer in CI.** `.github/workflows/pr-gate.yml` was retired;
 the grade runs locally via `ai-specs changes finish --root .` and is reproduced
-with the evaluator built from the integration branch (always pass `--base`):
+with the installed CLI (always pass `--base`):
 
 ```bash
-go build -o /tmp/evaluator ./cmd/ai-specs
-/tmp/evaluator gates premerge \
+ai-specs gates premerge \
   --root <candidate-worktree> --change <branch-last-segment> \
   --base <integration-branch-sha>
 ```

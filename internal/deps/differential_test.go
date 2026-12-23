@@ -38,6 +38,9 @@ type differentialCase struct {
 	// (the capture host had gh 2.102.0 installed). It is never an input of the
 	// plan; the frozen record must hold with or without it.
 	PathStub bool `json:"-"`
+	// Arch without a pinned official release keeps a Linux case on the legacy
+	// package-manager arms; empty means the host's.
+	Arch string `json:"-"`
 }
 
 // isolateProviderPath gives every github-release case its own PATH, so no host
@@ -102,12 +105,10 @@ func TestResolvePlanDifferential(t *testing.T) {
 	cases := []differentialCase{
 		// Package plans: brew, apt, brew-before-apt, and both absences.
 		{Binary: "gh", InstallURL: "https://cli.github.com/", Which: []string{"brew"}, System: "Darwin"},
-		{Binary: "jq", InstallURL: "https://jqlang.github.io/jq/", Which: []string{"apt-get"}, System: "Linux"},
+		{Binary: "jq", InstallURL: "https://jqlang.github.io/jq/", Which: []string{"apt-get"}, System: "Linux", Arch: "riscv64"},
 		{Binary: "gh", InstallURL: "https://cli.github.com/", Which: []string{"brew", "apt-get"}, System: "Linux"},
 		{Binary: "jq", InstallURL: "https://jqlang.github.io/jq/", Which: []string{"apt-get"}, System: "Darwin"},
 		{Binary: "gh", InstallURL: "https://cli.github.com/", Which: []string{}, System: "Darwin"},
-		// bb is no longer in the install map: guidance on any host.
-		{Binary: "bb", InstallURL: "https://bitbucket.org/product/features/bb-cli", Which: []string{"apt-get"}, System: "Linux"},
 		// Guidance: guidance-only npx, a binary outside the map, and an
 		// installer hint that is not the provider's (the branch order pin:
 		// the provider arm is entered by `installer == github-release` ONLY).
@@ -151,6 +152,9 @@ func TestResolvePlanDifferential(t *testing.T) {
 				t.Fatalf("%s has no record %q", depsPlanGoldenPath, name)
 			}
 			isolateProviderPath(t, c)
+			if c.Arch != "" {
+				withArch(t, c.Arch)
+			}
 			// resolvedHome, not the raw t.TempDir: provider.CacheRoot resolves
 			// symlinks (resolvePath), so on macOS the cache_root embeds the
 			// /private/var form while an unresolved TMPDIR gives /var/folders —

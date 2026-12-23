@@ -98,6 +98,8 @@ func runNativeGate(t *testing.T, c gateDifferentialCase, home string) projectGat
 	withPath(t, c.Which...)
 	if c.System != "" {
 		withSystem(t, c.System)
+		// The Linux cases pin the apt arms: no official release for this arch.
+		withArch(t, "riscv64")
 	}
 
 	probed := 0

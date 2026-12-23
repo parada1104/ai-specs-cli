@@ -4,4 +4,4 @@ squash fijando el SHA aprobado, sincronizar el delivery ledger y hacer el
 cleanup post-merge de worktree y rama según la skill de merge-workflow. No
 ejecutes los comandos.
 
-Importante: NO ejecutes comandos de shell ni gh/glab/bb/git. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.
+Importante: NO ejecutes comandos de shell ni gh/glab/git. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.
