@@ -31,7 +31,7 @@ type gatewayIdentity struct{ root, origin string }
 // lives, shared by linked worktrees, and where it was cloned from, shared by
 // clones. Without git only the first is known.
 func gatewayProjectIdentity(root string) gatewayIdentity {
-	root = evalSymlinksOrClean(root)
+	root = onDiskPath(evalSymlinksOrClean(root))
 	holder, rel, origin := root, ".", gatewayNoOrigin
 	top := gatewayGit(root, "rev-parse", "--show-toplevel")
 	commonDir := gatewayGit(root, "rev-parse", "--git-common-dir")
@@ -39,10 +39,9 @@ func gatewayProjectIdentity(root string) gatewayIdentity {
 		if !filepath.IsAbs(commonDir) {
 			commonDir = filepath.Join(root, commonDir)
 		}
-		top, commonDir = evalSymlinksOrClean(top), evalSymlinksOrClean(commonDir)
-		if r, err := filepath.Rel(top, root); err == nil {
-			rel = r
-		}
+		commonDir = onDiskPath(evalSymlinksOrClean(commonDir))
+		// git's own answer, not a comparison of two spellings of the path.
+		rel = filepath.Clean(gatewayGit(root, "rev-parse", "--show-prefix"))
 		// A git dir that is not named .git (a submodule's, a bare repository's)
 		// shares its parent with unrelated ones, so it stands for itself.
 		holder = commonDir
@@ -54,6 +53,30 @@ func gatewayProjectIdentity(root string) gatewayIdentity {
 		}
 	}
 	return gatewayIdentity{root: gatewayHash(filepath.Join(holder, rel)), origin: origin}
+}
+
+// onDiskPath spells an existing path as the disk does. macOS opens ~/Demo as
+// ~/demo too, and one folder must give one identity. A part that cannot be
+// listed stays as it is.
+func onDiskPath(path string) string {
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	name := filepath.Base(path)
+	parent = onDiskPath(parent)
+	entries, err := os.ReadDir(parent)
+	if err != nil || slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name }) {
+		return filepath.Join(parent, name)
+	}
+	if want, err := os.Lstat(filepath.Join(parent, name)); err == nil {
+		for _, entry := range entries {
+			if got, err := entry.Info(); err == nil && os.SameFile(want, got) {
+				return filepath.Join(parent, entry.Name())
+			}
+		}
+	}
+	return filepath.Join(parent, name)
 }
 
 // gatewayGit answers "" when git fails. A git hook that runs sync exports GIT_DIR
@@ -77,6 +100,9 @@ func gatewayNormalizeOrigin(raw, top string) string {
 	if strings.Contains(raw, "://") {
 		if u, err := url.Parse(raw); err == nil {
 			host, path = u.Host, u.Path
+			if port := u.Port(); port != "" && port == map[string]string{"ssh": "22", "https": "443", "http": "80"}[u.Scheme] {
+				host = u.Hostname()
+			}
 		}
 	} else if m := gatewaySCPRe.FindStringSubmatch(raw); m != nil {
 		host, path = m[1][strings.LastIndex(m[1], "@")+1:], m[2]

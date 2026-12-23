@@ -7,6 +7,7 @@ package sync
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1113,6 +1114,37 @@ func TestGatewayManagedIdentityIgnoresGitHookEnvironment(t *testing.T) {
 	assertShares(t, root, fake)
 }
 
+// On a disk that ignores case, one folder has many spellings and one identity.
+func TestGatewayManagedIdentityIgnoresPathSpelling(t *testing.T) {
+	for _, git := range []bool{true, false} {
+		for _, first := range []string{"demo", "DEMO"} {
+			t.Run(fmt.Sprintf("git=%t first=%s", git, first), func(t *testing.T) {
+				fake := newFakeMetaMCP(t)
+				managedEnv(t)
+				root := newProject(t, fake, "demo", everythingMCP)
+				parent := filepath.Dir(root)
+				if _, err := os.Stat(filepath.Join(parent, "DEMO")); err != nil {
+					t.Skip("the disk distinguishes case")
+				}
+				if git {
+					gitRun(t, root, "init", "-q")
+					gitRun(t, root, "remote", "add", "origin", "https://git.example/org/demo.git")
+				}
+				mustManaged(t, filepath.Join(parent, first), fake)
+				for _, name := range []string{"demo", "Demo", "DEMO"} {
+					assertShares(t, filepath.Join(parent, name), fake)
+				}
+				if git {
+					clone := newProject(t, fake, "demo", everythingMCP)
+					gitRun(t, clone, "init", "-q")
+					gitRun(t, clone, "remote", "add", "origin", "https://git.example/org/demo.git")
+					assertShares(t, clone, fake)
+				}
+			})
+		}
+	}
+}
+
 // Descriptions are visible to other gateway users: hashes only.
 func TestGatewayManagedMarkerCarriesOnlyHashes(t *testing.T) {
 	fake := newFakeMetaMCP(t)
@@ -1205,6 +1237,8 @@ func TestGatewayNormalizeOrigin(t *testing.T) {
 		"git@github.com:org/demo.git":            "github.com/org/demo",
 		"GitHub.com:/org/demo":                   "github.com/org/demo",
 		"ssh://git@host:2222/org/demo":           "host:2222/org/demo",
+		"ssh://git@host:22/org/demo":             "host/org/demo",
+		"https://host:443/org/demo":              "host/org/demo",
 		"https://github.com/Org/Demo":            "github.com/Org/Demo",
 		"/srv/git/demo.git":                      "/srv/git/demo",
 		"file:///srv/git/demo.git":               "/srv/git/demo",

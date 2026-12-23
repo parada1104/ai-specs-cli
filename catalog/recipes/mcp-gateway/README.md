@@ -269,6 +269,8 @@ If you run MetaMCP yourself, start it however you like and put the endpoint API 
   name this project declares is taken over and stamped. Any other stays in the
   namespace and is never deleted: sync warns, and you delete it in MetaMCP if
   nobody uses it.
+- While someone still syncs the project with ai-specs 1.0.0, that version removes
+  the identity from its servers and the next sync adds it again.
 - A project whose servers all stay outside the gateway leaves no record of who
   owns its name, so another project with that name is not detected.
 - Global servers are the operator's: the CLI never touches them, not even their
