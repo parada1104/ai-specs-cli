@@ -939,6 +939,9 @@
        "OPENPROJECT_OAUTH_CLIENT_ID": "$OPENPROJECT_OAUTH_CLIENT_ID",
        "OPENPROJECT_OAUTH_CLIENT_SECRET": "$OPENPROJECT_OAUTH_CLIENT_SECRET"
       },
+      "env_optional": [
+       "OPENPROJECT_OAUTH_CLIENT_SECRET"
+      ],
       "oauth": {
        "client_id": "$OPENPROJECT_OAUTH_CLIENT_ID",
        "client_secret": "$OPENPROJECT_OAUTH_CLIENT_SECRET",

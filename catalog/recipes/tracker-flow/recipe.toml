@@ -369,6 +369,7 @@ type = "http"
 url = "${OPENPROJECT_BASE_URL}/mcp"
 timeout = 30000
 env = { OPENPROJECT_BASE_URL = "$OPENPROJECT_BASE_URL", OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID", OPENPROJECT_OAUTH_CLIENT_SECRET = "$OPENPROJECT_OAUTH_CLIENT_SECRET" }
+env_optional = ["OPENPROJECT_OAUTH_CLIENT_SECRET"] # only a confidential OAuth application has to send it
 oauth = { client_id = "$OPENPROJECT_OAUTH_CLIENT_ID", client_secret = "$OPENPROJECT_OAUTH_CLIENT_SECRET", scope = "mcp", redirect_uri = "http://localhost:8787/callback" }
 when_config = { provider = "jinna" }
 

@@ -29,9 +29,10 @@ const (
 
 // OAuthClient is the OAuth client configured for one server. ID and Secret are
 // resolved values: they live in memory only. An empty ID means the client is
-// registered with the authorization server at login.
+// registered with the authorization server at login. SecretVariable names the
+// variable Secret comes from, for messages; it may be empty.
 type OAuthClient struct {
-	ID, Secret, Scope, RedirectURI string
+	ID, Secret, SecretVariable, Scope, RedirectURI string
 }
 
 // OAuth keeps the login of one server in an encrypted store under the global

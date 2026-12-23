@@ -23,6 +23,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"ai-specs.dev/ai-specs/internal/schema"
 )
 
 // MCPLaunch is one server entry with every reference resolved. Its values may
@@ -46,8 +48,9 @@ type MCPLaunch struct {
 	Exposed []string
 }
 
-// MCPLaunchOAuth is the OAuth client of an HTTP entry.
-type MCPLaunchOAuth struct{ ClientID, ClientSecret, Scope, RedirectURI string }
+// MCPLaunchOAuth is the OAuth client of an HTTP entry. SecretVariable names the
+// variable the secret comes from, for messages.
+type MCPLaunchOAuth struct{ ClientID, ClientSecret, SecretVariable, Scope, RedirectURI string }
 
 // mcpProjectRoot is the project a manifest path belongs to, as an absolute path.
 func mcpProjectRoot(tomlPath string) string {
@@ -390,9 +393,10 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 	}
 	launch.Variables, _ = mcpEntryVariables(cfg)
 	dropUnexpandedEnv(launch.Variables)
+	envOptional, _ := cfg.get("env_optional")
 	lookup := func(variable string, optional bool) string {
 		value := mcpLaunchValue(root, variable)
-		if value == "" && !optional && !slices.Contains(launch.Missing, variable) {
+		if value == "" && !optional && !schema.EnvOptional(envOptional, variable) && !slices.Contains(launch.Missing, variable) {
 			launch.Missing = append(launch.Missing, variable)
 		}
 		return value
@@ -456,6 +460,9 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 		launch.OAuth = &MCPLaunchOAuth{
 			ClientID: resolve(client.vals["client_id"]), ClientSecret: resolve(client.vals["client_secret"]),
 			Scope: resolve(client.vals["scope"]), RedirectURI: resolve(client.vals["redirect_uri"]),
+		}
+		if names := mcpRefNames(client.vals["client_secret"], true); len(names) > 0 {
+			launch.OAuth.SecretVariable = names[0]
 		}
 	}
 	return launch, nil

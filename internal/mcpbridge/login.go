@@ -139,10 +139,27 @@ func (o *OAuth) Login(ctx context.Context, open func(address string)) error {
 		"code_verifier": {verifier}, "resource": {saved.Resource},
 	})
 	if err != nil {
-		return fmt.Errorf("the login could not be completed: %w", err)
+		return fmt.Errorf("the login could not be completed: %w%s", err, o.clientAdvice(err))
 	}
 	answer.apply(&saved)
 	return o.save(saved)
+}
+
+// clientAdvice says what to check when the server rejects the configured client:
+// only it knows whether the client is confidential, so a missing secret shows here.
+func (o *OAuth) clientAdvice(err error) string {
+	var rejected *tokenRejected
+	if o.Client.ID == "" || !errors.As(err, &rejected) || rejected.code != "invalid_client" {
+		return ""
+	}
+	variable := o.Client.SecretVariable
+	if variable == "" {
+		variable = "oauth client_secret for this entry"
+	}
+	if o.Client.Secret == "" {
+		return ". Check the client ID. No client secret was sent: if the application is confidential, set " + variable
+	}
+	return ". Check the client ID and " + variable + "; if the application is not confidential, remove the secret"
 }
 
 func (o *OAuth) scope(server authServer) string {

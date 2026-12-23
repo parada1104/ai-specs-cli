@@ -116,6 +116,40 @@ func TestOpenProjectRecipeRendersNativeHTTPPreset(t *testing.T) {
 	}
 }
 
+// The OAuth client secret is sent when it has a value and is never missed when it
+// has none; the client ID is still required.
+func TestOpenProjectRecipeLaunchesWithoutTheClientSecret(t *testing.T) {
+	home := openProjectRecipeFakeHome(t)
+	const id, secret = "OPENPROJECT_OAUTH_CLIENT_ID", "OPENPROJECT_OAUTH_CLIENT_SECRET"
+	for name, tc := range map[string]struct {
+		id, secret string
+		missing    []string
+	}{
+		"public client":       {"cid", "", nil},
+		"confidential client": {"cid", "csec", nil},
+		"no client ID":        {"", "", []string{id}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			spineWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
+				"[recipes.tracker-flow]\nenabled = true\n\n[recipes.tracker-flow.config]\nprovider = 'jinna'\n", 0o644)
+			t.Setenv("OPENPROJECT_BASE_URL", "https://op.example.test")
+			t.Setenv(id, tc.id)
+			t.Setenv(secret, tc.secret)
+			launch, err := ResolveMCPLaunch(root, home, "jinna")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(launch.Missing, tc.missing) {
+				t.Errorf("missing = %v, want %v", launch.Missing, tc.missing)
+			}
+			if launch.OAuth == nil || launch.OAuth.ClientID != tc.id || launch.OAuth.ClientSecret != tc.secret || launch.OAuth.SecretVariable != secret {
+				t.Errorf("oauth = %+v", launch.OAuth)
+			}
+		})
+	}
+}
+
 // A manifest written before the native recipe still carries the retired mode
 // key; sync ignores it and renders the one native entry.
 func TestOpenProjectRecipeIgnoresStaleModeKey(t *testing.T) {

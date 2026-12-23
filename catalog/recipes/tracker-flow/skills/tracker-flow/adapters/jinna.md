@@ -17,7 +17,7 @@ items between providers.
 `provider = "jinna"` (`when_config = { provider = "jinna" }`). It points at
 OpenProject's own streamable HTTP MCP endpoint (`${OPENPROJECT_BASE_URL}/mcp`,
 OpenProject 17.2+ Enterprise add-on / Community 18.0+, `timeout = 30000`) and
-authenticates with a pre-registered confidential OAuth application (scope `mcp`,
+authenticates with a pre-registered OAuth application (scope `mcp`,
 redirect URI `http://localhost:8787/callback`). No local CLI or transport mode is
 involved.
 
@@ -25,7 +25,8 @@ Configure these in `ai-specs.env` or with `ai-specs credentials set <NAME>` (nev
 real values):
 - `OPENPROJECT_BASE_URL`
 - `OPENPROJECT_OAUTH_CLIENT_ID`
-- `OPENPROJECT_OAUTH_CLIENT_SECRET`
+- `OPENPROJECT_OAUTH_CLIENT_SECRET`: optional, only when the application is marked as
+  confidential. If login answers `invalid_client`, follow what the error says to check.
 
 Every agent gets the server: `ai-specs sync` writes an entry that runs
 `ai-specs mcp run jinna`, which loads the values. Log in once, then restart the server in
