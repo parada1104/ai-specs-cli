@@ -149,14 +149,23 @@ func mcpSecretName(name string) bool {
 	if isSecretVar(name) {
 		return true
 	}
-	words := strings.Split(strings.ToUpper(name), "_")
+	upper := strings.ToUpper(name)
+	if upper == "PWD" || upper == "OLDPWD" { // the shell's directories
+		return false
+	}
+	words := strings.Split(upper, "_")
 	for _, word := range words {
 		switch word {
 		case "PAT", "PASS", "PASSWD", "PWD", "PASSPHRASE", "CREDENTIAL", "CREDENTIALS", "JWT", "BEARER", "COOKIE":
 			return true
 		}
 	}
-	return words[len(words)-1] == "KEY"
+	last := len(words) - 1
+	if words[last] != "KEY" {
+		return false
+	}
+	// Keys that identify something, such as JIRA_PROJECT_KEY.
+	return last == 0 || !slices.Contains([]string{"PROJECT", "TEAM", "BOARD", "SPACE", "ISSUE", "PUBLIC"}, words[last-1])
 }
 
 // mcpSecretValueRe matches text that carries a credential: a URL with a password,

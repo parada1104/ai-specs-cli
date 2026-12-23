@@ -191,7 +191,17 @@ func TestMCPRefusesASecretValueInTheCommandLine(t *testing.T) {
 
 // The Dock's PATH has sh but not what the script or an absolute command calls.
 func TestMCPSystemPATHIsCompletedFromTheLoginShell(t *testing.T) {
-	root := mcpProject(t, "[mcp.local]\ncommand = 'sh'\nargs = ['-c', 'ai-specs-test-tool']\n")
+	root := mcpProject(t, `[mcp.local]
+command = 'sh'
+args = ['-c', 'ai-specs-test-tool']
+[mcp.extends]
+command = 'sh'
+args = ['-c', 'PATH="$PATH:/opt/x" ai-specs-test-tool']
+[mcp.env]
+command = 'sh'
+args = ['-c', 'ai-specs-test-tool']
+env = { PATH = '/opt/x:${PATH}' }
+`)
 	bin := t.TempDir()
 	mcpWrite(t, filepath.Join(bin, "ai-specs-test-tool"), "#!/bin/sh\necho found\n")
 	shell := filepath.Join(t.TempDir(), "login-shell")
@@ -202,9 +212,11 @@ func TestMCPSystemPATHIsCompletedFromTheLoginShell(t *testing.T) {
 		}
 	}
 	t.Setenv("SHELL", shell)
-	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-	if code, stdout, stderr := runMCPTest(t, "", "run", "local", "--root", root); code != 0 || stdout != "found\n" {
-		t.Errorf("system PATH: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	for _, name := range []string{"local", "extends", "env"} {
+		t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+		if code, stdout, stderr := runMCPTest(t, "", "run", name, "--root", root); code != 0 || stdout != "found\n" {
+			t.Errorf("%s with the system PATH: code=%d stdout=%q stderr=%q", name, code, stdout, stderr)
+		}
 	}
 	// A PATH the user set is left alone.
 	t.Setenv("PATH", t.TempDir()+":/usr/bin:/bin")
