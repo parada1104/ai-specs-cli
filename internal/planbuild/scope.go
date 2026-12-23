@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/config"
+	"ai-specs.dev/worktree-gate/gitpath"
 )
 
 const (
@@ -261,7 +262,7 @@ func submoduleSuperproject(dir string) string {
 	if err != nil {
 		return ""
 	}
-	common := filepath.Clean(strings.TrimSpace(string(out)))
+	common := gitpath.Absolute(dir, string(out))
 	marker := string(filepath.Separator) + filepath.Join(".git", "modules") + string(filepath.Separator)
 	if index := strings.Index(common, marker); index > 0 {
 		return common[:index]
