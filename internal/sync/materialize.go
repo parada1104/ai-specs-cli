@@ -415,8 +415,25 @@ func loadMaterializeManifest(path string) (*toml.Table, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !vaultMCPPending(filepath.Dir(filepath.Dir(path)), manifest) {
+		return manifest, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseWithVaultMCP(path, string(raw))
+}
+
+// parseWithVaultMCP parses manifest text, the file's own or another in-memory
+// migration's, with a pending vault MCP migration applied.
+func parseWithVaultMCP(path, text string) (*toml.Table, error) {
+	manifest, err := toml.Parse([]byte(text))
+	if err != nil {
+		return nil, err
+	}
 	if vaultMCPPending(filepath.Dir(filepath.Dir(path)), manifest) {
-		return config.ManifestWithRecipeConfig(path, vaultMCPRecipeID, vaultMCPOnValue)
+		return config.ManifestWithRecipeConfig(text, vaultMCPRecipeID, vaultMCPOnValue)
 	}
 	return manifest, nil
 }

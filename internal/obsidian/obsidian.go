@@ -138,7 +138,10 @@ func (h Host) cliBeside(found string) (cli string, guiOnly bool) {
 		real = resolved
 	}
 	dir := filepath.Dir(real)
-	if !h.Exists(filepath.Join(dir, "resources", "obsidian.asar")) {
+	// On macOS an old PATH entry can still name the app's own directory, where the
+	// disk ignores case and `obsidian` is the desktop binary.
+	inApp := h.GOOS == "darwin" && strings.HasSuffix(filepath.ToSlash(dir), ".app/Contents/MacOS")
+	if !inApp && !h.Exists(filepath.Join(dir, "resources", "obsidian.asar")) {
 		return found, false
 	}
 	if beside := filepath.Join(dir, "obsidian-cli"); h.Exists(beside) {

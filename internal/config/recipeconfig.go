@@ -1200,14 +1200,11 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 	return true, "", nil
 }
 
-// ManifestWithRecipeConfig parses the manifest as UpdateRecipeConfig would leave
+// ManifestWithRecipeConfig parses originalText as UpdateRecipeConfig would leave
 // it, without writing: a caller that may not touch tracked files (the worktree
-// bootstrap) reads the same effective config a full sync would.
-func ManifestWithRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (*toml.Table, error) {
-	originalText, err := readManifestText(manifestPath)
-	if err != nil {
-		return nil, fmt.Errorf("read manifest: %w", err)
-	}
+// bootstrap) reads the same effective config a full sync would. It takes the text
+// so it also composes with another migration computed in memory.
+func ManifestWithRecipeConfig(originalText, recipeID string, values []ConfigValue) (*toml.Table, error) {
 	newText, refusal := recipeConfigEdit(originalText, recipeID, values)
 	if refusal != "" {
 		return nil, errors.New(refusal)

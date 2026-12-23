@@ -23,8 +23,8 @@ When `[recipes.vault-canonical-store.config].mcp` is unset and the project shows
 of the MCP, sync SHALL write `mcp = true` and keep rendering the server. Earlier use means a
 `vault-canonical` record in the lock's MCP ownership tables, `CANONICAL_VAULT_PATH` in
 `ai-specs.env.example` or `ai-specs.env`, or a `[mcp.vault-canonical]` entry. An explicit
-`mcp` value SHALL never be changed. The offline worktree bootstrap SHALL render the server under
-the same rule without writing the manifest.
+`mcp` value SHALL never be changed. The offline worktree bootstrap and `sync-agent` SHALL render the server
+under the same rule without writing the manifest, also while a retired gateway provider awaits its own migration.
 
 #### Scenario: Upgraded project
 

@@ -33,7 +33,8 @@ Obsidian command line interface. The Obsidian app must be open.
 Commands:
   status [--json]              Check the app, the CLI, the vault and the project folder
   use <vault name>             Choose the vault on this machine (kept out of git)
-  search <query> [--limit <n>] Print matching lines as <note>:<line>: <text>
+  search <query> [--limit <n>] Print matching lines as <note>:<line>: <text>,
+                               from at most <n> notes
   list [<subfolder>]           List notes
   read <note>                  Print a note
   create <note>                Create a note from standard input; never overwrites

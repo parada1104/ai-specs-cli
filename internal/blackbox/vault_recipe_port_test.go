@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -255,6 +256,55 @@ func TestVaultPortSyncKeepsTheMCPOfAProjectThatUsedIt(t *testing.T) {
 			trelloPortLacks(t, "second sync", second.Stdout, "kept the vault-canonical MCP")
 			if got := ReadFile(t, f.manifestPath()); got != manifest {
 				t.Errorf("the second sync changed the manifest:\n%s", got)
+			}
+		})
+	}
+}
+
+// The paths that never write the manifest apply both pending migrations, the
+// retired gateway provider and the vault MCP, before a full sync records them.
+func TestVaultPortNonWritingSyncsKeepTheMCPWithAGatewayMigrationPending(t *testing.T) {
+	for _, command := range [][]string{{"sync-agent"}, {"sync", "--worktree-bootstrap"}} {
+		t.Run(command[0], func(t *testing.T) {
+			f := trelloPortNewFixture(t)
+			manifest := "[project]\nname = 'fixture-two-migrations'\n\n[agents]\nenabled = ['claude']\n\n" +
+				"[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'executor'\n\n" +
+				"[recipes." + vaultPortID + "]\nenabled = true\n\n[recipes." + vaultPortID + ".config]\nvault_scope = 'work/fixture'\n"
+			WriteFile(t, f.manifestPath(), manifest)
+			WriteFile(t, filepath.Join(f.project, "ai-specs.env.example"), "CANONICAL_VAULT_PATH=\n")
+			env := map[string]string{"CANONICAL_VAULT_PATH": "/tmp/vault"}
+
+			// A full sync fills the caches; the manifest then goes back to what is committed.
+			vaultPortSync(t, f, env)
+			want := ReadFile(t, filepath.Join(f.project, ".mcp.json"))
+			for _, server := range []string{"\"gateway\"", "\"vault-canonical\""} {
+				trelloPortContains(t, "full sync .mcp.json", want, server)
+			}
+			WriteFile(t, f.manifestPath(), manifest)
+
+			root := f.project
+			if command[0] == "sync" {
+				wbGit(t, f.project, "init", "-b", "development")
+				wbGit(t, f.project, "add", "ai-specs", "ai-specs.env.example", ".gitignore")
+				wbGit(t, f.project, "commit", "-m", "initial")
+				root = filepath.Join(TempDir(t), "new-worktree")
+				wbGit(t, f.project, "worktree", "add", root, "-b", "feat/x")
+			}
+			env["AI_SPECS_VENDOR_FIXTURE_ROOT"] = vaultPortFixtureRoot(t)
+			res := RunWith(t, root, Options{Home: f.home, Env: env}, command...)
+			if res.Code != 0 {
+				t.Fatalf("%v exit %d: %s%s", command, res.Code, res.Stdout, res.Stderr)
+			}
+			var gotDoc, wantDoc any
+			got := ReadFile(t, filepath.Join(root, ".mcp.json"))
+			if err := errors.Join(json.Unmarshal([]byte(got), &gotDoc), json.Unmarshal([]byte(want), &wantDoc)); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(gotDoc, wantDoc) {
+				t.Errorf("%v rendered other servers than the full sync:\n%s\nwant:\n%s\n%s", command, got, want, res.Output())
+			}
+			if got := ReadFile(t, filepath.Join(root, "ai-specs", "ai-specs.toml")); got != manifest {
+				t.Errorf("%v rewrote the manifest:\n%s", command, got)
 			}
 		})
 	}
