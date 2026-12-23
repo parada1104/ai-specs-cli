@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"ai-specs.dev/ai-specs/internal/gateway"
 	"ai-specs.dev/ai-specs/internal/tui"
@@ -236,7 +238,10 @@ func runGatewayUp(args []string, home string, stdin io.Reader, stdout, stderr io
 		}
 	}
 
-	result, err := gateway.Up(context.Background(), root, info, opts)
+	// Ctrl-C lets Up stop a first boot that has registration open.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	result, err := gateway.Up(ctx, root, info, opts)
+	stop()
 	if err != nil {
 		fmt.Fprintln(stderr, "ERROR: "+err.Error())
 		return 1

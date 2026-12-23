@@ -382,7 +382,7 @@ func TestGatewayRuntimeHTTPRegistersEverywhere(t *testing.T) {
 
 // S9: config.image resolves trimmed, defaulting (absent or blank) to the pin.
 func TestGatewayManagedConfigImage(t *testing.T) {
-	const wantPin = "ghcr.io/parada1104/metamcp:ai-dev-13ce5dd@sha256:43c0a8a038e272d84d17130870663173d66f27058afd489c5f3c74d8cf9340f6"
+	const wantPin = "ghcr.io/parada1104/metamcp:2.6.0@sha256:0b1f6d00f8403f462ff57701bd9ca85ffb351aea47f6c46dfda16cc609535d6f"
 	untagged := GatewayImagePin{Repository: "r", Tag: "1.0.0"}
 	if untagged.Ref() != "r:1.0.0" {
 		t.Fatalf("Ref() without digest = %q", untagged.Ref())

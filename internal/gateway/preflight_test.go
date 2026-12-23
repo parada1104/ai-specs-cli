@@ -41,7 +41,7 @@ func TestPreflightNamesEachCause(t *testing.T) {
 		{"no docker", "arm64", "compose", &exec.Error{Name: "docker", Err: exec.ErrNotFound}, []string{"docker is not installed"}},
 		{"no compose", "arm64", "compose", failed, []string{"Docker Compose v2 is missing"}},
 		{"daemon down", "arm64", "version", failed, []string{"daemon does not answer (Cannot connect to the Docker daemon)"}},
-		{"amd64 pin", "amd64", "", nil, []string{"no amd64 build yet", "your Docker is fine", sync.GatewayMetaMCPCommit,
+		{"unpublished arch", "riscv64", "", nil, []string{"no riscv64 build (", "linux/amd64, linux/arm64", "your Docker is fine", sync.GatewayMetaMCPCommit,
 			"[recipes.mcp-gateway.config] image", `runtime = "local"`}},
 	}
 	for _, c := range cases {
@@ -54,14 +54,10 @@ func TestPreflightNamesEachCause(t *testing.T) {
 	}
 }
 
-func TestPreflightAcceptsArm64CustomImagesAndOtherRuntimes(t *testing.T) {
-	for _, info := range []Info{{}, {Image: "metamcp:local"}} {
-		arch := "arm64"
-		if info.Image != "" {
-			arch = "amd64"
-		}
-		if err := Preflight(context.Background(), info, Options{Runner: dockerAnswers(nil, arch, "", nil)}); err != nil {
-			t.Errorf("%+v on %s: %v", info, arch, err)
+func TestPreflightAcceptsPublishedArchesCustomImagesAndOtherRuntimes(t *testing.T) {
+	for _, c := range []struct{ arch, image string }{{"arm64", ""}, {"amd64", ""}, {"riscv64", "metamcp:local"}} {
+		if err := Preflight(context.Background(), Info{Image: c.image}, Options{Runner: dockerAnswers(nil, c.arch, "", nil)}); err != nil {
+			t.Errorf("%+v: %v", c, err)
 		}
 	}
 	if err := Preflight(context.Background(), Info{Runtime: "local"}, Options{Runner: dockerAnswers(nil, "", "compose", errors.New("x"))}); err != nil {
@@ -69,28 +65,18 @@ func TestPreflightAcceptsArm64CustomImagesAndOtherRuntimes(t *testing.T) {
 	}
 }
 
-// A release published for both platforms needs only the pin to change.
-func TestPreflightAcceptsAmd64WhenThePinPublishesIt(t *testing.T) {
-	platforms := sync.GatewayMetaMCPPin.Platforms
-	t.Cleanup(func() { sync.GatewayMetaMCPPin.Platforms = platforms })
-	sync.GatewayMetaMCPPin.Platforms = []string{"amd64", "arm64"}
-	if err := Preflight(context.Background(), Info{}, Options{Runner: dockerAnswers(nil, "amd64", "", nil)}); err != nil {
-		t.Fatalf("Preflight: %v", err)
-	}
-}
-
 // The refusal comes before the compose, the artifacts and any pull.
-func TestGatewayUpRefusesAmd64BeforeChangingAnything(t *testing.T) {
+func TestGatewayUpRefusesAnUnpublishedArchBeforeChangingAnything(t *testing.T) {
 	upPreflight = Preflight
 	t.Cleanup(func() { upPreflight = func(context.Context, Info, Options) error { return nil } })
 	home := t.TempDir()
 	var calls []string
 	_, err := Up(context.Background(), managedProject(t, "http://127.0.0.1:1"),
 		Info{Active: true, Base: "http://127.0.0.1:1", Local: true, Slug: "my-app"},
-		Options{Home: home, Runner: dockerAnswers(&calls, "amd64", "", nil),
+		Options{Home: home, Runner: dockerAnswers(&calls, "riscv64", "", nil),
 			InstallContainerArtifact: func(string, string) error { t.Fatal("installed an artifact"); return nil },
 		})
-	if err == nil || !strings.Contains(err.Error(), "no amd64 build") {
+	if err == nil || !strings.Contains(err.Error(), "no riscv64 build") {
 		t.Fatalf("error = %v", err)
 	}
 	if len(calls) != 2 {

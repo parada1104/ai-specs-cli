@@ -41,7 +41,7 @@ headers = { Authorization = "Bearer ${EXAMPLE_TOKEN}" }
 | `url` | `http://127.0.0.1:12010` | MetaMCP base URL |
 | `auth_env` | none | **name** of the variable holding the endpoint API key |
 | `runtime` | `container` | `local`, `container` or `remote`: where the gateway runs |
-| `image` | pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd` | container image override (the pin is the fork's `main` at that commit; see "Running a locally built MetaMCP image") |
+| `image` | pinned `ghcr.io/parada1104/metamcp:2.6.0` | container image override (the pin is a release of the fork; see "Running a locally built MetaMCP image") |
 | `server_name` | `gateway` | name of the generated `[mcp.<server_name>]` entry |
 | `admin_email_env` / `admin_password_env` | `METAMCP_ADMIN_EMAIL` / `METAMCP_ADMIN_PASSWORD` | names of the variables holding the administrator session credentials; the values live in the global `ai-specs credentials` store (a process or `ai-specs.env` value of the same name overrides it) |
 
@@ -131,7 +131,9 @@ a MetaMCP the CLI manages itself: its own compose file under
 credentials kept in that 0600 file), no MetaMCP checkout to clone. It then waits
 until the gateway answers, creates the administrator through the MetaMCP API
 (`POST /api/auth/sign-up/email`; MetaMCP's own env bootstrap is unreliable),
-closes registration (the form and SSO) when it created that administrator,
+closes registration (the form and SSO) and restarts the container with it closed,
+because MetaMCP sets registration from its environment on every start. If you open
+it in the MetaMCP settings, the next restart closes it again. The command also
 creates the endpoint API key, stores the administrator email and password in the
 global `ai-specs credentials` store, and writes only the endpoint API key into
 `ai-specs.env` — **only the keys nothing already sets**, and never into the manifest,
@@ -146,7 +148,8 @@ migrated: the process environment still wins.
   recreates only changed services: the named `pgdata` volume and the persisted
   compose secrets are kept. A live gateway already has its administrator and
   endpoint key, so the first-boot bootstrap does not run: no key is created and
-  `ai-specs.env` is not written.
+  `ai-specs.env` is not written. If its database has no user yet, because a first
+  boot was cut short, the bootstrap does run.
 - A configured URL without a port publishes the scheme's default port (`http` 80,
   `https` 443) and `APP_URL`/`NEXT_PUBLIC_APP_URL` omit port 80 (`http://localhost`);
   an explicit non-80 port renders exactly as before (the default
@@ -161,8 +164,8 @@ and `ai-specs doctor` names it when the gateway is unreachable.
 
 ### Running a locally built MetaMCP image
 
-The pinned image (`ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`, pinned by digest,
-published for `linux/arm64` only) already includes the OAuth UI authorization fixes
+The pinned image (`ghcr.io/parada1104/metamcp:2.6.0`, pinned by digest,
+published for `linux/amd64` and `linux/arm64`) already includes the OAuth UI authorization fixes
 for the system browser, so most users do not need to override `image`. To test
 a custom or locally built MetaMCP (for example on another architecture), build
 it for this host's architecture (matching the compose `platform: linux/<arch>`),
@@ -185,7 +188,7 @@ pull fails. Leave `image` empty to go back to the pinned image.
 
 ### Other architectures
 
-The pinned image is published for `linux/arm64` only. On a Docker server of
+The pinned image is published for `linux/amd64` and `linux/arm64`. On a Docker server of
 another architecture, `ai-specs gateway up` stops before writing, installing or
 pulling anything. Docker itself is fine: build the image from the fork and set
 `image` (above), or use `runtime = "local"`.

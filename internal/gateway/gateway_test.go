@@ -243,7 +243,7 @@ func TestGatewayUpInstallsALocalGateway(t *testing.T) {
 	if !result.Installed || !result.Bootstrapped || !result.EnvWrote {
 		t.Fatalf("result = %+v, want installed, bootstrapped and env written", result)
 	}
-	if len(calls) != 1 || !strings.HasPrefix(calls[0], "docker compose ") || !strings.HasSuffix(calls[0], " up -d") {
+	if len(calls) != 2 || calls[0] != calls[1] || !strings.HasPrefix(calls[0], "docker compose ") || !strings.HasSuffix(calls[0], " up -d") {
 		t.Fatalf("docker calls = %v", calls)
 	}
 	compose, err := os.ReadFile(result.ComposePath)
@@ -603,8 +603,8 @@ func TestGatewayUpDefaultImageIsPinnedWithoutInspectOrPull(t *testing.T) {
 			t.Fatalf("default path issued an extra docker call: %v", calls)
 		}
 	}
-	if len(calls) != 1 || !hasComposeUp(calls) {
-		t.Fatalf("docker calls = %v, want only compose up", calls)
+	if len(calls) != 2 || calls[0] != calls[1] || !hasComposeUp(calls) {
+		t.Fatalf("docker calls = %v, want only the two compose up", calls)
 	}
 }
 
@@ -1043,8 +1043,8 @@ func TestGatewayUpContainerNoManagedServerComposeUnchanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		bodies = append(bodies, string(body))
-		if len(calls) != 1 || !hasComposeUp(calls) {
-			t.Fatalf("run %d docker calls = %v, want only compose up", i, calls)
+		if len(calls) != 2 || calls[0] != calls[1] || !hasComposeUp(calls) {
+			t.Fatalf("run %d docker calls = %v, want only the two compose up", i, calls)
 		}
 	}
 	if bodies[0] != bodies[1] {
@@ -1255,6 +1255,7 @@ func TestGatewayUpContainerRecipeProvidedVaultMounts(t *testing.T) {
 // (d) --recreate with a reachable gateway writes the compose and runs
 // docker compose up -d, then the usual bootstrap fills only missing env.
 func TestGatewayUpRecreateRegeneratesLiveGateway(t *testing.T) {
+	withUsers(t, true)
 	fake := newFakeGateway(t)
 	root := managedProject(t, fake.srv.URL)
 	info := Inspect(root)
