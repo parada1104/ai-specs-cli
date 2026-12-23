@@ -37,7 +37,7 @@ func (d *Doctor) checkGatewayManaged() {
 			"run ai-specs gateway up (or start it where it runs and fix [recipes.mcp-gateway.config] url), then ai-specs sync")
 		return
 	}
-	exists, signInErr, callErr := sync.GatewayManagedEndpointExists(cfg.Base, email, password, cfg.Slug)
+	exists, takenBy, signInErr, callErr := sync.GatewayManagedEndpointExists(cfg.Base, email, password, cfg.Slug, d.Root)
 	switch {
 	case signInErr != nil:
 		d.add(WARN, "gateway-managed",
@@ -47,6 +47,10 @@ func (d *Doctor) checkGatewayManaged() {
 		d.add(WARN, "gateway-managed",
 			"mcp-gateway managed mode could not read the gateway endpoints",
 			"check the gateway log, then run ai-specs sync")
+	case len(takenBy) > 0:
+		d.add(WARN, "gateway-managed",
+			sync.GatewayNameTakenMessage(cfg.Slug),
+			sync.GatewayNameTakenFix(takenBy))
 	case !exists:
 		d.add(WARN, "gateway-managed",
 			"mcp-gateway managed mode has no endpoint "+cfg.Slug+" in the gateway yet",
