@@ -38,3 +38,4 @@
 - L11: Rebased again after block B (#823). Sync runs the gateway migration first and the vault opt-in second; both touch separate manifest tables.
 - L12: Review R1 on #824: with the gateway migration also pending, the paths that do not write the manifest rendered from the gateway's text and lost the vault opt-in. Both now compose in memory, with a test on `sync-agent` and the bootstrap. Also: `--limit` is documented as a number of notes, and an old macOS PATH entry inside the app resolves to `obsidian-cli`.
 - L13: Rebased over block C (#825), which starts MCP servers with `ai-specs mcp run` and drops direnv. README, catalog and spec keep the CLI first; the MCP section takes C's rule for the path (`ai-specs.env` or credentials) and describes the launcher instead of the old `env` block.
+- L14: Rebased over #827 and its macOS test fix; only the digests conflicted.
