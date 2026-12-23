@@ -1,6 +1,6 @@
 # ODD Tasks: vault-obsidian-cli — Obsidian CLI first, vault MCP optional
 
-- **Branch:** `rparada1104/vault-obsidian-cli` (base `development` `68ffc1b5`; integrates into `epic/host-deps-sin-direnv`)
+- **Branch:** `rparada1104/vault-obsidian-cli` (base `epic/host-deps-sin-direnv`)
 - **Trello:** https://trello.com/c/h7kgrvSV (`h7kgrvSV`)
 - **Mode:** `odd`
 
@@ -33,3 +33,4 @@
 - L6: T3 detail: when the shell cannot find `obsidian` but the app ships `obsidian-cli`, the verbs use that copy; `doctor` still warns, because an unregistered command almost always means the setting is off.
 - L7: The generic dependency gate stays out of the way while `obsidian` is the only dependency in force: it would refuse to save the folder and the vault until the CLI works, and the vault step already explains what is missing.
 - L8: Independent review of the diff found seven defects, all fixed: the vault step could replace the chosen vault without asking; an unrelated `obsidian-cli` next to the command could be run; ambiguous vault names were accepted; a submodule worktree did not reach its superproject's manifest; the skill was wrong about the MCP's paths; `create` misreported a half-made note; `sync-agent` read the MCP switch before its migration.
+- L9: Rebased onto the epic with block A (#822). Its `ai-specs deps` and `host needs:` line looked for `obsidian` on PATH only, so an installed app with the CLI off read as "missing"; both now use the recipe's own detection (`not registered`, `without CLI`, `missing`).

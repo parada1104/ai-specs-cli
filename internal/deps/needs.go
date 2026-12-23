@@ -29,6 +29,7 @@ type Need struct {
 	Recipes []string
 	Dep     *schema.CliDep // the declaration behind Result; nil for a browser
 	Browser *BrowserNeed
+	Advice  string // the user's next step, when the generic plan would mislead
 }
 
 // ProjectNeeds probes the project. mcpArgs are the effective Playwright MCP

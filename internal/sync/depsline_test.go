@@ -1,10 +1,13 @@
 package sync
 
 import (
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"ai-specs.dev/ai-specs/internal/deps"
+	"ai-specs.dev/ai-specs/internal/obsidian"
 	"ai-specs.dev/ai-specs/internal/schema"
 )
 
@@ -26,5 +29,46 @@ func TestHostNeedsLine(t *testing.T) {
 		Dep: &schema.CliDep{Binary: "npx"}}}, t.TempDir())
 	if !strings.HasSuffix(line, "Run: ai-specs deps") {
 		t.Errorf("line = %q, want the listing command", line)
+	}
+}
+
+func TestDescribeObsidianTellsTheCausesApart(t *testing.T) {
+	defer func(old func() obsidian.Host) { obsidianHost = old }(obsidianHost)
+	for _, tc := range []struct {
+		name, onPath string
+		files        []string
+		want         string
+	}{
+		{name: "no app", want: deps.StateMissing},
+		{name: "app with its command unregistered", files: []string{"/opt/Obsidian", "/opt/Obsidian/obsidian-cli"}, want: "not registered"},
+		{name: "used before, command unregistered", files: []string{"/h/.config/obsidian"}, want: "not registered"},
+		{name: "old app", files: []string{"/opt/Obsidian"}, want: "without CLI"},
+		{name: "desktop binary on PATH", onPath: "/opt/Obsidian/obsidian", files: []string{"/opt/Obsidian/resources/obsidian.asar"}, want: "without CLI"},
+		{name: "registered", onPath: "/usr/local/bin/obsidian", want: deps.StateOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			obsidianHost = func() obsidian.Host {
+				return obsidian.Host{GOOS: "linux", Home: "/h",
+					Look: func(string) (string, error) {
+						if tc.onPath == "" {
+							return "", exec.ErrNotFound
+						}
+						return tc.onPath, nil
+					},
+					Exists: func(path string) bool {
+						for _, f := range tc.files {
+							if filepath.Clean(path) == f {
+								return true
+							}
+						}
+						return false
+					}}
+			}
+			need := deps.Need{Binary: "obsidian", State: deps.StateMissing}
+			describeObsidian(&need)
+			if need.State != tc.want || (need.Advice == "") != (tc.want == deps.StateOK) {
+				t.Errorf("need = %+v, want state %q", need, tc.want)
+			}
+		})
 	}
 }

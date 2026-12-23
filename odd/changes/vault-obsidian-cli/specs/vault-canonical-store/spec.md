@@ -59,7 +59,8 @@ path SHALL be stored. When no name is stored and Obsidian knows exactly one vaul
 CLI is not turned on (Settings → General → Command line interface); the app is not running; the vault
 is not chosen; the vault is not found; the project folder is not set. Each SHALL name its next step, and
 any of them SHALL exit non-zero. `ai-specs doctor` SHALL report the causes it can see without starting
-Obsidian, and SHALL NOT run the `obsidian` command.
+Obsidian, and SHALL NOT run the `obsidian` command. `ai-specs deps` and the `host needs:` line of sync SHALL
+use the same detection: an installed app whose command is not registered is never reported as missing.
 
 #### Scenario: CLI turned off
 
