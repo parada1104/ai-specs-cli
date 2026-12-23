@@ -93,7 +93,7 @@ gw_1() {
     has "$(tools "$HOME/demo")" "demo-everything__"
     out="$(ai-specs doctor 2>&1)" || die "doctor failed: $out"
     has "$out" "0 ERROR"
-    lacks "$out" "gateway-auth-env"
+    has "$out" "OK     gateway-auth-env"
 }
 
 gw_2() {

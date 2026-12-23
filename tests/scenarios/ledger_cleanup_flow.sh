@@ -149,7 +149,7 @@ if [ -n "${TMPDIR:-}" ]; then
     T="$(mktemp -d "$TMPDIR/ai-specs-ledger-flow.XXXXXX")" ||
         skip "could not create a scratch directory under $TMPDIR"
 else
-    T="$(mktemp -d -t ai-specs-ledger-flow)" ||
+    T="$(mktemp -d -t ai-specs-ledger-flow.XXXXXX)" ||
         skip "could not create a scratch directory with mktemp"
 fi
 cleanup() {

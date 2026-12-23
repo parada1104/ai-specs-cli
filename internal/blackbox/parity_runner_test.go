@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -578,6 +579,36 @@ func parityMakeWritable(path string) {
 	}
 }
 
+// parityHostPath is the host PATH without gh, which the goldens have missing and
+// hosted CI runners ship: a directory that has it is replaced by links to the rest of
+// its files. It lives beside the binary under test, which TestMain removes.
+var parityHostPath = sync.OnceValues(func() (string, error) {
+	dirs := filepath.SplitList(os.Getenv("PATH"))
+	for i, dir := range dirs {
+		if _, err := os.Stat(filepath.Join(dir, "gh")); err != nil {
+			continue
+		}
+		farm := filepath.Join(filepath.Dir(binary), "path-without-gh", strconv.Itoa(i))
+		if err := os.MkdirAll(farm, 0o755); err != nil {
+			return "", err
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return "", err
+		}
+		for _, e := range entries {
+			if e.Name() == "gh" {
+				continue
+			}
+			if err := os.Symlink(filepath.Join(dir, e.Name()), filepath.Join(farm, e.Name())); err != nil {
+				return "", err
+			}
+		}
+		dirs[i] = farm
+	}
+	return strings.Join(dirs, string(os.PathListSeparator)), nil
+})
+
 // parityShimPath puts exit-0 stubs for the tools doctor probes (direnv, npx) ahead
 // of the host PATH, so those rows read the same on any machine.
 func parityShimPath(t *testing.T, scratch string) string {
@@ -588,7 +619,11 @@ func parityShimPath(t *testing.T, scratch string) string {
 		WriteFile(t, filepath.Join(dir, tool), "#!/bin/sh\nexit 0\n")
 		parityChmod(t, filepath.Join(dir, tool), 0o755)
 	}
-	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
+	host, err := parityHostPath()
+	if err != nil {
+		t.Fatalf("hiding gh from PATH: %v", err)
+	}
+	return dir + string(os.PathListSeparator) + host
 }
 
 func parityRunLeg(t *testing.T, cli string, fx parityFixture, scratch, gateBin string) parityLeg {

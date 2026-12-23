@@ -1,19 +1,21 @@
 name: Pull request
 
-# What every pull request has to pass. docs/acceptance.md says which scenario covers
-# what, and which ones are still run by hand.
+# The quick checks of every pull request: the suite, and the high-severity failures as a
+# new user would meet them, on the system with the oldest git that most people have.
+# The slow ones run only when their zone changes: acceptance-systems.yml and
+# acceptance-gateway.yml. docs/acceptance.md says what each scenario covers.
 #
-#   - Linux runners only, amd64 and arm64: free on a public repository
-#   - no secrets and a read-only token, so it is safe on pull requests from forks
+# No secrets and a read-only token, so it is safe on pull requests from forks.
 
 on:
   pull_request:
+
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,68 +30,20 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache-dependency-path: "**/go.mod"
       - run: ./tests/validate.sh
 
-  scenarios:
-    name: scenarios
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0 # the upgrade starts from an old release tag
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: bash tests/scenarios/fresh_install_home.sh
-      - run: bash tests/scenarios/upgrade_from_0_24.sh
-        if: always()
-      - run: bash tests/scenarios/ledger_cleanup_flow.sh
-        if: always()
-      - run: bash tests/scenarios/change_status_flow.sh
-        if: always()
-
   new-user:
-    name: new user (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
+    name: new user
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0 # the upgrade starts from the last release tag
+          fetch-depth: 0 # upgrades start from a release tag
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: bash tests/acceptance/run.sh
-
-  gateway:
-    name: gateway (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: bash tests/acceptance/gateway.sh
+          cache-dependency-path: "**/go.mod"
+      - run: bash tests/acceptance/run.sh ubuntu:22.04

@@ -51,6 +51,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 | [`docs/ai/troubleshooting.md`](ai/troubleshooting.md) | Common manifest validation and sync issues |
 | [`docs/ai/examples/minimal-manifest.toml`](ai/examples/minimal-manifest.toml) | Minimal valid `ai-specs.toml` example |
 | [`docs/troubleshooting-launcher-self-heal.md`](troubleshooting-launcher-self-heal.md) | Native binary self-healing, `bin/SHA256SUMS` trust root, and env overrides |
+| [`docs/acceptance.md`](acceptance.md) | Acceptance scenarios by risk zone: what to try for a change, how to run it, and what CI runs |
 | [`docs/scenario-tests.md`](scenario-tests.md) | Hermetic end-to-end bash scenarios under `tests/scenarios/` |
 | [`tests/evals/README.md`](../tests/evals/README.md) | Recipe behavior evals (dry and live runners across all 7 recipes + `assisted-configure`) |
 
