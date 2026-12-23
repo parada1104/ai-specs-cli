@@ -44,16 +44,17 @@ func (p GatewayImagePin) Ref() string {
 // fork only changes these four values.
 var GatewayMetaMCPPin = GatewayImagePin{
 	Repository: "ghcr.io/parada1104/metamcp",
-	Tag:        "ai-dev-13ce5dd",
-	Digest:     "sha256:43c0a8a038e272d84d17130870663173d66f27058afd489c5f3c74d8cf9340f6",
-	Platforms:  []string{"arm64"},
+	Tag:        "2.6.0",
+	Digest:     "sha256:0b1f6d00f8403f462ff57701bd9ca85ffb351aea47f6c46dfda16cc609535d6f",
+	Platforms:  []string{"amd64", "arm64"},
 }
 
 // GatewayMetaMCPImage is the pinned image reference.
 var GatewayMetaMCPImage = GatewayMetaMCPPin.Ref()
 
-// runtime "local" installs this commit of the fork: ai-dev plus the change that
-// keeps the backend on loopback, which that runtime must never lack.
+// runtime "local" installs this commit of the fork, which is newer than the image:
+// it keeps the backend on loopback, and that runtime must never lack it. In the
+// container the backend's port is not published.
 const (
 	GatewayMetaMCPRepo   = "https://github.com/parada1104/metamcp"
 	GatewayMetaMCPCommit = "664d234312f2d97c1607237fa821d70978242393"

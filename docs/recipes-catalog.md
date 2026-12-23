@@ -198,7 +198,7 @@ connection, write a normal `[mcp.<name>]` entry instead.
 | `provider` | no | `metamcp` | the only provider |
 | `mode` | no | `managed` | the only mode |
 | `runtime` | no | `container` | `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere) |
-| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd` | optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (the fork's `main` at that commit; currently `linux/arm64`, includes system-browser OAuth UI support) |
+| `image` | no | pinned `ghcr.io/parada1104/metamcp:2.6.0` | optional docker image override for the CLI-managed container; empty/absent uses the pinned release of the fork (`linux/amd64` and `linux/arm64`, includes system-browser OAuth UI support) |
 | `url` | no | `http://127.0.0.1:12010` | MetaMCP base URL |
 | `auth_env` | no | — | **Name** of the env variable holding the endpoint API key (value in `ai-specs.env`, never in the manifest) |
 | `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
@@ -228,8 +228,8 @@ connection, write a normal `[mcp.<name>]` entry instead.
   because reconciliation only owns `<project>-*` servers and always carries
   foreign members back.
 - `image` optionally overrides the docker image for the CLI-managed container
-  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`, published
-  for `linux/arm64` only; on another architecture `gateway up` stops before
+  (empty means the pinned `ghcr.io/parada1104/metamcp:2.6.0`, published
+  for `linux/amd64` and `linux/arm64`; on another architecture `gateway up` stops before
   changing anything). To run your own build:
   `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#664d234312f2d97c1607237fa821d70978242393`,
   set `[recipes.mcp-gateway.config] image = "metamcp:local"`, then (gateway

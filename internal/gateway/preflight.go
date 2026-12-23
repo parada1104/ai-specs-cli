@@ -54,7 +54,7 @@ func Preflight(ctx context.Context, info Info, opts Options) error {
 	if slices.Contains(sync.GatewayMetaMCPPin.Platforms, arch) {
 		return nil
 	}
-	return fmt.Errorf("mcp-gateway: the pinned MetaMCP image has no %s build yet (published: linux/%s); your Docker is fine. "+
+	return fmt.Errorf("mcp-gateway: the pinned MetaMCP image has no %s build (published: linux/%s); your Docker is fine. "+
 		"Either build the image from the fork with `docker build -t metamcp:local %s.git#%s` and set [recipes.mcp-gateway.config] image = \"metamcp:local\", "+
 		"or set [recipes.mcp-gateway.config] runtime = \"local\"; then run `ai-specs gateway up` again",
 		arch, strings.Join(sync.GatewayMetaMCPPin.Platforms, ", linux/"), sync.GatewayMetaMCPRepo, sync.GatewayMetaMCPCommit)
