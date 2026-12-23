@@ -73,10 +73,10 @@ var envVarHelp = map[string]string{
 	"CANONICAL_VAULT_PATH": "Absolute path to the project-scoped vault folder (the only env the " +
 		"vault MCP reads). Example: /Users/you/.../vault/nnodes/proyectos/app. " +
 		"Must be fully resolved — do not leave nested $OTHER_VAR unexpanded.",
-	"OPENPROJECT_OAUTH_CLIENT_ID": "OpenProject OAuth client ID — create a confidential OAuth application " +
+	"OPENPROJECT_OAUTH_CLIENT_ID": "OpenProject OAuth client ID — create an OAuth application " +
 		"under Administration > Authentication > OAuth applications (scope `mcp`, redirect http://localhost:8787/callback)",
-	"OPENPROJECT_OAUTH_CLIENT_SECRET": "OpenProject OAuth client secret — shown when you create the confidential " +
-		"OAuth application under Administration > Authentication > OAuth applications (scope `mcp`, redirect http://localhost:8787/callback)",
+	"OPENPROJECT_OAUTH_CLIENT_SECRET": "OpenProject OAuth client secret — only when that OAuth application is marked " +
+		"as confidential; leave it empty otherwise",
 }
 
 // envExampleDefaults is ENV_EXAMPLE_DEFAULTS (:71-75): values pre-filled in

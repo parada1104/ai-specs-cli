@@ -649,8 +649,9 @@ state sync, progress comments and ledger checkpoints. Only the adapter changes. 
   enforced by `ai-specs sync` and by the merge-config check.
 - **OpenProject OAuth (`provider = jinna`).** The folded `jinna` preset connects to
   `${OPENPROJECT_BASE_URL}/mcp` with `OPENPROJECT_BASE_URL`,
-  `OPENPROJECT_OAUTH_CLIENT_ID`, and `OPENPROJECT_OAUTH_CLIENT_SECRET` (confidential
-  OAuth app, scope `mcp`, redirect URI `http://localhost:8787/callback`). Every
+  `OPENPROJECT_OAUTH_CLIENT_ID` and, only when the OAuth app is confidential,
+  `OPENPROJECT_OAUTH_CLIENT_SECRET` (scope `mcp`, redirect URI
+  `http://localhost:8787/callback`). Every
   agent gets it: put the values in `ai-specs.env` or `ai-specs credentials`, then
   run `ai-specs mcp login jinna` once.
 - **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =

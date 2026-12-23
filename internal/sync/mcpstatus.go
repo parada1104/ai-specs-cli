@@ -25,7 +25,7 @@ func (l MCPLaunch) Login() *mcpbridge.OAuth {
 	}
 	login := &mcpbridge.OAuth{Name: l.Name, ServerURL: l.URL, Dir: dir, HTTP: mcpbridge.NewHTTPClient()}
 	if c := l.OAuth; c != nil {
-		login.Client = mcpbridge.OAuthClient{ID: c.ClientID, Secret: c.ClientSecret, Scope: c.Scope, RedirectURI: c.RedirectURI}
+		login.Client = mcpbridge.OAuthClient{ID: c.ClientID, Secret: c.ClientSecret, SecretVariable: c.SecretVariable, Scope: c.Scope, RedirectURI: c.RedirectURI}
 	}
 	return login
 }

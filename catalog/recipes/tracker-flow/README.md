@@ -42,7 +42,8 @@ zero-secret remote HTTP OAuth 2.1 DCR MCPs (no static API keys or `npx` / Node C
 dependency). `vcs-flow` (`provider = "bitbucket"`) and `tracker-flow` (`provider = "jira"`)
 coexist cleanly in the same project using distinct MCP server IDs (`bitbucket` and `jira`).
 `jinna` uses OpenProject's pre-registered OAuth client (`OPENPROJECT_BASE_URL`,
-`OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET` in `ai-specs.env`).
+`OPENPROJECT_OAUTH_CLIENT_ID` and, only for a confidential application,
+`OPENPROJECT_OAUTH_CLIENT_SECRET` in `ai-specs.env`).
 
 **S5: no migration between providers.** tracker-flow never migrates or copies existing
 Trello boards or cards to Linear, to OpenProject, or to any other provider. Switching
@@ -64,16 +65,24 @@ emits a warning on unmigrated `[recipes.jinna-mcp-recipe]`.
 
 ## OpenProject (`provider = "jinna"`) OAuth setup
 
-OpenProject does not support dynamic client registration yet, so configure a confidential
-OAuth application in OpenProject (scope `mcp`, redirect URI `http://localhost:8787/callback`)
-and set these in `ai-specs.env` (never commit real values), or store them with
+OpenProject does not support dynamic client registration yet, so an administrator
+creates an OAuth application in OpenProject (**Administration > Authentication > OAuth
+applications**, scope `mcp`, redirect URI `http://localhost:8787/callback`). Set these in `ai-specs.env` (never commit real values), or store them with
 `ai-specs credentials set <NAME>`:
 
 ```sh
 OPENPROJECT_BASE_URL="https://openproject.example.com"
 OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
+# only if the application is confidential
 OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
 ```
+
+The secret is optional. ai-specs always uses PKCE, so an application with **Confidential**
+unchecked needs only the client ID. OpenProject checks that box by default, and then it
+requires the secret. If you do not know which one you have, leave the secret out and log
+in: when OpenProject answers `invalid_client`, the error says what to check. A wrong or old
+secret is rejected too, so remove it if the application is not confidential. Whoever logs
+in still needs an OpenProject account with access to the project.
 
 Then run `ai-specs sync` and log in once:
 

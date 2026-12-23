@@ -93,8 +93,8 @@ unconstrained vars keep the free-text prompt.
 A preset may also declare `env_optional`, a list of the variable names (the
 `$VAR` the `env` table references) that need no value, for example
 `env_optional = ["OPENPROJECT_AUTH"]`. An optional variable with no value in
-`ai-specs.env` is silent in `doctor`, never prompted by `configure-recipes`
-or `recipe add`, and still listed in `ai-specs.env.example` as
+`ai-specs.env` is silent in `sync` and `doctor`, does not stop `ai-specs mcp run` or
+`mcp login`, is never prompted by `configure-recipes` or `recipe add`, and is still listed in `ai-specs.env.example` as
 `optional for <preset> (<recipe>)`. Every variable not listed is required;
 a variable required by any enabled preset stays required. `env_optional` must be
 a list of non-empty strings.

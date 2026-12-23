@@ -56,7 +56,8 @@ closed, and exempted only by explicit writes.
 - Item kind: OpenProject **work package**. Adapter: `skills/tracker-flow/adapters/jinna.md`.
 - Config: optional `project`, `default_status`, `review_status`, `done_status`.
 - MCP: `jinna` preset folded into `tracker-flow` (`${OPENPROJECT_BASE_URL}/mcp`, HTTP with
-  OAuth; `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET`).
+  OAuth; `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID`, and
+  `OPENPROJECT_OAUTH_CLIENT_SECRET` only for a confidential application).
 - Reconcile mapping ships under `[config.reconcile_providers.jinna]`.
 
 ### jira

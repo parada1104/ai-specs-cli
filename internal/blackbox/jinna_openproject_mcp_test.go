@@ -135,6 +135,39 @@ func TestJinnaOpenProjectMcpNeedsNoJinnaCLI(t *testing.T) {
 	}
 }
 
+// A public OAuth application has no secret to give: sync, doctor and the launcher
+// treat the missing one as normal, while the client ID is still asked for.
+func TestJinnaOpenProjectMcpWorksWithoutTheClientSecret(t *testing.T) {
+	f := jinnaPortNew(t, "claude")
+	f.wantExit(f.recipeAdd("tracker-flow"), 0)
+	f.wantExit(f.cli(jinnaPortPathOpts{}, "recipe", "configure", "tracker-flow", "--set", "provider=jinna"), 0)
+	run := func(args ...string) string {
+		t.Helper()
+		res := RunWith(t, f.project, Options{Home: f.home, NoProjectPath: true, Env: map[string]string{"PATH": f.pathFor(jinnaPortPathOpts{})},
+			Stdin: `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n"}, args...)
+		return res.Output()
+	}
+	const env = "OPENPROJECT_BASE_URL=http://127.0.0.1:1\n"
+
+	WriteFile(t, filepath.Join(f.project, "ai-specs.env"), env+"OPENPROJECT_OAUTH_CLIENT_ID=cid\n")
+	for _, args := range [][]string{{"sync", f.project}, {"doctor", f.project}, {"mcp", "run", "jinna", "--root", f.project}, {"mcp", "login", "jinna", "--root", f.project}} {
+		if out := run(args...); strings.Contains(out, "OPENPROJECT_OAUTH_CLIENT_SECRET") || strings.Contains(out, "has no value") {
+			t.Errorf("%v must not miss the client secret:\n%s", args, out)
+		}
+	}
+	if out := run("mcp", "run", "jinna", "--root", f.project); !strings.Contains(out, "not logged in; run: ai-specs mcp login jinna") {
+		t.Errorf("mcp run must get as far as the login:\n%s", out)
+	}
+	if text := ReadFile(t, filepath.Join(f.project, "ai-specs.env.example")); !strings.Contains(text, "OPENPROJECT_OAUTH_CLIENT_SECRET=  # optional for jinna") {
+		t.Errorf("ai-specs.env.example must list the secret as optional:\n%s", text)
+	}
+
+	WriteFile(t, filepath.Join(f.project, "ai-specs.env"), env)
+	if out := run("mcp", "run", "jinna", "--root", f.project); !strings.Contains(out, "OPENPROJECT_OAUTH_CLIENT_ID has no value") {
+		t.Errorf("the client ID is still required:\n%s", out)
+	}
+}
+
 // A manifest written before the native recipe still carries its mode key; sync
 // must ignore the stale key instead of failing or switching endpoints.
 func TestJinnaOpenProjectMcpIgnoresStaleModeKey(t *testing.T) {

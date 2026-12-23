@@ -305,6 +305,40 @@ func TestConfidentialClientSendsItsSecretAsTheServerAccepts(t *testing.T) {
 	}
 }
 
+func TestInvalidClientSaysWhatToCheck(t *testing.T) {
+	cases := map[string]struct {
+		client OAuthClient
+		want   string
+	}{
+		"no secret": {OAuthClient{ID: "cid", SecretVariable: "MY_SECRET"},
+			"No client secret was sent: if the application is confidential, set MY_SECRET"},
+		"no secret declared": {OAuthClient{ID: "cid"},
+			"No client secret was sent: if the application is confidential, set oauth client_secret for this entry"},
+		"with secret": {OAuthClient{ID: "cid", Secret: "SEEDED-CLIENT-SECRET", SecretVariable: "MY_SECRET"},
+			"Check the client ID and MY_SECRET; if the application is not confidential, remove the secret"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := newIDP(t)
+			p.tokenStatus, p.tokenBody = http.StatusUnauthorized, `{"error":"invalid_client","error_description":"SEEDED-DESCRIPTION"}`
+			_, err := browserLogin(t, p.oauth(t, tc.client))
+			if err == nil || !strings.Contains(err.Error(), "answered invalid_client. ") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			assertNoSeeds(t, err.Error())
+		})
+	}
+	t.Run("registered at login", func(t *testing.T) {
+		p := newIDP(t)
+		p.registration = `{"client_id":"reg"}`
+		p.tokenStatus, p.tokenBody = http.StatusUnauthorized, `{"error":"invalid_client"}`
+		_, err := browserLogin(t, p.oauth(t, OAuthClient{}))
+		if err == nil || !strings.HasSuffix(err.Error(), "answered invalid_client") {
+			t.Fatalf("err = %v, want no advice about a client nobody configured", err)
+		}
+	})
+}
+
 func TestDynamicRegistration(t *testing.T) {
 	cases := map[string]struct {
 		methods []string
