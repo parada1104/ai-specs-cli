@@ -149,6 +149,10 @@ func TestBehaviorGoldenPortSyncPlanBuildHook(t *testing.T) {
 		t.Fatalf("golden holds %d steps, want 1", len(want.Steps))
 	}
 	step := want.Steps[0]
+	// env-sin-direnv: no .envrc is written and the step no longer names it.
+	delete(want.Tree, ".envrc")
+	delete(want.Files, ".envrc")
+	step.Stdout = strings.Replace(step.Stdout, "(.envrc + ai-specs.env.example)", "(ai-specs.env.example)", 1)
 	if code != step.Exit {
 		t.Errorf("step %q: exit = %d, golden %d", step.Label, code, step.Exit)
 	}
@@ -186,7 +190,7 @@ func TestBehaviorGoldenPortSyncPlanBuildHook(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		text := ""
 		if utf8.Valid(data) {
-			text = behaviorNormalize(string(data), root, install)
+			text = behaviorNormalize(parityEnvHeader.Replace(string(data)), root, install)
 			tree[rel] = behaviorSHA256([]byte(text))
 		} else {
 			tree[rel] = behaviorSHA256(data)

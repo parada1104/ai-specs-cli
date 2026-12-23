@@ -67,7 +67,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | Command | Description |
 |---------|-------------|
 | `ai-specs` / `ai-specs hub [path]` | Interactive status + command menu (see below) |
-| `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `.envrc.example` |
+| `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `ai-specs.env` values |
 | `ai-specs init [path]` | Bootstrap `ai-specs/` (idempotent) |
 | `ai-specs sync [path]` | Vendor deps, regen AGENTS.md, fan out (compact output by default) |
 | `ai-specs sync [path] [--ignore-cli-version]` | Sync with optional CLI pin bypass |
@@ -128,7 +128,8 @@ native `.agents/plugins/ai-specs/` bundle).
 ### MCP servers
 
 Declare `[mcp.<name>]` blocks in the manifest. `ai-specs sync` distributes them
-per agent, handling format differences (env var interpolation, JSON schemas).
+per agent, handling format differences. Entries that need variables or an OAuth
+login are started by `ai-specs mcp run`, so no shell hook is needed.
 See [`docs/mcp-distribution.md`](docs/mcp-distribution.md).
 
 ### Skills

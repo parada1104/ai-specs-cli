@@ -2,6 +2,7 @@ package deps
 
 import (
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -20,8 +21,8 @@ const (
 )
 
 // PlanRequest is resolve_install_plan's argument list: the binary plus the
-// dep-side hints the caller may or may not carry (direnv's future offer has no
-// schema.CliDep, hence the loose shape — the legacy signature's own).
+// dep-side hints the caller may or may not carry (a caller may have no
+// schema.CliDep, hence the loose shape).
 type PlanRequest struct {
 	Binary        string
 	InstallURL    string
@@ -62,10 +63,9 @@ type Plan struct {
 // packageMap is binary -> (brew formula, apt package). A binary outside the
 // map is guidance-only: git, node, npx and docker are the user's to install.
 var packageMap = map[string][2]string{
-	"gh":     {"gh", "gh"},
-	"glab":   {"glab", "glab"},
-	"jq":     {"jq", "jq"},
-	"direnv": {"direnv", "direnv"},
+	"gh":   {"gh", "gh"},
+	"glab": {"glab", "glab"},
+	"jq":   {"jq", "jq"},
 }
 
 // hostSystem is platform.system()'s answer in Go's own vocabulary
@@ -113,12 +113,28 @@ func ResolvePlan(req PlanRequest, home string) (Plan, error) {
 		if system == "linux" && officialPossible(req.Binary, home) {
 			return officialPlan(req), nil
 		}
+		if own := ownCopyFirst(req.Binary); own != "" && system == "linux" {
+			plan := guidancePlan(req)
+			plan.Display = own + " is your own copy and comes first on PATH: update it, or remove it and run ai-specs deps install " + req.Binary
+			return plan, nil
+		}
 		if _, err := lookPath("apt-get"); err == nil && aptPackage != "" && system == "linux" {
 			return packagePlan(req, KindApt, []string{"sudo", "apt-get", "install", "-y", aptPackage}), nil
 		}
 	}
 
 	return guidancePlan(req), nil
+}
+
+// ownCopyFirst is the binary PATH finds in the user's bin directory. The official
+// release would go there, so the callers have already ruled out one of ours.
+func ownCopyFirst(binary string) string {
+	dir, err := UserBinDir()
+	found, lookErr := lookPath(binary)
+	if err != nil || lookErr != nil || filepath.Dir(found) != dir {
+		return ""
+	}
+	return found
 }
 
 func packagePlan(req PlanRequest, kind string, command []string) Plan {

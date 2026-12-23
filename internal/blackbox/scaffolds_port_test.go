@@ -99,30 +99,16 @@ func TestScafPortSyncRegeneratesEnvExampleForEnabledRecipe(t *testing.T) {
 	scafPortContains(t, "ai-specs.env.example", text, "vault-canonical")
 }
 
-func TestScafPortSyncCreatesEnvrcManagedBlock(t *testing.T) {
+func TestScafPortSyncNeverWritesEnvrc(t *testing.T) {
 	project, home := scafPortInit(t)
-	scafPortMissing(t, filepath.Join(project, ".envrc"))
 	scafPortWantOK(t, "sync", scafPortSync(t, project, home))
-	envrc := ReadFile(t, filepath.Join(project, ".envrc"))
-	for _, want := range []string{
-		"# managed-by: ai-specs (do not remove block)",
-		"dotenv_if_exists .env",
-		"dotenv_if_exists ai-specs.env",
-		"# end managed-by: ai-specs",
-	} {
-		scafPortContains(t, ".envrc", envrc, want)
-	}
-}
+	scafPortMissing(t, filepath.Join(project, ".envrc"))
 
-func TestScafPortSyncPreservesCustomEnvrc(t *testing.T) {
-	project, home := scafPortInit(t)
 	WriteFile(t, filepath.Join(project, ".envrc"), "use nix\n")
 	scafPortWantOK(t, "sync", scafPortSync(t, project, home))
-	text := ReadFile(t, filepath.Join(project, ".envrc"))
-	if !strings.HasPrefix(text, "use nix\n") {
-		t.Errorf(".envrc lost the user's line:\n%s", text)
+	if got := ReadFile(t, filepath.Join(project, ".envrc")); got != "use nix\n" {
+		t.Errorf(".envrc = %q, want untouched", got)
 	}
-	scafPortContains(t, ".envrc", text, "# managed-by: ai-specs (do not remove block)")
 }
 
 func TestScafPortSyncWarnsMissingEnvValuesNonFatal(t *testing.T) {
@@ -133,8 +119,8 @@ func TestScafPortSyncWarnsMissingEnvValuesNonFatal(t *testing.T) {
 
 	r := scafPortSync(t, project, home)
 	scafPortWantOK(t, "sync", r)
-	scafPortContains(t, "sync output", r.Output(), "CANONICAL_VAULT_PATH has no value in ai-specs.env")
-	scafPortContains(t, "sync output", r.Output(), "configure-recipes")
+	scafPortContains(t, "sync output", r.Output(), "CANONICAL_VAULT_PATH has no value")
+	scafPortContains(t, "sync output", r.Output(), "ai-specs credentials set CANONICAL_VAULT_PATH")
 	if got := ReadFile(t, filepath.Join(project, ".env")); got != "APP=keep\n" {
 		t.Errorf(".env = %q, want untouched", got)
 	}

@@ -426,12 +426,20 @@ func readServerNames(t *testing.T, repo, agent string) ([]string, bool) {
 	return keys, true
 }
 
+func e2eResolved(t *testing.T, dir string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
 func TestE2ECatalogMCPMatrixDirect(t *testing.T) {
 	entries := discoverE2ECatalogMCPs(t)
 	for _, entry := range entries {
 		t.Run(entry.key, func(t *testing.T) {
 			home := setupWBHome(t)
-			// Stub direnv, npx, and ai-specs so doctor and local commands stay isolated.
 			vaultDir := t.TempDir()
 			extraEnv := []string{
 				"CANONICAL_VAULT_PATH=" + vaultDir,
@@ -446,27 +454,8 @@ func TestE2ECatalogMCPMatrixDirect(t *testing.T) {
 			// Verify expected direct MCP presence/omission per runtime before comparing bootstrap parity.
 			for _, agent := range e2eAllAgents {
 				keys, exists := readServerNames(t, repo, agent)
-				switch entry.kind {
-				case "http-dcr", "playwright":
-					if !exists || !slices.Equal(keys, []string{entry.mcpID}) {
-						t.Fatalf("direct %s servers = %v (exists=%v), want [%s]", agent, keys, exists, entry.mcpID)
-					}
-				case "vault-fs":
-					if agent == "antigravity" {
-						if exists && len(keys) != 0 {
-							t.Fatalf("direct antigravity must omit %s, got %v", entry.mcpID, keys)
-						}
-					} else if !exists || !slices.Equal(keys, []string{entry.mcpID}) {
-						t.Fatalf("direct %s servers = %v (exists=%v), want [%s]", agent, keys, exists, entry.mcpID)
-					}
-				case "static-oauth":
-					if agent == "claude" || agent == "codex" || agent == "pi" || agent == "antigravity" {
-						if exists && len(keys) != 0 {
-							t.Fatalf("direct %s must omit static-OAuth %s, got %v", agent, entry.mcpID, keys)
-						}
-					} else if !exists || !slices.Equal(keys, []string{entry.mcpID}) {
-						t.Fatalf("direct %s servers = %v (exists=%v), want [%s]", agent, keys, exists, entry.mcpID)
-					}
+				if !exists || !slices.Equal(keys, []string{entry.mcpID}) {
+					t.Fatalf("direct %s servers = %v (exists=%v), want [%s]", agent, keys, exists, entry.mcpID)
 				}
 			}
 
@@ -505,7 +494,8 @@ func TestE2ECatalogMCPMatrixDirect(t *testing.T) {
 				if !hadPrimary && err == nil {
 					t.Fatalf("%s: bootstrap wrote unexpected %s:\n%s", agent, e2eAgentMCPFile[agent].path, got)
 				}
-				if hadPrimary && string(got) != string(want) {
+				// A launched entry names its own project root.
+				if hadPrimary && strings.ReplaceAll(string(got), e2eResolved(t, wt), e2eResolved(t, repo)) != string(want) {
 					t.Fatalf("%s: bootstrap shape differs from primary:\ngot:\n%s\nwant:\n%s", agent, got, want)
 				}
 			}
@@ -598,16 +588,9 @@ auth_env = "GW_KEY"
 			checkAgentKeys := func(dir, phase string) {
 				t.Helper()
 				for _, agent := range e2eAllAgents {
-					keys, exists := readServerNames(t, dir, agent)
-					if agent == "antigravity" {
-						// gateway carries x-api-key=${GW_KEY}, jinna is static-OAuth; both omitted cleanly.
-						if exists && len(keys) != 0 {
-							t.Fatalf("[%s] antigravity leaked servers: %v", phase, keys)
-						}
-						continue
-					}
+					keys, _ := readServerNames(t, dir, agent)
 					want := []string{"gateway"}
-					if entry.kind == "static-oauth" && (agent == "cursor" || agent == "opencode" || agent == "omp" || agent == "gemini") {
+					if entry.kind == "static-oauth" {
 						want = []string{"gateway", "jinna"}
 					}
 					if !slices.Equal(keys, want) {

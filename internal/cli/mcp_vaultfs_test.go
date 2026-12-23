@@ -61,18 +61,18 @@ func TestMCPVaultFSRefusesLikeTheRetiredScript(t *testing.T) {
 		{
 			name:    "unset",
 			unset:   true,
-			wantOut: "vault-fs-mcp: CANONICAL_VAULT_PATH is unset or empty.\nSet it in .envrc to an absolute vault scope path, then restart the agent.\n",
+			wantOut: "vault-fs-mcp: CANONICAL_VAULT_PATH is unset or empty.\nSet it to an absolute vault scope path in ai-specs.env or with: ai-specs credentials set CANONICAL_VAULT_PATH, then restart the agent.\n",
 			wantRC:  1,
 		},
 		{
 			name:    "empty",
-			wantOut: "vault-fs-mcp: CANONICAL_VAULT_PATH is unset or empty.\nSet it in .envrc to an absolute vault scope path, then restart the agent.\n",
+			wantOut: "vault-fs-mcp: CANONICAL_VAULT_PATH is unset or empty.\nSet it to an absolute vault scope path in ai-specs.env or with: ai-specs credentials set CANONICAL_VAULT_PATH, then restart the agent.\n",
 			wantRC:  1,
 		},
 		{
 			name:    "unexpanded-shell-ref",
 			vault:   "$VAULT_ROOT/proyectos/app",
-			wantOut: "vault-fs-mcp: CANONICAL_VAULT_PATH still contains '$' ($VAULT_ROOT/proyectos/app).\nUse an absolute path, or set it in .envrc so the shell expands nested vars.\n",
+			wantOut: "vault-fs-mcp: CANONICAL_VAULT_PATH still contains '$' ($VAULT_ROOT/proyectos/app).\nSet an absolute path in ai-specs.env or with: ai-specs credentials set CANONICAL_VAULT_PATH, then restart the agent.\n",
 			wantRC:  1,
 		},
 		{

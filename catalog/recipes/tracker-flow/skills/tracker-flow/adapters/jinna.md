@@ -21,23 +21,22 @@ authenticates with a pre-registered confidential OAuth application (scope `mcp`,
 redirect URI `http://localhost:8787/callback`). No local CLI or transport mode is
 involved.
 
-Configure these in `ai-specs.env` (never commit real values):
+Configure these in `ai-specs.env` or with `ai-specs credentials set <NAME>` (never commit
+real values):
 - `OPENPROJECT_BASE_URL`
 - `OPENPROJECT_OAUTH_CLIENT_ID`
 - `OPENPROJECT_OAUTH_CLIENT_SECRET`
 
-Cursor, OpenCode, and Oh My Pi receive the OAuth block directly from `ai-specs sync`.
-Claude Code, Codex, and Pi omit it with a warning because those runtimes do not expand
-env references inside `oauth` or `url`; register it manually in those runtimes (see
-`catalog/recipes/tracker-flow/README.md`).
+Every agent gets the server: `ai-specs sync` writes an entry that runs
+`ai-specs mcp run jinna`, which loads the values. Log in once, then restart the server in
+the agent:
 
-For Claude Code:
 ```sh
-MCP_CLIENT_SECRET="$OPENPROJECT_OAUTH_CLIENT_SECRET" claude mcp add-json --scope local --client-secret jinna \
-  "{\"type\":\"http\",\"url\":\"$OPENPROJECT_BASE_URL/mcp\",\"oauth\":{\"clientId\":\"$OPENPROJECT_OAUTH_CLIENT_ID\",\"callbackPort\":8787,\"scopes\":\"mcp\"}}"
+ai-specs mcp login jinna
 ```
-If a previous login stored a wrong client ID, run `claude mcp logout jinna` before or
-after re-registering.
+
+If `jinna` was registered by hand before, remove that entry (for Claude Code:
+`claude mcp remove --scope local jinna`).
 
 > The standalone `jinna-mcp-recipe` has been folded into `tracker-flow`. Any manifest
 > still declaring `[recipes.jinna-mcp-recipe]` is migrated automatically by
@@ -94,9 +93,10 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
 
 ## Writes
 
-A write goes once through the `jinna` server. Do not automatically proxy, switch, or
-replay writes: no proxy, no endpoint switching, no write replay, and no automatic retries.
-A write that fails is reported as failed.
+A write goes once through the `jinna` server: no endpoint switching, no write replay, and
+no automatic retries. The bridge forwards each message once. When a login or session
+expired it renews it, and a `tools/call` is reported as not executed instead of being
+sent again. A write that fails is reported as failed.
 
 - `ai-specs sync` and `ai-specs doctor` are local materialization checks; they do not contact OpenProject.
 - If the server is unavailable or login fails, report the exact error.

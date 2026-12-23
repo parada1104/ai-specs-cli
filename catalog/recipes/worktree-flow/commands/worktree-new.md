@@ -66,14 +66,14 @@ modifies tracked files, and never fails `git worktree add`):
 
 - Materializes only gitignored local agent/runtime outputs (skills/commands
   symlinks, MCP configs, runtime hooks, `.agents/plugins/ai-specs/`).
-- **Nested linked worktrees** (e.g. `.worktrees/<slug>`): skips creating `.envrc`
-  unless a local `.env`, local regular `ai-specs.env`, or existing `.envrc` is
-  already present, preserving parent `direnv` inheritance.
+- **Nested linked worktrees** (e.g. `.worktrees/<slug>`): no `.envrc` is written;
+  MCP servers read the primary checkout's values.
 - **External linked worktrees** (outside `primaryRoot`, e.g.
   `~/orca/workspaces/<repo>/<slug>`): symlinks each gitignored file listed in
   `inherit_env` (default `"ai-specs.env"`; allowlist strictly `ai-specs.env` and
   `.env`, or `"none"` / `""` to disable) from `<primaryRoot>` without
-  overwriting existing local files, and writes `.envrc` only when gitignored.
+  overwriting existing local files. `.envrc` is written only when gitignored and
+  the primary checkout's `.envrc` has the old `# managed-by: ai-specs` block.
 - CLI and `doctor` resolve env with precedence:
   `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
 

@@ -186,8 +186,8 @@ func isSymlinkToPath(linkPath, targetPath string) bool {
 	return filepath.Clean(resolvedLink) == filepath.Clean(resolvedTarget)
 }
 
-// HarnessEnvInfo captures provenance for ai-specs.env and .envrc resolution in
-// a project or linked worktree.
+// HarnessEnvInfo captures provenance for ai-specs.env in a project or linked
+// worktree.
 type HarnessEnvInfo struct {
 	ProjectRoot          string
 	LocalEnvPath         string
@@ -198,12 +198,11 @@ type HarnessEnvInfo struct {
 	EnvSymlinkToPrimary  bool
 	HasPrimaryEnv        bool
 	HasLocalDotenv       bool
-	HasLocalEnvrc        bool
 	InheritedFromPrimary bool
 }
 
-// InspectHarnessEnv reports local vs primary provenance for ai-specs.env and
-// .envrc without modifying anything on disk.
+// InspectHarnessEnv reports local vs primary provenance for ai-specs.env
+// without modifying anything on disk.
 func InspectHarnessEnv(projectRoot string) HarnessEnvInfo {
 	root := evalSymlinksOrClean(projectRoot)
 	localEnv := HarnessEnvPath(root)
@@ -211,7 +210,6 @@ func InspectHarnessEnv(projectRoot string) HarnessEnvInfo {
 		ProjectRoot:    root,
 		LocalEnvPath:   localEnv,
 		HasLocalDotenv: pathExistsLstat(filepath.Join(root, ".env")),
-		HasLocalEnvrc:  pathExistsLstat(filepath.Join(root, ".envrc")),
 	}
 	if wt, ok := DetectWorktree(root); ok {
 		info.Worktree = wt

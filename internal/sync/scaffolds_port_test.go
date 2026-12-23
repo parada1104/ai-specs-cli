@@ -162,10 +162,11 @@ func scafPortRecipeTemps(t *testing.T, shim *mktempShim) []int {
 	if anchor < 0 {
 		t.Fatalf("recipe temp anchor missing from mktemp calls: %q", calls)
 	}
+	// BusyBox accepts a template only when it ends in XXXXXX.
 	wantArgs := []string{
-		"-t ai-specs-recipe-mcp-XXXXXX.json",
-		"-t ai-specs-resolved-config-XXXXXX.json",
-		"-t ai-specs-resolved-hooks-XXXXXX.json",
+		"-t ai-specs-recipe-mcp-XXXXXX",
+		"-t ai-specs-resolved-config-XXXXXX",
+		"-t ai-specs-resolved-hooks-XXXXXX",
 		"",
 		"",
 	}
@@ -230,8 +231,8 @@ func TestScafPortRecipeTempsNotStrandedWhenFirstCaptureFails(t *testing.T) {
 	shim := installMktempShim(t)
 	shim.failFrom(t, boundary)
 	rc, _, errW := scafPortSync(t, home, "")
-	if rc != 1 {
-		t.Fatalf("sync rc = %d, want 1 (stderr=%s)", rc, errW)
+	if rc != 1 || !strings.Contains(errW, "cannot create temporary files (check TMPDIR)") {
+		t.Fatalf("sync rc = %d, want 1 with the cause named (stderr=%s)", rc, errW)
 	}
 	if got := shim.survivors(t); len(got) != 0 {
 		t.Errorf("the three `-t` temps created before cleanup registration were stranded: %v", got)

@@ -70,7 +70,7 @@ func vaultFSScope(raw, home string, stderr io.Writer) (string, bool) {
 	root := raw
 	if root == "" {
 		fmt.Fprint(stderr, "vault-fs-mcp: CANONICAL_VAULT_PATH is unset or empty.\n")
-		fmt.Fprint(stderr, "Set it in .envrc to an absolute vault scope path, then restart the agent.\n")
+		fmt.Fprint(stderr, "Set it to an absolute vault scope path in ai-specs.env or with: ai-specs credentials set CANONICAL_VAULT_PATH, then restart the agent.\n")
 		return "", false
 	}
 	if strings.HasPrefix(root, "~") {
@@ -78,7 +78,7 @@ func vaultFSScope(raw, home string, stderr io.Writer) (string, bool) {
 	}
 	if strings.Contains(root, "$") {
 		fmt.Fprintf(stderr, "vault-fs-mcp: CANONICAL_VAULT_PATH still contains '$' (%s).\n", root)
-		fmt.Fprint(stderr, "Use an absolute path, or set it in .envrc so the shell expands nested vars.\n")
+		fmt.Fprint(stderr, "Set an absolute path in ai-specs.env or with: ai-specs credentials set CANONICAL_VAULT_PATH, then restart the agent.\n")
 		return "", false
 	}
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {

@@ -45,11 +45,15 @@ func TestCheckLoginGlabFollowsOrigin(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin:/bin")
 	stubTool(t, dir, "glab", `case "$*" in *"get host") echo gitlab.com;; *"token --host gitlab.com") echo secret;; esac`)
 	stubTool(t, dir, "git", `cat "$PWD/origin" 2>/dev/null || exit 2`)
+	stubTool(t, dir, "ssh", `case "$*" in "-G work-gl") echo "user git"; echo "hostname gitlab.com";; "-G port-gl") echo "hostname altssh.gitlab.com";; *) echo "hostname $2";; esac`)
 	for origin, want := range map[string]LoginState{
 		"":                                     LoggedIn, // no origin: glab's default host
 		"git@gitlab.com:acme/app.git":          LoggedIn,
 		"https://git.example.com/acme/app":     LoggedOut,
 		"ssh://git@git.example.com:22/a/b.git": LoggedOut,
+		"git@work-gl:acme/app.git":             LoggedIn, // an SSH alias of gitlab.com
+		"git@port-gl:acme/app.git":             LoggedIn, // SSH over 443
+		"git@other-gl:acme/app.git":            LoggedOut,
 	} {
 		root := t.TempDir()
 		if origin != "" {

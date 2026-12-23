@@ -65,14 +65,14 @@ func TestMcpServerCount(t *testing.T) {
 		"[mcp.one]\ncommand = \"a\"\n": 1,
 		"[mcp.one]\n[mcp.two]\n":       2,
 	}
+	d := New(t.TempDir(), t.TempDir())
 	for src, want := range cases {
-		got := len(manifestMCPOAuth(parseTOML(t, src)))
-		if got != want {
-			t.Errorf("manifestMCPOAuth(%q) has %d servers, want %d", src, got, want)
+		if got := len(d.mcpServerConfigs(parseTOML(t, src))); got != want {
+			t.Errorf("mcpServerConfigs(%q) has %d servers, want %d", src, got, want)
 		}
 	}
-	if got := len(manifestMCPOAuth(nil)); got != 0 {
-		t.Errorf("manifestMCPOAuth(nil) has %d servers, want 0", got)
+	if got := len(d.mcpServerConfigs(nil)); got != 0 {
+		t.Errorf("mcpServerConfigs(nil) has %d servers, want 0", got)
 	}
 }
 
@@ -563,49 +563,30 @@ func TestCheckEnabledAgentsOpenProjectNativeMcpCounts(t *testing.T) {
 	}
 }
 
-// Sync leaves OAuth servers out of Codex, Claude Code and Pi, so with jinna as
-// the only MCP none of their config files is written and doctor must not
-// require one; Cursor still gets the entry. Servers count once per id, with
-// the oauth a partial [mcp.jinna] inherits from the preset.
-func TestCheckEnabledAgentsOmittedRuntimesSkipOAuthOnlyMcp(t *testing.T) {
+// Every runtime gets the OAuth server (through the launcher), so doctor
+// requires each config file. Servers count once per id.
+func TestCheckEnabledAgentsRequireConfigForOAuthServers(t *testing.T) {
 	const oauth = "oauth = { client_id = \"$OPENPROJECT_OAUTH_CLIENT_ID\", scope = \"mcp\" }\n"
-	cases := map[string]struct {
-		manifestMCP string
-		wantOmitted bool
-	}{
-		"oauth only":                        {"", false},
-		"plus a non-oauth":                  {"[mcp.other]\ncommand = \"npx\"\n", true},
-		"plus another oauth":                {"[mcp.other]\ntype = \"http\"\nurl = \"http://x/mcp\"\n[mcp.other.oauth]\nscope = \"mcp\"\n", false},
-		"partial [mcp.jinna] without oauth": {"[mcp.jinna]\ntimeout = 60000\n", false},
-		"[mcp.jinna] oauth naming no key":   {"[mcp.jinna]\ntype = \"http\"\n[mcp.jinna.oauth]\nclientId = \"x\"\n", true},
-	}
-	omitted := map[string]string{"codex": ".codex/config.toml", "claude": ".mcp.json", "pi": ".pi/mcp.json"}
-	for name, tc := range cases {
+	want := map[string]string{"codex": ".codex/config.toml", "claude": ".mcp.json", "pi": ".pi/mcp.json", "cursor": ".cursor/mcp.json"}
+	for name, manifestMCP := range map[string]string{
+		"oauth only":                        "",
+		"partial [mcp.jinna] without oauth": "[mcp.jinna]\ntimeout = 60000\n",
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := newDepFixture(t)
-			writeManifest(t, f.root, "[agents]\nenabled = [\"claude\", \"codex\", \"pi\", \"cursor\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n"+tc.manifestMCP)
+			writeManifest(t, f.root, "[agents]\nenabled = [\"claude\", \"codex\", \"pi\", \"cursor\"]\n[recipes.jinna-mcp-recipe]\nenabled = true\n"+manifestMCP)
 			writeCatalogRecipe(t, f.home, "jinna-mcp-recipe", catalogRecipe("jinna-mcp-recipe", openProjectMcpPreset+oauth))
 			d := New(f.root, f.home)
 			d.checkEnabledAgents()
 			got := map[string][]Check{}
 			for _, c := range d.Checks {
-				if c.Name == "mcp" {
-					t.Errorf("unexpected mcp WARN: %+v", c)
-				}
 				got[c.Name] = append(got[c.Name], c)
 			}
-			for agent, path := range omitted {
-				checks := got["mcp-"+agent]
-				wantMissing := Check{ERROR, "mcp-" + agent, path + " missing", "ai-specs sync"}
-				if tc.wantOmitted && (len(checks) != 1 || checks[0] != wantMissing) {
-					t.Errorf("mcp-%s = %+v, want %+v", agent, checks, wantMissing)
+			for agent, path := range want {
+				missing := Check{ERROR, "mcp-" + agent, path + " missing", "ai-specs sync"}
+				if checks := got["mcp-"+agent]; len(checks) != 1 || checks[0] != missing {
+					t.Errorf("mcp-%s = %+v, want %+v", agent, checks, missing)
 				}
-				if !tc.wantOmitted && len(checks) != 0 {
-					t.Errorf("mcp-%s = %+v, want none", agent, checks)
-				}
-			}
-			if c := got["mcp-cursor"]; len(c) != 1 || c[0] != (Check{ERROR, "mcp-cursor", ".cursor/mcp.json missing", "ai-specs sync"}) {
-				t.Errorf("mcp-cursor = %+v", c)
 			}
 		})
 	}

@@ -157,9 +157,10 @@ func hasNoisyPrefix(s string) bool {
 // newlines stripped (command-substitution semantics), false on any failure.
 //
 // It deliberately execs mktemp instead of using os.CreateTemp: on macOS mktemp
-// ignores TMPDIR and `mktemp -t tmpl-XXXXXX.json` appends a random suffix
+// ignores TMPDIR and `mktemp -t tmpl-XXXXXX` appends a random suffix
 // rather than substituting XXXXXX, so a stdlib reimplementation would diverge
-// from the frozen behavior this port must preserve.
+// from the frozen behavior this port must preserve. A template must end in
+// XXXXXX: BusyBox refuses any other.
 func (r *runner) mktemp(args ...string) (string, bool) {
 	cmd := exec.Command("mktemp", args...)
 	cmd.Env = r.env
@@ -170,6 +171,12 @@ func (r *runner) mktemp(args ...string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimRight(buf.String(), "\n"), true
+}
+
+// noTempFiles names a mktemp failure that ends the run.
+func (r *runner) noTempFiles() int {
+	fmt.Fprintln(r.stderr, "ERROR: cannot create temporary files (check TMPDIR)")
+	return 1
 }
 
 // exec runs a child argv with the pinned environment and maps its exit status

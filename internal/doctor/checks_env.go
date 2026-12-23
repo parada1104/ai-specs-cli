@@ -1,13 +1,13 @@
 package doctor
 
 // Native port of the env_scaffold.py subset doctor._check_harness_env_layout
-// needs: the harness env path/parsers, the managed .envrc block predicates, and
+// needs: the harness env path/parsers and
 // collect_env_vars / collect_env_allowed over the enabled recipes' MCP env
 // declarations. Byte-identical message surface; the parser semantics are the
 // legacy ones (quoted values keep their body, inline comments are stripped only
 // for unquoted values, `$VAR` references only, declaration order preserved).
 //
-// The dotenv parsers, the managed-block markers and the env-reference regex are
+// The dotenv parsers and the env-reference regex are
 // DELEGATED to internal/sync as the single authority: sync's env step needs the
 // same code, and sync cannot import doctor (doctor already imports sync), so
 // the shared home is sync. The local names below are one-line wrappers keeping
@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -26,16 +27,8 @@ import (
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
-const (
-	// The managed block markers/body live in internal/sync; these aliases keep
-	// doctor's names (and its tests) byte-identical while the algorithm stays
-	// single-sourced. harnessEnvName names the file for the local tests.
-	managedStart = sync.ManagedStart
-	managedEnd   = sync.ManagedEnd
-	managedBody  = sync.ManagedBody
-
-	harnessEnvName = "ai-specs.env"
-)
+// harnessEnvName names the file for the local tests.
+const harnessEnvName = "ai-specs.env"
 
 var (
 	// envExportRe mirrors env_scaffold._EXPORT_RE (leading whitespace, `export `,
@@ -119,26 +112,6 @@ func parseExports(text string) map[string]string {
 // loadHarnessEnv delegates to internal/sync, the single dotenv authority.
 func loadHarnessEnv(projectRoot string) map[string]string {
 	return sync.LoadHarnessEnv(projectRoot)
-}
-
-// hasManagedBlock delegates to internal/sync, the single managed-block authority.
-func hasManagedBlock(text string) bool {
-	return sync.HasManagedBlock(text)
-}
-
-// managedBlockIsCurrent mirrors env_scaffold.managed_block_is_current: the
-// markers exist and the FIRST body between them matches the canonical body.
-func managedBlockIsCurrent(text string) bool {
-	if !hasManagedBlock(text) {
-		return false
-	}
-	start := strings.Index(text, managedStart)
-	rest := text[start+len(managedStart):]
-	end := strings.Index(rest, managedEnd)
-	if end < 0 {
-		return false
-	}
-	return strings.TrimSpace(rest[:end]) == managedBody
 }
 
 // mcpEnvDeclaration mirrors one tuple from env_scaffold._mcp_env_declarations.
@@ -337,87 +310,66 @@ func (d *Doctor) checkHarnessEnvPerms() {
 		"chmod 600 "+path)
 }
 
-// checkHarnessEnvLayout is doctor._check_harness_env_layout. The legacy
-// `_load_env_scaffold()` None guard is unreachable for a compiled binary (the
-// module is not loadable), so only the empty-declaration early return remains.
+// checkHarnessEnvLayout reports what the MCP entries of this project still need:
+// values for their variables and, for OAuth servers, a login.
 func (d *Doctor) checkHarnessEnvLayout() {
-	defer d.checkHarnessEnvPerms()
-	varsMap := collectEnvVars(d.Root, d.Home)
-	if len(varsMap) == 0 {
+	d.checkEnvrcBlock()
+	d.checkMCPValues()
+	d.checkMCPLogins()
+	d.checkHarnessEnvPerms()
+}
+
+// checkEnvrcBlock notes the .envrc block older versions wrote. It is only a
+// note: the block also loads the application's .env, which may be in use.
+func (d *Doctor) checkEnvrcBlock() {
+	raw, err := os.ReadFile(filepath.Join(d.Root, ".envrc"))
+	if err != nil || !sync.HasManagedBlock(string(raw)) {
 		return
 	}
+	d.add(INFO, "envrc", ".envrc has an ai-specs block that ai-specs no longer needs",
+		"it also loads the application's .env into the shell: keep it if you use that, otherwise delete the block")
+}
 
-	if whichBinary("direnv") {
-		d.add(OK, "direnv", "direnv available on PATH")
-	} else {
-		d.add(WARN, "direnv",
-			"direnv not on PATH (needed to load harness MCP env for shells)",
-			"brew install direnv && direnv allow  # or see https://direnv.net")
+// checkMCPValues looks up every variable an MCP entry needs in the same sources
+// `ai-specs mcp run` reads: process environment, ai-specs.env, credentials.
+func (d *Doctor) checkMCPValues() {
+	declared := collectEnvVars(d.Root, d.Home)
+	referenced := sync.MCPManifestVariables(d.Root)
+	if len(declared) == 0 && len(referenced) == 0 {
+		return
 	}
-
-	envInfo := sync.InspectHarnessEnv(d.Root)
-	envrc := filepath.Join(d.Root, ".envrc")
-	envrcText := ""
-	isCurrent := false
-	if isFile(envrc) {
-		if raw, err := os.ReadFile(envrc); err == nil {
-			envrcText = string(raw)
-		}
-		isCurrent = managedBlockIsCurrent(envrcText)
-	}
-	parentEnvrcCurrent := false
-	parentEnvrcPath := ""
-	if envInfo.Worktree.IsLinked && envInfo.Worktree.PrimaryRoot != "" {
-		parentEnvrcPath = filepath.Join(envInfo.Worktree.PrimaryRoot, ".envrc")
-		if isFile(parentEnvrcPath) {
-			if raw, err := os.ReadFile(parentEnvrcPath); err == nil {
-				parentEnvrcCurrent = managedBlockIsCurrent(string(raw))
-			}
-		}
-	}
-	switch {
-	case isCurrent:
-		d.add(OK, "envrc-managed", "project-root .envrc has ai-specs managed block")
-	case envInfo.Worktree.IsLinked && envInfo.Worktree.IsNested && envrcText == "" && parentEnvrcCurrent:
-		d.add(OK, "envrc-managed",
-			fmt.Sprintf("inheriting parent .envrc managed block from %s", parentEnvrcPath))
-	case envInfo.Worktree.IsLinked && !envInfo.Worktree.IsNested && envrcText == "" && parentEnvrcCurrent && !sync.IsGitIgnored(d.Root, ".envrc"):
-		d.add(OK, "envrc-managed",
-			fmt.Sprintf("no local .envrc (.envrc is not gitignored); primary .envrc has managed block at %s", parentEnvrcPath))
-	default:
-		stale := envrcText != "" && hasManagedBlock(envrcText)
-		message := "project-root .envrc missing ai-specs managed block"
-		if stale {
-			message = "project-root .envrc has stale ai-specs managed block"
-		}
-		d.add(WARN, "envrc-managed", message,
-			"run ai-specs configure-recipes to ensure root .envrc")
-	}
-
-	present := loadHarnessEnv(d.Root)
 	required := requiredEnvVars(d.Root, d.Home)
+	for _, variable := range referenced {
+		// A recipe's own declaration already says whether it is optional.
+		if _, known := declared[variable]; !known {
+			required[variable] = true
+		}
+	}
 	var missing []string
 	for variable := range required {
-		if strings.TrimSpace(present[variable]) == "" {
+		if sync.GatewayEnvValue(d.Root, variable) == "" {
 			missing = append(missing, variable)
 		}
 	}
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		d.add(WARN, "harness-env",
-			"missing/empty in ai-specs.env: "+strings.Join(missing, ", "),
-			"run ai-specs configure-recipes to set harness env values")
+			"no value for: "+strings.Join(missing, ", "),
+			"set it in ai-specs.env or run: ai-specs credentials set "+missing[0])
 	} else {
-		msg := fmt.Sprintf("ai-specs.env has %d required MCP env key(s)", len(required))
-		switch {
+		msg := fmt.Sprintf("%d required MCP env value(s) set", len(required))
+		switch envInfo := sync.InspectHarnessEnv(d.Root); {
 		case envInfo.EnvSymlinkToPrimary && envInfo.PrimaryEnvPath != "":
-			msg = fmt.Sprintf("ai-specs.env has %d required MCP env key(s) (symlinked from %s)", len(required), envInfo.PrimaryEnvPath)
+			msg += fmt.Sprintf(" (ai-specs.env symlinked from %s)", envInfo.PrimaryEnvPath)
 		case envInfo.InheritedFromPrimary && envInfo.PrimaryEnvPath != "":
-			msg = fmt.Sprintf("ai-specs.env has %d required MCP env key(s) (inherited from %s)", len(required), envInfo.PrimaryEnvPath)
+			msg += fmt.Sprintf(" (ai-specs.env inherited from %s)", envInfo.PrimaryEnvPath)
 		}
 		d.add(OK, "harness-env", msg)
 	}
+	d.checkAllowedValues()
+}
 
+func (d *Doctor) checkAllowedValues() {
 	allowedMap := collectEnvAllowed(d.Root, d.Home)
 	allowedVars := make([]string, 0, len(allowedMap))
 	for variable := range allowedMap {
@@ -426,21 +378,27 @@ func (d *Doctor) checkHarnessEnvLayout() {
 	sort.Strings(allowedVars)
 	for _, variable := range allowedVars {
 		choices := allowedMap[variable]
-		configured := strings.TrimSpace(present[variable])
-		if configured == "" {
+		configured := strings.TrimSpace(sync.GatewayEnvValue(d.Root, variable))
+		if configured == "" || slices.ContainsFunc(choices, func(c string) bool { return strings.EqualFold(c, configured) }) {
 			continue
 		}
-		valid := false
-		for _, choice := range choices {
-			if strings.EqualFold(choice, configured) {
-				valid = true
-				break
-			}
+		d.add(WARN, "harness-env-value",
+			"invalid value for "+variable+" (allowed: "+strings.Join(choices, ", ")+")",
+			"run ai-specs configure-recipes to pick a valid value")
+	}
+}
+
+// checkMCPLogins reports the stored login of each OAuth server, without network.
+func (d *Doctor) checkMCPLogins() {
+	for _, launch := range sync.MCPOAuthLaunches(d.Root, d.Home) {
+		login := launch.Login()
+		if login == nil {
+			continue
 		}
-		if !valid {
-			d.add(WARN, "harness-env-value",
-				"invalid value for "+variable+" in ai-specs.env (allowed: "+strings.Join(choices, ", ")+")",
-				"run ai-specs configure-recipes to pick a valid value")
+		if login.LoggedIn() {
+			d.add(OK, "mcp-login", launch.Name+": logged in")
+			continue
 		}
+		d.add(WARN, "mcp-login", launch.Name+": not logged in", "run: ai-specs mcp login "+launch.Name)
 	}
 }

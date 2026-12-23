@@ -922,7 +922,7 @@ OPENPROJECT_AUTH = '$OPENPROJECT_AUTH'
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(string(raw), "env_optional") {
+			if strings.Contains(strings.ReplaceAll(string(raw), root, ""), "env_optional") {
 				t.Fatalf("%s output leaked raw env_optional:\n%s", tc.agent, string(raw))
 			}
 		}

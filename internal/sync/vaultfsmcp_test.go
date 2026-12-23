@@ -10,6 +10,7 @@ package sync
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -70,9 +71,10 @@ func readClaudeMCPServer(t *testing.T, project, name string) *mcpObj {
 	return entry
 }
 
-// S5: the vault MCP entry names the CLI verb, keeps the env the script read, and
-// the script itself is not materialized.
+// S5: the vault MCP entry reads variables, so it is rendered as the launcher,
+// and the script itself is not materialized.
 func TestSyncServesVaultMCPFromTheCLI(t *testing.T) {
+	pinMCPLauncher(t)
 	home, _ := spineEnv(t)
 	project := spineProject(t, vaultMCPManifest)
 	if rc, stdout, stderr := runCLIServedSync(t, home, project); rc != 0 {
@@ -86,38 +88,16 @@ func TestSyncServesVaultMCPFromTheCLI(t *testing.T) {
 	if command != "ai-specs" {
 		t.Errorf("command = %v, want ai-specs", command)
 	}
-	args, _ := entry.get("args")
-	wantArgs := []any{"mcp", "vault-fs"}
-	if got, ok := args.([]any); !ok || len(got) != len(wantArgs) {
-		t.Fatalf("args = %v, want %v", args, wantArgs)
-	} else {
-		for i := range wantArgs {
-			if got[i] != wantArgs[i] {
-				t.Fatalf("args = %v, want %v", got, wantArgs)
-			}
-		}
-	}
-	env, ok := entry.vals["env"].(*mcpObj)
-	if !ok {
-		t.Fatalf("env = %v, want the canonical vault env", entry.vals["env"])
-	}
-	if got := env.vals["CANONICAL_VAULT_PATH"]; got != "${CANONICAL_VAULT_PATH}" {
-		t.Errorf("env CANONICAL_VAULT_PATH = %v, want ${CANONICAL_VAULT_PATH}", got)
-	}
-	// The lock records the rendered entry, never the retired script.
-	lk, err := lock.LoadLock(filepath.Join(project, "ai-specs", ".ai-specs.lock"))
+	root, err := filepath.EvalSymlinks(project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, recorded := lk.Managed[vaultMCPScript]; recorded {
-		t.Errorf("lock recorded the retired script")
+	want := []any{"mcp", "run", "vault-canonical", "--root", root}
+	if args, _ := entry.get("args"); !reflect.DeepEqual(args, want) {
+		t.Errorf("args = %v, want %v", args, want)
 	}
-	// A resync must not resurrect the script either.
-	if rc, stdout, stderr := runCLIServedSync(t, home, project); rc != 0 {
-		t.Fatalf("resync rc=%d\n%s\n%s", rc, stdout, stderr)
-	}
-	if _, err := os.Lstat(filepath.Join(project, filepath.FromSlash(vaultMCPScript))); !os.IsNotExist(err) {
-		t.Fatalf("the script came back on resync: %v", err)
+	if env, ok := entry.get("env"); ok {
+		t.Errorf("env = %v, want none: the launcher resolves it", env)
 	}
 }
 

@@ -1410,6 +1410,7 @@ func TestGatewayUpClosesSignUpAfterCreatingTheAdmin(t *testing.T) {
 
 	// An existing administrator's container keeps the setting they chose.
 	fake = newFakeGateway(t)
+	fake.keys = []string{apiKeyName}
 	if _, err := boot(fake); err != nil || len(fake.closed) != 0 {
 		t.Fatalf("closed = %v, err = %v", fake.closed, err)
 	}
@@ -1418,5 +1419,32 @@ func TestGatewayUpClosesSignUpAfterCreatingTheAdmin(t *testing.T) {
 	fake.noAdmin, fake.failClose = true, true
 	if _, err := boot(fake); err == nil || !strings.Contains(err.Error(), "registration") || len(fake.keysMade) != 0 {
 		t.Fatalf("err = %v, keys = %v; want a refusal that names registration", err, fake.keysMade)
+	}
+}
+
+// A container left running with registration open would make the next run say
+// "already running" and never close it.
+func TestGatewayUpRetriesClosingSignUp(t *testing.T) {
+	isolatedCredentials(t)
+	fake := newFakeGateway(t)
+	fake.noAdmin, fake.failClose = true, true
+	root, home := managedProject(t, fake.srv.URL), t.TempDir()
+	var calls []string
+	up := func() error {
+		_, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{Home: home, Runner: imageRunner(&calls, true, nil)})
+		return err
+	}
+	if err := up(); err == nil {
+		t.Fatal("first boot succeeded with registration open")
+	}
+	if last := calls[len(calls)-1]; !strings.HasPrefix(last, "docker compose ") || !strings.HasSuffix(last, " stop") {
+		t.Errorf("last command = %q, want the container stopped", last)
+	}
+	fake.failClose = false // the administrator exists now
+	if err := up(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(fake.closed, " "); fake.signUps != 1 || got != "setSignupDisabled setSsoSignupDisabled" {
+		t.Errorf("sign-ups = %d, closed = %q; want the second boot to close both", fake.signUps, got)
 	}
 }

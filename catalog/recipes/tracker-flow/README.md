@@ -66,26 +66,28 @@ emits a warning on unmigrated `[recipes.jinna-mcp-recipe]`.
 
 OpenProject does not support dynamic client registration yet, so configure a confidential
 OAuth application in OpenProject (scope `mcp`, redirect URI `http://localhost:8787/callback`)
-and set these in `ai-specs.env` (never commit real values):
+and set these in `ai-specs.env` (never commit real values), or store them with
+`ai-specs credentials set <NAME>`:
 
 ```sh
-export OPENPROJECT_BASE_URL="https://openproject.example.com"
-export OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
-export OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
+OPENPROJECT_BASE_URL="https://openproject.example.com"
+OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
+OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
 ```
 
-For Claude Code, register the server once with the secret (sync omits `jinna` from
-`.mcp.json`, `.codex/config.toml`, and `.pi/mcp.json` because those runtimes do not
-expand env references where the entry needs them):
+Then run `ai-specs sync` and log in once:
 
 ```sh
-MCP_CLIENT_SECRET="$OPENPROJECT_OAUTH_CLIENT_SECRET" claude mcp add-json --scope local --client-secret jinna \
-  "{\"type\":\"http\",\"url\":\"$OPENPROJECT_BASE_URL/mcp\",\"oauth\":{\"clientId\":\"$OPENPROJECT_OAUTH_CLIENT_ID\",\"callbackPort\":8787,\"scopes\":\"mcp\"}}"
+ai-specs mcp login jinna
 ```
+
+`jinna` works in every agent: each config starts it with `ai-specs mcp run jinna`,
+which loads the values and uses the stored login. If you registered `jinna` by hand
+before, remove that entry (for Claude Code: `claude mcp remove --scope local jinna`).
 
 OpenProject runtime boundaries:
 - `ai-specs sync` and `ai-specs doctor` are local materialization checks; they do not contact OpenProject.
-- If the server is unavailable or login fails, report the exact error. It never proxies, automatically switches, or replays failed writes: no proxy, no endpoint switching, no write replay, and no automatic retries.
+- If the server is unavailable or login fails, report the exact error. No endpoint switching, no write replay, and no automatic retries: the bridge forwards each message once. When a login or session expired it renews it, and a `tools/call` is reported as not executed instead of being sent again.
 - The MCP timeout is 30 seconds. It is not the remote OpenProject API SLA; a slow self-hosted instance can still exceed it.
 
 ## User-owned template files

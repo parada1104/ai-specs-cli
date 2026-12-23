@@ -634,7 +634,9 @@ state sync, progress comments and ledger checkpoints. Only the adapter changes. 
 - **OpenProject OAuth (`provider = jinna`).** The folded `jinna` preset connects to
   `${OPENPROJECT_BASE_URL}/mcp` with `OPENPROJECT_BASE_URL`,
   `OPENPROJECT_OAUTH_CLIENT_ID`, and `OPENPROJECT_OAUTH_CLIENT_SECRET` (confidential
-  OAuth app, scope `mcp`, redirect URI `http://localhost:8787/callback`).
+  OAuth app, scope `mcp`, redirect URI `http://localhost:8787/callback`). Every
+  agent gets it: put the values in `ai-specs.env` or `ai-specs credentials`, then
+  run `ai-specs mcp login jinna` once.
 - **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =
   `trelloReadWorkspace`, `trelloReadInbox`, `trelloWriteInbox`, `trelloReadPlanner`,
   `trelloWritePlanner`; `restricted_tools` = `trelloReadBoard`, `trelloSearch`,
@@ -680,7 +682,8 @@ environment at run time (not a bare `${VAR}` MCP arg). The generated entry is
 into the project. Also vendors the
 kepano Obsidian skills (`obsidian-markdown`, `obsidian-bases`, `json-canvas`,
 `obsidian-cli`, `defuddle`) for LLM wiki / second-brain note formats. Set the
-path in `.envrc` (shell expansion); quote when the Obsidian path contains
+absolute path in `ai-specs.env` or with `ai-specs credentials set
+CANONICAL_VAULT_PATH`; quote in `ai-specs.env` when the Obsidian path contains
 spaces (e.g. iCloud `Mobile Documents/`).
 
 - **Provides:** skill `vault-context`; kepano dep skills above; capability

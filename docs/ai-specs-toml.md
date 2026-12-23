@@ -32,7 +32,7 @@ Conservative compatibility rules in V1:
 - MCP `environment` is still accepted as a tolerated input alias and normalizes to `env`.
 - `env = ["VAR"]` is treated as an env-reference form and normalizes to `{ VAR = "$VAR" }`.
 - `env = { VAR = "literal" }` is preserved as a literal mapping.
-- Env reference values accept both `$VARIABLE_NAME` (canonical) and `${VARIABLE_NAME}` (tolerated fallback). Both produce the same rendered output per agent: `{env:VAR}` for OpenCode and `${VAR}` for Claude/Cursor. For OpenCode, the same `{env:VAR}` form is used in MCP `command` args (OpenCode does not expand shell `$VAR` / `${VAR}` in JSON). Variable names must follow shell convention (`[A-Z_][A-Z0-9_]*`); other strings pass through as literals.
+- Env reference values accept both `$VARIABLE_NAME` (canonical) and `${VARIABLE_NAME}` (tolerated fallback). An entry with references is rendered as `ai-specs mcp run` (see [Environment variables](#environment-variables-harness-env)); only the entries listed there as not launched keep the agent's own syntax (`{env:VAR}` for OpenCode, `${VAR}` for Claude/Cursor). Variable names must follow shell convention (`[A-Z_][A-Z0-9_]*`); other strings pass through as literals.
 - A manifest without `[recipes.*]`, `[recipes.<id>.config]`, or `[[bindings]]` remains valid.
 
 ## Field classification
@@ -514,11 +514,11 @@ Out of scope for this V1 contract (explicitly deferred to future changes):
 - [`templates/ai-specs.toml.tmpl`](../templates/ai-specs.toml.tmpl)
 - [`docs/recipe-schema.md`](recipe-schema.md)
 
-## Environment variables (harness env + direnv)
+## Environment variables (harness env)
 
-Enabled recipes may declare MCP env references under `[[provides.mcp]]`
-(e.g. `OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID"`). Interactive configure / init /
-`recipe add` collect values and scaffold:
+Enabled recipes (`[[provides.mcp]]`) and your own `[mcp.*]` entries may reference
+variables (e.g. `OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID"`).
+Interactive configure / init / `recipe add` collect the values recipes need:
 
 ```bash
 ai-specs configure-recipes
@@ -547,22 +547,80 @@ for explicit values. `recipe add` writes the default provider's initial values
 (`board_id = ""` for trello); after switching the provider, `sync` ignores the
 fields that belong to another provider, so the leftover `board_id` needs no edit.
 
-Layout (app secrets stay separate from harness secrets):
+### Precedence
+
+A value comes from the first of these that has it:
+
+1. the process environment;
+2. `ai-specs.env` at the project root (in a linked worktree, the worktree's file,
+   then the primary checkout's);
+3. the global store, `ai-specs credentials set <NAME>`.
+
+No shell hook is needed: the values are read when the server starts.
 
 | Path | Role |
 |------|------|
 | `ai-specs.env` | Harness MCP values at project root (gitignored). Written by the wizard. |
 | `ai-specs.env.example` | Committed template (safe to regenerate; backed up to `ai-specs.env.example.bak`). |
-| Project-root `.envrc` | direnv entry with a merge-safe `# managed-by: ai-specs` block that runs `dotenv_if_exists .env` and `dotenv_if_exists ai-specs.env`. Custom direnv lines outside the block are preserved. |
-| Project-root `.env` | Application-owned — **never** written by ai-specs. |
+| Project-root `.env` | Application-owned, **never** written or read by ai-specs. |
 
-After scaffold the CLI runs `direnv allow` on the project root when `direnv` is
-available. When it is missing, the CLI prints the install command and never runs
-a package manager for it. Agents resolve MCP `$VAR` from
-the process environment — use a direnv-hooked shell, or set the same vars in the
-IDE environment. Secrets are never inlined into agent MCP JSON.
+### What the agent configs contain
+
+An MCP entry that references variables, or has an OAuth client, is written into
+every agent's config as a stdio server that ai-specs starts:
+
+```
+<path to ai-specs> mcp run <name> --root <project>
+```
+
+At start, `mcp run` reads the entry from the manifest and the enabled recipes,
+resolves the references, and then runs the command or connects to the HTTP server.
+The generated files name the server and the project, never a value. Restart the
+agent after changing a value. The path is the `ai-specs` on the `PATH`, or
+`<AI_SPECS_HOME>/bin/ai-specs` when sync runs without it, as in a Git hook.
+
+For an HTTP server with an OAuth client (`jinna`), log in once:
+
+```bash
+ai-specs mcp login <name>    # ai-specs mcp logout <name> forgets it
+```
+
+The OAuth redirect URI is `http://localhost:8787/callback` unless the entry sets
+`oauth.redirect_uri`. `ai-specs doctor` reports missing values and missing logins.
+
+Two kinds of entry are **not** launched. They are written in the agent's own
+reference syntax, work only when the agent already has the variables, and
+`sync` says so:
+
+- a variable whose name says it is a secret (it contains `TOKEN`, `SECRET`,
+  `PASSWORD`, `API_KEY` or `APIKEY`, has a word such as `PAT`, `PASS`, `PWD`,
+  `CREDENTIALS` or `JWT`, or ends in `_KEY`) in `command` or `args`, because a
+  command line is visible to every process; move it to `env`;
+- `type = "sse"`; use the server's Streamable HTTP address (`type = "http"`).
+
+Antigravity omits these entries when they reference variables or use SSE.
+
+Names do not always tell, so `mcp run` also looks at the value: it does not start a
+server when a variable in its command line holds a URL with a password, a
+`password=` or `api_key=` setting, or a well-known token (`ghp_…`, `glpat-…`,
+`sk-…`), and it names the variable. A secret with another name and another shape is
+not recognised: pass secrets in `env`.
+
+References in an entry are `$VAR`, `${VAR}` and `${VAR:-default}`; ai-specs resolves
+them, not a shell. In `env`, and inside a longer argument, only the braced forms
+count. The text of a `sh -c` (or `bash -lc`, `zsh -c`…) is the exception: it is passed
+as written, the shell expands it, and the variables reach it through the
+environment. What the script then puts in the command line of another program is up
+to the script.
+
+### Existing `.envrc` files
+
+ai-specs no longer needs direnv and does not create or edit `.envrc`. An old
+`# managed-by: ai-specs` block also loads the application's `.env` into your
+shell: keep it if you use that, otherwise delete the block. The one exception:
+bootstrapping a linked worktree outside the primary checkout copies the block
+into the worktree's gitignored `.envrc` when the primary one has it.
 
 Legacy `ai-specs/.envrc` (export lines) and nested `ai-specs/.env` migrate into
 root `ai-specs.env` on the next configure pass. `ai-specs/.env.example` and
 `ai-specs/.envrc.example` are deprecation stubs pointing at `ai-specs.env.example`.
-

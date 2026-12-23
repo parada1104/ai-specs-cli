@@ -147,14 +147,13 @@ cache-only, fail-open, and zero-dirty:
   (`AGENTS.md`, `ai-specs/.ai-specs.lock`, `.gitignore`, `ai-specs.env.example`,
   `ai-specs/ai-specs.toml`, `[[provides.user_files]]`) and never clones deps.
 - **Nested linked worktrees** (inside `primaryRoot`, e.g. `.worktrees/<slug>`):
-  do not get a generated `.envrc` unless a local `.env`, local regular
-  `ai-specs.env`, or existing `.envrc` is already present, preserving parent
-  `direnv` inheritance with zero extra `direnv allow`.
+  get no `.envrc`; MCP servers read the primary checkout's values.
 - **External linked worktrees** (outside `primaryRoot`): receive symlinks for
   each allowlisted file in `inherit_env` (default `"ai-specs.env"`; allowed:
   `ai-specs.env`, `.env`, `"none"`, or `""`) only when absent locally, present
   in `primaryRoot`, and confirmed ignored via `git check-ignore -q`. Existing
-  local files are never overwritten. `.envrc` is written only when gitignored.
+  local files are never overwritten. `.envrc` is written only when gitignored
+  and the primary checkout's `.envrc` has the old `# managed-by: ai-specs` block.
 - Env precedence for CLI and `doctor`:
   `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
   Disable automatic bootstrap with `sync_on_create = false`.

@@ -100,9 +100,8 @@ sessions_folder = "sessions"
 vault_scope = "nnodes/proyectos/my-project"
 ```
 
-Prefer **direnv** with harness values in project-root `ai-specs.env` (and
-optional app `.env` at the repo root). `ai-specs configure-recipes` writes a
-managed block in project-root `.envrc` that loads both via `dotenv_if_exists`.
+Put the value in project-root `ai-specs.env`, or store it with
+`ai-specs credentials set CANONICAL_VAULT_PATH`. The server reads it when it starts.
 Quote values that contain spaces (Obsidian iCloud paths under
 `Mobile Documents/`):
 
@@ -111,9 +110,8 @@ Quote values that contain spaces (Obsidian iCloud paths under
 CANONICAL_VAULT_PATH="/Users/you/Library/Mobile Documents/iCloud~md~obsidian/Documents/my-vault/nnodes/proyectos/my-project"
 ```
 
-Avoid leaving nested `$OBSIDIAN_VAULT_PATH/...` **unexpanded** if the agent is
-launched without direnv (IDE / Dock) — `ai-specs mcp vault-fs` rejects paths that still
-contain `$`.
+Do not leave nested `$OBSIDIAN_VAULT_PATH/...` references in the value:
+`ai-specs mcp vault-fs` rejects paths that still contain `$`.
 
 Then run `ai-specs sync` and **restart the agent** so it picks up env + MCP.
 Sync points every enabled harness at the built-in CLI server (no wrapper script

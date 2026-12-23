@@ -185,9 +185,8 @@ func TestInitTuiRunWizardHarnessEnvFreshInitWritesRealTOMLAndOffersHarnessEnv(t 
 		t.Fatalf("no harness env written (%v); output: %q", err, plain)
 	}
 	initTuiWantHas(t, "ai-specs.env", ReadFile(t, envFile), "TRELLO_API_KEY", "trello-harness-value")
-	// The root .envrc managed block was part of the same offer.
-	if _, err := os.Stat(filepath.Join(target, ".envrc")); err != nil {
-		t.Errorf(".envrc missing: %v", err)
+	if _, err := os.Stat(filepath.Join(target, ".envrc")); err == nil {
+		t.Error("the offer must not write .envrc")
 	}
 }
 

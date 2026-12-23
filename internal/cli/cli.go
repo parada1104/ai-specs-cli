@@ -79,7 +79,7 @@ const (
 	routeHookNormalizePath                  // native: `hook normalize-path`, canonical hook target (GO-20 U2e U-F2a)
 	routeWorktreeGate                       // direct passthrough to the importable worktree-gate runner
 	routeWorktreeCleanup                    // native: `worktree-cleanup`, the CLI-served post-merge cleanup (T3)
-	routeMCPVaultFS                         // native: `mcp vault-fs`, the CLI-served vault filesystem MCP server (T4)
+	routeMCP                                // native: the MCP servers ai-specs starts for the agents (run, login, logout, vault-fs)
 	routeTrackerCardGate                    // native: `tracker-card-gate`, the CLI-served Tracker card gate (T6)
 	routePlanBuildGate                      // native: `plan-build-gate`, the CLI-served planning gate (T7)
 	routeDelivery                           // native: `delivery`, usage for the delivery/PR ledger section (ROB-6)
@@ -263,14 +263,8 @@ func Route(args []string) route {
 		}
 		return route{kind: routeGates}
 	}
-	// `mcp vault-fs` (T4/S5) is the family's only verb: it serves the vault
-	// filesystem MCP server the recipe used to materialize as a script. Every
-	// other arm of the family stays an unknown command.
 	if args[0] == "mcp" {
-		if len(args) > 1 && args[1] == "vault-fs" {
-			return route{kind: routeMCPVaultFS}
-		}
-		return route{kind: routeUnknown}
+		return route{kind: routeMCP}
 	}
 	// `tracker slug` and `tracker evidence` (GO-20 U2e U-C) are the family's only
 	// verbs; every remaining arm (bare `tracker`, `--help|-h|help`, unknown
@@ -358,10 +352,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		// Pre-tool-use hook only: one event on stdin, no arguments, like the
 		// script it replaces.
 		return runPlanBuildGate(args[1:], stdin, stdout, stderr)
-	case routeMCPVaultFS:
-		// args[0]=mcp, args[1]=vault-fs: the verb parses no arguments, like the
-		// script it replaces.
-		return runVaultFSMCP(stdin, stdout, stderr)
+	case routeMCP:
+		return runMCP(args[1:], home, stdin, stdout, stderr)
 	case routeVersion:
 		if len(args) > 1 {
 			fmt.Fprintf(stderr, "ERROR: unexpected positional argument: %s\n", args[1])

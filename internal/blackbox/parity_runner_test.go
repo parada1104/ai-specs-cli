@@ -137,7 +137,26 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
 	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-recipes/SKILL.md",
 		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
+	{"N28-launcher-lock", "cache-layout", "ai-specs/.ai-specs.lock", parityEnvTexts},
+	{"N28-worktree-texts", "cache-layout", ".opencode/commands/worktree-new.md", parityEnvTexts},
+	{"N28-launcher-lock", "hooks-five-runtimes", "ai-specs/.ai-specs.lock", parityEnvTexts},
+	{"N28-worktree-texts", "hooks-five-runtimes", ".opencode/commands/worktree-new.md", parityEnvTexts},
+	{"N28-harness-skill", "nested-fanout-suppression", "sub-a/ai-specs/skills/harness-lifecycle/SKILL.md", parityEnvTexts},
+	{"N28-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-lifecycle/SKILL.md", parityEnvTexts},
+	{"N28-launcher-lock", "mcp-per-agent", "ai-specs/.ai-specs.lock", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".codex/config.toml", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".cursor/mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".gemini/settings.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".omp/mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".pi/mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", "opencode.json", parityLauncher},
 }
+
+const (
+	parityEnvTexts = "env-sin-direnv: the shipped text no longer mentions direnv or .envrc"
+	parityLauncher = "env-sin-direnv: entries with variables are rendered as `ai-specs mcp run`, pinned by internal/sync/mcplaunch_test.go"
+)
 
 // The retired VCS recipes' lines in the frozen sync output of the all-recipes
 // fixture: their recipe blocks, their names in the syncing list, and the two
@@ -176,6 +195,20 @@ var (
 // the browser cache, and whether the fixture's playwright_config exists. Only those
 // three warning lines are stripped; the hook's behaviour is pinned by internal/sync.
 var parityPlaywrightEnvWarn = regexp.MustCompile(`(?m)^  ! recipe 'Playwright UI Flow': (?:node not found on PATH|no Playwright browsers in |playwright_config ')[^\n]*\n`)
+
+// The env step without direnv. The new wording is rewritten to the frozen one,
+// so every other byte of those surfaces stays compared.
+var (
+	parityEnvHeader = strings.NewReplacer(
+		"(gitignored), or store them with\n# \"ai-specs credentials set <NAME>\". MCP servers read them directly.\n",
+		"(gitignored). Root .envrc loads it via direnv.\n")
+	parityEnvWording = strings.NewReplacer(
+		"(ai-specs.env.example)", "(.envrc + ai-specs.env.example)",
+		"ai-specs.env).\nArguments", "ai-specs.env + root .envrc).\nArguments")
+	parityEnvMissing = regexp.MustCompile(`(?m)^! (\w+) has no value — set it in ai-specs\.env or run: ai-specs credentials set \w+$`)
+	parityEnvrcInfo  = regexp.MustCompile(`(?m)^  INFO   envrc  .*\n`)
+	parityInfoCount  = regexp.MustCompile(`(Summary: \d+ OK, )(\d+)( INFO)`)
+)
 
 var parityNorms = parityBuildNorms()
 
@@ -336,6 +369,22 @@ func parityBuildNorms() []parityNorm {
 				text = parityDoctorOKCount.ReplaceAllStringFunc(text, func(found string) string {
 					n, _ := strconv.Atoi(parityDoctorOKCount.FindStringSubmatch(found)[1])
 					return fmt.Sprintf("Summary: %d OK", n-1)
+				})
+			}
+			return text
+		}})
+	norms = append(norms, parityNorm{"N28-env-without-direnv", []string{"stdout", "stderr", "tree"},
+		"env-sin-direnv: no .envrc is written; the step label, the usage, the example header, the missing-value warning and doctor's .envrc row changed",
+		func(text string, c parityCtx) string {
+			text = parityEnvHeader.Replace(text)
+			text = parityEnvWording.Replace(text)
+			text = parityEnvMissing.ReplaceAllString(text, "! ${1} has no value in ai-specs.env — run ai-specs configure-recipes")
+			if c.verb("doctor") && parityEnvrcInfo.MatchString(text) {
+				text = parityEnvrcInfo.ReplaceAllString(text, "")
+				text = parityInfoCount.ReplaceAllStringFunc(text, func(m string) string {
+					g := parityInfoCount.FindStringSubmatch(m)
+					n, _ := strconv.Atoi(g[2])
+					return g[1] + strconv.Itoa(n-1) + g[3]
 				})
 			}
 			return text
@@ -756,6 +805,14 @@ func parityCompare(t *testing.T, goldens, cli string, fx parityFixture, mode, ga
 				if l, ok := live.steps[i].tree[d.rel]; ok {
 					golden.steps[i].tree[d.rel] = l
 				}
+			}
+		}
+	}
+	// N28: sync no longer creates .envrc.
+	for i := range golden.steps {
+		if i < len(live.steps) {
+			if _, ok := live.steps[i].tree[".envrc"]; !ok {
+				delete(golden.steps[i].tree, ".envrc")
 			}
 		}
 	}

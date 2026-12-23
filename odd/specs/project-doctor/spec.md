@@ -278,52 +278,17 @@ stage, or commit.
 - **AND** the guidance includes `git rm --cached`
 - **AND** the git index is unchanged by doctor
 
-### Requirement: direnv substrate diagnostics
-
-When enabled recipes declare MCP env variable references, `ai-specs doctor` SHALL
-report whether `direnv` is available on PATH. Missing `direnv` MUST be WARN (not
-ERROR) and MUST include install guidance. Doctor MUST NOT install `direnv`.
-
-#### Scenario: direnv missing with MCP env required
-
-- **GIVEN** an enabled recipe MCP env references `$TRELLO_API_KEY`
-- **AND** `direnv` is not on PATH
-- **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST include a WARN check for `direnv`
-- **AND** guidance MUST mention how to install or enable direnv
-- **AND** doctor MUST NOT run an installer
-
-#### Scenario: No MCP env skips direnv warn
-
-- **GIVEN** no enabled recipe MCP env references
-- **AND** `direnv` is not on PATH
-- **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST NOT require a `direnv` WARN solely for that absence
-
-### Requirement: Managed root .envrc diagnostics
-
-When enabled recipes declare MCP env variable references, doctor SHALL WARN if
-project-root `.envrc` is missing or lacks the ai-specs managed-by markers.
-Doctor MUST remain read-only.
-
-#### Scenario: Missing managed block
-
-- **GIVEN** MCP env vars are required by enabled recipes
-- **AND** project-root `.envrc` exists without managed-by markers
-- **WHEN** `ai-specs doctor` runs
-- **THEN** the report MUST include a WARN recommending
-  `ai-specs configure-recipes` (or equivalent) to ensure the managed block
-
 ### Requirement: Harness env key diagnostics
 
-When enabled recipes declare MCP env variable references, doctor SHALL WARN for
-each required variable that is missing or empty in project-root `ai-specs.env`.
+Doctor SHALL WARN for each variable required by an enabled recipe or referenced by an
+`[mcp.*]` entry that has no value in the process environment, `ai-specs.env` or
+`ai-specs credentials`, and name both ways to set it.
 Doctor MUST NOT print secret values.
 
 #### Scenario: Empty harness key
 
 - **GIVEN** enabled recipes require `TRELLO_TOKEN`
-- **AND** `ai-specs.env` exists but `TRELLO_TOKEN` is missing or empty
+- **AND** `TRELLO_TOKEN` is missing or empty in every source
 - **WHEN** `ai-specs doctor` runs
 - **THEN** the report MUST include a WARN naming `TRELLO_TOKEN`
 - **AND** the message MUST NOT include any secret value
@@ -331,7 +296,7 @@ Doctor MUST NOT print secret values.
 #### Scenario: Present harness key is OK
 
 - **GIVEN** enabled recipes require `TRELLO_TOKEN`
-- **AND** `ai-specs.env` contains a non-empty `TRELLO_TOKEN`
+- **AND** `ai-specs.env` or `ai-specs credentials` holds a non-empty `TRELLO_TOKEN`
 - **WHEN** `ai-specs doctor` runs
 - **THEN** the report MUST NOT WARN for that key as missing
 
@@ -483,3 +448,26 @@ NOT change the doctor exit code, and a `[brief]` that satisfies the contract MUS
 - **GIVEN** a manifest whose `[brief]` uses only contract keys
 - **WHEN** a user runs `ai-specs doctor`
 - **THEN** the report MUST contain no `brief-keys` line
+
+### Requirement: Leftover .envrc block is informational
+
+When the project's `.envrc` has the ai-specs block, doctor SHALL add one INFO that
+says ai-specs no longer needs it and that it also loads the application's `.env`,
+so the user decides. Doctor MUST NOT ask for direnv.
+
+#### Scenario: Project from an older version
+
+- **GIVEN** `.envrc` with the ai-specs block and direnv not installed
+- **WHEN** `ai-specs doctor` runs
+- **THEN** it reports one INFO about the block and no WARN about direnv
+
+### Requirement: Doctor reports the login of OAuth MCP servers
+
+For each HTTP server with an OAuth client, doctor SHALL say whether a login is
+stored, without using the network, and the WARN MUST name `ai-specs mcp login <name>`.
+
+#### Scenario: Jinna without a login
+
+- **GIVEN** `tracker-flow` with `provider = "jinna"` and no stored login
+- **WHEN** `ai-specs doctor` runs
+- **THEN** it WARNs and names `ai-specs mcp login jinna`

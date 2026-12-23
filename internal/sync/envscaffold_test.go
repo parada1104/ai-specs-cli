@@ -2,7 +2,7 @@ package sync
 
 // Tests for the native non-interactive env step (Go 20 / U4d-1, S23-S27 of
 // odd/tasks/go-20-u4-init.md): the port of env_scaffold.py's main(),
-// generate_env_example, ensure_root_envrc, collect_env_vars,
+// generate_env_example, the worktree .envrc writer, collect_env_vars,
 // _mcp_env_declarations, _quote_dotenv, _format_dotenv,
 // missing_required_values and load_harness_env.
 //
@@ -16,17 +16,21 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"ai-specs.dev/ai-specs/internal/credentials"
 )
 
 const (
 	envOracleExampleHeader = `# ai-specs.env.example — committed template (safe to regenerate).
-# Copy values into ai-specs.env (gitignored). Root .envrc loads it via direnv.
+# Copy values into ai-specs.env (gitignored), or store them with
+# "ai-specs credentials set <NAME>". MCP servers read them directly.
 # Generated from enabled recipes' [[provides.mcp]] env references.
 `
 	envOracleEnvrcHeader = "# .envrc — direnv entry for this project\n" +
@@ -163,8 +167,8 @@ func TestEnvScaffoldExampleBytes(t *testing.T) {
 	}
 	// Both variables are undeclared-as-optional, hence required: sorted
 	// warnings on stderr (the Python twin produces exactly these lines).
-	wantStderr := "! OPENPROJECT_AUTH has no value in ai-specs.env — run ai-specs configure-recipes\n" +
-		"! TRELLO_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n"
+	wantStderr := envMissingLine("OPENPROJECT_AUTH") +
+		envMissingLine("TRELLO_TOKEN")
 	if stderr != wantStderr {
 		t.Errorf("stderr =\n%q\nwant\n%q", stderr, wantStderr)
 	}
@@ -254,108 +258,81 @@ func TestEnvScaffoldExampleBackupOnlyWhenChanged(t *testing.T) {
 	})
 }
 
-// S25 shape 1: an absent .envrc is created with the two-line header, a blank
-// line and the canonical block.
-func TestEnvScaffoldEnvrcCreatedWithHeader(t *testing.T) {
-	root, home := newEnvScaffoldWorkspace(t, "env-fixture", envFixtureRecipe, true)
-	rc, _, stderr := runEnvStep(t, root, home)
-	if rc != 0 {
-		t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
-	}
-	raw, err := os.ReadFile(filepath.Join(root, ".envrc"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := envOracleEnvrcHeader + "\n" + envOracleBlock
-	if string(raw) != want {
-		t.Errorf(".envrc bytes =\n%q\nwant\n%q", string(raw), want)
+// sync never creates, edits or removes .envrc, with or without the old block.
+func TestEnvScaffoldNeverTouchesEnvrc(t *testing.T) {
+	for name, pre := range map[string]string{
+		"absent": "",
+		"custom": "use nix\n",
+		"stale":  "# managed-by: ai-specs (do not remove block)\nold\n# end managed-by: ai-specs\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, home := newEnvScaffoldWorkspace(t, "env-fixture", envFixtureRecipe, true)
+			envrc := filepath.Join(root, ".envrc")
+			if pre != "" {
+				if err := os.WriteFile(envrc, []byte(pre), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if rc, _, stderr := runEnvStep(t, root, home); rc != 0 {
+				t.Fatalf("exit code = %d; stderr = %q", rc, stderr)
+			}
+			if pre == "" {
+				if envExists(envrc) {
+					t.Error(".envrc was created")
+				}
+			} else if got := envBody(t, envrc); got != pre {
+				t.Errorf(".envrc = %q, want %q", got, pre)
+			}
+		})
 	}
 }
 
-// S25 shape 2: a file carrying the block is replaced in place; the user's
-// lines outside the block survive byte for byte. An already-canonical file is
-// not rewritten (Python's sub produces identical text → no write).
-func TestEnvScaffoldEnvrcReplaceInPlaceKeepsUserLines(t *testing.T) {
-	prefix := "# my custom line\nuse nix\n"
-	stale := "# managed-by: ai-specs (do not remove block)\n" +
-		"dotenv_if_exists ai-specs/.env\n" +
-		"# end managed-by: ai-specs"
-	suffix := "\nexport FOO=bar\n"
-
-	t.Run("stale block replaced around user lines", func(t *testing.T) {
-		root, home := newEnvScaffoldWorkspace(t, "env-fixture", envFixtureRecipe, true)
-		envrc := filepath.Join(root, ".envrc")
-		if err := os.WriteFile(envrc, []byte(prefix+stale+suffix), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		rc, _, stderr := runEnvStep(t, root, home)
-		if rc != 0 {
-			t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
-		}
-		raw, err := os.ReadFile(envrc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := prefix + strings.TrimSuffix(envOracleBlock, "\n") + suffix
-		if string(raw) != want {
-			t.Errorf(".envrc bytes =\n%q\nwant\n%q", string(raw), want)
-		}
-	})
-
-	t.Run("canonical block is not rewritten", func(t *testing.T) {
-		root, home := newEnvScaffoldWorkspace(t, "env-fixture", envFixtureRecipe, true)
-		envrc := filepath.Join(root, ".envrc")
-		want := prefix + strings.TrimSuffix(envOracleBlock, "\n") + suffix
-		if err := os.WriteFile(envrc, []byte(want), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		past := time.Now().Add(-time.Hour)
-		if err := os.Chtimes(envrc, past, past); err != nil {
-			t.Fatal(err)
-		}
-		rc, _, stderr := runEnvStep(t, root, home)
-		if rc != 0 {
-			t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
-		}
-		info, err := os.Stat(envrc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !info.ModTime().Equal(past) {
-			t.Errorf(".envrc was rewritten: mtime = %v, want %v", info.ModTime(), past)
-		}
-	})
-}
-
-// S25 shape 3: an existing file without the block gets the block appended
-// after a blank line (the Python sep rule: ensure the file ends with exactly
-// one newline, then one blank line, then the block).
-func TestEnvScaffoldEnvrcAppendedAfterBlankLine(t *testing.T) {
+// The one .envrc still written: a worktree outside a primary checkout whose
+// .envrc carries the managed block.
+func TestEnsureWorktreeEnvrc(t *testing.T) {
+	block := strings.TrimSuffix(envOracleBlock, "\n")
+	stale := "# managed-by: ai-specs (do not remove block)\nold\n# end managed-by: ai-specs"
 	cases := []struct {
-		name string
-		pre  string
-		want string
+		name            string
+		primary, local  string
+		ignored, nested bool
+		want            string // "" means no file
 	}{
-		{"with trailing newline", "use nix\n", "use nix\n\n" + envOracleBlock},
-		{"without trailing newline", "use nix", "use nix\n\n" + envOracleBlock},
+		{name: "external, primary has the block", primary: envOracleBlock, ignored: true, want: envOracleEnvrcHeader + "\n" + envOracleBlock},
+		{name: "custom lines stay", primary: envOracleBlock, local: "use nix", ignored: true, want: "use nix\n\n" + envOracleBlock},
+		{name: "stale block replaced", primary: envOracleBlock, local: "a\n" + stale + "\nb\n", ignored: true, want: "a\n" + block + "\nb\n"},
+		{name: "primary without the block", primary: "use nix\n", ignored: true},
+		{name: "primary without .envrc", ignored: true},
+		{name: "not ignored", primary: envOracleBlock},
+		{name: "nested inherits from the parent", primary: envOracleBlock, ignored: true, nested: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			root, home := newEnvScaffoldWorkspace(t, "env-fixture", envFixtureRecipe, true)
-			envrc := filepath.Join(root, ".envrc")
-			if err := os.WriteFile(envrc, []byte(tc.pre), 0o644); err != nil {
+			wt := WorktreeInfo{ProjectRoot: t.TempDir(), PrimaryRoot: t.TempDir(), IsLinked: true, IsNested: tc.nested}
+			if out, err := exec.Command("git", "-C", wt.ProjectRoot, "init", "-q").CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v\n%s", err, out)
+			}
+			if tc.ignored {
+				spineWrite(t, filepath.Join(wt.ProjectRoot, ".gitignore"), ".envrc\n", 0o644)
+			}
+			if tc.primary != "" {
+				spineWrite(t, filepath.Join(wt.PrimaryRoot, ".envrc"), tc.primary, 0o644)
+			}
+			target := filepath.Join(wt.ProjectRoot, ".envrc")
+			if tc.local != "" {
+				spineWrite(t, target, tc.local, 0o644)
+			}
+			if err := ensureWorktreeEnvrc(wt); err != nil {
 				t.Fatal(err)
 			}
-			rc, _, stderr := runEnvStep(t, root, home)
-			if rc != 0 {
-				t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
+			if tc.want == "" {
+				if envExists(target) {
+					t.Errorf(".envrc was written: %q", envBody(t, target))
+				}
+				return
 			}
-			raw, err := os.ReadFile(envrc)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(raw) != tc.want {
-				t.Errorf(".envrc bytes =\n%q\nwant\n%q", string(raw), tc.want)
+			if got := envBody(t, target); got != tc.want {
+				t.Errorf(".envrc = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -375,8 +352,7 @@ func TestEnvScaffoldWarningsSortedAndNonFatal(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("exit code = %d, want 0 (warnings are non-fatal); stderr = %q", rc, stderr)
 	}
-	wantStderr := "! CANONICAL_VAULT_PATH has no value in ai-specs.env — run ai-specs configure-recipes\n" +
-		"! TRELLO_API_KEY has no value in ai-specs.env — run ai-specs configure-recipes\n"
+	wantStderr := envMissingLine("CANONICAL_VAULT_PATH") + envMissingLine("TRELLO_API_KEY")
 	if stderr != wantStderr {
 		t.Errorf("stderr =\n%q\nwant\n%q", stderr, wantStderr)
 	}
@@ -390,6 +366,25 @@ func TestEnvScaffoldWarningsSortedAndNonFatal(t *testing.T) {
 	}
 	if string(raw) != original {
 		t.Errorf("ai-specs.env was modified: %q, want %q", string(raw), original)
+	}
+}
+
+func envMissingLine(variable string) string {
+	return "! " + variable + " has no value — set it in ai-specs.env or run: ai-specs credentials set " + variable + "\n"
+}
+
+// A value from the process environment or the global credentials counts, not
+// only ai-specs.env.
+func TestEnvScaffoldValuesFromEverySourceAreSilent(t *testing.T) {
+	root, home := newEnvScaffoldWorkspace(t, "warn-fixture", envWarnRecipe, true)
+	t.Setenv("AI_SPECS_HOME", t.TempDir())
+	t.Setenv("TRELLO_API_KEY", "from-process")
+	if err := (credentials.Store{Dir: credentials.DefaultDir()}).Set("TRELLO_TOKEN", "from-store"); err != nil {
+		t.Fatal(err)
+	}
+	spineWrite(t, filepath.Join(root, "ai-specs.env"), "CANONICAL_VAULT_PATH=/vault\n", 0o600)
+	if _, _, stderr := runEnvStep(t, root, home); stderr != "" {
+		t.Errorf("stderr = %q, want no warnings", stderr)
 	}
 }
 
@@ -410,7 +405,7 @@ var envScaffoldGoldenCases = []string{
 }
 
 // envScaffoldGoldenFiles is the hard-coded inventory of what the step writes:
-// the example template and the root .envrc, in sorted root-relative order. A
+// the example template and the root .envrc the legacy step wrote. A
 // file the step stops producing, or starts producing, fails here.
 var envScaffoldGoldenFiles = []string{".envrc", "ai-specs.env.example"}
 
@@ -497,8 +492,8 @@ func envScaffoldProducedFiles(t *testing.T, root string) []string {
 // TestEnvScaffoldDifferential compares the native env step against the frozen
 // legacy oracle for the fixture the step's differential used: a project whose
 // manifest enables a presets-bearing catalog recipe. Exit code, stdout and
-// stderr must match the frozen bytes, and the produced example and root .envrc
-// must match the frozen file bytes with nothing else written.
+// stderr must match the frozen bytes apart from the divergences named below,
+// and the example must be the only file written.
 //
 // stdout carries the only host-dependent value in the payload, the resolved
 // project root in `Wrote <root>/ai-specs.env.example`; it is tokenized as
@@ -546,14 +541,15 @@ func TestEnvScaffoldDifferential(t *testing.T) {
 			if got := strings.ReplaceAll(goOut, envEvalPath(t, root), "<ROOT>"); got != rec.Stdout {
 				t.Errorf("stdout mismatch:\n native = %q\n frozen = %q", got, rec.Stdout)
 			}
-			if goErr != rec.Stderr {
-				t.Errorf("stderr mismatch:\n native = %q\n frozen = %q", goErr, rec.Stderr)
+			// Accepted divergences: the warning counts every value source, the
+			// header names no direnv, and no .envrc is written.
+			wantErr := envMissingLine("OPENPROJECT_AUTH") + envMissingLine("TRELLO_TOKEN")
+			if goErr != wantErr {
+				t.Errorf("stderr mismatch:\n native = %q\n want = %q", goErr, wantErr)
 			}
-
-			// The step writes exactly the frozen files, byte for byte.
 			produced := envScaffoldProducedFiles(t, root)
-			if !slices.Equal(produced, envScaffoldGoldenFiles) {
-				t.Fatalf("produced files = %v, want %v", produced, envScaffoldGoldenFiles)
+			if !slices.Equal(produced, []string{"ai-specs.env.example"}) {
+				t.Fatalf("produced files = %v, want only the example", produced)
 			}
 			if len(rec.Files) != len(envScaffoldGoldenFiles) {
 				t.Fatalf("frozen record %q has %d files, want %d", tc.name, len(rec.Files), len(envScaffoldGoldenFiles))
@@ -562,8 +558,14 @@ func TestEnvScaffoldDifferential(t *testing.T) {
 				if want.Path != envScaffoldGoldenFiles[j] {
 					t.Fatalf("frozen file %d is %q, want %q", j, want.Path, envScaffoldGoldenFiles[j])
 				}
-				if got := envBody(t, filepath.Join(root, filepath.FromSlash(want.Path))); got != want.Content {
-					t.Errorf("%s bytes differ:\n native = %q\n frozen = %q", want.Path, got, want.Content)
+				if want.Path == ".envrc" {
+					continue
+				}
+				frozen := strings.Replace(want.Content,
+					"(gitignored). Root .envrc loads it via direnv.\n",
+					"(gitignored), or store them with\n# \"ai-specs credentials set <NAME>\". MCP servers read them directly.\n", 1)
+				if got := envBody(t, filepath.Join(root, filepath.FromSlash(want.Path))); got != frozen {
+					t.Errorf("%s bytes differ:\n native = %q\n want = %q", want.Path, got, frozen)
 				}
 			}
 		})
@@ -617,7 +619,7 @@ func TestFormatDotenv(t *testing.T) {
 
 // ---------------------------------------------------------------------------
 // U4d-2 (S28-S33): the wizard's env offer — WriteHarnessEnv's merge, the three
-// legacy migrations, DirenvAllow and OfferHarnessEnv behind an injected prompt
+// legacy migrations and OfferHarnessEnv behind an injected prompt
 // interface. Every case is scripted (acceptance: scripted answers, no PTY); the
 // oracle strings are literal copies of the Python's lines and constants, so the
 // expected bytes stay an independent oracle.
@@ -636,10 +638,6 @@ const (
 		"Must be fully resolved — do not leave nested $OTHER_VAR unexpanded."
 
 	// env_scaffold.offer_harness_env's exact lines (:635-639, :653-657).
-	envOracleDirenvMissing = "  ! direnv is not installed or could not be run.\n" +
-		"    Install it with: brew install direnv\n" +
-		"    Then run: direnv allow\n"
-	envOracleDirenvOK = "  ✓ direnv allow — variables are now active in this terminal\n"
 )
 
 // envAllowedRecipe is the constrained fixture: one variable with env_allowed
@@ -891,7 +889,7 @@ func TestWriteHarnessEnvMergesAndNeverWipes(t *testing.T) {
 }
 
 // S32: the nested dotenv migration parses, merges (existing non-empty values
-// win) and only THEN renames to .bak, creating the root .envrc on the way.
+// win) and only THEN renames to .bak, writing no root .envrc.
 func TestMigrateNestedHarnessEnvMigratesAndRenames(t *testing.T) {
 	root, _ := newEnvOfferWorkspace(t)
 	nested := filepath.Join(root, "ai-specs", ".env")
@@ -911,8 +909,8 @@ func TestMigrateNestedHarnessEnvMigratesAndRenames(t *testing.T) {
 	if !envExists(nested + ".bak") {
 		t.Error("no .env.bak after a successful migration")
 	}
-	if !strings.Contains(envBody(t, filepath.Join(root, ".envrc")), "dotenv_if_exists ai-specs.env") {
-		t.Error("the root .envrc managed block was not ensured")
+	if envExists(filepath.Join(root, ".envrc")) {
+		t.Error("no root .envrc may be written")
 	}
 }
 
@@ -960,7 +958,7 @@ func TestMigrateNestedHarnessEnvParsesExportLines(t *testing.T) {
 }
 
 // S32: the legacy .envrc export migration keeps existing non-empty values,
-// fills the absent ones, renames to .envrc.bak and ensures the root .envrc.
+// fills the absent ones and renames to .envrc.bak; no root .envrc is written.
 func TestMigrateLegacyEnvrcKeepsExistingValuesAndFillsGaps(t *testing.T) {
 	root, _ := newEnvOfferWorkspace(t)
 	legacy := filepath.Join(root, "ai-specs", ".envrc")
@@ -982,8 +980,8 @@ func TestMigrateLegacyEnvrcKeepsExistingValuesAndFillsGaps(t *testing.T) {
 	if envExists(legacy) || !envExists(legacy+".bak") {
 		t.Error("the legacy .envrc must be renamed to .envrc.bak after the write")
 	}
-	if !envExists(filepath.Join(root, ".envrc")) {
-		t.Error("the root .envrc managed block was not ensured")
+	if envExists(filepath.Join(root, ".envrc")) {
+		t.Error("no root .envrc may be written")
 	}
 }
 
@@ -1268,27 +1266,14 @@ func TestPromptEnvVarsReturnsTheRawBuffer(t *testing.T) {
 	}
 }
 
-// fakeDirenvDir installs a `direnv` stub on a temp PATH that records its argv
-// and exits 0, so the offer's allow branch is deterministic and never writes
-// outside the test's temp tree.
-func fakeDirenvDir(t *testing.T, record string) string {
-	t.Helper()
-	dir := t.TempDir()
-	script := "#!/bin/sh\n{\nprintf '%s\\n' \"$@\"\n} > '" + record + "'\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(dir, "direnv"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return dir
-}
+const envOracleRestart = "  ✓ MCP servers read these values directly; restart your agent to pick them up.\n"
 
 // S29: the offer's happy path in order — migrate, collect, prompt, write
 // ai-specs.env (blank answers skipped, sorted, quoted, Python header),
-// regenerate the example, ensure the managed .envrc block, run direnv allow —
-// every status line on the Python's stream.
+// regenerate the example — every status line on the Python's stream, and no
+// .envrc.
 func TestOfferHarnessEnvFullFlow(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t, bothPromptFixtures()...)
-	record := filepath.Join(t.TempDir(), "direnv-argv")
-	t.Setenv("PATH", fakeDirenvDir(t, record))
 
 	p := &scriptedEnvPrompts{
 		confirm: true,
@@ -1311,14 +1296,11 @@ func TestOfferHarnessEnvFullFlow(t *testing.T) {
 	if !envExists(filepath.Join(root, "ai-specs.env.example")) {
 		t.Error("the example was not regenerated")
 	}
-	if !strings.Contains(envBody(t, filepath.Join(root, ".envrc")), "dotenv_if_exists ai-specs.env") {
-		t.Error("the root .envrc managed block was not ensured")
+	if envExists(filepath.Join(root, ".envrc")) {
+		t.Error("no root .envrc may be written")
 	}
 
-	// The status lines, in the Python's order, on the Python's streams.
-	wantTail := "✓ wrote " + filepath.Join(resolved, "ai-specs.env") + "\n" +
-		"✓ root .envrc managed block → " + filepath.Join(resolved, ".envrc") + "\n" +
-		envOracleDirenvOK
+	wantTail := "✓ wrote " + filepath.Join(resolved, "ai-specs.env") + "\n" + envOracleRestart
 	if !strings.HasSuffix(out.String(), wantTail) {
 		t.Errorf("stdout tail = %q, want suffix %q", out.String(), wantTail)
 	}
@@ -1328,22 +1310,28 @@ func TestOfferHarnessEnvFullFlow(t *testing.T) {
 	if errW.String() != "" {
 		t.Errorf("stderr = %q, want empty on success", errW.String())
 	}
+}
 
-	// direnv allow ran against the RESOLVED root with its own argv captured.
-	argv := envBody(t, record)
-	if want := "allow\n" + resolved + "\n"; argv != want {
-		t.Errorf("direnv argv = %q, want %q", argv, want)
+// The offer ends by naming the login an OAuth server still needs, whether or
+// not anything was asked.
+func TestOfferHarnessEnvNamesTheLogin(t *testing.T) {
+	root, home := newEnvOfferWorkspace(t)
+	t.Setenv("AI_SPECS_HOME", t.TempDir())
+	spineWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
+		"[project]\nname = \"p\"\n[mcp.jinna]\ntype = \"http\"\nurl = \"https://example.invalid/mcp\"\noauth = { client_id = \"abc\" }\n", 0o644)
+	var out, errW bytes.Buffer
+	OfferHarnessEnv(root, home, nil, &scriptedEnvPrompts{}, &out, &errW)
+	if want := "  → Log in to jinna once: ai-specs mcp login jinna\n"; out.String() != want {
+		t.Errorf("stdout = %q, want %q", out.String(), want)
 	}
 }
 
 // S30's amendment: declining the offer question is a CANCEL of the whole
-// offer — no ai-specs.env, no example, no .envrc work, no direnv allow (the
+// offer — no ai-specs.env, no example, no .envrc (the
 // reference wins: prompt_env_vars returns None and offer_harness_env
 // returns on None).
 func TestOfferHarnessEnvDeclineStopsEverything(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t, bothPromptFixtures()...)
-	record := filepath.Join(t.TempDir(), "direnv-argv")
-	t.Setenv("PATH", fakeDirenvDir(t, record))
 
 	p := &scriptedEnvPrompts{confirm: false}
 	var out, errW bytes.Buffer
@@ -1357,9 +1345,6 @@ func TestOfferHarnessEnvDeclineStopsEverything(t *testing.T) {
 		if envExists(path) {
 			t.Errorf("%s must not exist after a declined offer", path)
 		}
-	}
-	if _, err := os.Stat(record); err == nil {
-		t.Error("direnv allow ran after a declined offer")
 	}
 	// The banner and the offer question were drawn; nothing follows them.
 	if !strings.HasSuffix(out.String(), "\n\n") {
@@ -1377,8 +1362,6 @@ func TestOfferHarnessEnvDeclineStopsEverything(t *testing.T) {
 // written — the write phase never starts.
 func TestOfferHarnessEnvCancelMidPromptWritesNothing(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t, bothPromptFixtures()...)
-	record := filepath.Join(t.TempDir(), "direnv-argv")
-	t.Setenv("PATH", fakeDirenvDir(t, record))
 
 	p := &scriptedEnvPrompts{confirm: true, cancelAt: "password"}
 	var out, errW bytes.Buffer
@@ -1393,9 +1376,6 @@ func TestOfferHarnessEnvCancelMidPromptWritesNothing(t *testing.T) {
 			t.Errorf("%s must not exist after a cancelled offer", path)
 		}
 	}
-	if _, err := os.Stat(record); err == nil {
-		t.Error("direnv allow ran after a cancelled offer")
-	}
 	if !strings.Contains(out.String(), "Required environment variables") {
 		t.Errorf("the banner was never drawn:\n%s", out.String())
 	}
@@ -1405,7 +1385,7 @@ func TestOfferHarnessEnvCancelMidPromptWritesNothing(t *testing.T) {
 }
 
 // S31 through the offer: blank answers preserve the prior ai-specs.env (the
-// offer still regenerates the example and the managed block, like the Python).
+// offer still regenerates the example).
 func TestOfferHarnessEnvBlankAnswersKeepSecrets(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t, bothPromptFixtures()...)
 	envPath := filepath.Join(root, "ai-specs.env")
@@ -1413,7 +1393,6 @@ func TestOfferHarnessEnvBlankAnswersKeepSecrets(t *testing.T) {
 		"TRELLO_API_KEY=keep-key\nTRELLO_TOKEN=keep-tok\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", t.TempDir()) // no direnv: the three-line branch, no side effects
 
 	p := &scriptedEnvPrompts{confirm: true} // every answer blank / the select default
 	var out, errW bytes.Buffer
@@ -1423,14 +1402,8 @@ func TestOfferHarnessEnvBlankAnswersKeepSecrets(t *testing.T) {
 	if !strings.Contains(body, "TRELLO_API_KEY=keep-key\n") || !strings.Contains(body, "TRELLO_TOKEN=keep-tok\n") {
 		t.Errorf("blank answers wiped the secrets:\n%q", body)
 	}
-	// direnv is absent: the Python's three-line message on stderr, and the
-	// stdout tail is the .envrc status line (no direnv line at all).
-	if got := errW.String(); got != envOracleDirenvMissing {
-		t.Errorf("stderr =\n%q\nwant\n%q", got, envOracleDirenvMissing)
-	}
-	wantTail := "✓ root .envrc managed block → " + filepath.Join(envEvalPath(t, root), ".envrc") + "\n"
-	if !strings.HasSuffix(out.String(), wantTail) {
-		t.Errorf("stdout tail = %q, want suffix %q", out.String(), wantTail)
+	if errW.String() != "" || !strings.HasSuffix(out.String(), envOracleRestart) {
+		t.Errorf("stdout = %q, stderr = %q", out.String(), errW.String())
 	}
 }
 
@@ -1442,7 +1415,6 @@ func TestOfferHarnessEnvSoftFailMigrationSkipped(t *testing.T) {
 	if err := os.WriteFile(nested, []byte{0xff, 0xfe, 0x0a}, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", t.TempDir())
 
 	p := &scriptedEnvPrompts{confirm: false} // stop right after the banner
 	var out, errW bytes.Buffer
@@ -1466,8 +1438,7 @@ func TestOfferHarnessEnvSoftFailMigrationSkipped(t *testing.T) {
 }
 
 // S29's `Could not write harness env: …`: the write phase's failure stops the
-// phase exactly where the Python's except → return stops it — no example, no
-// .envrc, no direnv.
+// phase exactly where the Python's except → return stops it — no example.
 func TestOfferHarnessEnvSoftFailCouldNotWrite(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t, bothPromptFixtures()...)
 	// ai-specs.env as a directory: Python's write_text raises, and so does
@@ -1475,8 +1446,6 @@ func TestOfferHarnessEnvSoftFailCouldNotWrite(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "ai-specs.env"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	record := filepath.Join(t.TempDir(), "direnv-argv")
-	t.Setenv("PATH", fakeDirenvDir(t, record))
 
 	p := &scriptedEnvPrompts{confirm: true, answers: map[string]string{"TRELLO_API_KEY": "sekret"}}
 	var out, errW bytes.Buffer
@@ -1488,12 +1457,6 @@ func TestOfferHarnessEnvSoftFailCouldNotWrite(t *testing.T) {
 	if envExists(filepath.Join(root, "ai-specs.env.example")) {
 		t.Error("the write failure must stop the phase before the example")
 	}
-	if envExists(filepath.Join(root, ".envrc")) {
-		t.Error("the write failure must stop the phase before the .envrc")
-	}
-	if _, err := os.Stat(record); err == nil {
-		t.Error("the write failure must stop the offer before direnv allow")
-	}
 	if errW.String() != "" {
 		t.Errorf("stderr = %q, want empty (soft-fail, exit unchanged)", errW.String())
 	}
@@ -1504,7 +1467,6 @@ func TestOfferHarnessEnvSoftFailCouldNotWrite(t *testing.T) {
 // traceback and without writes.
 func TestOfferHarnessEnvSoftFailConfigure(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t, bothPromptFixtures()...)
-	t.Setenv("PATH", t.TempDir())
 
 	p := &scriptedEnvPrompts{confirm: true, failAt: "confirm"}
 	var out, errW bytes.Buffer
@@ -1522,33 +1484,10 @@ func TestOfferHarnessEnvSoftFailConfigure(t *testing.T) {
 	}
 }
 
-// S33: with direnv absent the Python's install offer is DEFERRED (named in
-// OfferHarnessEnv), and the three-line message lands on stderr — the offer
-// itself has already written everything else.
-func TestOfferHarnessEnvDirenvAbsentPrintsTheThreeLines(t *testing.T) {
-	root, home := newEnvOfferWorkspace(t, bothPromptFixtures()...)
-	t.Setenv("PATH", t.TempDir())
-
-	p := &scriptedEnvPrompts{confirm: true}
-	var out, errW bytes.Buffer
-	OfferHarnessEnv(root, home, nil, p, &out, &errW)
-
-	if got := errW.String(); got != envOracleDirenvMissing {
-		t.Errorf("stderr =\n%q\nwant\n%q", got, envOracleDirenvMissing)
-	}
-	if !strings.Contains(out.String(), "✓ wrote ") || strings.Contains(out.String(), "direnv allow") {
-		t.Errorf("stdout = %q, want the write lines and no direnv line", out.String())
-	}
-	if !envExists(filepath.Join(root, "ai-specs.env")) {
-		t.Error("the offer must still write ai-specs.env without direnv")
-	}
-}
-
 // S28's own guard, mirrored inside the offer (env_scaffold's collect →
 // return): with nothing to collect the offer says nothing and writes nothing.
 func TestOfferHarnessEnvWithoutVarsIsSilent(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t)
-	t.Setenv("PATH", t.TempDir())
 
 	p := &scriptedEnvPrompts{confirm: true}
 	var out, errW bytes.Buffer
@@ -1745,7 +1684,7 @@ func TestWriteHarnessEnvKeepsSymlink(t *testing.T) {
 // U7-3 (S1-S7): the offer's optional scope. nil keeps the aggregate map every
 // pre-U7 caller saw; a non-nil slice restricts collection, prompts and
 // env_allowed to those enabled recipes; an empty slice collects nothing. The
-// example files, the root .envrc block and direnv stay aggregate.
+// example files stay aggregate.
 // ---------------------------------------------------------------------------
 
 // envDisabledRecipe is the disabled catalog recipe: its variable must never
@@ -1926,10 +1865,8 @@ func TestPromptEnvVarsScopedToRecipeIDs(t *testing.T) {
 }
 
 // S1/S4: a scoped offer writes only the scoped prompted values into
-// ai-specs.env, while the example and the .envrc managed block stay aggregate.
-func TestOfferHarnessEnvScopedKeepsExampleAndEnvrcAggregate(t *testing.T) {
-	fake := fakeDirenvDir(t, "")
-	t.Setenv("PATH", fake)
+// ai-specs.env, while the example stays aggregate.
+func TestOfferHarnessEnvScopedKeepsExampleAggregate(t *testing.T) {
 	root, home := newEnvOfferWorkspace(t, scopedFixtures()...)
 
 	prompts := &scriptedEnvPrompts{confirm: true, answers: map[string]string{
@@ -1962,12 +1899,6 @@ func TestOfferHarnessEnvScopedKeepsExampleAndEnvrcAggregate(t *testing.T) {
 			t.Errorf("ai-specs.env.example lacks %q:\n%s", variable, example)
 		}
 	}
-
-	// S4: the root .envrc managed block is aggregate (it holds no per-recipe
-	// data at all) and still there.
-	if envrc := envBody(t, filepath.Join(root, ".envrc")); !strings.Contains(envrc, envOracleBlock) {
-		t.Errorf("root .envrc = %q, want the managed block", envrc)
-	}
 }
 
 // S7/S6: the empty scope is the offer's silent no-op (the gate collects
@@ -1991,8 +1922,6 @@ func TestOfferHarnessEnvScopeGate(t *testing.T) {
 	})
 
 	t.Run("nil scope offers both recipes", func(t *testing.T) {
-		fake := fakeDirenvDir(t, "")
-		t.Setenv("PATH", fake)
 		root, home := newEnvOfferWorkspace(t, scopedFixtures()...)
 		prompts := &scriptedEnvPrompts{confirm: true, answers: map[string]string{}}
 		var stdout, stderr bytes.Buffer
@@ -2036,7 +1965,7 @@ func TestEnvScaffoldOptionalVariableIsSilent(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("exit code = %d, want 0; stderr = %q", rc, stderr)
 	}
-	wantStderr := "! TRELLO_TOKEN has no value in ai-specs.env — run ai-specs configure-recipes\n"
+	wantStderr := envMissingLine("TRELLO_TOKEN")
 	if stderr != wantStderr {
 		t.Errorf("stderr =\n%q\nwant\n%q", stderr, wantStderr)
 	}

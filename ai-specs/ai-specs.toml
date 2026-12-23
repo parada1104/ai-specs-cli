@@ -121,11 +121,11 @@ asset_sums = "bin/SHA256SUMS"
 
 # -----------------------------------------------------------------------------
 # MCP servers — distributed by sync-agent to each platform's native format.
-# Environment variables are loaded from .envrc; agents interpolate at runtime.
+# Values come from the process environment, ai-specs.env or ai-specs credentials.
 #
 # All current servers come from recipe presets ([[provides.mcp]]):
 #   trello          ← tracker-flow
-#   vault-canonical ← vault-canonical-store (path via $CANONICAL_VAULT_PATH in .envrc)
+#   vault-canonical ← vault-canonical-store (path via $CANONICAL_VAULT_PATH)
 # Declare [mcp.<name>] here only for ad-hoc servers without a recipe preset:
 #
 # [mcp.example]
