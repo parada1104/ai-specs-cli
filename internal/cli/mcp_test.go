@@ -107,7 +107,7 @@ func TestMCPMissingVariableNamesTheCommandToSetIt(t *testing.T) {
 func TestMCPLocalServerEnvPrecedence(t *testing.T) {
 	root := mcpProject(t, `[mcp.local]
 command = 'sh'
-args = ['-c', 'printenv A B C LITERAL; true']
+args = ['-c', 'for v in A B C LITERAL; do printenv "$v"; done']
 env = { A = '${MCPT_PROC}', B = '${MCPT_FILE}', C = '${MCPT_CRED}', LITERAL = 'plain' }
 `)
 	t.Setenv("MCPT_PROC", "from-process")
@@ -201,6 +201,10 @@ args = ['-c', 'PATH="$PATH:/opt/x" ai-specs-test-tool']
 command = 'sh'
 args = ['-c', 'ai-specs-test-tool']
 env = { PATH = '/opt/x:${PATH}' }
+[mcp.bare]
+command = 'sh'
+args = ['-c', 'ai-specs-test-tool']
+env = { PATH = '/opt/x:$PATH' }
 `)
 	bin := t.TempDir()
 	mcpWrite(t, filepath.Join(bin, "ai-specs-test-tool"), "#!/bin/sh\necho found\n")
@@ -212,7 +216,7 @@ env = { PATH = '/opt/x:${PATH}' }
 		}
 	}
 	t.Setenv("SHELL", shell)
-	for _, name := range []string{"local", "extends", "env"} {
+	for _, name := range []string{"local", "extends", "env", "bare"} {
 		t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
 		if code, stdout, stderr := runMCPTest(t, "", "run", name, "--root", root); code != 0 || stdout != "found\n" {
 			t.Errorf("%s with the system PATH: code=%d stdout=%q stderr=%q", name, code, stdout, stderr)
@@ -222,6 +226,20 @@ env = { PATH = '/opt/x:${PATH}' }
 	t.Setenv("PATH", t.TempDir()+":/usr/bin:/bin")
 	if code, stdout, _ := runMCPTest(t, "", "run", "local", "--root", root); code != 127 || stdout != "" {
 		t.Errorf("own PATH: code=%d stdout=%q, want the script's 127", code, stdout)
+	}
+}
+
+// An agent need not export PWD; the launcher knows the directory.
+func TestMCPWorkingDirectoryWithoutPWD(t *testing.T) {
+	root := mcpProject(t, "[mcp.local]\ncommand = 'echo'\nargs = ['${PWD}', 'x $PATH']\n")
+	t.Setenv("PWD", "")
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := runMCPTest(t, "", "run", "local", "--root", root)
+	if code != 0 || stdout != dir+" x $PATH\n" || stderr != "" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 

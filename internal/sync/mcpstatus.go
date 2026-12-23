@@ -88,11 +88,12 @@ func MCPManifestVariables(root string) []string {
 			continue
 		}
 		names = append(names, mcpNeededNames(mcpWithoutScript(cfg), false)...)
-		names = append(names, mcpNeededNames(cfg.vals["env"], false)...)
+		names = append(names, mcpNeededNames(mcpEnv(cfg), false)...)
 		for _, key := range []string{"url", "headers", "oauth"} {
 			names = append(names, mcpNeededNames(cfg.vals[key], true)...)
 		}
 	}
+	names = slices.DeleteFunc(names, func(name string) bool { return name == "PWD" }) // the launcher has it
 	sort.Strings(names)
 	return slices.Compact(names)
 }

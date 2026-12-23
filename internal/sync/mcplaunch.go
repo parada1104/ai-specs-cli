@@ -172,6 +172,33 @@ func mcpSecretName(name string) bool {
 // a password= or api_key= setting, and the prefixes of well-known tokens.
 var mcpSecretValueRe = regexp.MustCompile(`(?i)://[^/\s:@]*:[^/\s@]+@|(?:password|passwd|pwd|secret|token|api[-_]?key)=[^\s&]|^(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk[-_])[a-z0-9_-]{16,}$`)
 
+// mcpEnv is the entry's env with $PATH written as ${PATH}. Extending PATH is the one
+// bare reference that counts inside a longer env value; any other is literal text.
+func mcpEnv(cfg *mcpObj) *mcpObj {
+	out := newMCPObj()
+	if env, ok := cfg.vals["env"].(*mcpObj); ok {
+		for _, k := range env.keys {
+			v := env.vals[k]
+			if s, isString := v.(string); isString {
+				v = mcpBarePathRe.ReplaceAllString(s, "$${PATH}")
+			}
+			out.set(k, v)
+		}
+	}
+	return out
+}
+
+var mcpBarePathRe = regexp.MustCompile(`\$PATH\b`)
+
+// mcpLaunchValue looks a variable up for `mcp run`. An agent need not export PWD.
+func mcpLaunchValue(root, name string) string {
+	value := gatewayEnvValue(root, name)
+	if value == "" && name == "PWD" {
+		value, _ = os.Getwd()
+	}
+	return value
+}
+
 // mcpRefNames lists the variables one entry field references.
 func mcpRefNames(v any, bare bool) []string { return mcpFindRefs(v, bare, true) }
 
@@ -214,7 +241,7 @@ func mcpEntryVariables(cfg *mcpObj) (names, inArgs []string) {
 			inArgs = append(inArgs, name)
 		}
 	}
-	names = append(names, mcpRefNames(cfg.vals["env"], false)...)
+	names = append(names, mcpRefNames(mcpEnv(cfg), false)...)
 	for _, key := range []string{"url", "headers", "oauth"} {
 		names = append(names, mcpRefNames(cfg.vals[key], true)...)
 	}
@@ -364,7 +391,7 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 	launch.Variables, _ = mcpEntryVariables(cfg)
 	dropUnexpandedEnv(launch.Variables)
 	lookup := func(variable string, optional bool) string {
-		value := gatewayEnvValue(root, variable)
+		value := mcpLaunchValue(root, variable)
 		if value == "" && !optional && !slices.Contains(launch.Missing, variable) {
 			launch.Missing = append(launch.Missing, variable)
 		}
@@ -374,9 +401,8 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 		s, _ := v.(string)
 		return mcpExpandRefs(s, true, lookup)
 	}
-	resolveMap := func(key string, bare bool) map[string]string {
+	resolveMap := func(v any, bare bool) map[string]string {
 		out := map[string]string{}
-		v, _ := cfg.get(key)
 		if obj, ok := v.(*mcpObj); ok {
 			for _, k := range obj.keys {
 				s, _ := obj.vals[k].(string)
@@ -388,7 +414,7 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 		return out
 	}
 	if line, script := mcpCommandLine(cfg); len(line) > 0 && cfg.vals["command"] != nil {
-		launch.Env = resolveMap("env", false)
+		launch.Env = resolveMap(mcpEnv(cfg), false)
 		for i, item := range line {
 			s, _ := item.(string)
 			if script == 0 || i != script {
@@ -414,7 +440,7 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 		// the shell's own variable, so having no value is not reported.
 		for _, variable := range mcpRefNames(line, true) {
 			if _, set := launch.Env[variable]; !set {
-				if value := gatewayEnvValue(root, variable); value != "" {
+				if value := mcpLaunchValue(root, variable); value != "" {
 					launch.Env[variable] = value
 				}
 			}
@@ -425,7 +451,7 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 	if launch.URL == "" {
 		return launch, fmt.Errorf("MCP server %q has neither command nor url", name)
 	}
-	launch.Headers = resolveMap("headers", true)
+	launch.Headers = resolveMap(cfg.vals["headers"], true)
 	if client, ok := mcpOAuthClient(cfg); ok {
 		launch.OAuth = &MCPLaunchOAuth{
 			ClientID: resolve(client.vals["client_id"]), ClientSecret: resolve(client.vals["client_secret"]),

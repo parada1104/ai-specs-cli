@@ -108,13 +108,21 @@ For an HTTP entry, `ai-specs mcp run` MUST bridge stdio to the server's Streamab
 
 ### Requirement: Local servers get the user's PATH
 
-When `ai-specs mcp run` starts a command and its own `PATH` has only system directories, or lacks the command, it MUST take the `PATH` of the user's login shell before it resolves the entry's variables. A `$PATH` in the entry's `env`, arguments or `sh -c` text MUST therefore include the user's directories. A `PATH` with a directory of the user's that finds the command is left alone.
+When `ai-specs mcp run` starts a command and its own `PATH` has only system directories, or lacks the command, it MUST take the `PATH` of the user's login shell before it resolves the entry's variables. A `$PATH` or `${PATH}` in the entry's `env` or `sh -c` text, and a `${PATH}` in its other arguments, MUST therefore include the user's directories. A `$PATH` inside a longer argument stays as written, because it may belong to a shell the command starts, for example in a container. A `PATH` with a directory of the user's that finds the command is left alone.
+
+`${PWD}` MUST resolve to the working directory of `ai-specs mcp run` when the agent does not export `PWD`.
 
 #### Scenario: Script that extends PATH
 
 - **GIVEN** `command = 'sh'` and `args = ['-c', 'PATH="$PATH:/opt/x" exec node server.js']`, with `node` only on the login shell's `PATH`
 - **WHEN** an agent opened from the Dock starts it
 - **THEN** the script finds `node`
+
+#### Scenario: env that extends PATH
+
+- **GIVEN** `env = { PATH = '/opt/x:$PATH' }` and a command that is only on the login shell's `PATH`
+- **WHEN** an agent opened from the Dock starts it
+- **THEN** the server gets `/opt/x` followed by the login shell's `PATH`
 
 ### Requirement: Names that mark a secret in a command line
 

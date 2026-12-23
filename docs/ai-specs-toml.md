@@ -611,9 +611,12 @@ References in an entry are `$VAR`, `${VAR}` and `${VAR:-default}`; ai-specs reso
 them, not a shell. In `env`, and inside a longer argument, only the braced forms
 count. The text of a `sh -c` (or `bash -lc`, `zsh -c`…) is the exception: it is passed
 as written, the shell expands it, and the variables reach it through the
-environment. When the agent has only the system `PATH`, as when opened from the Dock,
-`$PATH` is the one of your login shell. What the script then puts in the command line of another program is up
+environment. What the script then puts in the command line of another program is up
 to the script.
+
+When the agent has only the system `PATH`, as when opened from the Dock, `PATH` is the
+one of your login shell. To extend it, `env = { PATH = "/opt/x:$PATH" }` works with or
+without braces; it is the only bare name that counts inside a longer `env` value.
 
 ### Existing `.envrc` files
 
