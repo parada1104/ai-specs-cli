@@ -692,7 +692,8 @@ rule in the `vault-context` skill, not a technical limit.
 (`@modelcontextprotocol/server-filesystem`, pinned `2025.7.1`, served by
 `ai-specs mcp vault-fs`). It is the option for machines without a desktop app
 (server, container, CI) and the only case that needs `npx` and an absolute
-`CANONICAL_VAULT_PATH`. A project that already used this MCP keeps it: the first
+`CANONICAL_VAULT_PATH`, set in `ai-specs.env` or with `ai-specs credentials set
+CANONICAL_VAULT_PATH`. A project that already used this MCP keeps it: the first
 `sync` writes `mcp = true`.
 
 - **Provides:** skill `vault-context`; the kepano Obsidian skills

@@ -5,7 +5,7 @@ the **`canonical-store`** capability.
 
 Agents reach the vault with the official
 [`obsidian` command](https://help.obsidian.md/cli), through `ai-specs vault`. No
-environment variables, no direnv, no server. A filesystem MCP is available as an
+environment variables and no server. A filesystem MCP is available as an
 [option](#optional-the-filesystem-mcp), off by default.
 
 ## Set up
@@ -108,8 +108,9 @@ mcp = true
 
 This renders the `vault-canonical` server for every enabled agent. Only then are `npx`
 and `CANONICAL_VAULT_PATH` required. Set the variable to the **absolute path of the
-project folder** and quote values that contain spaces (Obsidian iCloud paths under
-`Mobile Documents/`):
+project folder**, in project-root `ai-specs.env` or with
+`ai-specs credentials set CANONICAL_VAULT_PATH`. In `ai-specs.env`, quote values that
+contain spaces (Obsidian iCloud paths under `Mobile Documents/`):
 
 ```bash
 # ai-specs.env (gitignored)
@@ -117,21 +118,21 @@ CANONICAL_VAULT_PATH="/Users/you/Library/Mobile Documents/iCloud~md~obsidian/Doc
 ```
 
 Then run `ai-specs sync` and restart the agent. Do not leave a nested `$OTHER_VAR` in
-the value: `ai-specs mcp vault-fs` rejects paths that still contain `$`.
+the value: the server rejects paths that still contain `$`.
 
 **Upgrading a project that already uses this MCP:** `ai-specs sync` writes
 `mcp = true` for you and nothing changes. To move to the CLI, set `mcp = false`, set
 `vault_scope`, and sync again.
 
+Each agent's config starts the server through ai-specs and never holds the path:
+
 ```text
-command: ai-specs
-args:    ["mcp", "vault-fs"]
-env:     CANONICAL_VAULT_PATH=${CANONICAL_VAULT_PATH}
+<ai-specs> mcp run vault-canonical --root <project>
 ```
 
-The path travels in `env`, not in `args`, because several hosts expand `${VAR}` in
-arguments only if it is already set when they parse the file. The verb reads it when
-the server starts.
+That command looks the variable up when the agent starts it (process environment, then
+`ai-specs.env`, then `ai-specs credentials`) and runs `ai-specs mcp vault-fs` with it, so
+it also works in agents opened from the Dock or an IDE.
 
 To test the server without an agent:
 

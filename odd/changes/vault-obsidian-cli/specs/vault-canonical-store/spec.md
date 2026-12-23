@@ -194,7 +194,8 @@ directory. The recipe SHALL NOT embed machine-specific absolute paths in
 ### Requirement: Docs describe iCloud / spaced path setup
 
 The recipe README SHALL present the CLI setup first and the MCP as an option. For the MCP it SHALL state
-that `CANONICAL_VAULT_PATH` is an absolute path and that values with spaces must be quoted.
+that `CANONICAL_VAULT_PATH` is set in `ai-specs.env` or `ai-specs credentials` as an absolute path with no
+`$VAR` in it, and that values with spaces must be quoted in `ai-specs.env`.
 
 #### Scenario: README matches shipped MCP
 
