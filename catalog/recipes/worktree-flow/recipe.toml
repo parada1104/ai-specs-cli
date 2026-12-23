@@ -41,7 +41,7 @@ help_text = "Branch worktrees are created from and merged into (e.g. main or dev
 required = false
 type = "bool"
 default = true
-help_text = "If true, worktree cleanup removes worktrees whose branches are fully merged into the integration branch."
+help_text = "If true, worktree cleanup removes merged worktrees and their branches. If false, it removes nothing: no worktrees, local branches or remote branches."
 
 [config.sync_on_create]
 required = false

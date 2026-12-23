@@ -34,6 +34,10 @@ const (
 	// out-of-base evidence all land here, because all of them mean the same
 	// thing to a destructive caller: preserve the candidate.
 	WorktreeReasonUnmerged = "unmerged"
+
+	// WorktreeReasonNoCommits: the tip is in the base, but nothing shows this
+	// branch ever created a commit, so there is no work of its own to have merged.
+	WorktreeReasonNoCommits = "no commits of its own"
 )
 
 // WorktreeObservation is the normalized, provider-neutral snapshot the port
@@ -53,6 +57,9 @@ type WorktreeObservation struct {
 	// DeliveryMerged is the delivery record's proof (S8): acquisition found its merged_sha
 	// in a base candidate and its approved_head_sha equal to this tip.
 	DeliveryMerged bool
+	// OwnCommits records that the tip was created by a commit operation on this
+	// branch. False means not proven.
+	OwnCommits bool
 }
 
 // WorktreeOutcome is the deterministic verdict for one candidate. Merged is the
@@ -67,7 +74,8 @@ type WorktreeOutcome struct {
 // observation always yields the same outcome.
 //
 // The check order is the contract, and it is safety order. Detached precedes
-// dirty, and both precede any merge evidence, so an unsafe candidate is
+// dirty, both precede any merge evidence, and merge evidence only counts for a
+// branch with commits of its own, so an unsafe candidate is
 // reported for what it is and never looks cleanable on the strength of a merge
 // proof. A merge then requires a positive proof: a local proof, or a recorded
 // provider merge commit that acquisition proved in base. An in-base flag
@@ -79,6 +87,9 @@ func EvaluateWorktree(obs WorktreeObservation) WorktreeOutcome {
 	case obs.Dirty:
 		return WorktreeOutcome{Reason: WorktreeReasonDirty}
 	case obs.LocalMerged || obs.DeliveryMerged || (obs.PRMergeCommit != "" && obs.MergeCommitInBase):
+		if !obs.OwnCommits {
+			return WorktreeOutcome{Reason: WorktreeReasonNoCommits}
+		}
 		return WorktreeOutcome{Merged: true, Reason: WorktreeReasonMerged}
 	default:
 		return WorktreeOutcome{Reason: WorktreeReasonUnmerged}

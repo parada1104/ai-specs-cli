@@ -65,6 +65,8 @@ func TestSyncWritesRuntimeSnapshot(t *testing.T) {
 		SyncOnCreateSet:   true,
 		InheritEnv:        "ai-specs.env",
 		InheritEnvSet:     true,
+
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}
 	if snapshot != want {
 		t.Fatalf("snapshot = %+v, want %+v", snapshot, want)

@@ -216,7 +216,7 @@ func TestSectionWritesPreserveTheDeliverySection(t *testing.T) {
 // TestWorktreeDeliveryProofMergesOnlyAlongsideOtherProofs pins the port's new positive
 // proof: a delivery proof merges a candidate, and the safety order still precedes it.
 func TestWorktreeDeliveryProofMergesOnlyAlongsideOtherProofs(t *testing.T) {
-	if got := EvaluateWorktree(WorktreeObservation{DeliveryMerged: true}); !got.Merged || got.Reason != WorktreeReasonMerged {
+	if got := EvaluateWorktree(WorktreeObservation{DeliveryMerged: true, OwnCommits: true}); !got.Merged || got.Reason != WorktreeReasonMerged {
 		t.Fatalf("delivery proof = %+v, want merged", got)
 	}
 	if got := EvaluateWorktree(WorktreeObservation{DeliveryMerged: true, Dirty: true}); got.Merged || got.Reason != WorktreeReasonDirty {
