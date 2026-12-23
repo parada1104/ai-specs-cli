@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"ai-specs.dev/worktree-gate/gitpath"
 )
 
 // WorktreeInfo describes whether projectRoot is a linked git worktree, its
@@ -54,19 +56,9 @@ func evalSymlinksOrClean(p string) string {
 func gitRevParseDir(root, flag string) string {
 	out, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", flag).Output()
 	if err != nil {
-		out, err = exec.Command("git", "-C", root, "rev-parse", flag).Output()
-		if err != nil {
-			return ""
-		}
-	}
-	v := strings.TrimSpace(string(out))
-	if v == "" {
 		return ""
 	}
-	if !filepath.IsAbs(v) {
-		v = filepath.Join(root, v)
-	}
-	return evalSymlinksOrClean(v)
+	return evalSymlinksOrClean(gitpath.Absolute(root, string(out)))
 }
 
 // DetectWorktree resolves whether projectRoot is inside a linked git worktree

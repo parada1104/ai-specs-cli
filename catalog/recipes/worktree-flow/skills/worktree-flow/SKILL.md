@@ -223,8 +223,14 @@ The launcher is conservative by design:
 - Refuses loudly before every worktree, local-branch, or remote-branch delete
   when the branch is protected (`main`, `master`, `development`, `staging`,
   or configured base/integration names).
-- Deletes the remote branch only after local cleanup and verifies absence with
-  `git ls-remote --heads`; failure is not reported as success.
+- **Preserves** a worktree whose branch has no commits of its own yet, and every
+  local branch that has no worktree under `<worktrees_dir>`.
+- Deletes a remote branch only when the integration branch of that remote has its
+  current tip in its history, whoever pushed it. After a squash or a rebase it does so
+  only when that tip is the commit that was checked and every push came from this
+  clone. Otherwise it prints `kept …` with the reason and leaves the remote and the
+  local branch. Do not delete a kept branch on your own: ask the user.
+- Removes nothing when `auto_remove_merged = false`.
 - Under submodules, enumerates per-module lists; uninitialized modules are
   skipped.
 

@@ -139,7 +139,9 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
 	{"N28-launcher-lock", "cache-layout", "ai-specs/.ai-specs.lock", parityEnvTexts},
 	{"N28-worktree-texts", "cache-layout", ".opencode/commands/worktree-new.md", parityEnvTexts},
+	{"N29-cleanup-proof-texts", "cache-layout", ".opencode/commands/worktree-clean.md", parityCleanupProof},
 	{"N28-launcher-lock", "hooks-five-runtimes", "ai-specs/.ai-specs.lock", parityEnvTexts},
+	{"N29-cleanup-proof-texts", "hooks-five-runtimes", ".opencode/commands/worktree-clean.md", parityCleanupProof},
 	{"N28-worktree-texts", "hooks-five-runtimes", ".opencode/commands/worktree-new.md", parityEnvTexts},
 	{"N28-harness-skill", "nested-fanout-suppression", "sub-a/ai-specs/skills/harness-lifecycle/SKILL.md", parityEnvTexts},
 	{"N28-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-lifecycle/SKILL.md", parityEnvTexts},
@@ -151,11 +153,15 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 	{"N28-launcher", "mcp-per-agent", ".omp/mcp.json", parityLauncher},
 	{"N28-launcher", "mcp-per-agent", ".pi/mcp.json", parityLauncher},
 	{"N28-launcher", "mcp-per-agent", "opencode.json", parityLauncher},
+	{"N29-opencode-patch", "cache-layout", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
+	{"N29-opencode-patch", "hooks-five-runtimes", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
 }
 
 const (
-	parityEnvTexts = "env-sin-direnv: the shipped text no longer mentions direnv or .envrc"
-	parityLauncher = "env-sin-direnv: entries with variables are rendered as `ai-specs mcp run`, pinned by internal/sync/mcplaunch_test.go"
+	parityEnvTexts     = "env-sin-direnv: the shipped text no longer mentions direnv or .envrc"
+	parityCleanupProof = "fix-worktree-flow-borrado: /worktree-clean explains the kept branches and the new skip reason"
+	parityPatchTools   = "gate-opencode-file-path: file-write matchers also name apply_patch and patch in the OpenCode plugin, pinned by internal/sync/hooksrender_opencode_test.go"
+	parityLauncher     = "env-sin-direnv: entries with variables are rendered as `ai-specs mcp run`, pinned by internal/sync/mcplaunch_test.go"
 )
 
 // The retired VCS recipes' lines in the frozen sync output of the all-recipes

@@ -43,6 +43,15 @@ surfaced to the agent). Any other exit code SHALL be treated as a non-blocking
 error (fail-open). The normalized event SHALL include at least `event` (the
 abstract name), `tool_name`, and `tool_input` for tool events.
 
+The verbs that read a write target from `tool_input` (worktree gate, plan-build
+gate, tracker gate) SHALL accept `file_path`, `notebook_path` and `filePath`
+(OpenCode's `edit` and `write`), in that order of precedence, so a project synced
+earlier is covered by upgrading the CLI alone.
+
+They SHALL also grade every file named in `tool_input.patchText` (OpenCode's
+`apply_patch` and `patch`): the added, updated and deleted files and the
+destination of each move. One refused file SHALL refuse the whole call.
+
 #### Scenario: Script blocks an action
 - **GIVEN** a `blocking` hook whose script exits `2` for a given event
 - **WHEN** the agent triggers that event in any harness
@@ -57,6 +66,26 @@ abstract name), `tool_name`, and `tool_input` for tool events.
 - **GIVEN** a hook whose script exits with a code other than `0` or `2`
 - **WHEN** the event fires
 - **THEN** the action SHALL proceed (the guard never wedges work)
+
+#### Scenario: OpenCode's filePath is read as the write target
+- **GIVEN** a tool event whose `tool_input` names the target only as `filePath`
+- **WHEN** a gate verb reads it
+- **THEN** it SHALL grade that path exactly as it grades `file_path`
+
+#### Scenario: Every file of an OpenCode patch is graded
+- **GIVEN** a tool event whose `tool_input.patchText` writes several files
+- **WHEN** a gate verb reads it and refuses any one of them
+- **THEN** the call SHALL be blocked, whatever the position of that file
+
+#### Scenario: Patch content is not a target
+- **GIVEN** a patch whose added or context lines contain text that looks like a file header
+- **WHEN** a gate verb reads it
+- **THEN** it SHALL grade only the files the patch writes
+
+#### Scenario: Claude's keys keep precedence
+- **GIVEN** a tool event with a non-empty `file_path` or `notebook_path` and also `filePath`
+- **WHEN** a gate verb reads it
+- **THEN** it SHALL grade the `file_path` or `notebook_path` value
 
 ### Requirement: Script materialization
 
@@ -191,12 +220,23 @@ Generated OpenCode plugins SHALL match tool names case-insensitively, consistent
 with the pi and omp adapters (tool ids may arrive lowercase while recipe
 matchers use Claude-style names such as `Edit`/`Write`).
 
+When the matcher names a file-write tool (`Edit`, `Write`, `MultiEdit` or
+`NotebookEdit`), the generated plugin SHALL also match `apply_patch` and `patch`,
+which OpenCode gives some models instead of `edit` and `write`. A project synced
+earlier gets this with its next `ai-specs sync`.
+
 #### Scenario: OpenCode matcher uses the i flag
 - **GIVEN** an enabled `opencode` agent and a `pre-tool-use` hook with a
   non-empty matcher
 - **WHEN** sync generates the OpenCode plugin
 - **THEN** the plugin SHALL construct the matcher as
   `new RegExp(\`^(?:${MATCHER})$\`, "i")`
+
+#### Scenario: File-write matchers cover the patch tools
+- **GIVEN** an enabled `opencode` agent and a `pre-tool-use` hook whose matcher names `Edit` or `Write`
+- **WHEN** OpenCode calls `apply_patch` or `patch`
+- **THEN** the generated plugin SHALL spawn the hook
+- **AND** a hook whose matcher names only shell tools SHALL NOT be spawned
 
 ### Requirement: Managed hook wiring is removed when its source disappears
 
@@ -304,7 +344,8 @@ the project cache; the `plan-build-gate` verb reads no snapshot. The
 
 When `worktree-flow` is disabled, a successful `ai-specs sync` SHALL remove the
 git hooks it generated, and only those. `.git/hooks/post-merge` SHALL be removed
-only when its bytes are exactly the generated hook. `.git/hooks/post-checkout`
+only when it carries the worktree-flow marker or its bytes are a hook an earlier
+version generated, as sync recognises it. `.git/hooks/post-checkout`
 SHALL be removed only when it carries the worktree-flow marker. The
 `.git/hooks/pre-push` template SHALL be removed only when the sync lock records
 `worktree-flow` as its author with the sha256 of the file's current bytes. Every
@@ -336,3 +377,38 @@ every runtime.
 - GIVEN an enabled `claude` agent wired to the worktree-gate hook
 - WHEN `worktree-flow` is disabled and the sync succeeds
 - THEN `.claude/settings.json` SHALL NOT wire a `worktree-gate` command
+
+### Requirement: Sync preserves a git hook the project wrote
+
+`ai-specs sync` SHALL write `.git/hooks/post-merge` and `.git/hooks/post-checkout`
+only when the hook is absent or is worktree-flow's: it carries the worktree-flow
+marker, or, for `post-merge`, its bytes are a hook an earlier version generated
+without the marker. The pre-CLI template hook SHALL count only when it differs
+from the shipped template in nothing but the three assigned values. Every other
+file, an empty one and an edited generated one included, SHALL keep its bytes and
+mode, and sync SHALL print one line naming the hook at its resolved path and how
+to opt in: the line to add, before any `exit` or `exec`, and the file to add it
+to. When `core.hooksPath` is the `_` directory husky 9 generates, that file SHALL
+be the project's own `<dir>/<hook>`, never the wrapper. A hook path that is a symlink, a directory or unreadable SHALL NOT be
+written.
+
+#### Scenario: A user post-merge hook survives sync
+
+- GIVEN a `post-merge` hook the project wrote, under `.git/hooks` or under `core.hooksPath`
+- WHEN `worktree-flow` is enabled and the sync runs
+- THEN that file SHALL keep its bytes and mode
+- AND sync SHALL print one line that names its resolved path and the opt-in command
+
+#### Scenario: The opt-in names the editable hook under husky 9
+
+- GIVEN `core.hooksPath` at `.husky/_` with husky 9's wrappers
+- WHEN `worktree-flow` is enabled and the sync runs
+- THEN the wrappers SHALL keep their bytes
+- AND sync SHALL name `.husky/post-merge` and `.husky/post-checkout` as the files to edit
+- AND the printed line, added there, SHALL run the cleanup and leave the rest of that hook running
+
+#### Scenario: A hook generated by an earlier version is refreshed
+
+- GIVEN a `post-merge` hook with the exact bytes an earlier version generated
+- WHEN the sync runs
+- THEN the file SHALL hold the current marked hook

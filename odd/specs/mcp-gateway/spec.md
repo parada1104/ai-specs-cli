@@ -145,3 +145,76 @@ the command MUST exit non-zero without starting MetaMCP.
 - **GIVEN** a container whose administrator exists and whose registration could not be closed
 - **WHEN** `ai-specs gateway up` runs again
 - **THEN** it closes registration before it creates the endpoint key
+
+### Requirement: A project name belongs to one project per gateway
+
+Gateway objects are named after `[project].name`. The description of each server that
+`ai-specs sync` registers SHALL also identify its project with two hashes, never a
+path or URL: the `origin` remote and the repository location, each with the project's
+path inside the repository. When both origins are known, the row belongs to the
+project if they match; otherwise, if the locations match.
+
+When the name, or the name of a server it declares, belongs to another project, sync
+MUST exit non-zero before any write to the gateway and MUST say how to fix it.
+`ai-specs doctor` MUST warn when the project name belongs to another project.
+
+Servers registered by a release without identity have an unknown owner: sync MUST
+adopt those the project declares, and MUST NOT delete the others, only warn. Servers this
+project registered under a former name MUST be named and kept. Sync MUST name every
+server it deletes.
+
+#### Scenario: Two folders with the same name
+
+- **GIVEN** `~/demo` registered in the gateway and another project in `~/other/demo`
+- **WHEN** `ai-specs sync` runs in `~/other/demo`
+- **THEN** it exits non-zero, names `[project].name`, and no server, namespace or endpoint changes
+
+#### Scenario: Another project at a reused path
+
+- **GIVEN** a registered project whose folder was replaced by another with a different `origin` and the same name
+- **WHEN** `ai-specs sync` runs there
+- **THEN** it exits non-zero and no server is deleted
+
+#### Scenario: Worktree or clone of the same repository
+
+- **GIVEN** a registered project, and a linked worktree or a second clone with the same `origin`
+- **WHEN** `ai-specs sync` runs there
+- **THEN** it exits 0 and does not rewrite the servers
+
+#### Scenario: Server of an earlier version that nobody declares
+
+- **GIVEN** a server registered by 1.0.0 under this name that the project does not declare
+- **WHEN** `ai-specs sync` runs
+- **THEN** the server stays registered and a warning names it
+
+### Requirement: Agents get the endpoint key by default
+
+`auth_env` names the variable that holds the endpoint API key and SHALL default to
+`METAMCP_ENDPOINT_KEY`, also when an existing manifest omits it or leaves it empty.
+The entry rendered for every agent MUST reference that variable in `x-api-key`.
+
+When the variable has no value in the process environment, `ai-specs.env` or the
+credentials store, `ai-specs sync` MUST copy the gateway's `ai-specs-endpoint` key
+into `ai-specs.env`, keep every other line of that file, and print only the variable
+and the path. Sync MUST NOT create a key: without one it warns, says how to set the
+variable, and continues. `ai-specs doctor` MUST warn while the variable has no value.
+The key MUST NOT appear in output, the manifest or a generated agent config.
+
+#### Scenario: Default values
+
+- **GIVEN** a project where `ai-specs recipe add mcp-gateway` ran with no answers
+- **WHEN** `ai-specs gateway up --yes` runs
+- **THEN** the endpoint accepts the key in `ai-specs.env` under `METAMCP_ENDPOINT_KEY`
+- **AND** every agent entry references that variable
+
+#### Scenario: Project added to a running gateway
+
+- **GIVEN** a gateway another project already set up, and a project without the key
+- **WHEN** `ai-specs sync` runs
+- **THEN** the project's `ai-specs.env` gains the key and the lines it had are unchanged
+
+#### Scenario: Gateway without the key
+
+- **GIVEN** a gateway with no `ai-specs-endpoint` key and a variable without a value
+- **WHEN** `ai-specs sync` runs
+- **THEN** exit 0, no key is created, and a warning names the variable and `ai-specs credentials set`

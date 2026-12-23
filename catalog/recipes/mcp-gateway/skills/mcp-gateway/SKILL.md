@@ -23,8 +23,9 @@ write a normal `[mcp.<name>]` entry instead.
 
 - `provider`: `metamcp` (the only value). `mode`: `managed` (the only value).
 - `url`: MetaMCP base URL, default `http://127.0.0.1:12010`.
-- `auth_env`: the **name** of the env variable holding the endpoint API key. The
-  value lives in `ai-specs.env`, never in `ai-specs.toml`.
+- `auth_env`: the **name** of the env variable holding the endpoint API key,
+  default `METAMCP_ENDPOINT_KEY`. The value lives in `ai-specs.env` (or the
+  process environment or credentials), never in `ai-specs.toml`.
 - `runtime`: `container` (default), `local` or `remote`.
 - `server_name`: entry name, default `gateway`.
 
@@ -44,8 +45,10 @@ section; agents keep the same URL and header.
 ## Troubleshooting
 
 - `ai-specs doctor` says a provider was retired: run `ai-specs sync`.
-- `ai-specs doctor` WARN on `auth_env`: add the variable to `ai-specs.env`, then
-  run `ai-specs configure-recipes`.
+- `ai-specs doctor` WARN on `auth_env`: run `ai-specs sync`, which copies the
+  gateway's `ai-specs-endpoint` key into `ai-specs.env` (`ai-specs gateway up`
+  first if the gateway is not running). If sync says there is no key, create one
+  in the MetaMCP UI and run `ai-specs credentials set <auth_env>`.
 - Never paste a credential into the manifest, chat, or generated files.
 
 ## Sync

@@ -2,8 +2,8 @@ package sync
 
 // CLI-served worktree cleanup at sync time (cli-served-recipes T3, S1/S4).
 //
-// `.git/hooks/post-merge` is a generated one-line CLI hook that sync ALWAYS
-// regenerates, and the old user-editable cleanup launcher override is retired:
+// `.git/hooks/post-merge` is a generated CLI hook that sync regenerates while it
+// is ours, and the old user-editable cleanup launcher override is retired:
 // every copy is removed, including a modified one, with one notice.
 
 import (
@@ -41,7 +41,7 @@ func TestSyncWritesOneLineCleanupPostMergeHook(t *testing.T) {
 	}
 }
 
-// S4: a user edit is overwritten, because the hook is not an override.
+// S4: an edit that keeps the marker is overwritten, because the hook is not an override.
 func TestSyncRegeneratesEditedCleanupPostMergeHook(t *testing.T) {
 	home, _ := spineEnv(t)
 	project := spineProject(t, cliServedManifest)
@@ -49,7 +49,7 @@ func TestSyncRegeneratesEditedCleanupPostMergeHook(t *testing.T) {
 		t.Fatalf("sync rc=%d\n%s\n%s", rc, stdout, stderr)
 	}
 	hook := filepath.Join(project, ".git", "hooks", "post-merge")
-	spineWrite(t, hook, "#!/bin/sh\necho user hook\n", 0o755)
+	spineWrite(t, hook, "#!/bin/sh\n"+worktreeHookMarker+"\necho edited\n", 0o755)
 	if rc, stdout, stderr := runCLIServedSync(t, home, project); rc != 0 {
 		t.Fatalf("resync rc=%d\n%s\n%s", rc, stdout, stderr)
 	}

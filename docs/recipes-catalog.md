@@ -200,7 +200,7 @@ connection, write a normal `[mcp.<name>]` entry instead.
 | `runtime` | no | `container` | `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere) |
 | `image` | no | pinned `ghcr.io/parada1104/metamcp:2.6.0` | optional docker image override for the CLI-managed container; empty/absent uses the pinned release of the fork (`linux/amd64` and `linux/arm64`, includes system-browser OAuth UI support) |
 | `url` | no | `http://127.0.0.1:12010` | MetaMCP base URL |
-| `auth_env` | no | — | **Name** of the env variable holding the endpoint API key (value in `ai-specs.env`, never in the manifest) |
+| `auth_env` | no | `METAMCP_ENDPOINT_KEY` | **Name** of the env variable holding the endpoint API key (value in `ai-specs.env`, never in the manifest) |
 | `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
 | `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | name of the variable holding the MetaMCP administrator email (the value lives in the global `ai-specs credentials` store) |
 | `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | name of the variable holding the MetaMCP administrator password (the value lives in the global `ai-specs credentials` store) |
@@ -222,7 +222,14 @@ connection, write a normal `[mcp.<name>]` entry instead.
   `x-api-key: ${<auth_env>}` and the individual `[mcp.*]` servers stop being
   rendered;
 - reconciliation is complete: deleting an `[mcp.*]` from the manifest removes it
-  from the namespace and **deletes** the server, so no orphans accumulate;
+  from the namespace and **deletes** the server, so no orphans accumulate, and
+  names it;
+- each server description records which project wrote it, as hashes of its
+  `origin` remote and repository location. When another project already uses the
+  name `<project>` in the gateway, sync fails and writes nothing there, and
+  `ai-specs doctor` warns: set a different `[project].name`, or, if nobody else
+  uses that name any more, delete the listed servers in MetaMCP. Servers registered by an earlier version that the project no
+  longer declares are warned about and never deleted;
 - servers the operator registered by hand (globals) are untouched: add them to
   the project namespace once in the gateway UI and every later sync keeps them,
   because reconciliation only owns `<project>-*` servers and always carries
@@ -258,9 +265,14 @@ connection, write a normal `[mcp.<name>]` entry instead.
 Administration needs a real MetaMCP session: the CLI signs in with the email and
 password whose **variable names** the recipe declares (`admin_email_env`,
 `admin_password_env`), and the values live in the global `ai-specs credentials` store (`ai-specs credentials set <NAME>`). A process or `ai-specs.env` value of the same name overrides it; projects whose secrets come from CI/CD environment variables are not migrated. An `sk_mt_...` API
-key authenticates MCP endpoints, not the management API. The endpoint API key is
-created in the MetaMCP UI and its value goes into the variable named by
-`auth_env`.
+key authenticates MCP endpoints, not the management API.
+
+The endpoint API key goes in the variable named by `auth_env`. `ai-specs gateway
+up` creates it on the first boot and writes it to `ai-specs.env`. For a gateway
+that is already running, `ai-specs sync` copies the existing `ai-specs-endpoint`
+key there when the variable has no value. Sync never creates a key: if there is
+none, create one in the MetaMCP UI and store it with
+`ai-specs credentials set METAMCP_ENDPOINT_KEY`.
 
 ```bash
 ai-specs gateway up            # asks before installing; --yes for unattended
@@ -301,7 +313,7 @@ enabled = true
 
 [recipes.mcp-gateway.config]
 provider = "metamcp"
-auth_env = "METAMCP_ENDPOINT_KEY"
+# auth_env = "METAMCP_ENDPOINT_KEY"  # the default
 ```
 
 ## plan-build-flow
@@ -459,7 +471,10 @@ File-writing change work runs in a dedicated worktree; pure exploration stays
 outside one. The bundled cleanup command (`ai-specs worktree-cleanup`) removes only merged + clean worktrees
 (detecting regular, squash, and rebase merges by patch-id, plus a PR merge commit
 proven reachable from a resolved base candidate), preserves dirty and unmerged
-ones, and never touches the main worktree.
+ones, and never touches the main worktree. A remote branch is deleted only when the
+integration branch of that remote has its current tip in its history, whoever pushed it; after
+a squash or a rebase, only when that tip is the commit that was checked and every push to it
+came from this clone.
 
 - **Provides:** skill `worktree-flow`, commands `/worktree-new`,
   `/worktree-clean`, the CLI verb `ai-specs worktree-cleanup`, and a
@@ -487,8 +502,8 @@ ones, and never touches the main worktree.
 - **Worktree ledger port (cleanup classification):** cleanup classifies each
   candidate through the pure `ledger.EvaluateWorktree` domain port of the same Go
   binary — a deterministic evaluator over a normalized observation (`detached`,
-  `dirty`, `localMerged`, `prMergeCommit`, `mergeCommitInBase`) returning `detached`
-  / `dirty` / `merged` / `unmerged` in safety order. It reuses no Tracker
+  `dirty`, `ownCommits`, `localMerged`, `prMergeCommit`, `mergeCommitInBase`) returning `detached`
+  / `dirty` / `no commits of its own` / `merged` / `unmerged` in safety order. It reuses no Tracker
   witness/store/checkpoint, and its accepted observations are pinned by a JSON golden
   corpus under
   `catalog/recipes/worktree-flow/gate/ledger/testdata/worktree-ledger-corpus/`.
@@ -506,7 +521,7 @@ ones, and never touches the main worktree.
   |-----|------|---------|-------------|
   | `worktrees_dir` | string | `.worktrees` | Directory holding per-change worktrees. |
   | `integration_branch` | string | `main` | Branch worktrees are created from and merged into. |
-  | `auto_remove_merged` | boolean | `true` | Whether merged worktrees are eligible for cleanup. |
+  | `auto_remove_merged` | boolean | `true` | `false` turns every removal off: worktrees, local branches and remote branches. |
   | `gate_mode` | string | `always` | Main-worktree gate mode. `always` keeps the current block (+ worktree guidance), `ask` blocks and tells the agent to ask the user for a destination (worktree / feature branch / explicit protected-branch override), and `off` disables the gate. |
   | `gate_scope` | string | `auto` | Scope policy: `auto` / `superrepo` / `subrepo`; only proven canonical `<superrepo>/openspec/changes/**` planning paths are excepted. |
   | `gate_impl` | string | `auto` | Gate implementation: `auto` / `go` (see "Gate implementation" above). |

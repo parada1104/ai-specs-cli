@@ -101,7 +101,7 @@ dependency. Git-fact and provider-evidence acquisition MUST stay in the cleanup
 actuator, which feeds the normalized observation to the port; the port MUST NOT
 acquire anything itself. The port MUST NOT reuse the Tracker port's binding
 witness, store, or checkpoints, and it MUST return only its own outcome
-vocabulary (`detached`, `dirty`, `merged`, `unmerged`).
+vocabulary (`detached`, `dirty`, `no commits of its own`, `merged`, `unmerged`).
 
 Evaluation precedence MUST be detached, then dirty, then merge proof. A detached
 or dirty candidate MUST be preserved before any merge check is attempted.
@@ -110,6 +110,15 @@ from the existing ancestry-first, patch-id, or tree-equivalence decision points,
 or a provider merge commit that acquisition proved reachable from one of the
 already-resolved base candidates. Missing, malformed, unmerged, or out-of-base
 evidence MUST preserve the candidate as `unmerged`.
+
+A merge proof alone MUST NOT make a candidate removable: a branch that was just created
+from its base is contained in it without having done any work. Acquisition MUST also
+prove that the branch's current tip was written by an operation that creates commits on
+that branch (commit, merge commit, cherry-pick, revert, am, or a rebase that kept commits), read from
+the branch's own reflog, and, for a linked worktree, that its HEAD reached that tip through
+work done inside it (a checkout or a reset does not count), so reusing a merged branch name
+is not work. Without that record, including when it is missing or expired,
+the port MUST answer `no commits of its own` and the candidate MUST be preserved.
 
 The optional provider evidence seam MUST be read-only acquisition: `gh pr list
 --head <branch> --state all --json headRefOid,mergeCommit` MAY run only after the
@@ -125,7 +134,7 @@ owning every destructive safety check (protected branches, worktree-held branche
 remote-deletion ordering, and ledger-close-before-removal); the port performs no
 mutation. All existing output strings (`would remove <name>`, `skipped <name>
 (detached|dirty|unmerged)`, `removed <name>`, `failed <name> …`) MUST remain
-unchanged.
+unchanged; `skipped <name> (no commits of its own)` joins them.
 
 #### Scenario: Normalized evaluator is deterministic and pure
 
@@ -170,6 +179,13 @@ unchanged.
   or out-of-base provider evidence
 - WHEN the port evaluates it
 - THEN the outcome is `unmerged` and the worktree and branch are preserved
+
+#### Scenario: A new worktree without commits is preserved
+
+- GIVEN a clean linked worktree whose branch was created from the base and has no commit of its own
+- WHEN the base advances and cleanup runs
+- THEN it MUST report `skipped <name> (no commits of its own)`
+- AND the worktree, its ignored files and its branch MUST survive
 
 ### Requirement: Conservative Skip for Dirty Worktrees
 
@@ -601,7 +617,8 @@ The resolved topology (not merely the configured `repo_topology` value) MUST be 
 
 The `worktree-flow` worktree gate (the CLI-served `ai-specs worktree-gate` command) MUST accept shell/bash
 command strings in addition to structured file paths. When no
-`tool_input.file_path` / `tool_input.notebook_path` is present, the gate MUST
+`tool_input.file_path` / `tool_input.notebook_path` / `tool_input.filePath` and no
+patch target in `tool_input.patchText` is present, the gate MUST
 extract a command string from stdin JSON using this precedence (first non-empty
 string wins): `tool_input.command` → `tool_input.script` → `tool_input.cmd` →
 top-level `command` → top-level `script`. Top-level `command`/`cwd` MUST be
@@ -635,7 +652,7 @@ missing/empty command field, unparseable or ambiguous command text that yields
 no confident write target, candidate path outside the repository, candidate path
 inside a linked worktree, non-write shell commands, and read-only interpreter
 bodies with no write API call. Path-mode behavior for structured
-`file_path`/`notebook_path` events MUST remain unchanged.
+`file_path`/`notebook_path`/`filePath` events MUST remain unchanged.
 
 #### Scenario: Redirection write blocks on protected main worktree
 
@@ -997,13 +1014,23 @@ of an open branch)` and preserved.
 
 ### Requirement: Stale-branch sweep and final base sync
 
+Cleanup SHALL delete only branches whose linked worktree is, or was until a cleanup
+removed it, under `worktrees_dir`. A worktree with another linked worktree inside, of the
+same repository or of a submodule, MUST be preserved and reported `skipped <name> (contains the
+worktree <path>)`, and one whose submodule owns linked worktrees MUST count as `dirty`. Before it removes a worktree it MUST record the branch
+and its tip as a pending cleanup in the clone's own git configuration, and it MUST
+preserve everything when that record cannot be written. The record names the branch, so a
+renamed or copied branch does not inherit it.
+
 After the linked worktree candidates of a pass are handled, cleanup SHALL reconcile the
-local branches that have no worktree in the same pass: a branch other than the base,
-not protected, and not held by a worktree MUST be evaluated by the Worktree port
-exactly like a linked candidate and, when merged, closed in the ledger, deleted
-remotely and then locally, and reported `removed <branch>`; otherwise it MUST be
-reported `skipped <branch> (<reason>)`. Local deletion SHALL try `git branch -d` and
-fall back to `git branch -D` for a merged branch.
+local branches that have no worktree in the same pass, other than the base and the
+protected ones. A merged branch with a pending-cleanup record equal to its current tip MUST
+be finished like a linked candidate and reported `removed <branch>`. Any other merged
+branch MUST be preserved locally and on the remote, and named in one line, `kept merged
+branches without a worktree under <worktrees_dir>: <branches>`; its ledger item is still closed. An unmerged
+branch MUST be reported `skipped <branch> (<reason>)`. Local deletion SHALL refuse a branch
+whose tip is no longer the one that was proven, and SHALL try `git branch -d` and fall back
+to `git branch -D` for a merged branch.
 
 Only when every pass has completed without a failure, and the run is not a dry run,
 cleanup SHALL perform the final base sync as its last operation: with the base branch
@@ -1013,11 +1040,23 @@ checked out in the primary worktree and its remote ref present, it MUST run `git
 absent)` when there is nothing to pull, and it MUST fail when the base branch is not
 checked out in the primary worktree.
 
-#### Scenario: Merged branch without a worktree is swept
+#### Scenario: An interrupted cleanup is finished
 
-- GIVEN a local feature branch with no worktree whose work is proven merged
+- GIVEN a pass that removed a merged worktree but could not delete its remote branch
+- WHEN cleanup runs again and the remote branch passes the deletion proof
+- THEN it MUST report `removed <branch>` after deleting it remotely and locally
+
+#### Scenario: A nested worktree is not taken along
+
+- GIVEN a merged worktree with another worktree inside, in an ignored directory
 - WHEN cleanup runs
-- THEN it MUST report `removed <branch>` after closing its ledger item and deleting it remotely and locally
+- THEN both worktrees and the uncommitted files of the inner one MUST survive
+
+#### Scenario: A branch that never had a worktree is preserved
+
+- GIVEN a published `release/1.0` and an unpublished local branch, both contained in the base and without a worktree under `worktrees_dir`
+- WHEN cleanup runs
+- THEN both local branches and `release/1.0` on the remote MUST survive
 
 #### Scenario: Base is synced last
 
@@ -1073,3 +1112,105 @@ still decide. The hosted pull-request lookup stays as it is.
 - GIVEN the same branch with a commit added after the recorded `approved_head_sha`
 - WHEN `ai-specs worktree-cleanup` runs
 - THEN the branch and its worktree are preserved
+
+### Requirement: Remote branch deletion proof
+
+Cleanup SHALL delete a remote branch only when the remote pushes only to the one repository it
+reads, whatever the protocol, and one of these holds, checked against the live remote
+immediately before the deletion, with exact ref names:
+
+1. the live remote tip of the branch is an ancestor of the live tip of the base on that same
+   remote. Who created the branch or pushed to it MUST NOT matter then;
+2. the live remote tip is the commit that was proven merged, every value this clone has seen
+   that remote branch take, from its first one, was pushed from here, as recorded in the reflog
+   of its remote-tracking ref, and that commit is integrated in the live tip of the base on that
+   same remote, proven by the same merge proofs.
+
+The proofs that compare content, needed after a squash or a rebase, MUST NOT justify deleting
+someone else's push: they cannot see a commit that only takes work back. A tip that is not
+present locally proves nothing, and cleanup MUST NOT fetch it.
+
+The deletion MUST be conditional on the remote still being at that tip, so a concurrent push
+is never lost. When a proof is missing, cleanup MUST keep the remote branch and the local
+branch, MUST say why in one line, and MUST NOT count it as a failure; a later pass retries.
+
+#### Scenario: The remote has someone else's commits
+
+- GIVEN a branch merged locally whose remote tip has commits this clone does not have
+- WHEN cleanup runs
+- THEN the remote branch, with those commits, MUST survive
+
+#### Scenario: The merge is not published yet
+
+- GIVEN a branch merged into the local base while the remote base does not contain it
+- WHEN cleanup runs
+- THEN the remote branch MUST survive
+- AND a cleanup after the base is pushed MUST delete it
+
+#### Scenario: The merge is on another remote
+
+- GIVEN a branch published to `upstream` whose merge only `origin` has
+- WHEN cleanup runs
+- THEN `upstream`'s branch MUST survive
+
+#### Scenario: A colleague pushed to the branch and it was merged
+
+- GIVEN a branch worked on under `worktrees_dir` that a colleague created or also pushed to
+- WHEN the remote base has the branch's remote tip in its history and cleanup runs
+- THEN the worktree, the local branch and the remote branch MUST be deleted
+
+#### Scenario: A colleague undoes part of the work after a squash
+
+- GIVEN a branch integrated by squash, to which a colleague then pushes a commit that removes an added file, restores an edited one, or makes a change and undoes it
+- WHEN cleanup runs
+- THEN the remote branch, with that commit, MUST survive
+
+### Requirement: auto_remove_merged switch
+
+Sync SHALL record `auto_remove_merged` in the runtime snapshot. When it is `false`, cleanup MUST
+change nothing (worktrees, local and remote branches, ledger, base sync), whether it was started by
+a git hook or by hand, and MUST say so in one line with exit code 0. A snapshot that does not
+carry the key cannot tell whether the user turned removal off, so cleanup MUST change
+nothing and ask for `ai-specs sync`; the manifest-driven `worktree-gate --cleanup` route reads
+the value from the manifest instead. A `false` in the main checkout's manifest MUST turn removal
+off at once, without waiting for that sync; the manifest never turns it on.
+
+#### Scenario: Removal turned off
+
+- GIVEN `auto_remove_merged = false` and a merged, published branch in a linked worktree
+- WHEN the integration branch is checked out, a pull lands, or `ai-specs worktree-cleanup` runs
+- THEN the worktree, the local branch and the remote branch MUST survive
+
+#### Scenario: Snapshot from an older version
+
+- GIVEN a snapshot written before the key was recorded
+- WHEN cleanup runs
+- THEN nothing is removed and the output asks for `ai-specs sync`
+
+### Requirement: Git paths resolve on git older than 2.31
+
+Git older than 2.31 does not know `rev-parse --path-format`: it prints the option
+back as a line of text and exits `0`. Every ai-specs reader of a path git emits
+SHALL discard that line and use the path that follows, resolved against the
+directory of the call when it is relative. The git hooks, the tracker ledger and
+its witness SHALL therefore land in the same place whatever the git version, and
+`ai-specs sync` SHALL NOT create a path that contains the option's text.
+
+#### Scenario: Sync writes the hooks with an old git
+
+- GIVEN a repository on a machine whose git is older than 2.31
+- WHEN `worktree-flow` is enabled and `ai-specs sync` runs
+- THEN `post-merge`, `post-checkout` and `pre-push` SHALL be in the hooks directory git runs
+- AND the project root SHALL hold no `--path-format=relative` entry
+
+#### Scenario: The gate protects the branch with an old git
+
+- GIVEN the main worktree on a protected branch and a git older than 2.31
+- WHEN the worktree gate grades a write there, directly or through a symlinked directory
+- THEN it SHALL block it
+
+#### Scenario: A linked worktree is recognised with an old git
+
+- GIVEN a linked worktree and a git older than 2.31
+- WHEN ai-specs resolves the common directory
+- THEN it SHALL be the `.git` directory of the main repository

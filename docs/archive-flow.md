@@ -110,8 +110,8 @@ first grade pass.
 
 ## 5. The hooks
 
-`worktree-flow` materializes two advisory hooks, both `not_exists` so an existing
-user hook is preserved:
+`worktree-flow` materializes these advisory hooks, and an existing user hook is
+preserved:
 
 - `.git/hooks/post-merge` and `.git/hooks/post-checkout` run the verified
   worktree cleanup;

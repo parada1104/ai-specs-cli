@@ -29,6 +29,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"ai-specs.dev/worktree-gate/gitpath"
 )
 
 // The shared render tokens. __WORKTREE_REPO_TOPOLOGY__ is owned by the shared
@@ -218,15 +220,11 @@ func ResolveTemplateDest(projectRoot, target string) (dest string, gitResolved b
 	// the shared hooks dir through the real path instead of the caller's path.
 	out, err := exec.Command("git", "-C", projectRoot, "rev-parse", "--path-format=relative", "--git-path", remainder).Output()
 	if err != nil {
-		// Older git lacks --path-format; retry with the default emission (an
-		// absolute shared-hooks path is still correct, only spelled through the
-		// real path).
-		out, err = exec.Command("git", "-C", projectRoot, "rev-parse", "--git-path", remainder).Output()
-	}
-	if err != nil {
 		return literal, false
 	}
-	resolved := strings.TrimSpace(string(out))
+	// Older git echoes the option and prints its default emission, where an absolute
+	// shared-hooks path is still correct, only spelled through the real path.
+	resolved := strings.TrimSpace(gitpath.StripEcho(string(out)))
 	if resolved == "" {
 		return literal, false
 	}

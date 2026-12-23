@@ -169,6 +169,42 @@ func managedProject(t *testing.T, url string) string {
 	return root
 }
 
+// The default flow: no auth_env declared, gateway up writes the endpoint key and
+// the rendered entry references it.
+func TestGatewayUpWithDefaultAuthEnv(t *testing.T) {
+	fake := newFakeGateway(t)
+	isolatedCredentials(t)
+	t.Setenv("METAMCP_ENDPOINT_KEY", "")
+	root := managedProject(t, fake.srv.URL)
+	manifest := filepath.Join(root, "ai-specs", "ai-specs.toml")
+	declared := readEnv(t, manifest)
+	if err := os.WriteFile(manifest, []byte(strings.ReplaceAll(declared, "auth_env = 'GW_KEY'\n", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info := Inspect(root)
+	info.Reachable = false // a first boot
+	var out bytes.Buffer
+	result, err := Up(context.Background(), root, info, Options{Home: t.TempDir(), Out: &out, Runner: noopRunner})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if env := readEnv(t, sync.HarnessEnvPath(root)); !strings.Contains(env, "METAMCP_ENDPOINT_KEY=sk_mt_fresh") {
+		t.Fatalf("ai-specs.env has no endpoint key (wrote=%t), output:\n%s", result.EnvWrote, out.String())
+	}
+	rendered, err := sync.MaterializeRecipes(sync.MaterializeRequest{
+		ProjectRoot: root, AISpecsHome: "../..", BootstrapOnly: true, Stdout: io.Discard, Stderr: &out,
+	})
+	if err != nil {
+		t.Fatalf("render: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(rendered.RecipeMCPDocument, `"x-api-key": "${METAMCP_ENDPOINT_KEY}"`) {
+		t.Fatalf("rendered = %s", rendered.RecipeMCPDocument)
+	}
+	if strings.Contains(out.String()+rendered.RecipeMCPDocument, "sk_mt_fresh") {
+		t.Fatal("the key was printed or rendered")
+	}
+}
+
 // TestGatewayUpIsIdempotent: a gateway that answers is left alone.
 func TestGatewayUpIsIdempotent(t *testing.T) {
 	fake := newFakeGateway(t)
