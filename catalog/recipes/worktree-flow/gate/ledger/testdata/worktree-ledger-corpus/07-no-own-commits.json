@@ -1,0 +1,14 @@
+{
+  "observation": {
+    "detached": false,
+    "dirty": false,
+    "localMerged": true,
+    "ownCommits": false,
+    "prMergeCommit": "",
+    "mergeCommitInBase": false
+  },
+  "want": {
+    "merged": false,
+    "reason": "no commits of its own"
+  }
+}

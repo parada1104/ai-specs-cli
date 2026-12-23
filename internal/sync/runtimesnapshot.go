@@ -120,7 +120,14 @@ type pendingRuntimeSnapshot struct {
 // launcher's stamps were resolved: the same merged-config keys, the same
 // defaults and the same enum refusals (verbatim messages).
 func runtimeSnapshotFromConfig(cfg map[string]any) (projectcache.RuntimeSnapshot, error) {
+	autoRemoveMerged, err := runtimeBool(cfg, "auto_remove_merged", true)
+	if err != nil {
+		return projectcache.RuntimeSnapshot{}, err
+	}
 	snap := projectcache.RuntimeSnapshot{
+		AutoRemoveMerged:    autoRemoveMerged,
+		AutoRemoveMergedSet: true,
+
 		GateMode:          runtimeGateMode(cfg),
 		GateScope:         shared.TemplateConfigOr(cfg, "gate_scope", "auto"),
 		RepoTopology:      shared.TemplateConfigOr(cfg, "repo_topology", "auto"),
@@ -142,6 +149,27 @@ func runtimeSnapshotFromConfig(cfg map[string]any) (projectcache.RuntimeSnapshot
 			snap.RepoTopology)
 	}
 	return snap, nil
+}
+
+// runtimeBool reads a boolean setting given as a bool or a "true"/"false" string.
+func runtimeBool(cfg map[string]any, key string, fallback bool) (bool, error) {
+	value, ok := cfg[key]
+	if !ok {
+		return fallback, nil
+	}
+	switch v := value.(type) {
+	case bool:
+		return v, nil
+	case string:
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "true":
+			return true, nil
+		case "false":
+			return false, nil
+		}
+		return false, fmt.Errorf("invalid %s '%s'; allowed: true | false", key, v)
+	}
+	return false, fmt.Errorf("invalid %s '%v'; allowed: true | false", key, value)
 }
 
 // runtimeGateMode mirrors the launcher's stamped gate mode: a configured value

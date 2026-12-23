@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-23
+
+### Upgrade notes
+Run `ai-specs sync` in each project that uses `worktree-flow`. Until you do, the git
+hooks and `ai-specs worktree-cleanup` remove nothing in that project.
+
+`ai-specs sync` also turns back on git hooks you had disabled with `chmod -x`. If you do
+not want automatic removal in a project, set `auto_remove_merged = false` under
+`[recipes.worktree-flow.config]` before you run it.
+
+Upgrade every machine that has a clone of the project: one that is still on 1.0.0 can
+delete branches on `origin`.
+
+### Fixed
+- **`worktree-flow` no longer deletes branches it cannot prove are yours and integrated**: `git checkout <integration branch>`, `git pull` or `ai-specs worktree-cleanup` could delete a branch on `origin` that had another person's commits, that never had a worktree, or whose merge was only local. A remote branch is now deleted only when the integration branch of the same remote has its current tip in its history, whoever pushed it. After a squash or a rebase, the tip must be the commit that was checked and every push this clone has seen to it must have come from here. Local branches are deleted only if their worktree was under `worktrees_dir`.
+- **A new worktree without commits is no longer removed** by the next `git pull`, with its ignored files, and neither is a merged worktree that contains another one.
+- **`auto_remove_merged = false` works**: it turns off every removal, local and remote. Version 1.0.0 did not record this setting, so cleanup waits for the next `ai-specs sync`.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

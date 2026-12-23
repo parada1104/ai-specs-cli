@@ -28,9 +28,18 @@ const worktreeCleanupNoSnapshotMessage = "worktree-cleanup: %s has no ai-specs s
 
 const worktreeCleanupUsage = `Usage: ai-specs worktree-cleanup [--dry-run] [--if-integration] [--submodule <path> | --subrepo <path>]
 
-Remove merged worktrees and their branches. Every cleanup input (worktrees dir,
-integration branch, topology, protected branches) comes from the project's last
-ai-specs sync snapshot; without one nothing is removed and the exit code is 2.
+Remove merged worktrees under the worktrees dir, and their branches. A worktree
+is merged only when its branch has commits of its own that the base contains. A
+remote branch is deleted only when the base on that remote has its current tip in
+its history or, after a squash or rebase, has its work and every push to it came
+from this clone; otherwise it is kept with the local branch. Other local branches
+are never deleted.
+
+Every cleanup input (worktrees dir, integration branch, topology, protected
+branches, auto_remove_merged) comes from the project's last ai-specs sync
+snapshot; without one nothing is removed and the exit code is 2. With
+auto_remove_merged = false, or a snapshot that did not record it, nothing is
+removed and the exit code is 0.
 
 Options:
   --dry-run           Preview the removals without changing anything
@@ -46,6 +55,12 @@ Options:
 // worktreeCleanupSkipMessage is the S12 quiet line: the hook fires on every
 // checkout, so a non-integration branch says once what it skipped and exits 0.
 const worktreeCleanupSkipMessage = "worktree-cleanup: current branch is %s, not the integration branch %s; skipping the cleanup pass."
+
+// worktreeCleanupUnrecordedMessage covers a snapshot from before the setting was
+// recorded: it cannot say whether the user turned removal off. Exit code 0,
+// because the hooks run on every checkout.
+const worktreeCleanupUnrecordedMessage = "worktree-cleanup: the last ai-specs sync did not record auto_remove_merged; " +
+	"nothing was removed. Run `ai-specs sync` in that project first."
 
 // worktreeCleanupBranch names the primary checkout's branch, or "detached HEAD"
 // when there is none, so the skip line always names both sides.
@@ -126,10 +141,15 @@ func runWorktreeCleanup(home string, args []string, stdout, stderr io.Writer) in
 			return 0
 		}
 	}
+	if !snapshot.AutoRemoveMergedSet {
+		fmt.Fprintln(stderr, worktreeCleanupUnrecordedMessage)
+		return 0
+	}
 	return runner.RunCleanupFromPolicy(roots[0], runner.CleanupPolicy{
 		WorktreesDir:      snapshot.WorktreesDir,
 		IntegrationBranch: snapshot.IntegrationBranch,
 		Topology:          snapshot.RepoTopology,
 		Protected:         snapshot.Protected,
+		AutoRemoveMerged:  snapshot.AutoRemoveMerged,
 	}, dryRun, scopes, stdout, stderr)
 }

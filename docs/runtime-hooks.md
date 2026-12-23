@@ -411,7 +411,8 @@ is recorded by the verified worktree cleanup, and asking the gate for it is a us
 error that names `ai-specs worktree-cleanup`. The hook carries **no** config: the verb
 reads `worktrees_dir`, `integration_branch` and `repo_topology` from the
 per-project sync snapshot, so cleanup never silently falls back to
-`.worktrees`/current HEAD. The recorded topology is the CLI-resolved
+`.worktrees`/current HEAD. It also reads `auto_remove_merged`: with `false` (there or in `ai-specs.toml`), or with a
+snapshot from a version that did not record it, nothing is removed. The recorded topology is the CLI-resolved
 `[project].repo_topology` value (the deprecated
 `recipes.worktree-flow.config.repo_topology` alias is read only when the project
 field is absent).

@@ -133,7 +133,15 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
 	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-recipes/SKILL.md",
 		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
+	{"N29-cleanup-proof-texts", "cache-layout", ".opencode/commands/worktree-clean.md", parityCleanupProof},
+	{"N29-cleanup-proof-lock", "cache-layout", "ai-specs/.ai-specs.lock", parityCleanupProof},
+	{"N29-cleanup-proof-texts", "hooks-five-runtimes", ".opencode/commands/worktree-clean.md", parityCleanupProof},
+	{"N29-cleanup-proof-lock", "hooks-five-runtimes", "ai-specs/.ai-specs.lock", parityCleanupProof},
 }
+
+const (
+	parityCleanupProof = "fix-worktree-flow-borrado: /worktree-clean explains the kept branches and the new skip reason; the lock records its digest"
+)
 
 // The retired VCS recipes' lines in the frozen sync output of the all-recipes
 // fixture: their recipe blocks, their names in the syncing list, and the two
