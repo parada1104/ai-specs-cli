@@ -1,0 +1,95 @@
+name: Pull request
+
+# What every pull request has to pass. docs/acceptance.md says which scenario covers
+# what, and which ones are still run by hand.
+#
+#   - Linux runners only, amd64 and arm64: free on a public repository
+#   - no secrets and a read-only token, so it is safe on pull requests from forks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: validate.sh
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: ./tests/validate.sh
+
+  scenarios:
+    name: scenarios
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the upgrade starts from an old release tag
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: bash tests/scenarios/fresh_install_home.sh
+      - run: bash tests/scenarios/upgrade_from_0_24.sh
+        if: always()
+      - run: bash tests/scenarios/ledger_cleanup_flow.sh
+        if: always()
+      - run: bash tests/scenarios/change_status_flow.sh
+        if: always()
+
+  new-user:
+    name: new user (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the upgrade starts from the last release tag
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: bash tests/acceptance/run.sh
+
+  gateway:
+    name: gateway (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: bash tests/acceptance/gateway.sh
