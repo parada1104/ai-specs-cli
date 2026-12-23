@@ -116,6 +116,20 @@ user-supplied shell strings or `curl | sh` installers.
 - **THEN** kind MUST be guidance
 - **AND** command MUST be empty
 
+### Requirement: direnv install offer on env scaffold path
+
+When the harness env offer path needs `direnv allow` and `direnv` is missing on a
+TTY, the system SHALL offer the same opt-in install flow used for recipe CLIs
+before soft-failing allow.
+
+#### Scenario: Offer direnv when missing during env scaffold
+
+- **GIVEN** TTY and missing `direnv`
+- **AND** enabled recipes require MCP env vars
+- **WHEN** the env offer path reaches the allow step
+- **THEN** the user MUST be prompted to install `direnv` (when a resolver exists)
+- **OR** receive non-fatal install guidance if they decline / no resolver
+
 ### Requirement: Host needs are listed and installed by one verb
 
 `ai-specs deps` SHALL list every required tool of the enabled recipes for the

@@ -58,12 +58,13 @@ example file under the `ai-specs/` directory (`ai-specs/.env.example` and
 
 When `ai-specs sync` runs, the system SHALL:
 1. Regenerate project-root `ai-specs.env.example` from enabled recipes.
-2. Report as a non-fatal warning every required env var (declared by an enabled
-   recipe) that has no value in the process environment, `ai-specs.env` or
-   `ai-specs credentials`, naming both ways to set it.
+2. Ensure the project-root `.envrc` managed block (`dotenv_if_exists .env` and
+   `dotenv_if_exists ai-specs.env`).
+3. Report as a non-fatal warning every required env var (declared by an enabled
+   recipe) that has no value configured in project-root `ai-specs.env`.
 
 The step MUST be deterministic and non-interactive: it never prompts, never
-writes `ai-specs.env` or `.envrc`, and never touches the application's project-root `.env`.
+writes `ai-specs.env`, and never touches the application's project-root `.env`.
 
 #### Scenario: sync surfaces newly enabled recipe env var
 
@@ -74,16 +75,23 @@ writes `ai-specs.env` or `.envrc`, and never touches the application's project-r
 - **THEN** `ai-specs.env.example` MUST now contain `CANONICAL_VAULT_PATH=` with
   its purpose/help comment
 
-#### Scenario: sync leaves .envrc alone
+#### Scenario: sync ensures .envrc when missing
 
-- **GIVEN** a project with no `.envrc`, and another whose `.envrc` has custom lines or the old managed block
-- **WHEN** `ai-specs sync` runs in each
-- **THEN** the first still has no `.envrc` and the second is byte-identical
+- **GIVEN** a project root with no `.envrc`
+- **WHEN** `ai-specs sync` runs
+- **THEN** `.envrc` MUST exist with the managed markers and both
+  `dotenv_if_exists` lines
+
+#### Scenario: sync preserves custom .envrc content
+
+- **GIVEN** project-root `.envrc` has custom direnv lines and no managed block
+- **WHEN** `ai-specs sync` runs
+- **THEN** the custom lines MUST remain and the managed block appended after them
 
 #### Scenario: sync warns about empty required vars
 
 - **GIVEN** enabled recipes require `CANONICAL_VAULT_PATH`
-- **AND** no source defines `CANONICAL_VAULT_PATH`
+- **AND** `ai-specs.env` does not define `CANONICAL_VAULT_PATH`
 - **WHEN** `ai-specs sync` runs
 - **THEN** sync MUST emit a non-fatal warning that `CANONICAL_VAULT_PATH` still
   needs a value
@@ -97,11 +105,47 @@ writes `ai-specs.env` or `.envrc`, and never touches the application's project-r
 - **AND** project-root `.env` MUST be unchanged
 - **AND** the step MUST complete without prompting
 
+### Requirement: Merge-safe project-root .envrc managed block
+
+The system SHALL ensure project-root `.envrc` contains a managed block bounded by
+the markers `# managed-by: ai-specs (do not remove block)` and
+`# end managed-by: ai-specs`, whose body is exactly:
+
+```text
+dotenv_if_exists .env
+dotenv_if_exists ai-specs.env
+```
+
+If `.envrc` is missing, create it with the managed block. If present without
+markers, append the managed block. If present with markers, replace only the
+marked region. User content outside the markers MUST be preserved.
+
+#### Scenario: Create root envrc when missing
+
+- **GIVEN** no project-root `.envrc`
+- **WHEN** `ensure_root_envrc` runs
+- **THEN** `.envrc` MUST exist and contain the managed markers and both
+  `dotenv_if_exists` lines
+
+#### Scenario: Preserve custom direnv content
+
+- **GIVEN** project-root `.envrc` with custom lines and no managed markers
+- **WHEN** `ensure_root_envrc` runs
+- **THEN** the custom lines MUST remain
+- **AND** the managed block MUST appear after them
+
+#### Scenario: Idempotent managed replace
+
+- **GIVEN** project-root `.envrc` already containing the managed block
+- **WHEN** `ensure_root_envrc` runs twice
+- **THEN** exactly one managed block MUST be present
+
 ### Requirement: Legacy harness env migration
 
 When `ai-specs/.envrc` exists, the system SHALL parse `export VAR=...` lines and
 merge values into project-root `ai-specs.env` without overwriting non-empty
-existing keys, and rename the legacy file to a backup. When nested `ai-specs/.env` exists, the system SHALL merge its
+existing keys, rename the legacy file to a backup, and ensure the root managed
+`.envrc` block. When nested `ai-specs/.env` exists, the system SHALL merge its
 dotenv keys into `ai-specs.env` the same way and rename it to a backup.
 
 #### Scenario: Migrate exports into ai-specs.env
@@ -121,6 +165,29 @@ dotenv keys into `ai-specs.env` the same way and rename it to a backup.
 - **THEN** `ai-specs.env` MUST contain `TRELLO_API_KEY=legacy`
 - **AND** `ai-specs/.env` MUST no longer exist as the active file
 - **AND** a backup of the nested file MUST exist
+
+### Requirement: direnv allow on project root
+
+After scaffolding harness env and the root direnv entry file, interactive flows SHOULD run
+`direnv allow <project_root>`. If `direnv` is missing, the flow SHALL soft-fail
+with install guidance only (`brew install direnv`, then `direnv allow`, printed
+to stderr); it does not offer to install `direnv` and does not run an installer.
+Failures MUST NOT abort recipe configuration.
+
+#### Scenario: Allow succeeds
+
+- **GIVEN** `direnv` is on PATH
+- **AND** the root direnv entry file was ensured
+- **WHEN** the env offer path finishes
+- **THEN** the system MUST invoke `direnv allow` on the project root
+
+#### Scenario: Soft-fail without direnv
+
+- **GIVEN** `direnv` is not on PATH
+- **WHEN** the env offer path finishes
+- **THEN** configuration MUST still complete
+- **AND** the user MUST see non-fatal guidance to install/allow direnv
+- **AND** no install MUST be offered or attempted
 
 ### Requirement: Optional recipe variables never demand a value
 
@@ -204,24 +271,3 @@ accumulate outside the gate.
 - **GIVEN** a root-module Go file that `gofmt -l` lists
 - **WHEN** `tests/validate.sh` runs
 - **THEN** the `gofmt` check fails and names the file
-
-### Requirement: ai-specs neither needs nor writes .envrc
-
-No command SHALL create, edit or remove a project's `.envrc`, run `direnv` or ask
-for it. A block written by an older version (between `# managed-by: ai-specs (do
-not remove block)` and `# end managed-by: ai-specs`) stays, because it also loads
-the application's `.env`. One exception keeps an existing setup working: in a
-linked worktree outside a primary checkout whose `.envrc` has that block, the
-bootstrap writes the same block when Git ignores the worktree's `.envrc`.
-
-#### Scenario: New project
-
-- **GIVEN** a new project whose recipes need variables
-- **WHEN** `init`, `configure-recipes` and `sync` run
-- **THEN** no `.envrc` exists and no output mentions direnv
-
-#### Scenario: Worktree of a project that already uses the block
-
-- **GIVEN** a primary checkout whose `.envrc` has the block, and an external linked worktree where `.envrc` is ignored
-- **WHEN** the worktree is bootstrapped
-- **THEN** its `.envrc` has the block and custom lines are preserved
