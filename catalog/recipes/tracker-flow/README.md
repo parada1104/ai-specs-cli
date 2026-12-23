@@ -73,7 +73,8 @@ applications**, scope `mcp`, redirect URI `http://localhost:8787/callback`). Set
 ```sh
 OPENPROJECT_BASE_URL="https://openproject.example.com"
 OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
-OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"   # only if the application is confidential
+# only if the application is confidential
+OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
 ```
 
 The secret is optional. ai-specs always uses PKCE, so an application with **Confidential**
