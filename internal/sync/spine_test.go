@@ -844,7 +844,7 @@ func TestSyncSpineSpawnsNoPython(t *testing.T) {
 		"  syncing root .gitignore (agent block)\n",
 		"  syncing bundled skills + commands\n",
 		"  syncing vendored skills\n",
-		"  syncing harness env (.envrc + ai-specs.env.example)\n",
+		"  syncing harness env (ai-specs.env.example)\n",
 		"  syncing AGENTS.md\n",
 	} {
 		if !strings.Contains(out.String(), label) {

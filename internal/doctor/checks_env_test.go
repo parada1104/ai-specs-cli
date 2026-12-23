@@ -4,24 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ai-specs.dev/ai-specs/internal/credentials"
+	"ai-specs.dev/ai-specs/internal/sync"
 )
-
-// setDirenvOnPath puts an executable `direnv` on PATH for one test.
-func setDirenvOnPath(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	exe := filepath.Join(dir, "direnv")
-	if err := os.WriteFile(exe, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatalf("write direnv stub: %v", err)
-	}
-	t.Setenv("PATH", dir)
-}
-
-// setNoDirenvOnPath points PATH at an empty directory (shutil.which -> None).
-func setNoDirenvOnPath(t *testing.T) {
-	t.Helper()
-	t.Setenv("PATH", t.TempDir())
-}
 
 // writeOwnerOnlyEnv writes ai-specs.env at 0600 so the perms check stays quiet.
 func writeOwnerOnlyEnv(t *testing.T, root, body string) {
@@ -35,7 +21,7 @@ func writeOwnerOnlyEnv(t *testing.T, root, body string) {
 
 func canonicalEnvrc() string {
 	return "# .envrc — direnv entry for this project\n\n" +
-		managedStart + "\n" + managedBody + "\n" + managedEnd + "\n"
+		sync.ManagedStart + "\n" + sync.ManagedBody + "\n" + sync.ManagedEnd + "\n"
 }
 
 func TestUnquoteEnvValue(t *testing.T) {
@@ -113,26 +99,6 @@ func TestLoadHarnessEnv(t *testing.T) {
 	}
 }
 
-func TestManagedBlock(t *testing.T) {
-	canonical := canonicalEnvrc()
-	if !hasManagedBlock(canonical) || !managedBlockIsCurrent(canonical) {
-		t.Errorf("canonical .envrc: has=%v current=%v, want true/true",
-			hasManagedBlock(canonical), managedBlockIsCurrent(canonical))
-	}
-
-	stale := managedStart + "\nold body\n" + managedEnd + "\n"
-	if !hasManagedBlock(stale) || managedBlockIsCurrent(stale) {
-		t.Errorf("stale .envrc: has=%v current=%v, want true/false",
-			hasManagedBlock(stale), managedBlockIsCurrent(stale))
-	}
-
-	none := "just some text\n"
-	if hasManagedBlock(none) || managedBlockIsCurrent(none) {
-		t.Errorf("blockless .envrc: has=%v current=%v, want false/false",
-			hasManagedBlock(none), managedBlockIsCurrent(none))
-	}
-}
-
 // TestCollectEnvVarsPurposeAndAllowed pins the first-declaration purpose text
 // and the env_allowed intersection rule.
 func TestCollectEnvVarsPurposeAndAllowed(t *testing.T) {
@@ -175,8 +141,7 @@ func TestCollectEnvVarsNonReferencesSkipped(t *testing.T) {
 	}
 }
 
-// TestCheckHarnessEnvLayoutEmptyDeclarations pins the legacy early return: no
-// enabled recipe MCP presets means none of the three checks run.
+// No recipe or manifest variable means nothing to check.
 func TestCheckHarnessEnvLayoutEmptyDeclarations(t *testing.T) {
 	root := t.TempDir()
 	writeManifest(t, root, "[project]\nname = \"x\"\n")
@@ -185,84 +150,86 @@ func TestCheckHarnessEnvLayoutEmptyDeclarations(t *testing.T) {
 	assertChecks(t, d, []Check{})
 }
 
-func TestCheckHarnessEnvLayoutMissingKeysAndEnvrc(t *testing.T) {
-	root := t.TempDir()
-	home := t.TempDir()
+// envFixture is a project with one recipe whose preset declares env.
+func envFixture(t *testing.T, preset string) (root, home string) {
+	t.Helper()
+	root, home = t.TempDir(), t.TempDir()
 	writeManifest(t, root, "[recipes.demo]\nenabled = true\n")
 	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo",
-		"\n[[provides.mcp]]\nid = \"demo-preset\"\nenv = { DEMO_KEY = \"$DEMO_KEY\", DEMO_TOKEN = \"$DEMO_TOKEN\" }\n"))
-	setNoDirenvOnPath(t)
+		"\n[[provides.mcp]]\nid = \"demo-preset\"\n"+preset))
+	return root, home
+}
 
+func TestCheckHarnessEnvLayoutMissingKeys(t *testing.T) {
+	root, home := envFixture(t, "env = { DEMO_KEY = \"$DEMO_KEY\", DEMO_TOKEN = \"$DEMO_TOKEN\" }\n")
 	d := New(root, home)
 	d.checkHarnessEnvLayout()
 	assertChecks(t, d, []Check{
-		{WARN, "direnv", "direnv not on PATH (needed to load harness MCP env for shells)",
-			"brew install direnv && direnv allow  # or see https://direnv.net"},
-		{WARN, "envrc-managed", "project-root .envrc missing ai-specs managed block",
-			"run ai-specs configure-recipes to ensure root .envrc"},
-		{WARN, "harness-env", "missing/empty in ai-specs.env: DEMO_KEY, DEMO_TOKEN",
-			"run ai-specs configure-recipes to set harness env values"},
+		{WARN, "harness-env", "no value for: DEMO_KEY, DEMO_TOKEN",
+			"set it in ai-specs.env or run: ai-specs credentials set DEMO_KEY"},
 	})
 }
 
-func TestCheckHarnessEnvLayoutOK(t *testing.T) {
+// A value counts from any source `ai-specs mcp run` reads.
+func TestCheckHarnessEnvLayoutValuesFromEverySource(t *testing.T) {
+	root, home := envFixture(t, "env = { FROM_FILE = \"$FROM_FILE\", FROM_PROCESS = \"$FROM_PROCESS\", FROM_STORE = \"$FROM_STORE\" }\n")
+	writeOwnerOnlyEnv(t, root, "FROM_FILE=aaa\n")
+	t.Setenv("FROM_PROCESS", "bbb")
+	t.Setenv("AI_SPECS_HOME", t.TempDir())
+	if err := (credentials.Store{Dir: credentials.DefaultDir()}).Set("FROM_STORE", "ccc"); err != nil {
+		t.Fatal(err)
+	}
+	d := New(root, home)
+	d.checkHarnessEnvLayout()
+	assertChecks(t, d, []Check{{OK, "harness-env", "3 required MCP env value(s) set", ""}})
+}
+
+func TestCheckHarnessEnvLayoutManifestEntries(t *testing.T) {
 	root := t.TempDir()
-	home := t.TempDir()
-	writeManifest(t, root, "[recipes.demo]\nenabled = true\n")
-	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo",
-		"\n[[provides.mcp]]\nid = \"demo-preset\"\nenv = { DEMO_KEY = \"$DEMO_KEY\", DEMO_TOKEN = \"$DEMO_TOKEN\" }\n"))
+	writeManifest(t, root, "[mcp.api]\ntype = \"http\"\nurl = \"https://example.invalid/mcp\"\n"+
+		"headers = { Authorization = \"Bearer ${API_TOKEN}\" }\n"+
+		"[mcp.local]\ncommand = \"sh\"\nargs = [\"-c\", \"echo $shell_local\"]\nenv = { LOCAL_KEY = \"$LOCAL_KEY\" }\n"+
+		"[mcp.off]\ncommand = \"x\"\nenabled = false\nenv = { OFF_KEY = \"$OFF_KEY\" }\n")
+	d := New(root, t.TempDir())
+	d.checkHarnessEnvLayout()
+	assertChecks(t, d, []Check{
+		{WARN, "harness-env", "no value for: API_TOKEN, LOCAL_KEY",
+			"set it in ai-specs.env or run: ai-specs credentials set API_TOKEN"},
+	})
+}
+
+// The .envrc block older versions wrote is a note, never a warning.
+func TestCheckHarnessEnvLayoutOldEnvrcBlock(t *testing.T) {
+	root := t.TempDir()
+	writeManifest(t, root, "[project]\nname = \"x\"\n")
 	writeFile(t, filepath.Join(root, ".envrc"), canonicalEnvrc())
-	writeOwnerOnlyEnv(t, root, "DEMO_KEY=aaa\nDEMO_TOKEN=bbb\n")
-	setDirenvOnPath(t)
-
-	d := New(root, home)
+	d := New(root, t.TempDir())
 	d.checkHarnessEnvLayout()
 	assertChecks(t, d, []Check{
-		{OK, "direnv", "direnv available on PATH", ""},
-		{OK, "envrc-managed", "project-root .envrc has ai-specs managed block", ""},
-		{OK, "harness-env", "ai-specs.env has 2 required MCP env key(s)", ""},
+		{INFO, "envrc", ".envrc has an ai-specs block that ai-specs no longer needs",
+			"it also loads the application's .env into the shell: keep it if you use that, otherwise delete the block"},
 	})
 }
 
-func TestCheckHarnessEnvLayoutStaleEnvrc(t *testing.T) {
+func TestCheckHarnessEnvLayoutOAuthWithoutLogin(t *testing.T) {
 	root := t.TempDir()
-	home := t.TempDir()
-	writeManifest(t, root, "[recipes.demo]\nenabled = true\n")
-	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo",
-		"\n[[provides.mcp]]\nid = \"demo-preset\"\nenv = { DEMO_KEY = \"$DEMO_KEY\" }\n"))
-	writeFile(t, filepath.Join(root, ".envrc"), managedStart+"\nold body\n"+managedEnd+"\n")
-	writeOwnerOnlyEnv(t, root, "DEMO_KEY=aaa\n")
-	setDirenvOnPath(t)
-
-	d := New(root, home)
+	t.Setenv("AI_SPECS_HOME", t.TempDir())
+	writeManifest(t, root, "[mcp.jinna]\ntype = \"http\"\nurl = \"https://example.invalid/mcp\"\noauth = { client_id = \"abc\" }\n")
+	d := New(root, t.TempDir())
 	d.checkHarnessEnvLayout()
 	assertChecks(t, d, []Check{
-		{OK, "direnv", "direnv available on PATH", ""},
-		{WARN, "envrc-managed", "project-root .envrc has stale ai-specs managed block",
-			"run ai-specs configure-recipes to ensure root .envrc"},
-		{OK, "harness-env", "ai-specs.env has 1 required MCP env key(s)", ""},
+		{WARN, "mcp-login", "jinna: not logged in", "run: ai-specs mcp login jinna"},
 	})
 }
 
 func TestCheckHarnessEnvLayoutInvalidValue(t *testing.T) {
-	root := t.TempDir()
-	home := t.TempDir()
-	writeManifest(t, root, "[recipes.demo]\nenabled = true\n")
-	writeCatalogRecipe(t, home, "demo", catalogRecipe("demo",
-		"\n[[provides.mcp]]\nid = \"demo-preset\"\n"+
-			"env = { DEMO_MODE = \"$DEMO_MODE\" }\nenv_allowed = { DEMO_MODE = [\"on\", \"off\"] }\n"))
-	writeFile(t, filepath.Join(root, ".envrc"), canonicalEnvrc())
+	root, home := envFixture(t, "env = { DEMO_MODE = \"$DEMO_MODE\" }\nenv_allowed = { DEMO_MODE = [\"on\", \"off\"] }\n")
 	writeOwnerOnlyEnv(t, root, "DEMO_MODE=maybe\n")
-	setDirenvOnPath(t)
-
 	d := New(root, home)
 	d.checkHarnessEnvLayout()
 	assertChecks(t, d, []Check{
-		{OK, "direnv", "direnv available on PATH", ""},
-		{OK, "envrc-managed", "project-root .envrc has ai-specs managed block", ""},
-		{OK, "harness-env", "ai-specs.env has 1 required MCP env key(s)", ""},
-		{WARN, "harness-env-value",
-			"invalid value for DEMO_MODE in ai-specs.env (allowed: on, off)",
+		{OK, "harness-env", "1 required MCP env value(s) set", ""},
+		{WARN, "harness-env-value", "invalid value for DEMO_MODE (allowed: on, off)",
 			"run ai-specs configure-recipes to pick a valid value"},
 	})
 }

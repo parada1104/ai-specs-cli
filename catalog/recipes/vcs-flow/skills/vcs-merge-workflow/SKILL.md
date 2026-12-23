@@ -247,9 +247,9 @@ Manual deletion is not a substitute for the verified cleanup command.
 
 The delivery section of the change ledger keeps the evidence this flow produced:
 `pr_url`, `provider`, `base_branch`, `approved_head_sha`, `merged_sha`, and optional
-`tracker_item_id`, keyed by branch. Sync it automatically from `gh`, `glab`, or an optional `bb` probe
+`tracker_item_id`, keyed by branch. Sync it automatically from `gh` or `glab`
 (read-only) with `ai-specs delivery sync --root <main-repo-root> --branch <branch-name>`,
-or record individual facts (including Bitbucket MCP `links.html.href`, `source.commit.hash`,
+or, for Bitbucket (no CLI), record the facts yourself (including Bitbucket MCP `links.html.href`, `source.commit.hash`,
 and `merge_commit.hash`) with `ai-specs delivery record` (only the flags you pass are
 changed). Inspect it with
 `ai-specs delivery show --root <main-repo-root> --branch <branch-name> --json`.

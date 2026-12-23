@@ -163,8 +163,6 @@ func detectShellActions(cmd string) []shellAction {
 			actions = append(actions, shellAction{action: "pr_create", detail: prHead(body)})
 		case command == "glab" && len(rest) >= 2 && rest[0] == "mr" && rest[1] == "create":
 			actions = append(actions, shellAction{action: "pr_create", detail: mrHead(body)})
-		case command == "bb" && len(rest) >= 2 && (rest[0] == "pr" || rest[0] == "pull-request") && rest[1] == "create":
-			actions = append(actions, shellAction{action: "pr_create", detail: bbHead(body)})
 		}
 	}
 	return actions
@@ -228,34 +226,6 @@ func mrHead(body []string) string {
 		case "--assignee", "-a", "--description", "-d", "--label", "-l",
 			"--milestone", "-m", "--reviewer", "--target-branch", "-b",
 			"--title", "-t", "--repo", "-R":
-			if i+1 < len(body) {
-				i++
-			}
-		}
-	}
-	return head
-}
-
-// bbHead follows @pilatos/bitbucket-cli's `bb pr create --source <branch>`
-// (also --source=<branch>); the destination and other flags are not heads.
-func bbHead(body []string) string {
-	head := ""
-	for i := 0; i < len(body); i++ {
-		token := body[i]
-		if token == "--" {
-			break
-		}
-		if strings.HasPrefix(token, "--source=") {
-			head = strings.TrimPrefix(token, "--source=")
-			continue
-		}
-		switch token {
-		case "--source":
-			if i+1 < len(body) {
-				i++
-				head = body[i]
-			}
-		case "--destination", "--title", "--body":
 			if i+1 < len(body) {
 				i++
 			}

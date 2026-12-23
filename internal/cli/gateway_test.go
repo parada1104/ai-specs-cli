@@ -152,6 +152,15 @@ func TestGatewayUpRecreateFlagAcceptedAndDocumented(t *testing.T) {
 	}
 }
 
+// down stops only the local runtime and says so when nothing runs.
+func TestGatewayDownWithNothingRunning(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if rc := Run([]string{"gateway", "down"}, t.TempDir(), nil, &stdout, &stderr); rc != 0 ||
+		!strings.Contains(stdout.String(), "no local MetaMCP is running") {
+		t.Fatalf("rc=%d stdout=%q stderr=%q", rc, stdout.String(), stderr.String())
+	}
+}
+
 // The family dispatches its verb and its usage.
 func TestGatewayFamilyUsageAndRoute(t *testing.T) {
 	var stdout, stderr bytes.Buffer

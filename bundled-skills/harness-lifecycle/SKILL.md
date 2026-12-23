@@ -41,7 +41,7 @@ Do **not** invent a per-project `ai-specs/bin/ai-specs` shim.
 1. `ai-specs init [path]` — scaffold `ai-specs/`, AGENTS.md, gitignore (idempotent).
 2. Edit `ai-specs/ai-specs.toml` (agents, mcp, recipes, deps) as needed.
 3. `ai-specs configure-recipes [path]` — fill recipe config, check CLI deps,
-   optional `.envrc.example` (also covered in `harness-recipes`).
+   and `ai-specs.env` values (also covered in `harness-recipes`).
 4. `ai-specs sync [path]` — vendor/refresh + regen AGENTS.md + fan-out agents.
 5. `ai-specs doctor [path]` — read-only health check after sync or when something
 

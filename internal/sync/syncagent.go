@@ -277,7 +277,7 @@ func (r *runner) runAgentStandaloneFanout(root string, opts agentOptions, p plan
 	// Resolved-config for subrepo AGENTS.md enrichment: deliberately
 	// copy-free/hook-free/lock-free (--resolved-config-only), merged onto the
 	// script's stdout by the shell's `2>&1` (one fd, kernel write order).
-	resolvedConfigTemp, mkErrText, ok := r.mktempCapture("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, mkErrText, ok := r.mktempCapture("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
 		fmt.Fprint(s.errW, mkErrText)
 		return 1
@@ -1205,7 +1205,7 @@ func (a *agentRun) syncMCP(agent, mcpPath, mcpKey string, out, errW io.Writer) i
 	}
 	res := MCPResult{}
 	opts := RenderMCPOptions{RecipeMCPPath: a.recipeMCP, Owned: owned, Recorded: recorded, BlockSHA: blockSHA,
-		ExcludeManifestServers: gatewayManagedManifestFile(a.tomlPath), Result: &res}
+		ExcludeManifestServers: gatewayManagedManifestFile(a.tomlPath), Result: &res, Home: a.r.home}
 	if rc := RenderMCPFile(a.tomlPath, agent, target, mcpKey, opts, out, errW); rc != 0 {
 		return rc
 	}

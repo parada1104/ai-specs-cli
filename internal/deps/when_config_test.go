@@ -25,7 +25,7 @@ version = "1.0.0"
 required = false
 type = "string"
 default = "github"
-enum = ["github", "gitlab", "bitbucket"]
+enum = ["github", "gitlab", "gitea"]
 
 [[deps.cli]]
 binary = "gh"
@@ -39,9 +39,9 @@ purpose = "GitLab"
 when_config = { provider = "gitlab" }
 
 [[deps.cli]]
-binary = "bb"
-purpose = "Bitbucket"
-when_config = { provider = "bitbucket" }
+binary = "tea"
+purpose = "Gitea"
+when_config = { provider = "gitea" }
 `
 	if err := os.WriteFile(filepath.Join(recipeDir, "recipe.toml"), []byte(recipe), 0o644); err != nil {
 		t.Fatal(err)

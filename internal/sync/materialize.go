@@ -115,7 +115,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 		return result, materializeFatal(stderr, err.Error())
 	}
 
-	manifest, err := loadMaterializeManifest(manifestPath)
+	manifest, retiredGateway, err := gatewayEffectiveManifest(manifestPath)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
@@ -156,7 +156,7 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 
 	expectedDepIDs := materializeStringSet(loadManifestDepIDs(manifest))
 
-	if len(enabled) == 0 {
+	if len(enabled) == 0 && retiredGateway == nil {
 		if !req.BootstrapOnly {
 			projectcache.RemoveRecipeCommandLeftovers(req.ProjectRoot, cliHome, nil, nil, stdout, stderr)
 			planInput, roots := materializeOrphanInputs(req.ProjectRoot, cliHome, []string{}, materializeSortedSet(expectedDepIDs))
@@ -260,27 +260,24 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 	}
 
 	manifestMCP := mcpReadServers(manifest)
+	// A connection still to be migrated renders in the recipe's place, not the
+	// manifest's, so a path that cannot write keeps the order sync had.
+	if retiredGateway != nil && !retiredGateway.Declared {
+		mcpObjDelete(manifestMCP, retiredGateway.ServerName)
+	}
 	mcpRecipeIDs, manifestMCP := playwrightMCPInputs(enabledIDs, manifest, manifestMCP, stderr)
 	recipeMCP, err := BuildRecipeMCPFor(catalogDir, mcpRecipeIDs, manifest, manifestMCP, &cliHome, stderr)
 	if err != nil {
 		return result, materializeFatal(stderr, err.Error())
 	}
+	applyRetiredGateway(recipeMCP, retiredGateway, stderr)
 	if !req.BootstrapOnly {
-		managed, err := applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, cliHome, stdout, stderr)
-		if err != nil {
-			return result, materializeFatal(stderr, err.Error())
-		}
-		if !managed {
-			if err := applyGatewayRecipeMCP(recipeMCP, manifest, stderr); err != nil {
-				return result, materializeFatal(stderr, err.Error())
-			}
-		}
-	} else if gatewayManagedActive(manifest) {
-		applyGatewayManagedOffline(recipeMCP, manifest, stderr)
+		err = applyGatewayManaged(recipeMCP, manifest, req.ProjectRoot, cliHome, stdout, stderr)
 	} else {
-		if err := applyGatewayRecipeMCP(recipeMCP, manifest, stderr); err != nil {
-			return result, materializeFatal(stderr, err.Error())
-		}
+		err = applyGatewayManagedOffline(recipeMCP, manifest, stderr)
+	}
+	if err != nil {
+		return result, materializeFatal(stderr, err.Error())
 	}
 	commandSources, depSkillIDs, err := recipeCommandSources(catalogDir, enabled)
 	if err != nil {
@@ -410,8 +407,35 @@ func MaterializeRecipes(req MaterializeRequest) (MaterializeResult, error) {
 // loadMaterializeManifest reads the manifest exactly as the Python
 // load_recipes_from_manifest path does. A missing manifest is a fatal
 // acquisition error.
+//
+// A pending vault MCP migration reads as already applied, so the worktree
+// bootstrap, which may not write the manifest, renders what a full sync renders.
 func loadMaterializeManifest(path string) (*toml.Table, error) {
-	return config.LoadManifest(path)
+	manifest, err := config.LoadManifest(path)
+	if err != nil {
+		return nil, err
+	}
+	if !vaultMCPPending(filepath.Dir(filepath.Dir(path)), manifest) {
+		return manifest, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseWithVaultMCP(path, string(raw))
+}
+
+// parseWithVaultMCP parses manifest text, the file's own or another in-memory
+// migration's, with a pending vault MCP migration applied.
+func parseWithVaultMCP(path, text string) (*toml.Table, error) {
+	manifest, err := toml.Parse([]byte(text))
+	if err != nil {
+		return nil, err
+	}
+	if vaultMCPPending(filepath.Dir(filepath.Dir(path)), manifest) {
+		return config.ManifestWithRecipeConfig(text, vaultMCPRecipeID, vaultMCPOnValue)
+	}
+	return manifest, nil
 }
 
 // materializeBindingWarnings prints the best-effort warnings carried by a

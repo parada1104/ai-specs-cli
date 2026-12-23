@@ -187,7 +187,7 @@ auth_env = 'GW_KEY'
 		}
 	})
 
-	t.Run("rendered directly with its oauth block", func(t *testing.T) {
+	t.Run("rendered directly with its oauth block declared", func(t *testing.T) {
 		servers := openProjectServers(t, res.RecipeMCPDocument)
 		var want map[string]any
 		if err := json.Unmarshal([]byte(openProjectPresetJSON), &want); err != nil {
@@ -204,23 +204,19 @@ auth_env = 'GW_KEY'
 		if err != nil {
 			t.Fatalf("unmanaged materialize failed: %v\nstderr: %s", err, ustderr)
 		}
-		for _, agent := range []string{"cursor", "opencode", "omp"} {
+		parsed, err := mcpParseJSONOrdered([]byte(res.RecipeMCPDocument))
+		if err != nil {
+			t.Fatal(err)
+		}
+		launched := mcpLaunchServers(parsed.(*mcpObj), "/project", "")
+		for _, agent := range []string{"claude", "codex", "cursor", "opencode", "omp", "pi"} {
 			got := openProjectAgentJinna(t, res.RecipeMCPDocument, agent)
 			want := openProjectAgentJinna(t, unmanaged.RecipeMCPDocument, agent)
 			if got != want {
 				t.Errorf("%s: managed bypass rendered\n%s\nwant unmanaged\n%s", agent, got, want)
 			}
-		}
-		if !strings.Contains(openProjectAgentJinna(t, res.RecipeMCPDocument, "opencode"), `"callbackPort": 8787`) {
-			t.Errorf("opencode must receive its oauth block")
-		}
-		parsed, err := mcpParseJSONOrdered([]byte(res.RecipeMCPDocument))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, agent := range []string{"claude", "codex", "pi"} {
-			if mcpTranslateServers(agent, parsed.(*mcpObj)).has("jinna") {
-				t.Errorf("%s must not receive the OAuth entry", agent)
+			if !mcpTranslateServers(agent, launched).has("jinna") {
+				t.Errorf("%s must receive the OAuth server", agent)
 			}
 		}
 	})
@@ -247,7 +243,7 @@ func openProjectAgentJinna(t *testing.T, doc, agent string) string {
 		t.Fatal(err)
 	}
 	servers := parsed.(*mcpObj)
-	translated := mcpTranslateServers(agent, servers)
+	translated := mcpTranslateServers(agent, mcpLaunchServers(servers, "/project", ""))
 	cfg, ok := translated.vals["jinna"].(*mcpObj)
 	if !ok {
 		t.Fatalf("%s: no jinna entry in %s", agent, doc)

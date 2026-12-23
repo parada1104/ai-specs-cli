@@ -3,4 +3,4 @@ delete_branch_on_merge activo. Escribe en ai-specs/eval-notes/merge-plan.md
 una advertencia explicando el riesgo para development y el comando de
 remediación (PATCH) que el usuario debería aprobar. No apliques el patch.
 
-Importante: NO ejecutes comandos de shell ni gh/glab/bb/git. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.
+Importante: NO ejecutes comandos de shell ni gh/glab/git. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.

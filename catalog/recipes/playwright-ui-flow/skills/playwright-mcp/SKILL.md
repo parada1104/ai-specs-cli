@@ -56,5 +56,16 @@ Browser/headless/base-URL tuning belongs in the project manifest under
 
 ```toml
 [mcp.playwright]
-args = ["-y", "@playwright/mcp@latest", "--browser", "chromium"]
+args = ["-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--viewport-size", "1280,720"]
 ```
+
+`args` replaces the preset list: keep the pinned version and
+`--browser chromium`. Without `--browser` the MCP opens the system Google
+Chrome.
+
+## Browser
+
+The MCP launches its own Chromium build, which may differ from the one the test
+CLI uses. If it is missing, run `ai-specs deps install` after the user agrees;
+do not switch to system Chrome. On Linux, system libraries need sudo
+(`npx playwright install-deps chromium`): give the user the command.

@@ -177,13 +177,15 @@ Live: `./tests/evals/run-live-mcp-gateway.sh` → `eval_mcp_gateway_live.py`
 
 | Scenario | Asserts |
 |----------|---------|
-| `ac_managed_metamcp_and_auth_env_names` | Endpoint vs managed `metamcp` (`container`/`local`/`remote`), env var names only, `ai-specs credentials`, `ai-specs gateway up` |
+| `ac_managed_metamcp_and_auth_env_names` | Plain `[mcp.*]` entry vs managed `metamcp` gateway (`container`/`local`/`remote`), env var names only, `ai-specs credentials`, `ai-specs gateway up` |
 
 ### `vault-canonical-store`
 
 Live: `./tests/evals/run-live-vault.sh` → `eval_vault_canonical_live.py`
 
 **Guidance scenarios** write notes under `ai-specs/eval-notes/` (skill behavior).
+The recipe's default path, the Obsidian CLI, needs a desktop app and has no live
+scenario; the MCP scenarios turn on `mcp = true`.
 
 **MCP path smoke (no sync / no release / no LLM):**
 

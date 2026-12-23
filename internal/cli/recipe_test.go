@@ -1018,7 +1018,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 		if legacyRan() {
 			t.Errorf("the legacy script ran although the declined gate is handled natively")
 		}
-		if want := "Skipped cfgdep (missing CLI deps)\n"; stderr.String() != want {
+		if want := "Skipped cfgdep (CLI deps not ready)\n"; stderr.String() != want {
 			t.Errorf("stderr = %q, want %q", stderr.String(), want)
 		}
 		if len(p.textQ) != 0 || len(p.transcript) != 1 {
@@ -1054,7 +1054,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit = %d, want 0 (configure_selected_recipes' except); stderr = %q", code, stderr.String())
 			}
-			if strings.Contains(stderr.String(), "Skipped cfgdep (missing CLI deps)") {
+			if strings.Contains(stderr.String(), "Skipped cfgdep (CLI deps not ready)") {
 				t.Errorf("a gate error must not be worded as a decline: stderr = %q", stderr.String())
 			}
 			if !strings.Contains(stdout.String(), "  ! could not open the configuration wizard\n") {
@@ -2381,7 +2381,7 @@ func TestRecipeConfigureDatetimePathsPinTheRecordedDeviation(t *testing.T) {
 // the LEGACY bytes (the production const mirrors it; the differential is what
 // pins the two together).
 const configureRecipesUsageFixture = `Usage: ai-specs configure-recipes [path] [--help]
-Configure enabled recipes (config fields, CLI deps, ai-specs.env + root .envrc).
+Configure enabled recipes (config fields, CLI deps, ai-specs.env).
 Arguments:
   path    Target project root (default: current directory)
 Flags:
@@ -2516,6 +2516,8 @@ func TestConfigureRecipesDifferentialAgainstShell(t *testing.T) {
 
 			out, errOut, code := runOne(bin,
 				append([]string{"configure-recipes"}, tc.args...), skillsListEnv(tc.home), dir)
+			// The usage no longer names .envrc.
+			rec.Stdout = strings.Replace(rec.Stdout, " + root .envrc", "", 1)
 			skillsCheckCase(t, rec, tokens, input, out, errOut, code, tokens.tree(t, tc.target))
 		})
 	}
@@ -3033,7 +3035,7 @@ func TestConfigureRecipesFlow(t *testing.T) {
 		if code != 0 {
 			t.Errorf("exit = %d, want 0; stderr = %q", code, errOut)
 		}
-		if errOut != "Skipped wired (missing CLI deps)\n" {
+		if errOut != "Skipped wired (CLI deps not ready)\n" {
 			t.Errorf("stderr = %q, want the frozen Skipped line", errOut)
 		}
 		if out != "" {
@@ -3206,10 +3208,6 @@ func TestDepGuidanceDisplay(t *testing.T) {
 	}
 	if got, want := depGuidanceDisplay("unknown-thing", "https://example.com/i"), "https://example.com/i"; got != want {
 		t.Errorf("install_url fallback: display = %q, want %q", got, want)
-	}
-	if got, want := depGuidanceDisplay("bb", ""), "install 'bb' manually"; got != want {
-		// bb has no apt package; without brew it is guidance-only too.
-		t.Errorf("map entry without brew: display = %q, want %q", got, want)
 	}
 }
 

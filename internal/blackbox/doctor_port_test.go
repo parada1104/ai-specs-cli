@@ -623,18 +623,16 @@ func docPortMcpEnvProject(t *testing.T, presets string) *docPortFx {
 
 const docPortTrelloPreset = "[[provides.mcp]]\nid = \"trello\"\ncommand = \"npx\"\nenv = { TRELLO_TOKEN = \"$TRELLO_TOKEN\" }\n"
 
-// test_doctor.py: test_managed_envrc_and_harness_key_warns (the .envrc exists but has no block;
-// internal/doctor TestCheckHarnessEnvLayoutMissingKeysAndEnvrc has no .envrc at all) and
+// test_doctor.py: a user's own .envrc is left unmentioned beside an empty harness key and
 // test_valid_harness_env_value_case_insensitive_no_warn (no Go counterpart).
 func TestDocPortHarnessEnv(t *testing.T) {
-	t.Run("envrc without the managed block and an empty key", func(t *testing.T) {
+	t.Run("a user envrc and an empty key", func(t *testing.T) {
 		f := docPortMcpEnvProject(t, docPortTrelloPreset)
 		WriteFile(t, f.path(".envrc"), "use nix\n")
 		WriteFile(t, f.path("ai-specs.env"), "TRELLO_TOKEN=\n")
 		res := f.doctor()
-		envrc := docPortWantRow(t, res.Stdout, "WARN", "envrc-managed", "missing ai-specs managed block")
-		if strings.Contains(strings.ToLower(envrc.body), "stale") {
-			t.Errorf("an .envrc with no block is missing, not stale: %q", envrc.body)
+		if rows := docPortNamed(res.Stdout, "envrc"); len(rows) != 0 {
+			t.Errorf("an .envrc without the block is the user's; got %+v", rows)
 		}
 		harness := docPortWantRow(t, res.Stdout, "WARN", "harness-env", "TRELLO_TOKEN")
 		if strings.Contains(strings.ToLower(harness.body), "secret") {
@@ -647,7 +645,7 @@ func TestDocPortHarnessEnv(t *testing.T) {
 			"env = { DEMO_MODE = \"$DEMO_MODE\" }\nenv_allowed = { DEMO_MODE = [\"on\", \"off\"] }\n")
 		WriteFile(t, f.path("ai-specs.env"), "DEMO_MODE=OFF\n")
 		res := f.doctor()
-		docPortWantRow(t, res.Stdout, "OK", "harness-env", "1 required MCP env key")
+		docPortWantRow(t, res.Stdout, "OK", "harness-env", "1 required MCP env value(s) set")
 		if rows := docPortNamed(res.Stdout, "harness-env-value"); len(rows) != 0 {
 			t.Errorf("OFF is a declared value; got %+v", rows)
 		}
@@ -657,7 +655,7 @@ func TestDocPortHarnessEnv(t *testing.T) {
 // test_doctor.py::test_doctor_never_calls_install (census gap iv). The Python canary
 // wrote to an unset $CANARY_DIR, so it could never fire; here the marker path is baked
 // into each stub, a positive control proves the stub records, and the PATH holds only
-// the stubs and sh so direnv is genuinely missing (the brew-install guidance path).
+// the stubs and sh.
 func TestDocPortDoctorNeverCallsInstall(t *testing.T) {
 	f := docPortMcpEnvProject(t, docPortTrelloPreset)
 	stubs, shDir, markers := TempDir(t), TempDir(t), TempDir(t)
@@ -685,7 +683,6 @@ func TestDocPortDoctorNeverCallsInstall(t *testing.T) {
 	if !strings.Contains(res.Stdout, "ai-specs doctor") {
 		t.Fatalf("doctor did not complete:\n%s", res.Output())
 	}
-	docPortWantRow(t, res.Stdout, "WARN", "direnv", "brew install direnv")
 	if called, _ := filepath.Glob(filepath.Join(markers, "called-*")); len(called) != 0 {
 		t.Errorf("doctor must never execute an installer binary: %v", called)
 	}

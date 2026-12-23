@@ -345,7 +345,7 @@ func TestInitTuiPTYConfigureRecipesUsesDepGateForCLIDeps(t *testing.T) {
 	})
 	initTuiPTYWantExit(t, res, 0)
 	initTuiPTYWantContains(t, res, "zzz-definitely-missing-binary", "Configure anyway",
-		"Skipped dep-gate", "missing CLI deps")
+		"Skipped dep-gate", "CLI deps not ready")
 	initTuiPTYWantManifest(t, w, initTuiPTYManifest("demo", "auto", initTuiPTYDefaultAgents,
 		initTuiPTYRecipeBlock("dep-gate")))
 }

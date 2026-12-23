@@ -32,8 +32,8 @@ if [ -n "$EXPECTED_OWNER" ]; then
   # 1. Version guard
   GH_VER=$(gh --version | head -1 | awk '{print $3}')
   SWITCH_OK=1
-  if ! printf '%s\n%s\n' "2.50.0" "$GH_VER" | sort -V -C; then
-    echo "⚠ ai-specs: gh auth switch requires gh >= 2.50.0 (have $GH_VER); auto-switch disabled."
+  if ! printf '%s\n%s\n' "2.40.0" "$GH_VER" | sort -V -C; then
+    echo "⚠ ai-specs: gh auth switch requires gh >= 2.40.0 (have $GH_VER); auto-switch disabled."
     SWITCH_OK=0
   fi
 

@@ -60,6 +60,7 @@ Array of objects:
 | `source` | string | yes | `"bundled"` or `"dep"` |
 | `url` | string | yes for `dep` | Git URL to clone |
 | `path` | string | no | Subdirectory inside the repo |
+| `ref` | string | no | Full 40-character commit SHA a `dep` skill is pinned to. A pinned source is downloaded once per CLI home (`cache/vendor/`) and shared by every skill and project, so later syncs need no network. Branches, tags and short SHAs are rejected. Without `ref`, the source's default branch is cloned on every sync. |
 
 ### `commands`
 
@@ -395,7 +396,7 @@ Placement convention: after `[[capabilities]]` / `[[hooks]]`, before the first
 | `installer` | no | `""` | Constrained installer kind; currently `github-release` for the OpenProject provider |
 | `repository` | no | `""` | Allowlisted source repository required by `github-release` |
 | `release_policy` | no | `""` | Release selection policy; currently `latest-stable` |
-| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string. Doctor and the config gate probe only the deps in force. |
+| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string, or (for `[[deps.cli]]` only) a list of accepted strings, where `""` also matches a key that is unset and has no default: `{ mode = "managed", runtime = ["", "container"] }`. Doctor and the config gate probe only the deps in force. |
 
 ```toml
 [[deps.cli]]
@@ -404,7 +405,7 @@ purpose = "Create and manage GitHub pull requests"
 required = true
 install_url = "https://cli.github.com/"
 version_check = "gh --version"
-min_version = "2.0.0"
+min_version = "2.40.0"
 when_config = { provider = "github" }
 ```
 
@@ -433,6 +434,7 @@ Defines configuration fields that the recipe expects. Values can be overridden p
 | `enum` | array of strings | no | Closed set of allowed values. When present, sync rejects any manifest override outside the list. |
 | `validation` | table | no | Validation rules. Currently supports `validation.regex` for string pattern matching. |
 | `help_text` | string | no | Contextual help shown to the user during interactive config prompts (e.g., where to find a value, link to docs). Displayed by the TUI config wizard. |
+| `prompt` | boolean | no | `false` keeps the interactive wizards from asking for the field; it stays at its manifest value or default. Defaults to `true`. |
 Example:
 
 ```toml

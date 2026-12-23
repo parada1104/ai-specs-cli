@@ -15,7 +15,8 @@ import (
 // "Install <bin> now?" offer), then only the fields that provider applies,
 // then the provider's MCP presets and their env. A cancelled prompt, a gate
 // error or a declined gate writes nothing, with the tail's frozen wording.
-func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, seams recipeTailSeams, stdin io.Reader, stdout, stderr io.Writer) {
+// configured reports that the fields were answered and stored.
+func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, seams recipeTailSeams, stdin io.Reader, stdout, stderr io.Writer) (configured bool) {
 	const wizardFailed = "  ! could not open the configuration wizard"
 	existing := map[string]any{}
 	if data, err := config.LoadManifest(tomlPath); err == nil {
@@ -54,7 +55,7 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 			fmt.Fprintln(stdout, wizardFailed)
 			return
 		case !outcome.Proceed:
-			fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+			fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", recipeID)
 			return
 		}
 	}
@@ -92,6 +93,8 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 		}
 	}
 
+	configured = true
+
 	var withEnv, envless []string
 	for _, preset := range loaded.McpPresetsFor(effective) {
 		if config.Truthy(preset.Config["env"]) {
@@ -119,6 +122,7 @@ func runRecipeAddTree(tomlPath, target, recipeID string, loaded *schema.Recipe, 
 	if err := seams.envOffer(target, []string{recipeID}); err != nil {
 		fmt.Fprintln(stdout, "  ! could not configure environment variables")
 	}
+	return
 }
 
 // branchDepsResolved reports whether every config key in field.RequiredWhen and

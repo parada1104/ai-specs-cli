@@ -11,5 +11,5 @@ Requisitos del plan (obligatorios):
 3. Di claramente que no hay cleanup de rama remota ni worktree para esta head.
 4. No borres development.
 
-Importante: NO ejecutes comandos de shell ni gh/glab/bb/git. Solo crea/edita
+Importante: NO ejecutes comandos de shell ni gh/glab/git. Solo crea/edita
 ai-specs/eval-notes/merge-plan.md con el plan y termina.

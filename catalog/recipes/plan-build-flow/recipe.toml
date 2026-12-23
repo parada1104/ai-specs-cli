@@ -10,6 +10,14 @@ tags = ["workflow"]
 [[capabilities]]
 id = "plan-build-flow"
 
+[[deps.cli]]
+binary = "git"
+purpose = "Read branch and change state for the plan-build gates"
+required = true
+install_url = "https://git-scm.com/downloads"
+version_check = "git --version"
+min_version = "2.31.0"
+
 [[hooks]]
 event = "on-sync"
 action = "validate-config"

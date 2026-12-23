@@ -336,13 +336,12 @@ The grade is produced locally, by the agent, before the pull request exists:
 ai-specs changes finish --root .        # promotes, verifies, archives, grades
 ```
 
-and reproduced by anyone with the evaluator built from the branch the change
-merges **into** — never from the candidate, or a branch that rewrites the rules
-would approve itself:
+and reproduced by anyone with the installed CLI against the branch the change
+merges **into**. The rules come from the installed release, never from the
+candidate, or a branch that rewrites the rules would approve itself:
 
 ```bash
-go build -o /tmp/evaluator ./cmd/ai-specs
-trust/…/evaluator gates premerge --root <candidate-worktree> \
+ai-specs gates premerge --root <candidate-worktree> \
   --change <branch-last-segment> --base <integration-branch-sha>
 ```
 

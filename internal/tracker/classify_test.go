@@ -126,16 +126,6 @@ func TestClassifyEventMatchesPythonReference(t *testing.T) {
 		{"glab mr merge is not an action", `{"tool_input":{"command":"glab mr merge 42 --yes"}}`, true, ""},
 		{"glab create mr is not an action", `{"tool_input":{"command":"glab create mr"}}`, true, ""},
 		{"env FOO=1 glab mr create", `{"tool_input":{"command":"env FOO=1 glab mr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
-		// --- Bitbucket bb pr create ---
-		{"plain bb pr create", `{"tool_input":{"command":"bb pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
-		{"bb pr create positional and flags", `{"tool_input":{"command":"bb pr create feat/bb main --title x --description y"}}`, true, "shell\tBash\t\npr_create\t\n"},
-		{"bb pull-request create", `{"tool_input":{"command":"bb pull-request create --title x"}}`, true, "shell\tBash\t\npr_create\t\n"},
-		{"bb pr create explicit --source", `{"tool_input":{"command":"bb pr create --source feat/bb-src --destination development --title x"}}`, true, "shell\tBash\t\npr_create\tfeat/bb-src\n"},
-		{"bb pr create --source equals", `{"tool_input":{"command":"bb pr create --source=feat/bb-eq --destination main"}}`, true, "shell\tBash\t\npr_create\tfeat/bb-eq\n"},
-		{"bb pr create destination is not the head", `{"tool_input":{"command":"bb pr create --destination feat/not-head --title x"}}`, true, "shell\tBash\t\npr_create\t\n"},
-		{"bb pr merge is not an action", `{"tool_input":{"command":"bb pr merge 12"}}`, true, ""},
-		{"bb pr show is not an action", `{"tool_input":{"command":"bb pr show 12"}}`, true, ""},
-		{"sudo bb pr create", `{"tool_input":{"command":"sudo bb pr create"}}`, true, "shell\tBash\t\npr_create\t\n"},
 		{"NaN command", `{"tool_input":{"command":NaN}}`, true, ""},
 		{"emoji path is printable", `{"tool_input":{"file_path":"\ud83d\ude00.md"}}`, true, "path\t\t\n\U0001F600.md\n"},
 		// The python prints the first protocol line, then raises on the path, so

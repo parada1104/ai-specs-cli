@@ -58,7 +58,6 @@ type catalogMCPExpectation struct {
 	wantCommand          string
 	wantArgs             []string
 	wantAntigravity      bool // rendered in direct mode on antigravity
-	wantAntigravityWarn  string
 	// For HTTP DCR servers, MetaMCP registers STREAMABLE_HTTP with wantURL.
 	// For static-OAuth servers, MetaMCP skips registration and renders directly.
 	// For vault-fs, MetaMCP registers STDIO with resolved CANONICAL_VAULT_PATH.
@@ -70,7 +69,7 @@ var catalogMCPMatrix = map[string]catalogMCPExpectation{
 		kind:                 catalogMCPPlaywright,
 		extraRecipeConfigTOM: "mcp = true\n",
 		wantCommand:          "npx",
-		wantArgs:             []string{"-y", "@playwright/mcp@latest", "--headless"},
+		wantArgs:             []string{"-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"},
 		wantAntigravity:      true,
 	},
 	"tracker-flow/trello": {
@@ -90,7 +89,6 @@ var catalogMCPMatrix = map[string]catalogMCPExpectation{
 		extraRecipeConfigTOM: "provider = 'jinna'\n",
 		wantURL:              "${OPENPROJECT_BASE_URL}/mcp",
 		wantAntigravity:      false,
-		wantAntigravityWarn:  "jinna",
 	},
 	"tracker-flow/jira": {
 		kind:                 catalogMCPHTTPDCR,
@@ -99,11 +97,11 @@ var catalogMCPMatrix = map[string]catalogMCPExpectation{
 		wantAntigravity:      true,
 	},
 	"vault-canonical-store/vault-canonical": {
-		kind:                catalogMCPVaultFS,
-		wantCommand:         "ai-specs",
-		wantArgs:            []string{"mcp", "vault-fs"},
-		wantAntigravity:     false,
-		wantAntigravityWarn: "env-var reference",
+		kind:                 catalogMCPVaultFS,
+		extraRecipeConfigTOM: "mcp = true\n",
+		wantCommand:          "ai-specs",
+		wantArgs:             []string{"mcp", "vault-fs"},
+		wantAntigravity:      false,
 	},
 	"vcs-flow/bitbucket": {
 		kind:                 catalogMCPHTTPDCR,
@@ -352,6 +350,7 @@ func TestCatalogMCPMatrixDirectAndAllRuntimes(t *testing.T) {
 	discovered := discoverAllCatalogMCPs(t)
 	assertMatrixCoversCatalog(t, discovered)
 
+	pinMCPLauncher(t)
 	for _, entry := range discovered {
 		exp := catalogMCPMatrix[entry.key]
 		t.Run(entry.key, func(t *testing.T) {
@@ -395,7 +394,7 @@ func TestCatalogMCPMatrixDirectAndAllRuntimes(t *testing.T) {
 						cfg := rawEntry.(map[string]any)
 						if agent == "opencode" {
 							cmd, _ := cfg["command"].([]any)
-							want := []any{"npx", "-y", "@playwright/mcp@latest", "--headless"}
+							want := []any{"npx", "-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"}
 							if !reflect.DeepEqual(cmd, want) {
 								t.Fatalf("opencode playwright command = %v, want %v", cmd, want)
 							}
@@ -418,62 +417,13 @@ func TestCatalogMCPMatrixDirectAndAllRuntimes(t *testing.T) {
 								}
 							}
 						}
-					case catalogMCPVaultFS:
-						if agent == "antigravity" {
-							if present {
-								t.Fatalf("antigravity must skip env-ref server %q, got %v", entry.mcpID, rawEntry)
-							}
-							if !strings.Contains(stderr, entry.mcpID) || !strings.Contains(stderr, exp.wantAntigravityWarn) {
-								t.Fatalf("antigravity stderr missing skip warning for %q: %q", entry.mcpID, stderr)
-							}
-							return
-						}
+					case catalogMCPVaultFS, catalogMCPStaticOAuth:
+						// An entry that needs variables or an OAuth login is the
+						// same launcher on every runtime.
 						if !present {
 							t.Fatalf("%s omitted %q; stderr=%s", agent, entry.mcpID, stderr)
 						}
-						cfg := rawEntry.(map[string]any)
-						if agent == "opencode" {
-							cmd, _ := cfg["command"].([]any)
-							want := []any{"ai-specs", "mcp", "vault-fs"}
-							if !reflect.DeepEqual(cmd, want) {
-								t.Fatalf("opencode vault-canonical command = %v, want %v", cmd, want)
-							}
-						} else {
-							if cfg["command"] != exp.wantCommand {
-								t.Fatalf("%s vault-canonical command = %v, want %q", agent, cfg["command"], exp.wantCommand)
-							}
-							wantArgs := make([]any, len(exp.wantArgs))
-							for i, a := range exp.wantArgs {
-								wantArgs[i] = a
-							}
-							if !reflect.DeepEqual(cfg["args"], wantArgs) {
-								t.Fatalf("%s vault-canonical args = %v, want %v", agent, cfg["args"], wantArgs)
-							}
-						}
-					case catalogMCPStaticOAuth:
-						if OmitsMCPOAuth(agent) {
-							if present {
-								t.Fatalf("%s must omit static-OAuth server %q, got %v", agent, entry.mcpID, rawEntry)
-							}
-							if !strings.Contains(stderr, entry.mcpID) {
-								t.Fatalf("%s stderr missing OAuth skip warning for %q: %q", agent, entry.mcpID, stderr)
-							}
-							return
-						}
-						if !present {
-							t.Fatalf("%s omitted static-OAuth server %q; stderr=%s", agent, entry.mcpID, stderr)
-						}
-						cfg := rawEntry.(map[string]any)
-						switch agent {
-						case "cursor":
-							if _, ok := cfg["auth"].(map[string]any); !ok {
-								t.Fatalf("cursor jinna missing auth block: %v", cfg)
-							}
-						case "opencode", "omp":
-							if _, ok := cfg["oauth"].(map[string]any); !ok {
-								t.Fatalf("%s jinna missing oauth block: %v", agent, cfg)
-							}
-						}
+						assertLauncherEntry(t, agent, rawEntry.(map[string]any), entry.mcpID, root)
 					}
 				})
 			}
@@ -482,6 +432,7 @@ func TestCatalogMCPMatrixDirectAndAllRuntimes(t *testing.T) {
 }
 
 func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
+	pinMCPLauncher(t)
 	discovered := discoverAllCatalogMCPs(t)
 	assertMatrixCoversCatalog(t, discovered)
 
@@ -535,9 +486,9 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				root, manifestPath := writeCase("container")
 				var buildErr, stdout, stderr bytes.Buffer
 				manifest, merged := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				handled, err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
-				if err != nil || !handled {
-					t.Fatalf("applyGatewayManaged: handled=%v err=%v stderr=%s", handled, err, stderr.String())
+				err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
+				if err != nil {
+					t.Fatalf("applyGatewayManaged: err=%v stderr=%s", err, stderr.String())
 				}
 				if fake.count("frontend.mcpServers.update") != 1 || fake.count("frontend.mcpServers.create") != 0 {
 					t.Fatalf("expected legacy STDIO->HTTP upgrade via update (not create); calls=%+v", fake.calls)
@@ -558,7 +509,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				stdout.Reset()
 				stderr.Reset()
 				_, merged2 := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				if _, err := applyGatewayManaged(merged2, manifest, root, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(merged2, manifest, root, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("second applyGatewayManaged: %v", err)
 				}
 				if !strings.Contains(stdout.String(), "0 change(s)") || fake.mutations() != 0 {
@@ -579,9 +530,9 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				root, manifestPath := writeCase("container")
 				var buildErr, stdout, stderr bytes.Buffer
 				manifest, merged := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				handled, err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
-				if err != nil || !handled {
-					t.Fatalf("applyGatewayManaged: handled=%v err=%v stderr=%s", handled, err, stderr.String())
+				err := applyGatewayManaged(merged, manifest, root, t.TempDir(), &stdout, &stderr)
+				if err != nil {
+					t.Fatalf("applyGatewayManaged: err=%v stderr=%s", err, stderr.String())
 				}
 				if fake.server(srvName) != nil || fake.count("frontend.mcpServers.create") != 0 {
 					t.Fatalf("static-OAuth %q must NOT register in MetaMCP; servers=%+v", srvName, fake.servers)
@@ -598,27 +549,8 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 					_, servers, rErr := renderAgentMCP(t, root, manifestPath, recipeMCPPath, agent)
 					_, hasJinna := servers["jinna"]
 					_, hasGW := servers["gateway"]
-					if agent == "antigravity" {
-						if hasJinna {
-							t.Fatalf("antigravity must omit bypassed static-OAuth jinna")
-						}
-						// gateway carries x-api-key=${GW_KEY}, which Antigravity also omits cleanly.
-						if hasGW {
-							t.Fatalf("antigravity must omit env-ref gateway header server")
-						}
-						if !strings.Contains(rErr, "jinna") || !strings.Contains(rErr, "gateway") {
-							t.Fatalf("antigravity stderr missing skip notices: %q", rErr)
-						}
-						continue
-					}
-					if !hasGW {
-						t.Fatalf("%s missing gateway alongside jinna", agent)
-					}
-					if OmitsMCPOAuth(agent) && hasJinna {
-						t.Fatalf("%s must omit jinna", agent)
-					}
-					if !OmitsMCPOAuth(agent) && !hasJinna {
-						t.Fatalf("%s must keep bypassed jinna alongside gateway", agent)
+					if !hasGW || !hasJinna {
+						t.Fatalf("%s must keep jinna and gateway, got %v; stderr=%s", agent, servers, rErr)
 					}
 				}
 				// Offline bootstrap emits jinna + gateway without network calls.
@@ -657,7 +589,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				// Without compose mounts, container holds vault-canonical safely.
 				var buildErr, stdout, stderr bytes.Buffer
 				manifest, merged := buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				if _, err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
 					t.Fatalf("applyGatewayManaged (missing mounts): %v", err)
 				}
 				if fake.server(srvName) != nil || !strings.Contains(stderr.String(), "not registered") {
@@ -669,7 +601,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				fake.calls = nil
 				stderr.Reset()
 				_, merged = buildEffectiveRecipeMCP(t, manifestPath, &buildErr)
-				if _, err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr); err != nil {
 					t.Fatalf("applyGatewayManaged (with mounts): %v\nstderr=%s", err, stderr.String())
 				}
 				got := fake.server(srvName)
@@ -704,7 +636,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				fake.endpoints = nil
 				stderr.Reset()
 				lManifest, lMerged := buildEffectiveRecipeMCP(t, lManifestPath, &buildErr)
-				if _, err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("local applyGatewayManaged: %v\nstderr=%s", err, stderr.String())
 				}
 				if lgot := fake.server(srvName); lgot == nil || lgot["type"] != "STDIO" || lgot["command"] != "ai-specs" {
@@ -729,7 +661,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				if cMerged.has("playwright") {
 					t.Fatalf("container runtime must drop playwright preset")
 				}
-				if _, err := applyGatewayManaged(cMerged, cManifest, cRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(cMerged, cManifest, cRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("container applyGatewayManaged: %v", err)
 				}
 				if fake.server(srvName) != nil {
@@ -754,14 +686,14 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				stdout.Reset()
 				stderr.Reset()
 				lManifest, lMerged := buildEffectiveRecipeMCP(t, lManifestPath, &buildErr)
-				if _, err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(lMerged, lManifest, lRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("local applyGatewayManaged: %v\nstderr=%s", err, stderr.String())
 				}
 				got := fake.server(srvName)
 				if got == nil || got["type"] != "STDIO" || got["command"] != "npx" {
 					t.Fatalf("local playwright server = %+v (stderr=%s)", got, stderr.String())
 				}
-				if !reflect.DeepEqual(got["args"], []any{"-y", "@playwright/mcp@latest", "--headless"}) {
+				if !reflect.DeepEqual(got["args"], []any{"-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--headless"}) {
 					t.Fatalf("local playwright args = %v", got["args"])
 				}
 				if !slices.Equal(lMerged.keys, []string{"gateway"}) {
@@ -778,7 +710,7 @@ func TestCatalogMCPMatrixManagedMetaMCP(t *testing.T) {
 				stdout.Reset()
 				stderr.Reset()
 				rManifest, rMerged := buildEffectiveRecipeMCP(t, rManifestPath, &buildErr)
-				if _, err := applyGatewayManaged(rMerged, rManifest, rRoot, t.TempDir(), &stdout, &stderr); err != nil {
+				if err := applyGatewayManaged(rMerged, rManifest, rRoot, t.TempDir(), &stdout, &stderr); err != nil {
 					t.Fatalf("remote applyGatewayManaged: %v\nstderr=%s", err, stderr.String())
 				}
 				if rgot := fake.server(srvName); rgot == nil || rgot["type"] != "STDIO" || rgot["command"] != "npx" {
@@ -831,5 +763,40 @@ func TestCatalogMCPMatrixOfflineRejectsNetwork(t *testing.T) {
 				t.Fatalf("offline keys = %v, want %v", merged.keys, want)
 			}
 		})
+	}
+}
+
+// disableMCPLaunch renders entries as declared, for the tests of the per-agent
+// translation itself.
+func disableMCPLaunch(t *testing.T) {
+	t.Helper()
+	original := mcpLaunch
+	mcpLaunch = func(servers *mcpObj, _, _ string) *mcpObj { return servers }
+	t.Cleanup(func() { mcpLaunch = original })
+}
+
+// pinMCPLauncher makes the generated entries independent of this machine's PATH.
+func pinMCPLauncher(t *testing.T) {
+	t.Helper()
+	original := mcpLauncherCommand
+	mcpLauncherCommand = func(string) string { return "ai-specs" }
+	t.Cleanup(func() { mcpLauncherCommand = original })
+}
+
+func assertLauncherEntry(t *testing.T, agent string, cfg map[string]any, name, root string) {
+	t.Helper()
+	want := []any{"ai-specs", "mcp", "run", name, "--root", root}
+	line, _ := cfg["command"].([]any)
+	if agent != "opencode" {
+		args, _ := cfg["args"].([]any)
+		line = append([]any{cfg["command"]}, args...)
+	}
+	if !reflect.DeepEqual(line, want) {
+		t.Fatalf("%s %s command line = %v, want %v", agent, name, line, want)
+	}
+	for _, key := range []string{"url", "headers", "oauth", "auth"} {
+		if _, ok := cfg[key]; ok {
+			t.Fatalf("%s %s carries %q: %v", agent, name, key, cfg)
+		}
 	}
 }

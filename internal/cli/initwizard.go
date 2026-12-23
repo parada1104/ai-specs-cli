@@ -278,7 +278,7 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 				return false, outcome.Err
 			}
 			if !outcome.Proceed {
-				fmt.Fprintf(req.Stderr, "Skipped %s (missing CLI deps)\n", rid)
+				fmt.Fprintf(req.Stderr, "Skipped %s (CLI deps not ready)\n", rid)
 				return true, nil
 			}
 			return false, nil
@@ -427,8 +427,8 @@ func runInitWizard(req initWizardRequest) (res initWizardResult, rc int) {
 	}
 	fmt.Fprintf(req.Stderr, "✓ staged manifest → %s\n", staged)
 
-	// S28 (init_tui.py:390-391): prompt for MCP env vars → ai-specs.env +
-	// root .envrc + direnv allow, when the manifest's enabled recipes collect
+	// S28 (init_tui.py:390-391): prompt for MCP env vars → ai-specs.env,
+	// when the manifest's enabled recipes collect
 	// anything. init_tui.py:391 passes no recipe_ids, so the wizard's offer is
 	// the AGGREGATE one (S5) — only `recipe add` scopes it. The Python wraps
 	// both calls in try/except: pass — and every

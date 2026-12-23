@@ -19,7 +19,6 @@ package sync
 import (
 	"path/filepath"
 
-	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/toml"
 	"ai-specs.dev/worktree-gate/shared"
 )
@@ -39,7 +38,7 @@ type ResolvedConfigRequest struct {
 // FileNotFoundError / TOMLDecodeError transport failure).
 func BuildResolvedConfig(req ResolvedConfigRequest) (shared.ResolvedConfig, error) {
 	path := filepath.Join(req.ProjectRoot, "ai-specs", "ai-specs.toml")
-	manifest, err := config.LoadManifest(path)
+	manifest, err := loadMaterializeManifest(path)
 	if err != nil {
 		return shared.ResolvedConfig{}, err
 	}

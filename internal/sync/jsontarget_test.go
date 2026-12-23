@@ -41,6 +41,7 @@ func TestHooksJSONTargetRecovery(t *testing.T) {
 }
 
 func TestMCPJSONTargetRecovery(t *testing.T) {
+	disableMCPLaunch(t)
 	for _, agent := range []struct{ name, path, key, command string }{
 		{"claude", ".mcp.json", "mcpServers", `"npx"`},
 		{"cursor", ".cursor/mcp.json", "mcpServers", `"npx"`},

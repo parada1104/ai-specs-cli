@@ -180,12 +180,6 @@ func TestPlaywrightBriefMCPDescriptionGating(t *testing.T) {
 			gateway: map[string]any{"mode": "managed", "provider": "metamcp", "runtime": "local"},
 			want:    true,
 		},
-		{
-			name:    "endpoint gateway keeps it",
-			cfg:     map[string]any{"mcp": true},
-			gateway: map[string]any{"mode": "endpoint"},
-			want:    true,
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

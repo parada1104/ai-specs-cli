@@ -40,10 +40,6 @@ func setupDoctorWorktreeFixture(t *testing.T) (primary, home, nested, external s
 		"\n[[provides.mcp]]\nid = \"demo-preset\"\nenv = { DEMO_KEY = \"$DEMO_KEY\" }\n"))
 	writeFile(t, filepath.Join(primary, ".envrc"), canonicalEnvrc())
 	writeOwnerOnlyEnv(t, primary, "DEMO_KEY=primary-val\n")
-	origPath := os.Getenv("PATH")
-	setDirenvOnPath(t)
-	t.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+origPath)
-
 	nested = filepath.Join(primary, ".worktrees", "nested-wt")
 	doctorWTGit(t, primary, "worktree", "add", nested, "-b", "feat/nested", "development")
 
@@ -62,23 +58,19 @@ func TestCheckHarnessEnvLayoutNestedWorktreeInheritsCleanly(t *testing.T) {
 			t.Fatalf("unexpected %s check in nested worktree: %+v", c.Severity, c)
 		}
 	}
-	var sawEnvrc, sawEnv bool
+	var sawEnv bool
 	for _, c := range d.Checks {
-		if c.Name == "envrc-managed" && c.Severity == OK && strings.Contains(c.Message, "inheriting parent .envrc") && strings.Contains(c.Message, primary) {
-			sawEnvrc = true
-		}
 		if c.Name == "harness-env" && c.Severity == OK && strings.Contains(c.Message, "inherited from") && strings.Contains(c.Message, primary) {
 			sawEnv = true
 		}
 	}
-	if !sawEnvrc || !sawEnv {
+	if !sawEnv {
 		t.Fatalf("expected inherited OK messages, got: %+v", d.Checks)
 	}
 }
 
 func TestCheckHarnessEnvLayoutExternalWorktreeSymlinkedCleanly(t *testing.T) {
 	primary, home, _, external := setupDoctorWorktreeFixture(t)
-	writeFile(t, filepath.Join(external, ".envrc"), canonicalEnvrc())
 	if err := os.Symlink(filepath.Join(primary, harnessEnvName), filepath.Join(external, harnessEnvName)); err != nil {
 		t.Fatal(err)
 	}

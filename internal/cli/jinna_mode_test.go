@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,8 +26,8 @@ func (w *countingWizard) Text(_ string, def string, _ func(string) error) (strin
 }
 
 // The folded OpenProject preset inside tracker-flow has no mode config and no
-// CLI dependency, so configure-recipes runs no CLI dependency gate for provider=jinna.
-func TestConfigureRecipesOpenProjectNativeHasNoModeOrCLIGate(t *testing.T) {
+// provider CLI: for provider=jinna the dependency gate only sees git.
+func TestConfigureRecipesOpenProjectNativeHasNoModeOrProviderCLI(t *testing.T) {
 	home := t.TempDir()
 	src, err := os.ReadFile(filepath.Join("..", "..", "catalog", "recipes", "tracker-flow", "recipe.toml"))
 	if err != nil {
@@ -56,11 +57,13 @@ func TestConfigureRecipesOpenProjectNativeHasNoModeOrCLIGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	wiz := &countingWizard{}
-	depGateCalls := 0
+	var gated []string
 	seams := recipeTailSeams{
-		depGate: func(*schema.Recipe, map[string]any) wizardDepGateOutcome {
-			depGateCalls++
-			return wizardDepGateOutcome{Proceed: false}
+		depGate: func(loaded *schema.Recipe, _ map[string]any) wizardDepGateOutcome {
+			for _, dep := range loaded.CliDeps {
+				gated = append(gated, dep.Binary)
+			}
+			return wizardDepGateOutcome{Proceed: true}
 		},
 		openWizard: func(io.Reader, io.Writer) (wizardPrompts, func(), int) {
 			return wiz, func() {}, 0
@@ -72,7 +75,7 @@ func TestConfigureRecipesOpenProjectNativeHasNoModeOrCLIGate(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("rc = %d, stderr = %q", rc, stderr.String())
 	}
-	if depGateCalls != 0 || strings.Contains(stderr.String(), "Skipped tracker-flow") {
-		t.Fatalf("tracker-flow (jinna) has no CLI dependency gate; depGate calls = %d, stderr = %q", depGateCalls, stderr.String())
+	if slices.ContainsFunc(gated, func(binary string) bool { return binary != "git" }) || strings.Contains(stderr.String(), "Skipped tracker-flow") {
+		t.Fatalf("tracker-flow (jinna) must gate on git only; gated = %v, stderr = %q", gated, stderr.String())
 	}
 }

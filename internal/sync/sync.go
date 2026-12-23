@@ -376,6 +376,21 @@ func (r *runner) run(opts options) int {
 		fmt.Fprintln(r.stdout, "  ✓ removed retired [recipes.jinna-mcp-recipe] from ai-specs/ai-specs.toml (folded into [recipes.tracker-flow])")
 	}
 
+	// MetaMCP is the only mcp-gateway provider: a retired one becomes a plain
+	// [mcp.*] entry before anything validates the recipe.
+	if plan, err := config.MigrateGatewayRecipe(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	} else if plan != nil {
+		reportGatewayMigration(r.stdout, plan)
+	}
+
+	// The vault MCP is opt-in now; a project that already used it is opted in once.
+	if err := migrateVaultMCP(root, tomlPath, r.stdout); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "ai-specs sync")
 	fmt.Fprintf(r.stdout, "  root:    %s\n", root)
@@ -471,12 +486,9 @@ func (r *runner) run(opts options) int {
 	}); rc != 0 {
 		return rc
 	}
-	// The env step, native since U4d-1 (S23): env_scaffold.py's
-	// non-interactive main() runs in process (envscaffold.go) — example,
-	// managed .envrc block, missing-value warnings, `Wrote <path>`. The
-	// interactive half keeps its Python seam until U4d-2 (S27), and nothing
-	// here runs direnv allow (S26).
-	if rc := r.runStep("harness env (.envrc + ai-specs.env.example)", func(out, errW io.Writer) int {
+	// The env step (envscaffold.go): example, missing-value warnings,
+	// `Wrote <path>`.
+	if rc := r.runStep("harness env (ai-specs.env.example)", func(out, errW io.Writer) int {
 		return RunEnvScaffold(root, r.home, out, errW)
 	}); rc != 0 {
 		return rc
@@ -485,17 +497,17 @@ func (r *runner) run(opts options) int {
 	// Recipe capture block (lib/sync.sh L226-272). The three -t temps are
 	// created BEFORE the cleanup is registered, so an early failure strands
 	// them exactly like the shell (reproduce, do not improve).
-	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX.json")
+	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX.json")
+	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 	// The shell's EXIT trap registers here, covering all five temps; the two
 	// capture files are created after. defer runs when run returns — the whole
@@ -512,11 +524,11 @@ func (r *runner) run(opts options) int {
 
 	recipeOutFile, ok = r.mktemp()
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 	recipeErrFile, ok = r.mktemp()
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 
 	recipeRC := 0
@@ -698,6 +710,10 @@ func (r *runner) run(opts options) int {
 		}
 	}
 
+	if line := hostNeedsLine(HostNeeds(root, r.home), r.home); line != "" {
+		fmt.Fprintln(r.stderr, line)
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "✓ ai-specs sync complete")
 	return 0
@@ -810,20 +826,20 @@ func (r *runner) runWorktreeBootstrap(opts options) int {
 	}
 
 	// Offline, cache-only materialization into temporary JSON descriptors.
-	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX.json")
+	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
 		removeIfSet(recipeMcpTemp)
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX.json")
+	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX")
 	if !ok {
 		removeIfSet(recipeMcpTemp)
 		removeIfSet(resolvedConfigTemp)
-		return 1
+		return r.noTempFiles()
 	}
 	defer func() {
 		removeIfSet(recipeMcpTemp)
@@ -881,14 +897,10 @@ func (r *runner) runWorktreeBootstrap(opts options) int {
 		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
 		return 1
 	}
-	// External linked worktrees do not inherit parent direnv; write .envrc only
-	// when Git confirms it is ignored. Nested worktrees also require gitignored
-	// .envrc and a local .env / regular ai-specs.env / existing .envrc.
-	if IsGitIgnored(root, ".envrc") {
-		if err := ensureRootEnvrc(root); err != nil {
-			fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
-			return 1
-		}
+	// Existing direnv setups keep working in worktrees outside the primary.
+	if err := ensureWorktreeEnvrc(wt); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+		return 1
 	}
 
 	// Cache-only runtime snapshot update (outside the repo, zero git dirt).

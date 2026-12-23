@@ -79,13 +79,15 @@ const (
 	routeHookNormalizePath                  // native: `hook normalize-path`, canonical hook target (GO-20 U2e U-F2a)
 	routeWorktreeGate                       // direct passthrough to the importable worktree-gate runner
 	routeWorktreeCleanup                    // native: `worktree-cleanup`, the CLI-served post-merge cleanup (T3)
-	routeMCPVaultFS                         // native: `mcp vault-fs`, the CLI-served vault filesystem MCP server (T4)
+	routeMCP                                // native: the MCP servers ai-specs starts for the agents (run, login, logout, vault-fs)
+	routeVault                              // native: the `vault` family — the canonical vault through the official obsidian command
 	routeTrackerCardGate                    // native: `tracker-card-gate`, the CLI-served Tracker card gate (T6)
 	routePlanBuildGate                      // native: `plan-build-gate`, the CLI-served planning gate (T7)
 	routeDelivery                           // native: `delivery`, usage for the delivery/PR ledger section (ROB-6)
 	routeDeliveryRecord                     // native: `delivery record`, upsert a branch's delivery/PR record
 	routeDeliveryShow                       // native: `delivery show`, print a branch's delivery/PR record
 	routeDeliverySync                       // native: `delivery sync`, read-only VCS probe into delivery record
+	routeDeps                               // native: `deps`, the host needs of the enabled recipes and their opt-in install
 	routeUnknown                            // unknown command: usage error, exit 2
 )
 
@@ -139,6 +141,7 @@ var native = map[string]route{
 	"plan-build-gate":   {kind: routePlanBuildGate},
 	"worktree-cleanup":  {kind: routeWorktreeCleanup},
 	"verify":            {kind: routeVerify},
+	"deps":              {kind: routeDeps},
 }
 
 // Route resolves the dispatcher decision for args. Bare invocation (no args)
@@ -261,14 +264,11 @@ func Route(args []string) route {
 		}
 		return route{kind: routeGates}
 	}
-	// `mcp vault-fs` (T4/S5) is the family's only verb: it serves the vault
-	// filesystem MCP server the recipe used to materialize as a script. Every
-	// other arm of the family stays an unknown command.
+	if args[0] == "vault" {
+		return route{kind: routeVault}
+	}
 	if args[0] == "mcp" {
-		if len(args) > 1 && args[1] == "vault-fs" {
-			return route{kind: routeMCPVaultFS}
-		}
-		return route{kind: routeUnknown}
+		return route{kind: routeMCP}
 	}
 	// `tracker slug` and `tracker evidence` (GO-20 U2e U-C) are the family's only
 	// verbs; every remaining arm (bare `tracker`, `--help|-h|help`, unknown
@@ -346,6 +346,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runner.Run(rest, stdin, stdout, stderr, version)
 	case routeWorktreeCleanup:
 		return runWorktreeCleanup(home, args[1:], stdout, stderr)
+	case routeDeps:
+		return runDeps(args[1:], home, stdin, stdout, stderr)
 	case routeTrackerCardGate:
 		// Hook mode takes no arguments; the direct host mode takes its own
 		// (--root/--checkpoint/--stage) and is selected from the same verb.
@@ -354,10 +356,10 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		// Pre-tool-use hook only: one event on stdin, no arguments, like the
 		// script it replaces.
 		return runPlanBuildGate(args[1:], stdin, stdout, stderr)
-	case routeMCPVaultFS:
-		// args[0]=mcp, args[1]=vault-fs: the verb parses no arguments, like the
-		// script it replaces.
-		return runVaultFSMCP(stdin, stdout, stderr)
+	case routeMCP:
+		return runMCP(args[1:], home, stdin, stdout, stderr)
+	case routeVault:
+		return runVault(args[1:], stdin, stdout, stderr)
 	case routeVersion:
 		if len(args) > 1 {
 			fmt.Fprintf(stderr, "ERROR: unexpected positional argument: %s\n", args[1])

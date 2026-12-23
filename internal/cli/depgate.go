@@ -69,6 +69,9 @@ func gateRequest(home string, stdin io.Reader, stdout, stderr io.Writer, recipe 
 // wizard's own, so the gate asks over its live keys and hands the terminal to
 // each install child.
 func initDepGate(req initWizardRequest, keys tui.KeySource, recipe *schema.Recipe) wizardDepGateOutcome {
+	if vaultCLIOnly(recipe, nil) {
+		return wizardDepGateOutcome{Proceed: true}
+	}
 	if keys == nil {
 		return wizardDepGateOutcome{Err: errors.New("the CLI-dep gate has no terminal to prompt on")}
 	}
@@ -87,6 +90,9 @@ func initDepGate(req initWizardRequest, keys tui.KeySource, recipe *schema.Recip
 // is open when the gate runs, so it opens one for its own questions and closes
 // it on the way out — the same per-prompt takeover the sibling confirms use.
 func recipeDepGate(home string, stdin io.Reader, stdout, stderr io.Writer, recipe *schema.Recipe, values map[string]any) wizardDepGateOutcome {
+	if vaultCLIOnly(recipe, values) {
+		return wizardDepGateOutcome{Proceed: true}
+	}
 	file, ok := stdin.(*os.File)
 	if !ok {
 		return wizardDepGateOutcome{Err: errors.New("the CLI-dep gate needs a terminal stdin")}

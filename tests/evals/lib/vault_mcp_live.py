@@ -288,6 +288,13 @@ def sync_vault_mcp(project_root: Path, runtime: str) -> Path:
         version=version,
         agents=[agent],
     )
+    # The MCP is opt-in; the recipe's default path is the Obsidian CLI.
+    manifest = project_root / "ai-specs" / "ai-specs.toml"
+    text = manifest.read_text(encoding="utf-8")
+    header = "[recipes.vault-canonical-store.config]\n"
+    if header not in text:
+        text = text.rstrip("\n") + "\n\n" + header
+    manifest.write_text(text.replace(header, header + "mcp = true\n"), encoding="utf-8")
     env = {
         **os.environ,
         "AI_SPECS_HOME": str(install_root()),

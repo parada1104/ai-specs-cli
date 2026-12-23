@@ -72,6 +72,10 @@ url = "https://oauth.example.com/mcp"
 client_id = "$OAUTH_CLIENT_ID"
 scope = "mcp"
 
+[mcp.secret-in-args]
+command = "npx"
+args = ["--key", "${MY_API_KEY}"]
+
 [mcp.legacy-sse]
 type = "sse"
 url = "https://sse.example.com/events"
@@ -99,8 +103,13 @@ url = "https://sse.example.com/events"
 	if !ok {
 		t.Fatalf("missing mcpServers object in %s", raw)
 	}
-	if len(servers) != 3 {
-		t.Fatalf("got servers %v, want strictly stdio-literal, http-plain, and http-literal-headers", servers)
+	if len(servers) != 9 {
+		t.Fatalf("got servers %v, want every entry but secret-in-args and legacy-sse", servers)
+	}
+	// An entry that needs variables reaches Antigravity as the launcher.
+	launched, _ := servers["http-env"].(map[string]any)
+	if args, _ := launched["args"].([]any); len(args) != 5 || args[1] != "run" || args[2] != "http-env" {
+		t.Errorf("http-env = %v, want the ai-specs launcher", launched)
 	}
 
 	stdio, _ := servers["stdio-literal"].(map[string]any)
@@ -129,15 +138,7 @@ url = "https://sse.example.com/events"
 	}
 
 	stderr := errBuf.String()
-	for _, want := range []string{
-		"stdio-env-bare",
-		"stdio-env-braced",
-		"http-header-bare",
-		"http-header-braced",
-		"http-env",
-		"http-oauth",
-		"legacy-sse",
-	} {
+	for _, want := range []string{"secret-in-args", "legacy-sse"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr missing warning for skipped server %q:\n%s", want, stderr)
 		}
@@ -152,40 +153,23 @@ url = "https://sse.example.com/events"
 		want bool
 	}{
 		"stdio-literal":        {map[string]any{"command": "npx", "env": map[string]any{"LITERAL": "ok"}}, false},
-		"stdio-env-bare":       {map[string]any{"command": "npx", "env": map[string]any{"API_KEY": "$MY_KEY"}}, true},
-		"stdio-env-braced":     {map[string]any{"command": "npx", "env": map[string]any{"API_KEY": "${MY_KEY}"}}, true},
-		"stdio-env-list":       {map[string]any{"command": "npx", "env": []any{"MY_KEY"}}, true},
-		"stdio-environment":    {map[string]any{"command": "npx", "environment": map[string]any{"API_KEY": "$MY_KEY"}}, true},
+		"stdio-env-bare":       {map[string]any{"command": "npx", "env": map[string]any{"API_KEY": "$MY_KEY"}}, false},
+		"stdio-env-braced":     {map[string]any{"command": "npx", "env": map[string]any{"API_KEY": "${MY_KEY}"}}, false},
+		"stdio-env-list":       {map[string]any{"command": "npx", "env": []any{"MY_KEY"}}, false},
+		"stdio-environment":    {map[string]any{"command": "npx", "environment": map[string]any{"API_KEY": "$MY_KEY"}}, false},
 		"http-plain":           {map[string]any{"type": "http", "url": "https://mcp.example.com/mcp"}, false},
 		"http-literal-headers": {map[string]any{"type": "http", "url": "https://mcp.example.com/mcp", "headers": map[string]any{"X-Tenant": "acme"}}, false},
-		"http-header-bare":     {map[string]any{"type": "http", "url": "https://mcp.example.com/mcp", "headers": map[string]any{"Authorization": "Bearer $TOKEN"}}, true},
-		"http-header-braced":   {map[string]any{"type": "http", "url": "https://mcp.example.com/mcp", "headers": map[string]any{"Authorization": "Bearer ${TOKEN}"}}, true},
-		"http-env-url":         {map[string]any{"type": "http", "url": "${BASE}/mcp"}, true},
-		"http-oauth":           {map[string]any{"type": "http", "url": "https://oauth.example.com/mcp", "oauth": map[string]any{"client_id": "$CID"}}, true},
+		"http-header-bare":     {map[string]any{"type": "http", "url": "https://mcp.example.com/mcp", "headers": map[string]any{"Authorization": "Bearer $TOKEN"}}, false},
+		"http-header-braced":   {map[string]any{"type": "http", "url": "https://mcp.example.com/mcp", "headers": map[string]any{"Authorization": "Bearer ${TOKEN}"}}, false},
+		"http-env-url":         {map[string]any{"type": "http", "url": "${BASE}/mcp"}, false},
+		"http-oauth":           {map[string]any{"type": "http", "url": "https://oauth.example.com/mcp", "oauth": map[string]any{"client_id": "$CID"}}, false},
+		"secret-in-args":       {map[string]any{"command": "npx", "args": []any{"${MY_API_KEY}"}}, true},
 		"legacy-sse":           {map[string]any{"type": "sse", "url": "https://sse.example.com/events"}, true},
 	} {
 		if got := OmitsMCPServerForAgent("antigravity", tc.cfg); got != tc.want {
 			t.Errorf("OmitsMCPServerForAgent(antigravity, %s) = %v, want %v", name, got, tc.want)
 		}
-		if reason := antigravityMCPSkipReason(testMapToMCPObj(tc.cfg)); (reason != "") != tc.want {
-			// OAuth is checked separately before antigravityMCPSkipReason.
-			if name != "http-oauth" {
-				t.Errorf("antigravityMCPSkipReason(%s) = %q, wantSkipped=%v", name, reason, tc.want)
-			}
-		}
 	}
-}
-
-func testMapToMCPObj(m map[string]any) *mcpObj {
-	o := newMCPObj()
-	for k, v := range m {
-		if sub, ok := v.(map[string]any); ok {
-			o.set(k, testMapToMCPObj(sub))
-		} else {
-			o.set(k, v)
-		}
-	}
-	return o
 }
 
 func TestAntigravityHooksRenderSchemaMatchersAndPreserveUser(t *testing.T) {

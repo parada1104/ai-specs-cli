@@ -1,66 +1,57 @@
 ---
 name: mcp-gateway
 description: >
-  Use and troubleshoot the opt-in MCP gateway entry (Executor or Composio)
-  that the mcp-gateway recipe materializes.
+  Use and troubleshoot the opt-in MetaMCP gateway that the mcp-gateway recipe
+  manages.
 license: MIT
 metadata:
   author: ai-specs
   version: "1.0"
   scope: runtime
   auto_invoke:
-    - "Configuring or debugging the MCP gateway (Executor, Composio)"
+    - "Configuring or debugging the MCP gateway (MetaMCP)"
 ---
 
 # MCP Gateway
 
-The `mcp-gateway` recipe generates one `[mcp.<server_name>]` http entry
-(default name `gateway`) from `[recipes.mcp-gateway.config]`. Nothing is enabled
-by default.
+The `mcp-gateway` recipe puts a MetaMCP gateway in front of this project's MCP
+servers and gives every agent one http entry (default name `gateway`). MetaMCP
+is the only provider. Nothing is enabled by default. For a plain URL connection,
+write a normal `[mcp.<name>]` entry instead.
 
 ## Config
 
-- `provider`: `executor` (local), `executor-cloud`, `composio` or `custom`.
-- `url`: optional endpoint; mandatory for `custom`.
-- `auth_env`: the **name** of the env variable holding the credential. The value
-  lives in `ai-specs.env`, never in `ai-specs.toml`.
+- `provider`: `metamcp` (the only value). `mode`: `managed` (the only value).
+- `url`: MetaMCP base URL, default `http://127.0.0.1:12010`.
+- `auth_env`: the **name** of the env variable holding the endpoint API key. The
+  value lives in `ai-specs.env`, never in `ai-specs.toml`.
+- `runtime`: `container` (default), `local` or `remote`.
 - `server_name`: entry name, default `gateway`.
 
 ## Credentials (names only, never values)
 
-- Executor Cloud / self-host: personal access token (PAT). Local: the Local
-  server key. Endpoints: `https://mcp.executor.sh/mcp` (cloud),
-  `http://127.0.0.1:4312/mcp` (local default), `<host>/mcp` (self-host, use
-  `custom`). Header: `Authorization: Bearer`.
-- Composio: consumer key `ck_...` from Dashboard → For You → AI Clients.
-  Endpoint `https://connect.composio.dev/mcp`, header `x-consumer-api-key`.
-  Browser OAuth is also possible.
-- MetaMCP administrator (managed mode): the values of `admin_email_env` /
-  `admin_password_env` live in the global `ai-specs credentials` store
+- MetaMCP administrator: the values of `admin_email_env` / `admin_password_env`
+  live in the global `ai-specs credentials` store
   (`ai-specs credentials set <NAME>`). Precedence: process env > `ai-specs.env` >
   credentials. Projects whose secrets come from CI/CD env vars are not migrated.
 
+## Coming from executor or composio
+
+Those providers, and `custom`, were retired. `ai-specs sync` turns the old
+connection into a normal `[mcp.<server_name>]` entry and removes the recipe
+section; agents keep the same URL and header.
+
 ## Troubleshooting
 
+- `ai-specs doctor` says a provider was retired: run `ai-specs sync`.
 - `ai-specs doctor` WARN on `auth_env`: add the variable to `ai-specs.env`, then
   run `ai-specs configure-recipes`.
-- The entry is missing: a hand-written `[mcp.<server_name>]` in the manifest
-  wins; sync reports the skip.
 - Never paste a credential into the manifest, chat, or generated files.
 
-## Manual equivalent
+## Sync
 
-```toml
-[mcp.gateway]
-type = "http"
-url = "https://mcp.executor.sh/mcp"
-headers = { Authorization = "Bearer ${EXECUTOR_TOKEN}" }
-```
-
-## Managed mode (MetaMCP)
-
-`mode = "managed"` + `provider = "metamcp"` makes sync reconcile this project's
-MCP servers into a MetaMCP gateway and hand every agent one endpoint.
+Sync reconciles this project's
+MCP servers into a MetaMCP gateway and hands every agent one endpoint.
 
 - Run `ai-specs sync` with `ai-specs.env` loaded: the `${VAR}` values in each
   server's `env` are resolved and **stored in the gateway**, so the MCP runs with
@@ -87,15 +78,15 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
   existing cached artifact is unverified); an `ai-specs mcp vault-fs` server
   also needs its `CANONICAL_VAULT_PATH` directory mounted rw at the same path,
   and sync holds it until both mount lines are in the compose.
-- `image` (managed only, default: the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`):
+- `image` (default: the pinned `ghcr.io/parada1104/metamcp:2.6.0`):
   optional docker image override for the CLI-managed container; empty means the
-  pin. The pinned fork image (currently published as `linux/arm64`) already
+  pin. The pinned fork image (a release, for `linux/amd64` and `linux/arm64`; on another
+  architecture build it or use `runtime = "local"`) already
   includes system-browser OAuth UI authorization support, so no override is
   needed for OAuth servers. To test a custom or locally built MetaMCP (for
   example on another architecture), run
-  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (matching the
-  compose `platform: linux/<arch>`), set
-  `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
+  `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#664d234312f2d97c1607237fa821d70978242393`,
+  set `[recipes.mcp-gateway.config] image = "metamcp:local"`, then (gateway
   stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
   image is inspected/pulled when absent; a failed pull errors naming the image
   (build it or clear `image`). No launcher scripts.
@@ -134,7 +125,9 @@ MCP servers into a MetaMCP gateway and hand every agent one endpoint.
 - It never installs over a remote URL. For a shared gateway, start it where it runs
   and set `[recipes.mcp-gateway.config] url` accordingly; the command then reports
   it as already running.
-- Runtime matters: `local` refuses (no host MetaMCP install), `remote` installs
+- Runtime matters: `local` installs MetaMCP from the pinned commit of the fork's
+  `main` on this host (needs Node 20.19+, pnpm 10, git and a Postgres whose URL is
+  in `METAMCP_DATABASE_URL`; `ai-specs gateway down` stops it), `remote` installs
   nothing, and `container` installs a missing verified linux artifact for host
   managed binaries (e.g. `jinna`) and mounts it read-only over the host path in
   the compose (`platform: linux/<arch>`), so regenerating the compose keeps it.

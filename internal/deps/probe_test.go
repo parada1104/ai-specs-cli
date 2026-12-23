@@ -18,8 +18,9 @@ import (
 // TestRunVersionCheck pins _run_version_check parity: stdout is concatenated
 // before stderr, and a non-zero exit still returns the captured output.
 func TestRunVersionCheck(t *testing.T) {
-	if got := runVersionCheck("echo out; echo err 1>&2; exit 3"); got != "out\nerr\n" {
-		t.Errorf("runVersionCheck = %q, want %q", got, "out\nerr\n")
+	got, failed := runVersionCheck("echo out; echo err 1>&2; exit 3")
+	if got != "out\nerr\n" || !failed {
+		t.Errorf("runVersionCheck = %q, %v, want %q, true", got, failed, "out\nerr\n")
 	}
 }
 
@@ -97,6 +98,15 @@ func TestCheckOneProbe(t *testing.T) {
 			Binary: "fakebin", VersionCheck: "echo no version", MinVersion: "1.0.0",
 		}, "r", t.TempDir())
 		if !res.OK || !res.Found || res.Detail != "version unknown" {
+			t.Errorf("result = %+v", res)
+		}
+	})
+	t.Run("failing-check-without-a-version", func(t *testing.T) {
+		if err := os.WriteFile(filepath.Join(dir, "docker"), []byte("#!/bin/sh\necho 'unknown command: compose'\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		res := CheckOne(&schema.CliDep{Binary: "docker", VersionCheck: "docker compose version --short"}, "r", t.TempDir())
+		if res.OK || !res.Found || StateOf(res) != StateNotWorking {
 			t.Errorf("result = %+v", res)
 		}
 	})

@@ -62,8 +62,8 @@ Then run `ai-specs sync`.
 | --- | ---- | -------- | ------- | ----------- |
 | `ui_test_command` | string | no | _(unset)_ | Full UI suite command. |
 | `ui_smoke_command` | string | no | _(unset)_ | Fast smoke subset (e.g. `--grep @smoke`). |
-| `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. Appended as `--config <path>` to the commands shown in AGENTS.md. |
-| `mcp` | bool | no | `false` | Render the Playwright MCP server (`npx -y @playwright/mcp@latest --headless`) for exploration. |
+| `playwright_config` | string | no | _(unset)_ | Path to `playwright.config.*` when non-standard. Appended as `--config <path>` to the commands shown in AGENTS.md. The browser check looks for Playwright from its folder up. |
+| `mcp` | bool | no | `false` | Render the Playwright MCP server (`npx -y @playwright/mcp@0.0.88 --browser chromium --headless`) for exploration. |
 
 Suggested smoke convention: tag tests with `@smoke` and filter via
 `ui_smoke_command`.
@@ -88,7 +88,7 @@ config values:
 ## Playwright MCP
 
 With `mcp = true`, sync renders the `playwright` preset into the agent MCP
-configuration: `npx -y @playwright/mcp@latest --headless`. The preset is
+configuration: `npx -y @playwright/mcp@0.0.88 --browser chromium --headless`. The preset is
 enabled per recipe; `mcp` defaults to `false`, so enabling the recipe alone
 never starts an MCP server.
 
@@ -101,11 +101,13 @@ Keys you set win; keys you omit keep the preset value, so `command` is still
 mcp = true
 
 [mcp.playwright]
-args = ["-y", "@playwright/mcp@latest", "--browser", "chromium"]
+args = ["-y", "@playwright/mcp@0.0.88", "--browser", "chromium", "--viewport-size", "1280,720"]
 ```
 
-Browsers must be installed on the machine that runs the agent (see
-[Environment checks](#environment-checks)).
+`args` replaces the whole list, so repeat what you want to keep. Keep the
+pinned version and `--browser chromium`: without `--browser` the MCP opens the
+system Google Chrome, and with another version ai-specs cannot tell which
+browser build it needs.
 
 ### Container gateway guard
 
@@ -129,19 +131,39 @@ To keep the Playwright MCP, run the gateway locally:
 runtime = "local"
 ```
 
+## Requirements
+
+- **Node.js 20 or newer** (`node` and `npx`). You install it.
+- **Playwright in the project** (`npm install -D @playwright/test`, or your
+  package manager's equivalent), with the project dependencies installed.
+- **Chromium**, downloaded by Playwright. Run `ai-specs deps install`: it shows
+  the download command and runs it only after you say yes.
+
+The test CLI and the MCP ship different Playwright versions, so they may need
+different Chromium builds: tests run headless on the headless shell of the
+project's own version, the MCP on the full build of its pinned version. Each one
+is checked and downloaded separately. System Google Chrome is not used.
+
+On Linux, Chromium also needs system libraries. Installing them needs sudo, so
+ai-specs never does it; run it yourself:
+
+```bash
+npx playwright install-deps chromium
+```
+
 ## Environment checks
 
-On every `ai-specs sync` the recipe runs `check-playwright-env`. It only
-**warns** on stderr; sync never fails because of these checks.
+`ai-specs sync` and `ai-specs deps` report what is missing: Node, the exact
+Chromium build the CLI and (with `mcp = true`) the MCP launch, and on Linux the
+missing system libraries. They only read the filesystem and never download
+anything. The browser cache is `PLAYWRIGHT_BROWSERS_PATH` when set, otherwise
+the platform default (`~/Library/Caches/ms-playwright` on macOS,
+`%LOCALAPPDATA%\ms-playwright` on Windows, `$XDG_CACHE_HOME/ms-playwright` or
+`~/.cache/ms-playwright` elsewhere).
 
-- **Node** — `node` is not on `PATH`.
-- **Browsers** — no Playwright browsers in the browser cache. The cache is
-  `PLAYWRIGHT_BROWSERS_PATH` when set (skipped when it is `0`), otherwise the
-  platform default (`~/Library/Caches/ms-playwright` on macOS,
-  `%LOCALAPPDATA%\ms-playwright` on Windows, `$XDG_CACHE_HOME/ms-playwright` or
-  `~/.cache/ms-playwright` elsewhere). Fix it with `npx playwright install`.
-- **`playwright_config`** — set, but the file does not exist relative to the
-  project root.
+The recipe's on-sync `check-playwright-env` hook also warns when
+`playwright_config` is set but the file does not exist relative to the project
+root. Sync never fails because of these checks.
 
 ## Hybrid precedence
 

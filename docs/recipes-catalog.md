@@ -66,12 +66,12 @@ never touches the foundational layer.
 | Recipe | Tier | Focus | Provides capability | Installs MCP | Key config |
 |--------|------|-------|---------------------|--------------|------------|
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
-| [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MCP gateway entry for Executor or Composio (off by default) | — | `gateway` (computed from config) | `provider`, `url`, `auth_env`, `server_name` |
+| [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MetaMCP gateway in front of the project's MCP servers (off by default) | — | `gateway` (computed from config) | `url`, `auth_env`, `runtime`, `server_name` |
 | [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
 | [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account`, `pr_template` |
 | [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear, jinna/OpenProject or Jira via `provider`) + item-per-change gate | `tracker` | `trello`, `linear`, `jinna`, `jira` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `project_key` (jira), `item_template`, `default_list`, `epic_list`, `gate_mode` |
-| [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in a vault MCP | `canonical-store` | `vault-canonical` | `vault_scope`, `decisions_folder`, `sessions_folder` |
+| [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in your Obsidian vault through the Obsidian CLI; optional filesystem MCP (`mcp = true`) | `canonical-store` | `vault-canonical` (off by default) | `vault_scope`, `mcp`, `decisions_folder`, `sessions_folder` |
 
 ---
 
@@ -80,17 +80,27 @@ never touches the foundational layer.
 
 Recipes that shell out to external CLIs declare them via `[[deps.cli]]` in
 `recipe.toml`. `ai-specs doctor` emits WARN (required) / INFO (optional) when a
-binary is missing; the config wizard shows the same guidance. Most dependencies
-remain manual, while the provider recipe can offer its verified GitHub Release
-installer on an interactive TTY.
+binary is missing; the config wizard shows the same guidance. Nothing is installed
+without a yes; the table says which tools ai-specs can install and which you bring.
 
-| Recipe | Binary | Purpose | Required |
-|--------|--------|---------|----------|
-| `vcs-flow` | `gh` (github), `glab` + `jq` (gitlab) | PR/MR create/merge; only the selected provider's CLI is checked (`bitbucket` uses Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR — zero CLI prerequisite) | yes |
-| `tracker-flow` | — | Remote HTTP OAuth MCP for all four providers (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`, `${OPENPROJECT_BASE_URL}/mcp`, `https://mcp.atlassian.com/v2/mcp`); zero CLI / `npx` prerequisites | — |
-| `vault-canonical-store` | `npx` | Filesystem MCP server runtime | yes |
-| `worktree-flow` | `git` | Worktree add/remove/cleanup | yes |
-| `playwright-ui-flow` | `npx` | Playwright UI test/smoke commands; `@playwright/mcp` server runtime when `mcp = true` | yes |
+| Recipe | Host needs | When | Who installs it |
+|--------|------------|------|-----------------|
+| `worktree-flow`, `plan-build-flow`, `tracker-flow`, `vcs-flow` | `git` >= 2.31 | always | you |
+| `vcs-flow` | `gh` >= 2.40.0 | `provider = github` | ai-specs, after a yes |
+| `vcs-flow` | `glab` >= 1.37.0 and `jq` | `provider = gitlab` | ai-specs, after a yes |
+| `vcs-flow` | no CLI (Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR) | `provider = bitbucket` | nothing to install |
+| `mcp-gateway` | Docker + Compose | managed `container` runtime only | you |
+| `playwright-ui-flow` | Node >= 20 (`npx`) | always | you |
+| `playwright-ui-flow` | Chromium | running UI tests or the Playwright MCP | ai-specs, after a yes |
+| `vault-canonical-store` | `obsidian`, the command line interface of the Obsidian desktop app | `mcp = false` (default) | you |
+| `vault-canonical-store` | `npx` | `mcp = true` | you |
+
+`tracker-flow` needs no CLI for its providers: all four use a remote HTTP OAuth MCP
+(`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`,
+`${OPENPROJECT_BASE_URL}/mcp`, `https://mcp.atlassian.com/v2/mcp`).
+
+Run `ai-specs deps install` to install `gh`, `glab`, `jq` and Chromium; it asks
+before installing anything.
 
 
 ## jinna-mcp-recipe (retired — folded into `tracker-flow`)
@@ -171,58 +181,36 @@ mcp = true
 
 ## mcp-gateway
 
-**Opt-in MCP gateway entry for Executor or Composio.** Materializes exactly one
-standard `[mcp.<server_name>]` http entry, computed by the CLI from the recipe
-config and rendered by the normal per-agent MCP renderer. **Nothing is enabled by
-default**: a project that does not enable `[recipes.mcp-gateway]` gets unchanged
-generated files.
+**Opt-in MetaMCP gateway.** Sync registers every `[mcp.*]` server of the project
+in a [MetaMCP](https://github.com/parada1104/metamcp) gateway and leaves each
+agent with one http entry, `[mcp.<server_name>]`. MetaMCP is the only provider.
+**Nothing is enabled by default**: a project that does not enable
+`[recipes.mcp-gateway]` gets unchanged generated files. For a plain URL
+connection, write a normal `[mcp.<name>]` entry instead.
 
 - **Provides:** skill `mcp-gateway`; the MCP entry is computed, not a preset.
+- **Host requirements:** `runtime = "container"`: Docker with `docker compose`.
+  `runtime = "local"`: Node 20.19+, pnpm 10, git and a running Postgres 13+.
 - **Config:**
 
 | Key | Required | Default | Meaning |
 |-----|----------|---------|---------|
-| `mode` | no | `endpoint` | `endpoint`, or `managed` to register the project's MCPs in a MetaMCP gateway |
-| `runtime` | no | `container` | Managed only: `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere); absent means `container` |
-| `image` | no | pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd` | Managed only: optional docker image override for the CLI-managed container; empty/absent uses the pinned fork image (currently `linux/arm64`, includes system-browser OAuth UI support) |
-| `provider` | yes | `executor` | `executor`, `executor-cloud`, `composio`, `metamcp` (managed only) or `custom` |
-| `url` | no | per provider | MCP endpoint (in managed mode, the MetaMCP base URL); mandatory for `custom` |
-| `auth_env` | no | — | **Name** of the env variable holding the credential (value in `ai-specs.env`, never in the manifest) |
+| `provider` | no | `metamcp` | the only provider |
+| `mode` | no | `managed` | the only mode |
+| `runtime` | no | `container` | `local` (gateway on this host), `container` (CLI-managed dockerized MetaMCP) or `remote` (gateway elsewhere) |
+| `image` | no | pinned `ghcr.io/parada1104/metamcp:2.6.0` | optional docker image override for the CLI-managed container; empty/absent uses the pinned release of the fork (`linux/amd64` and `linux/arm64`, includes system-browser OAuth UI support) |
+| `url` | no | `http://127.0.0.1:12010` | MetaMCP base URL |
+| `auth_env` | no | — | **Name** of the env variable holding the endpoint API key (value in `ai-specs.env`, never in the manifest) |
 | `server_name` | no | `gateway` | Name of the generated `[mcp.<server_name>]` entry |
-| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | Managed mode: name of the variable holding the MetaMCP administrator email (the value lives in the global `ai-specs credentials` store) |
-| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | Managed mode: name of the variable holding the MetaMCP administrator password (the value lives in the global `ai-specs credentials` store) |
+| `admin_email_env` | no | `METAMCP_ADMIN_EMAIL` | name of the variable holding the MetaMCP administrator email (the value lives in the global `ai-specs credentials` store) |
+| `admin_password_env` | no | `METAMCP_ADMIN_PASSWORD` | name of the variable holding the MetaMCP administrator password (the value lives in the global `ai-specs credentials` store) |
 
-- **Providers:**
+- **Coming from executor or composio:** `executor`, `executor-cloud`,
+  `composio` and `custom` were retired. `ai-specs sync` writes the connection a
+  project had as a normal `[mcp.<server_name>]` entry (same URL and header),
+  removes the recipe section and says so.
 
-| Provider | Default URL | Header |
-|----------|-------------|--------|
-| `executor` (local) | `http://127.0.0.1:4312/mcp` | `Authorization: Bearer ${<auth_env>}` (optional) |
-| `executor-cloud` | `https://mcp.executor.sh/mcp` | `Authorization: Bearer ${<auth_env>}` (required) |
-| `composio` | `https://connect.composio.dev/mcp` | `x-consumer-api-key: ${<auth_env>}` (required) |
-| `metamcp` | `http://127.0.0.1:12010` (managed only) | `x-api-key: ${<auth_env>}` (required) |
-| `custom` | none (set `url`) | `Authorization: Bearer ${<auth_env>}` (optional) |
-
-- **Credentials (by name only):** Executor — personal access token (Cloud or
-  self-host) or the Local server key; self-host endpoint is `<host>/mcp` (use
-  `custom`). Composio — consumer key `ck_...` from Dashboard → For You → AI
-  Clients (browser OAuth is also possible).
-- **Behavior:** a hand-written `[mcp.<server_name>]` in the manifest wins and the
-  skip is reported; disabling the recipe removes only the entry sync manages;
-  `ai-specs doctor` warns when `auth_env` is missing or empty in `ai-specs.env`.
-- **Manual equivalent (no recipe):**
-
-```toml
-[mcp.gateway]
-type = "http"
-url = "https://connect.composio.dev/mcp"
-headers = { "x-consumer-api-key" = "${COMPOSIO_CONSUMER_KEY}" }
-```
-
-### Managed mode (MetaMCP)
-
-With `mode = "managed"` (and `provider = "metamcp"`) the sync registers the
-project's MCP servers in a MetaMCP gateway and leaves the agents with a single
-connection:
+### What sync does
 
 - every `[mcp.<name>]` is reconciled in the gateway as `<project>-<name>`, STDIO
   with command/args/env or HTTP with url/headers;
@@ -240,14 +228,11 @@ connection:
   because reconciliation only owns `<project>-*` servers and always carries
   foreign members back.
 - `image` optionally overrides the docker image for the CLI-managed container
-  (empty means the pinned `ghcr.io/parada1104/metamcp:ai-dev-13ce5dd`,
-  currently published as `linux/arm64`). The pinned fork image already includes
-  system-browser OAuth UI authorization support, so most users do not need to
-  set `image`. To run a custom or locally built MetaMCP (for example on another
-  architecture), run
-  `docker build -t metamcp:ai-dev-$(git rev-parse --short HEAD) .` (builds for
-  the host arch, matching the compose `platform: linux/<arch>`), set
-  `[recipes.mcp-gateway.config] image = "metamcp:ai-dev-<sha>"`, then (gateway
+  (empty means the pinned `ghcr.io/parada1104/metamcp:2.6.0`, published
+  for `linux/amd64` and `linux/arm64`; on another architecture `gateway up` stops before
+  changing anything). To run your own build:
+  `docker build -t metamcp:local https://github.com/parada1104/metamcp.git#664d234312f2d97c1607237fa821d70978242393`,
+  set `[recipes.mcp-gateway.config] image = "metamcp:local"`, then (gateway
   stopped, or live with `--recreate`) `ai-specs gateway up`. Only a configured
   image is inspected when `gateway up` starts it and pulled when absent
   locally; a failed pull errors naming the image (build it or clear `image`).
@@ -298,6 +283,12 @@ non-80 port — the default `http://127.0.0.1:12010` included — renders exactl
 before. A remote URL is never installed over. The recipe wizard offers the same
 command, and the doctor names it when the gateway is unreachable.
 
+With `runtime = "local"`, `gateway up` instead installs MetaMCP on this host
+from the fork, pinned to commit `664d234`, and starts it on 127.0.0.1
+with registration closed (`ai-specs gateway down` stops it). You provide Node 20.19+, pnpm 10, git and a
+running Postgres 13+ whose URL is stored as `METAMCP_DATABASE_URL`; see the
+recipe README.
+
 There is **no reverse import**: a change made in the gateway UI does not flow back
 into `ai-specs.toml`; the manifest stays the only source of truth for this
 project's servers.
@@ -309,8 +300,8 @@ project's servers.
 enabled = true
 
 [recipes.mcp-gateway.config]
-provider = "composio"
-auth_env = "COMPOSIO_CONSUMER_KEY"
+provider = "metamcp"
+auth_env = "METAMCP_ENDPOINT_KEY"
 ```
 
 ## plan-build-flow
@@ -644,7 +635,9 @@ state sync, progress comments and ledger checkpoints. Only the adapter changes. 
 - **OpenProject OAuth (`provider = jinna`).** The folded `jinna` preset connects to
   `${OPENPROJECT_BASE_URL}/mcp` with `OPENPROJECT_BASE_URL`,
   `OPENPROJECT_OAUTH_CLIENT_ID`, and `OPENPROJECT_OAUTH_CLIENT_SECRET` (confidential
-  OAuth app, scope `mcp`, redirect URI `http://localhost:8787/callback`).
+  OAuth app, scope `mcp`, redirect URI `http://localhost:8787/callback`). Every
+  agent gets it: put the values in `ai-specs.env` or `ai-specs credentials`, then
+  run `ai-specs mcp login jinna` once.
 - **Board isolation** (Trello, declared in `recipe.toml`): `forbidden_tools` =
   `trelloReadWorkspace`, `trelloReadInbox`, `trelloWriteInbox`, `trelloReadPlanner`,
   `trelloWritePlanner`; `restricted_tools` = `trelloReadBoard`, `trelloSearch`,
@@ -679,27 +672,40 @@ gate_mode = "warn"
 ## vault-canonical-store
 
 **Concrete provider for the `canonical-store` capability.** Durable decisions
-and handoffs in a configured vault MCP (e.g. Obsidian over a filesystem MCP
-server). Defines when to read/write canonical context, plus decision- and
-handoff-note shapes. The rule: Vault holds the deliberate, human-auditable
-record; operational memory holds searchable continuity. Ships an MCP preset for
-`@modelcontextprotocol/server-filesystem` (pinned `2025.7.1`) served by
-`ai-specs mcp vault-fs`, which reads absolute `CANONICAL_VAULT_PATH` from the
-environment at run time (not a bare `${VAR}` MCP arg). The generated entry is
-`command: ai-specs` with `args: [mcp, vault-fs]`, so no script is materialized
-into the project. Also vendors the
-kepano Obsidian skills (`obsidian-markdown`, `obsidian-bases`, `json-canvas`,
-`obsidian-cli`, `defuddle`) for LLM wiki / second-brain note formats. Set the
-path in `.envrc` (shell expansion); quote when the Obsidian path contains
-spaces (e.g. iCloud `Mobile Documents/`).
+and handoffs in your Obsidian vault. Defines when to read/write canonical
+context, plus decision- and handoff-note shapes. The rule: Vault holds the
+deliberate, human-auditable record; operational memory holds searchable
+continuity.
 
-- **Provides:** skill `vault-context`; kepano dep skills above; capability
-  `canonical-store`; MCP preset `vault-canonical`.
+Agents use `ai-specs vault search|list|read|create`, which runs the official
+[`obsidian` command](https://help.obsidian.md/cli) against the user's vault and
+this project's folder. It needs the Obsidian desktop app, installed by the user,
+with Settings → General → Command line interface turned on, and no environment
+variables. `ai-specs vault status` tells apart a missing app, a version without the
+CLI, the CLI turned off, the app closed and an unknown vault. The vault name is
+stored per clone, outside git.
+
+The `obsidian` command reaches the whole vault: staying in the project folder is a
+rule in the `vault-context` skill, not a technical limit.
+
+`mcp = true` also renders the `vault-canonical` filesystem MCP
+(`@modelcontextprotocol/server-filesystem`, pinned `2025.7.1`, served by
+`ai-specs mcp vault-fs`). It is the option for machines without a desktop app
+(server, container, CI) and the only case that needs `npx` and an absolute
+`CANONICAL_VAULT_PATH`, set in `ai-specs.env` or with `ai-specs credentials set
+CANONICAL_VAULT_PATH`. A project that already used this MCP keeps it: the first
+`sync` writes `mcp = true`.
+
+- **Provides:** skill `vault-context`; the kepano Obsidian skills
+  (`obsidian-markdown`, `obsidian-bases`, `json-canvas`, `obsidian-cli`,
+  `defuddle`), pinned to one commit and downloaded once per machine; capability
+  `canonical-store`; MCP preset `vault-canonical` when `mcp = true`.
 - **Config:**
 
   | Key | Type | Default | Description |
   |-----|------|---------|-------------|
-  | `vault_scope` | string | — | Optional hint for the vault scope/path to stay within. |
+  | `vault_scope` | string | — | This project's folder, relative to the vault. |
+  | `mcp` | bool | `false` | Also render the `vault-canonical` filesystem MCP. |
   | `decisions_folder` | string | `decisiones` | Folder for decisions and conventions. |
   | `sessions_folder` | string | `sessions` | Folder for session summaries and handoffs. |
 
@@ -708,9 +714,7 @@ spaces (e.g. iCloud `Mobile Documents/`).
 ```toml
 [recipes.vault-canonical-store]
 enabled = true
-version = "1.2.0"
 
 [recipes.vault-canonical-store.config]
-decisions_folder = "decisiones"
-sessions_folder = "sessions"
+vault_scope = "work/projects/my-app"
 ```

@@ -9,6 +9,7 @@ Commands:
                the CLI and sync refreshes them; this verb changes nothing
   add-dep <url> [path] Register a vendored skill (alias for 'skills add')
   doctor [path] Diagnose project health (no project writes)
+  deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes need; install them after a yes
   rules-audit [path] Inventory legacy rules for migration planning (read-only)
   skills add <url> [path] [flags] Register a vendored skill ([[deps]]) and sync
   skills list [path]          List registered and installed skills
@@ -33,6 +34,7 @@ Commands:
   delivery record|show --root <repo-root> --branch <b>  Record or show a branch's delivery/PR record (ledger section)
   worktree-gate [gate args...]  Run the worktree gate (arguments passed through unchanged)
   worktree-cleanup [--dry-run]  Remove merged worktrees and branches (policy from the last sync)
+  vault status|use|search|list|read|create  This project's notes in your Obsidian vault (Obsidian CLI)
   mcp vault-fs  Serve the vault filesystem MCP server (used by .mcp.json; reads CANONICAL_VAULT_PATH)
   tracker-card-gate [--root <root> [--checkpoint pre-merge]]
                Grade the pre-merge Tracker ledger checkpoint; also the pre-tool-use hook

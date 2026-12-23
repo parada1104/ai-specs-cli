@@ -1253,6 +1253,20 @@ func skillsAddNodes(nodes []skillsNode) []skillsNode {
 	return nodes
 }
 
+// withoutEnvrc applies the accepted divergence of a sync from the frozen run:
+// it writes no .envrc, and neither its step label nor the example header names
+// one.
+func withoutEnvrc(rec skillsFrozenCase) skillsFrozenCase {
+	rec.Stdout = strings.ReplaceAll(rec.Stdout, "(.envrc + ai-specs.env.example)", "(ai-specs.env.example)")
+	rec.Tree = slices.DeleteFunc(rec.Tree, func(n skillsNode) bool { return n.Path == ".envrc" })
+	for i := range rec.Tree {
+		rec.Tree[i].Content = strings.Replace(rec.Tree[i].Content,
+			"(gitignored). Root .envrc loads it via direnv.\n",
+			"(gitignored), or store them with\n# \"ai-specs credentials set <NAME>\". MCP servers read them directly.\n", 1)
+	}
+	return rec
+}
+
 // skillsSourceOwner is the attribution an `add` derives from a local source
 // path: its first segment (`/Users/...` → "Users", `/tmp/...` → "tmp"). It is
 // the one host-derived value the local-source fixtures print, so the bundle
@@ -1438,6 +1452,7 @@ func TestSkillsAddDifferentialAgainstShell(t *testing.T) {
 			out, errOut, code := runOne(bin, append(slices.Clone(tc.goCmd), args...), env, dir)
 
 			rec.Tree = skillsAddNodes(slices.Clone(rec.Tree))
+			rec = withoutEnvrc(rec)
 			skillsCheckCase(t, rec, tokens, before, out, errOut, code, skillsAddNodes(tokens.tree(t, proj)))
 			if tc.untouched {
 				skillsCompareNodes(t, "untouched project", skillsAddNodes(tokens.tree(t, proj)), before)

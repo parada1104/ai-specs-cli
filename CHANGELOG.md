@@ -8,11 +8,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`vault-canonical-store` 2.0.0 works through the Obsidian CLI**: agents search, read and create notes with `ai-specs vault search|list|read|create`, which runs the official `obsidian` command. Setup asks only for the project folder and the vault, with no environment variables or direnv; the vault name stays on each machine, outside git. `ai-specs vault status` and `ai-specs doctor` tell apart a missing app, a version without the CLI, the CLI turned off, the app closed and an unknown vault.
+- **Pinned recipe skills**: `[[provides]].skills` accepts `ref`, a full commit SHA. The source is downloaded once per machine and later syncs work offline. The five `kepano/obsidian-skills` skills are pinned.
+- **`prompt = false` in recipe `[config]` fields** keeps a field out of the interactive wizards.
 - **`plan-build-flow` reads promoted specs first**: explore, plan, and verify now read the touched promoted specs (`odd/specs/` or `openspec/specs/`) before broad code scans; delegated explorers receive the spec paths and read them first; task logs, evidence and archives are not bulk-read; drift is reconciled in the change's delta and verify checks the touched promoted invariants. New `references/promoted-specs.md` (delegation prompt, drift procedure, authoring hygiene) and a terse brief rule.
 - **`ai-specs changes status` `promoted_specs`**: non-blocking, sorted list of the mode's promoted specs (excluding `tasks/`, `evidence/`, `changes/`, `archive/`) in `--json`, plus a `specs:` summary line in text output when non-empty.
+- **`ai-specs deps`**: lists the host tools and Playwright browsers the enabled recipes need for the active provider and mode, with their state and who provides them. `ai-specs deps install [gh glab jq chromium]` installs them only after a yes (`--yes` without a terminal). On Linux without Homebrew, `gh`, `glab` and `jq` come from their official release, pinned and SHA-256 checked, into `~/.local/bin` without sudo.
+- **`ai-specs sync` names missing host tools in one `host needs:` line**, and `ai-specs doctor` checks the `gh`/`glab` login (offline) and the Docker daemon.
+- **`mcp-gateway` with `runtime = "local"`**: `ai-specs gateway up` can build and run MetaMCP on this host from the pinned commit of our fork, after confirmation. Node, pnpm, git and Postgres (`METAMCP_DATABASE_URL`) are yours. It listens on 127.0.0.1 only. `ai-specs gateway down` stops it.
+- **`ai-specs mcp run <name>`**: starts one MCP entry with its variables, and bridges HTTP servers to the agent. Agent configs call it for you.
+- **`ai-specs mcp login <name>` / `logout`**: one OAuth login per server for every agent, stored encrypted beside the global credentials. `jinna` now works in all agents, including Claude Code, Codex and Pi.
+
+### Changed
+- **The `vault-canonical` MCP is off by default**: turn it on with `mcp = true` under `[recipes.vault-canonical-store.config]`; `npx` and `CANONICAL_VAULT_PATH` are required only then. A project that already used it keeps it: the first `ai-specs sync` writes `mcp = true`.
+- **direnv is no longer needed**: an MCP entry that references variables, or has an OAuth client, is written into every agent's config as `ai-specs mcp run <name>`, so it also works in agents opened from the Dock or an IDE. Precedence is unchanged: process environment, then `ai-specs.env`, then `ai-specs credentials`. Configs hold no values. Not launched, with a notice: a variable named as a secret in a command line, and `type = "sse"`. A server is not started when a value that carries a credential would reach its command line.
+- **`.envrc` is left alone**: new projects do not get one, and an existing one is never edited or removed. Its old ai-specs block also loads the application's `.env`, so `ai-specs doctor` only notes it.
+- **`ai-specs doctor` looks for values in all three sources**, also for your own `[mcp.*]` entries, and reports OAuth servers without a login.
+- **MetaMCP is the only `mcp-gateway` provider**: `executor`, `executor-cloud`, `composio` and `custom` were retired. `ai-specs sync` moves an existing connection to a plain `[mcp.<server_name>]` entry and says so; agents keep the same URL and header.
+- **`ai-specs gateway up` checks the host first**: it tells apart Docker missing, Compose missing and a stopped daemon, and on an architecture without a published image it stops before touching anything. The image is release 2.6.0 of our fork, for amd64 and arm64, pinned by tag and digest. A gateway that is already running keeps its image until `ai-specs gateway up --recreate`.
+- **`ai-specs gateway up` closes MetaMCP registration** (the form and SSO) once it has created the administrator: any signed-in user can add servers that run commands. A container keeps it closed after a restart; run `ai-specs gateway up --recreate` once for a gateway that was already running.
+- **Playwright MCP uses Chromium**, not the system Google Chrome, with a pinned `@playwright/mcp` version. The browser check looks for the exact build the project's Playwright and the MCP launch, and reports missing Linux libraries.
+- **Real minimum versions**: git 2.31, gh 2.40, glab 1.37, Node.js 20 for Playwright.
+- **`delivery sync` and `worktree-cleanup` say why the host could not be asked** (CLI missing, no login, or Bitbucket, which has no CLI) and the next command.
 
 ### Removed
+- **`bb` (Bitbucket CLI)**: no longer required, probed or suggested. Bitbucket works through its remote MCP; record its merges with `ai-specs delivery record`.
 - **`tdd-flow` recipe**: removed from the catalog, the wizard and `rules-audit` suggestions. Declare the test command in `[project].test_command` and run it with `ai-specs verify`, whose behavior does not change. On a project that still enables the recipe, `ai-specs sync` removes its entry (and any `[[bindings]]` naming it) with a notice, keeps comments and `[project].test_command`, and cleans up what older versions materialized: a README you edited stays, and an edited `/tdd` command is backed up first. The migration of `[recipes.tdd-flow.config].test_command` from versions before `0.50.0` still runs, including the refusal when `[project].test_command` holds a different value.
+
+### Fixed
+- **`ai-specs sync` works on Alpine and other BusyBox systems**: it exited 1 without a message because BusyBox `mktemp` refuses a template that does not end in `XXXXXX`. When temporary files cannot be created, `sync` now says so.
 
 ## [1.0.0] - 2026-12-20
 

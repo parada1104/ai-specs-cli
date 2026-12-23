@@ -64,13 +64,13 @@ through the installed CLI.
 ### Zero-dirty bootstrap & non-copying env inheritance
 
 - **Nested linked worktrees** (inside `primaryRoot`, e.g. `.worktrees/<slug>`):
-  `.envrc` is **not** created unless a local `.env`, local regular `ai-specs.env`,
-  or existing `.envrc` already exists, preserving parent `direnv` inheritance.
+  no `.envrc` is written; MCP servers read the primary checkout's values.
 - **External linked worktrees** (outside `primaryRoot`, e.g. `~/orca/workspaces/...`):
   each allowlisted file in `inherit_env` (`ai-specs.env`, optionally `.env`) is
   symlinked from `primaryRoot` only when absent locally, present in `primaryRoot`,
   and confirmed gitignored (`git check-ignore -q`). Local files are never
-  overwritten. `.envrc` is written only when gitignored.
+  overwritten. `.envrc` is written only when gitignored and the primary
+  checkout's `.envrc` already has the old `# managed-by: ai-specs` block.
 - **Env fallback precedence:**
   `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
 - `ai-specs doctor` reports inherited provenance cleanly with no false warnings.
@@ -332,6 +332,13 @@ A squash edited while merging (a conflict resolved on the host) matches none of
 these. When no local proof succeeds, cleanup may fall back to the read-only
 `gh pr list` merge-commit evidence described above; missing or out-of-base
 evidence preserves the candidate.
+
+When a branch is kept as unmerged and the host could not be asked (CLI not
+installed, no login, or Bitbucket, which has no CLI), cleanup prints the cause and
+the next step once per run. For Bitbucket, record the merged PR with
+`ai-specs delivery record --approved-sha <tip> --merged-sha <merge commit>` and
+rerun: the record counts only when the approved head is the branch tip and the
+merge commit is reachable from the integration branch.
 
 **Submodules.** A merged worktree whose checkout has initialized submodules (detached
 HEAD, the git default) is removed with `git worktree remove --force`, because git

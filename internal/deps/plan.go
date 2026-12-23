@@ -2,6 +2,7 @@ package deps
 
 import (
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -15,11 +16,13 @@ const (
 	KindApt           = "apt"
 	KindGuidance      = "guidance"
 	KindGitHubRelease = "github-release"
+	// KindOfficial downloads the tool's pinned official release (install.go).
+	KindOfficial = "official-release"
 )
 
 // PlanRequest is resolve_install_plan's argument list: the binary plus the
-// dep-side hints the caller may or may not carry (direnv's future offer has no
-// schema.CliDep, hence the loose shape — the legacy signature's own).
+// dep-side hints the caller may or may not carry (a caller may have no
+// schema.CliDep, hence the loose shape).
 type PlanRequest struct {
 	Binary        string
 	InstallURL    string
@@ -27,6 +30,19 @@ type PlanRequest struct {
 	Repository    string
 	ReleasePolicy string
 	MinVersion    string
+}
+
+// RequestFor is the plan request a recipe's declared dep makes.
+func RequestFor(dep *schema.CliDep) PlanRequest {
+	return PlanRequest{
+		Binary: dep.Binary, InstallURL: dep.InstallURL, Installer: dep.Installer,
+		Repository: dep.Repository, ReleasePolicy: dep.ReleasePolicy, MinVersion: dep.MinVersion,
+	}
+}
+
+// Installable reports whether ai-specs can run this plan after a yes.
+func (p Plan) Installable() bool {
+	return p.Kind == KindGitHubRelease || p.Kind == KindOfficial || len(p.Command) > 0
 }
 
 // Plan mirrors dep_install.InstallPlan: the command to run, the display line,
@@ -44,18 +60,13 @@ type Plan struct {
 	ProviderPlan  *provider.ReleasePlan
 }
 
-// packageMap is dep_install._PACKAGE_MAP: binary -> (brew formula, apt
-// package). An empty side means guidance-only for that package manager.
+// packageMap is binary -> (brew formula, apt package). A binary outside the
+// map is guidance-only: git, node, npx and docker are the user's to install.
 var packageMap = map[string][2]string{
-	"gh":     {"gh", "gh"},
-	"glab":   {"glab", "glab"},
-	"jq":     {"jq", "jq"},
-	"direnv": {"direnv", "direnv"},
-	"git":    {"git", "git"},
+	"gh":   {"gh", "gh"},
+	"glab": {"glab", "glab"},
+	"jq":   {"jq", "jq"},
 }
-
-// guidanceOnly is dep_install._GUIDANCE_ONLY: never a blind package install.
-var guidanceOnly = map[string]bool{"npx": true, "bb": true}
 
 // hostSystem is platform.system()'s answer in Go's own vocabulary
 // ("darwin"/"linux"/"windows"). It is a variable so tests can script the matrix
@@ -63,9 +74,9 @@ var guidanceOnly = map[string]bool{"npx": true, "bb": true}
 var hostSystem = func() string { return runtime.GOOS }
 
 // ResolvePlan is dep_install.resolve_install_plan: a constrained install plan
-// for one binary, never an install itself. The branch order is the legacy
-// module's and is load-bearing: the provider kind first, then brew on Darwin AND
-// Linux, then apt on Linux only, then guidance.
+// for one binary, never an install itself. The branch order is load-bearing: the
+// provider kind first, then brew on Darwin AND Linux, then (Linux only) the
+// pinned official release, then apt, then guidance.
 func ResolvePlan(req PlanRequest, home string) (Plan, error) {
 	if req.Installer == KindGitHubRelease {
 		releasePlan, err := provider.BuildReleasePlan(&schema.CliDep{
@@ -93,11 +104,19 @@ func ResolvePlan(req PlanRequest, home string) (Plan, error) {
 		}, nil
 	}
 
-	if packages, mapped := packageMap[req.Binary]; mapped && !guidanceOnly[req.Binary] {
+	if packages, mapped := packageMap[req.Binary]; mapped {
 		formula, aptPackage := packages[0], packages[1]
 		system := hostSystem()
 		if _, err := lookPath("brew"); err == nil && formula != "" && (system == "darwin" || system == "linux") {
 			return packagePlan(req, KindBrew, []string{"brew", "install", formula}), nil
+		}
+		if system == "linux" && officialPossible(req.Binary, home) {
+			return officialPlan(req), nil
+		}
+		if own := ownCopyFirst(req.Binary); own != "" && system == "linux" {
+			plan := guidancePlan(req)
+			plan.Display = own + " is your own copy and comes first on PATH: update it, or remove it and run ai-specs deps install " + req.Binary
+			return plan, nil
 		}
 		if _, err := lookPath("apt-get"); err == nil && aptPackage != "" && system == "linux" {
 			return packagePlan(req, KindApt, []string{"sudo", "apt-get", "install", "-y", aptPackage}), nil
@@ -105,6 +124,17 @@ func ResolvePlan(req PlanRequest, home string) (Plan, error) {
 	}
 
 	return guidancePlan(req), nil
+}
+
+// ownCopyFirst is the binary PATH finds in the user's bin directory. The official
+// release would go there, so the callers have already ruled out one of ours.
+func ownCopyFirst(binary string) string {
+	dir, err := UserBinDir()
+	found, lookErr := lookPath(binary)
+	if err != nil || lookErr != nil || filepath.Dir(found) != dir {
+		return ""
+	}
+	return found
 }
 
 func packagePlan(req PlanRequest, kind string, command []string) Plan {

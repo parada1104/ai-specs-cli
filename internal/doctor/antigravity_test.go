@@ -32,33 +32,14 @@ func TestDoctorAntigravityPluginChecks(t *testing.T) {
 		}
 	})
 
-	t.Run("skips mcp requirement when all servers are oauth, sse, or use env refs", func(t *testing.T) {
+	t.Run("skips mcp requirement when sync omits every server", func(t *testing.T) {
 		root, home := t.TempDir(), t.TempDir()
 		writeManifest(t, root, `
 [agents]
 enabled = ["antigravity"]
-[mcp.env-url]
-type = "http"
-url = "${BASE_URL}/mcp"
-[mcp.env-header-bare]
-type = "http"
-url = "https://headers.example.com/mcp"
-headers = { Authorization = "Bearer $TOKEN" }
-[mcp.env-header-braced]
-type = "http"
-url = "https://headers2.example.com/mcp"
-headers = { Authorization = "Bearer ${TOKEN}" }
-[mcp.stdio-env-bare]
+[mcp.secret-in-args]
 command = "npx"
-env = { API_KEY = "$MY_KEY" }
-[mcp.stdio-env-braced]
-command = "npx"
-env = { API_KEY = "${MY_KEY}" }
-[mcp.oauth-srv]
-type = "http"
-url = "https://oauth.example.com/mcp"
-[mcp.oauth-srv.oauth]
-client_id = "$CID"
+args = ["${MY_API_KEY}"]
 [mcp.sse-srv]
 type = "sse"
 url = "https://sse.example.com/events"

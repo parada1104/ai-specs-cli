@@ -1,49 +1,23 @@
 package sync
 
-// Native port of env_scaffold.py (Go 20 / U4d-1 + U4d-2,
-// S23-S33 of odd/tasks/go-20-u4-init.md).
+// The harness environment: ai-specs.env and its committed example, the
+// missing-value warnings, the wizard's offer and the legacy migrations. MCP
+// servers read the values themselves (mcplaunch.go), so no shell tool is
+// involved; the one .envrc still written is ensureWorktreeEnvrc's.
 //
-// U4d-1, the NON-interactive half `sync` runs — generate
-// <root>/ai-specs.env.example, ensure the managed block in <root>/.envrc,
-// warn once per required variable with no value, print "Wrote <path>".
-//
-// U4d-2, the interactive half the init wizard offers (S28-S33): the prompts
-// behind an injected EnvOfferPrompts interface (prompt_env_vars :496), the
-// orchestrator OfferHarnessEnv (:572) with the Python's soft-fail lines, the
-// WriteHarnessEnv merge that never wipes a secret (:277), the three legacy
-// migrations (:386-473) and DirenvAllow (:549). The non-interactive step
-// still never runs `direnv allow` (S26); only the offer does (S29).
-//
-// Ported module surface: main() (env_scaffold.py:644), generate_env_example
-// (:300), ensure_root_envrc (:355), collect_env_vars (:90),
-// collect_env_allowed (:198), _mcp_env_declarations (:118), _format_dotenv
-// (:247), _quote_dotenv (:217), missing_required_values (:266),
-// load_harness_env (:258), write_env (:277), prompt_env_vars (:496),
-// offer_harness_env (:572), the migrations (:386-473), direnv_allow (:549),
-// _is_secret_var/_select_default (:474-495) and the constants at :12-75.
-//
-// The dotenv subset below (UnquoteEnvValue, ParseDotenv, LoadHarnessEnv,
-// HarnessEnvPath, HasManagedBlock and the managed-block constants) is the
-// promotion of internal/doctor/checks_env.go's port, following the
-// ProjectOwnedRecipeConfig precedent (internal/sync/projectowned.go): the
-// decision lives once here so sync and doctor share ONE authority, and
-// doctor's local wrappers delegate. The recipe-MCP read side is not
-// duplicated: _mcp_env_declarations is composed on this package's existing
-// readRecipeMCP (buildrecipemcp.go), the authority the unit's reuse note
-// names.
+// The dotenv subset (UnquoteEnvValue, ParseDotenv, LoadHarnessEnv,
+// HarnessEnvPath, HasManagedBlock and the managed-block constants) is shared
+// with internal/doctor.
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"ai-specs.dev/ai-specs/internal/schema"
@@ -66,15 +40,15 @@ const (
 	// envExampleHeader is _ENV_EXAMPLE_HEADER verbatim (:43), trailing
 	// newline included; generation rstrips it exactly like the Python
 	// `_ENV_EXAMPLE_HEADER.rstrip()`.
-	envExampleHeader = `# ai-specs.env.example — committed template (safe to regenerate).
-# Copy values into ai-specs.env (gitignored). Root .envrc loads it via direnv.
-# Generated from enabled recipes' [[provides.mcp]] env references.
-`
-
-	// envrcHeader is the two-line header ensure_root_envrc writes only when
-	// the file does not exist yet.
+	// envrcHeader opens a worktree .envrc that did not exist.
 	envrcHeader = "# .envrc — direnv entry for this project\n" +
 		"# Harness block managed by ai-specs; safe to add custom lines outside it.\n"
+
+	envExampleHeader = `# ai-specs.env.example — committed template (safe to regenerate).
+# Copy values into ai-specs.env (gitignored), or store them with
+# "ai-specs credentials set <NAME>". MCP servers read them directly.
+# Generated from enabled recipes' [[provides.mcp]] env references.
+`
 )
 
 var (
@@ -430,14 +404,13 @@ func collectEnvAllowed(projectRoot, home string, recipeIDs []string) map[string]
 	return collected
 }
 
-// missingRequiredValues mirrors env_scaffold.missing_required_values (:266):
-// the required MCP env vars with no non-empty value in ai-specs.env, sorted.
+// missingRequiredValues lists the required MCP env vars with no value in the
+// process environment, ai-specs.env or the global credentials, sorted.
 func missingRequiredValues(projectRoot, home string) []string {
 	required := requiredEnvEntries(collectEnvVarsInOrder(projectRoot, home, nil))
-	configured := LoadHarnessEnv(projectRoot)
 	var missing []string
 	for _, entry := range required {
-		if strings.TrimSpace(configured[entry.name]) == "" {
+		if gatewayEnvValue(projectRoot, entry.name) == "" {
 			missing = append(missing, entry.name)
 		}
 	}
@@ -540,40 +513,21 @@ func generateEnvExample(projectRoot, home string) (string, error) {
 	return target, nil
 }
 
-// ensureRootEnvrc mirrors env_scaffold.ensure_root_envrc (:355) — S25: one
-// managed block, created with the two-line header when the file is absent,
-// replaced in place when the block is present, appended after a blank line
-// when it is not; lines outside the block survive byte for byte.
-// RootEnvRcPath is the root env rc file the scaffold manages. Callers use it
-// instead of spelling the name, so containment lists stay in one place.
-func RootEnvRcPath(projectRoot string) string {
-	return filepath.Join(projectRoot, "."+"envrc")
-}
-
-func ensureRootEnvrc(projectRoot string) error {
-	target := filepath.Join(projectRoot, ".envrc")
-	// Linked-worktree rules (non-copying env inheritance):
-	// - Nested worktrees (e.g. .worktrees/<slug>) inherit the parent directory's
-	//   .envrc via direnv; do NOT create .envrc unless a local .env, local
-	//   regular ai-specs.env, or existing .envrc is already present.
-	// - External worktrees (outside primaryRoot, e.g. ~/orca/workspaces/...)
-	//   must never dirty git status; only create or modify .envrc when Git
-	//   confirms it is ignored.
-	if wt, ok := DetectWorktree(projectRoot); ok && wt.IsLinked {
-		if !IsGitIgnored(projectRoot, ".envrc") {
-			return nil
-		}
-		if wt.IsNested {
-			localEnvrc := pathExistsLstat(target)
-			localDotenv := pathExistsLstat(filepath.Join(projectRoot, ".env"))
-			localRegularHarness := isLocalRegularEnvFile(HarnessEnvPath(projectRoot))
-			if !localEnvrc && !localDotenv && !localRegularHarness {
-				return nil
-			}
-		}
+// ensureWorktreeEnvrc writes the managed block in the one place ai-specs still
+// maintains .envrc: a linked worktree outside a primary checkout whose .envrc
+// already has the block, which direnv cannot inherit there. The file must be
+// ignored by Git, so the worktree never gets dirty.
+func ensureWorktreeEnvrc(wt WorktreeInfo) error {
+	if !wt.IsLinked || wt.IsNested || !IsGitIgnored(wt.ProjectRoot, ".envrc") {
+		return nil
 	}
+	primary, err := os.ReadFile(filepath.Join(wt.PrimaryRoot, ".envrc"))
+	if err != nil || !HasManagedBlock(string(primary)) {
+		return nil
+	}
+	target := filepath.Join(wt.ProjectRoot, ".envrc")
 	// Containment (T6d): the env rc file may not be redirected outside.
-	if err := projectWriteGuard(projectRoot, target, true); err != nil {
+	if err := projectWriteGuard(wt.ProjectRoot, target, true); err != nil {
 		return err
 	}
 	block := ManagedStart + "\n" + ManagedBody + "\n" + ManagedEnd
@@ -591,10 +545,6 @@ func ensureRootEnvrc(projectRoot string) error {
 	text := string(raw)
 
 	if HasManagedBlock(text) {
-		// Python: re.sub(escape(START) + ".*?" + escape(END), block, text,
-		// count=1) — the first START, lazily to the first END after it. With
-		// no END after the START the pattern does not match and text is left
-		// untouched (no write), which the end<0 branch reproduces.
 		start := strings.Index(text, ManagedStart)
 		rest := text[start+len(ManagedStart):]
 		end := strings.Index(rest, ManagedEnd)
@@ -623,7 +573,7 @@ func ensureRootEnvrc(projectRoot string) error {
 // open() mode: 0666 & ^umask for a new file, the existing file's mode kept by
 // the truncating open for a rewrite.
 //
-// Its ONLY caller is ensureRootEnvrc, so it writes the managed .envrc block and
+// Its ONLY caller is ensureWorktreeEnvrc, so it writes the managed .envrc block and
 // nothing else. Two neighbours look similar and are deliberately NOT routed
 // through it: ai-specs.env.example has its own writer inside generateEnvExample
 // with the same mode, and ai-specs.env — the file holding the API keys the offer
@@ -683,12 +633,9 @@ func writeTextFileMode(path, text string, perm os.FileMode) error {
 	return nil
 }
 
-// RunEnvScaffold is env_scaffold.main() (:644) — S23: the non-interactive
-// env step `sync` runs. It refuses a missing manifest (stderr + exit 1),
-// writes the example, ensures the managed .envrc block, warns per required
-// variable with no value, and prints `Wrote <path>` last. It never prompts
-// and never runs direnv allow (S26); the interactive half stays on the
-// Python seam until U4d-2 (S27).
+// RunEnvScaffold is the non-interactive env step `sync` runs. It refuses a
+// missing manifest (stderr + exit 1), writes the example, warns per required
+// variable with no value anywhere, and prints `Wrote <path>` last.
 func RunEnvScaffold(projectRoot, home string, stdout, stderr io.Writer) int {
 	// Python: root = Path(args.path).resolve() — the same resolve the sync
 	// spine's target resolver already applies, so the step's diagnostics and
@@ -703,12 +650,8 @@ func RunEnvScaffold(projectRoot, home string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s\n", err)
 		return 1
 	}
-	if err := ensureRootEnvrc(root); err != nil {
-		fmt.Fprintf(stderr, "%s\n", err)
-		return 1
-	}
 	for _, variable := range missingRequiredValues(root, home) {
-		fmt.Fprintf(stderr, "! %s has no value in ai-specs.env — run ai-specs configure-recipes\n", variable)
+		fmt.Fprintf(stderr, "! %s has no value — set it in ai-specs.env or run: ai-specs credentials set %s\n", variable, variable)
 	}
 	fmt.Fprintf(stdout, "Wrote %s\n", path)
 	return 0
@@ -967,9 +910,6 @@ func migrateEnvFile(projectRoot, source, bak string, parse func(string) map[stri
 	if err := os.Rename(source, bak); err != nil {
 		return false, fmt.Errorf("cannot rename %s: %w", source, err)
 	}
-	if err := ensureRootEnvrc(projectRoot); err != nil {
-		return false, err
-	}
 	return true, nil
 }
 
@@ -1005,35 +945,9 @@ func migrateLegacyHarnessEnv(projectRoot string) (bool, error) {
 	return ran, nil
 }
 
-// DirenvAllow mirrors env_scaffold.direnv_allow (:549): `direnv allow <root>`
-// with its output captured (never inherited), a 10s timeout, and Python's
-// error split: a non-zero exit, a missing binary (FileNotFoundError) and a
-// timeout (TimeoutExpired) answer (false, nil) — the caller prints the
-// three-line message — while any other start failure propagates, which is the
-// Python exception offer_harness_env reports as `direnv allow failed: …`.
-func DirenvAllow(projectRoot string) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "direnv", "allow", projectRoot)
-	err := cmd.Run()
-	if err == nil {
-		return true, nil
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return false, nil
-	}
-	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, context.DeadlineExceeded) {
-		return false, nil
-	}
-	return false, err
-}
-
-// harnessEnvWritePhase is offer_harness_env's single try block (:631-639): the
-// values write (skipped when there are none), the example regeneration and the
-// managed .envrc block. Any error stops the phase — the caller prints
-// `Could not write harness env: …` and skips the direnv step, exactly like the
-// Python's except → return.
+// harnessEnvWritePhase writes the values (skipped when there are none) and
+// regenerates the example. Any error stops the phase — the caller prints
+// `Could not write harness env: …`.
 func harnessEnvWritePhase(root, home string, values map[string]string, stdout io.Writer) error {
 	if len(values) > 0 {
 		path, err := WriteHarnessEnv(root, values)
@@ -1042,34 +956,17 @@ func harnessEnvWritePhase(root, home string, values map[string]string, stdout io
 		}
 		fmt.Fprintf(stdout, "✓ wrote %s\n", path)
 	}
-	if _, err := generateEnvExample(root, home); err != nil {
-		return err
-	}
-	if err := ensureRootEnvrc(root); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "✓ root .envrc managed block → %s\n", filepath.Join(root, ".envrc"))
-	return nil
+	_, err := generateEnvExample(root, home)
+	return err
 }
 
-// OfferHarnessEnv mirrors env_scaffold.offer_harness_env (:572) — S29: in
-// order, migrate the legacy files, collect the variables, prompt, write
-// ai-specs.env, regenerate the example and the managed .envrc block, run
-// direnv allow. Every branch soft-fails with the Python's own line on the
-// Python's stream instead of aborting the verb: migration and write failures
-// and prompt exceptions go to stdout (rich Console()'s default), the direnv
-// three-liner goes to stderr (print file=sys.stderr). A cancelled or declined
-// prompt returns silently, before anything is written (S30).
+// OfferHarnessEnv is the interactive env offer: migrate the legacy files,
+// collect the variables, prompt, write ai-specs.env and regenerate the example,
+// then name the login commands still owed. Every branch soft-fails with a line
+// instead of aborting the verb; a cancelled or declined prompt writes nothing.
 //
-// S33, deferred and named here: when direnv is missing the Python offers to
-// INSTALL it through the deps layer (dep_install.offer_and_install). That
-// consent offer belongs to the deps surface, not to init, so this port skips
-// it and lets the failure below print the Python's three-line message.
-//
-// recipeIDs is the Python's optional scope (S1/S5): `recipe add` passes the
-// added id so only that recipe's values are prompted and merged, while the
-// init wizard passes nil for the aggregate set. Example generation, the root
-// .envrc managed block and direnv stay aggregate either way (S4).
+// recipeIDs scopes the prompts: `recipe add` passes the added id, the wizard
+// passes nil for the aggregate set. Example generation stays aggregate.
 func OfferHarnessEnv(projectRoot, home string, recipeIDs []string, prompts EnvOfferPrompts, stdout, stderr io.Writer) {
 	// Python: init_tui's main() resolves the target before run_wizard, so the
 	// offer's paths and ✓ lines carry Path.resolve()'s root — the same resolve
@@ -1079,6 +976,7 @@ func OfferHarnessEnv(projectRoot, home string, recipeIDs []string, prompts EnvOf
 	if _, err := migrateLegacyHarnessEnv(root); err != nil {
 		fmt.Fprintf(stdout, "Legacy harness env migration skipped: %v\n", err)
 	}
+	defer PrintMCPLoginHints(root, home, stdout)
 
 	if len(requiredEnvEntries(collectEnvVarsInOrder(root, home, recipeIDs))) == 0 {
 		return
@@ -1097,16 +995,7 @@ func OfferHarnessEnv(projectRoot, home string, recipeIDs []string, prompts EnvOf
 		fmt.Fprintf(stdout, "Could not write harness env: %v\n", err)
 		return
 	}
-
-	if ok, err := DirenvAllow(root); err != nil {
-		fmt.Fprintf(stdout, "direnv allow failed: %v\n", err)
-	} else if !ok {
-		fmt.Fprint(stderr, "  ! direnv is not installed or could not be run.\n")
-		fmt.Fprint(stderr, "    Install it with: brew install direnv\n")
-		fmt.Fprint(stderr, "    Then run: direnv allow\n")
-	} else {
-		fmt.Fprint(stdout, "  ✓ direnv allow — variables are now active in this terminal\n")
-	}
+	fmt.Fprintln(stdout, "  ✓ MCP servers read these values directly; restart your agent to pick them up.")
 }
 
 // MergeHarnessEnvMissing writes only the variables the project does not already
