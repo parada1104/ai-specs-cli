@@ -247,7 +247,9 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		return Result{}, err
 	}
 	var result Result
-	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts)
+	// A live gateway has its administrator. Any other start may have to create one,
+	// which goes through sign-up.
+	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts, info.Reachable)
 	if err != nil {
 		return result, err
 	}
@@ -278,6 +280,9 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		return result, nil
 	}
 	result, err = bootstrapGateway(root, info, opts, result)
+	if err == nil {
+		err = keepSignUpClosed(ctx, root, info, extraMounts, opts)
+	}
 	if errors.Is(err, sync.ErrSignUpOpen) {
 		// Stopped, so the next run closes registration instead of finding it "running".
 		if stopErr := composeStop(ctx, composePath, opts); stopErr != nil {
@@ -285,6 +290,25 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		}
 	}
 	return result, err
+}
+
+// keepSignUpClosed restarts the gateway, whose administrator exists by now, with
+// registration closed in its environment.
+func keepSignUpClosed(ctx context.Context, root string, info Info, extraMounts []sync.GatewayVolumeMount, opts Options) error {
+	if opts.Out != nil {
+		fmt.Fprintln(opts.Out, "  restarting the gateway with registration closed…")
+	}
+	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts, true)
+	if err == nil {
+		err = composeUp(ctx, composePath, opts)
+	}
+	if err == nil {
+		err = waitHealthy(ctx, info.Base, opts)
+	}
+	if err != nil {
+		return fmt.Errorf("mcp-gateway: %w after a restart of the container; run `ai-specs gateway up` again: %w", sync.ErrSignUpOpen, err)
+	}
+	return nil
 }
 
 // bootstrapGateway is the first boot of a gateway that answers: administrator,
@@ -413,14 +437,17 @@ func (o Options) home() string {
 // writeCompose writes the CLI's own compose file for this gateway without
 // updating a project mount registry (used by unit tests with no project root).
 func writeCompose(home string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
-	return writeComposeForProject(home, "", info, extraMounts)
+	return writeComposeForProject(home, "", info, extraMounts, false)
 }
 
 // writeComposeForProject writes the CLI's own compose file for this gateway,
 // preserving other active projects' mounts via the persistent registry under
 // <home>/metamcp/mounts.json. Secrets are generated once and live only in this
 // 0600 file and in ai-specs.env.
-func writeComposeForProject(home, root string, info Info, extraMounts []sync.GatewayVolumeMount) (string, error) {
+//
+// closed keeps registration closed on every start of the container: MetaMCP sets
+// it from the environment each time, so closing it through the API does not last.
+func writeComposeForProject(home, root string, info Info, extraMounts []sync.GatewayVolumeMount, closed bool) (string, error) {
 	dir := filepath.Join(home, composeDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -487,6 +514,10 @@ func writeComposeForProject(home, root string, info Info, extraMounts []sync.Gat
 		fmt.Fprintf(&mountsBlock, "      # %s\n", comment)
 		fmt.Fprintf(&mountsBlock, "      - %s\n", sync.FormatComposeVolumeSpec(mount))
 	}
+	signUp := ""
+	if closed {
+		signUp = "      BOOTSTRAP_DISABLE_REGISTRATION_UI: \"true\"\n      BOOTSTRAP_DISABLE_REGISTRATION_SSO: \"true\"\n"
+	}
 	body := fmt.Sprintf(`# Managed by ai-specs (recipe mcp-gateway, managed mode). Delete this directory to
 # forget the installation; the CLI recreates it with fresh credentials.
 services:
@@ -521,13 +552,13 @@ services:
       BETTER_AUTH_SECRET: %s
       TRANSFORM_LOCALHOST_TO_DOCKER_INTERNAL: "false"
       LOG_LEVEL: info
-volumes:
+%svolumes:
   %s-pgdata:
 `,
 		postgresImage, composeProject, composeDBPassword(home), composeProject,
 		effectiveImage(info), composeProject, arch, mountsBlock.String(), port, metamcpPort,
 		composeDBPassword(home), composeDBPassword(home), appURLSuffix(port), appURLSuffix(port),
-		composeAuthSecret(home), composeProject)
+		composeAuthSecret(home), signUp, composeProject)
 	if err := sync.WriteFileAtomic0600(path, []byte(body)); err != nil {
 		return "", err
 	}

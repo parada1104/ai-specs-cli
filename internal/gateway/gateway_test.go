@@ -243,7 +243,7 @@ func TestGatewayUpInstallsALocalGateway(t *testing.T) {
 	if !result.Installed || !result.Bootstrapped || !result.EnvWrote {
 		t.Fatalf("result = %+v, want installed, bootstrapped and env written", result)
 	}
-	if len(calls) != 1 || !strings.HasPrefix(calls[0], "docker compose ") || !strings.HasSuffix(calls[0], " up -d") {
+	if len(calls) != 2 || calls[0] != calls[1] || !strings.HasPrefix(calls[0], "docker compose ") || !strings.HasSuffix(calls[0], " up -d") {
 		t.Fatalf("docker calls = %v", calls)
 	}
 	compose, err := os.ReadFile(result.ComposePath)
@@ -603,8 +603,8 @@ func TestGatewayUpDefaultImageIsPinnedWithoutInspectOrPull(t *testing.T) {
 			t.Fatalf("default path issued an extra docker call: %v", calls)
 		}
 	}
-	if len(calls) != 1 || !hasComposeUp(calls) {
-		t.Fatalf("docker calls = %v, want only compose up", calls)
+	if len(calls) != 2 || calls[0] != calls[1] || !hasComposeUp(calls) {
+		t.Fatalf("docker calls = %v, want only the two compose up", calls)
 	}
 }
 
@@ -1043,8 +1043,8 @@ func TestGatewayUpContainerNoManagedServerComposeUnchanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		bodies = append(bodies, string(body))
-		if len(calls) != 1 || !hasComposeUp(calls) {
-			t.Fatalf("run %d docker calls = %v, want only compose up", i, calls)
+		if len(calls) != 2 || calls[0] != calls[1] || !hasComposeUp(calls) {
+			t.Fatalf("run %d docker calls = %v, want only the two compose up", i, calls)
 		}
 	}
 	if bodies[0] != bodies[1] {
@@ -1419,6 +1419,43 @@ func TestGatewayUpClosesSignUpAfterCreatingTheAdmin(t *testing.T) {
 	fake.noAdmin, fake.failClose = true, true
 	if _, err := boot(fake); err == nil || !strings.Contains(err.Error(), "registration") || len(fake.keysMade) != 0 {
 		t.Fatalf("err = %v, keys = %v; want a refusal that names registration", err, fake.keysMade)
+	}
+}
+
+// MetaMCP sets registration from its environment on every start, so what the API
+// closed is open again after a restart unless the container carries it.
+func TestGatewayUpKeepsSignUpClosedAcrossRestarts(t *testing.T) {
+	isolatedCredentials(t)
+	fake := newFakeGateway(t)
+	fake.noAdmin = true
+	root, home := managedProject(t, fake.srv.URL), t.TempDir()
+	var closed []bool // what each `compose up` starts
+	runner := func(_ context.Context, _ string, args []string, _, _ io.Writer) error {
+		if args[len(args)-1] == "-d" {
+			body, err := os.ReadFile(filepath.Join(home, composeDirName, composeFileName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			closed = append(closed, strings.Contains(string(body), "      BOOTSTRAP_DISABLE_REGISTRATION_UI: \"true\"\n") &&
+				strings.Contains(string(body), "      BOOTSTRAP_DISABLE_REGISTRATION_SSO: \"true\"\n"))
+		}
+		return nil
+	}
+	if _, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{Home: home, Runner: runner}); err != nil {
+		t.Fatal(err)
+	}
+	// Open for the one start that creates the administrator, then closed for good.
+	if len(closed) != 2 || closed[0] || !closed[1] {
+		t.Fatalf("closed per start = %v, want [false true]", closed)
+	}
+	closed = nil
+	info := adminInfo(fake.srv.URL)
+	info.Reachable = true
+	if _, err := Up(context.Background(), root, info, Options{Home: home, Runner: runner, Recreate: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(closed) != 1 || !closed[0] {
+		t.Fatalf("closed per start = %v, want [true] for a live gateway", closed)
 	}
 }
 
