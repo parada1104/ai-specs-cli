@@ -47,3 +47,15 @@ func TestDecideProtectsMainWithAnOldGit(t *testing.T) {
 		t.Errorf("Decide in the linked worktree = %+v, want allow", d)
 	}
 }
+
+// With that git, a submodule checkout inside a merged worktree looked like another
+// worktree, so cleanup kept the merged worktree on every pass.
+func TestCleanupRemovesAWorktreeWithASubmoduleWithAnOldGit(t *testing.T) {
+	root := makeCleanupRepoWithSubmodule(t)
+	wt := mergedSubmoduleWorktree(t, root, "feat-sub")
+	oldgittest.Install(t)
+	_, stdout, stderr := runOwnershipCleanup(t, root, false)
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Errorf("worktree survived: %v\n%s%s", err, stdout, stderr)
+	}
+}

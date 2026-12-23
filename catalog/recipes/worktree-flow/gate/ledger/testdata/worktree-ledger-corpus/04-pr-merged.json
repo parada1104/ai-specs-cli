@@ -1,6 +1,7 @@
 {
   "observation": {
     "detached": false,
+    "ownCommits": true,
     "dirty": false,
     "localMerged": false,
     "prMergeCommit": "90c19a3",

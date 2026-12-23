@@ -210,7 +210,7 @@ func TestWorktreePostCheckoutHookDelegatesWithIfIntegration(t *testing.T) {
 	}
 }
 
-// S12: the recipe declares the target and sync always regenerates it.
+// S12: the recipe declares the target and sync generates it.
 func TestSyncGeneratesPostCheckoutHook(t *testing.T) {
 	home, _ := spineEnv(t)
 	project := spineProject(t, cliServedManifest)
@@ -252,7 +252,7 @@ func TestSyncPreservesAUserPostCheckoutHook(t *testing.T) {
 	} else if string(data) != string(worktreePostMergeHook()) {
 		t.Fatalf("post-merge hook = %q, want %q", data, worktreePostMergeHook())
 	}
-	if !strings.Contains(stderr, "not managed by ai-specs") || !strings.Contains(stderr, "exec ai-specs worktree-cleanup --if-integration") {
+	if !strings.Contains(stderr, "not managed by ai-specs") || !strings.Contains(stderr, "before any exit or exec: ai-specs worktree-cleanup --if-integration || true") {
 		t.Fatalf("sync stderr = %q, want once the preserved notice with the opt-in", stderr)
 	}
 	if n := strings.Count(stderr, "post-checkout"); n != 1 {

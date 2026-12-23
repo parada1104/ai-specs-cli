@@ -16,3 +16,4 @@
 - L3: Old git also answers with a path relative to the physical directory. Joined to a symlinked one it was wrong, and `TestDecideCentralPlanningSymlinkEscapeRejected` failed on 2.25 until `gitpath.Absolute` resolved the directory first.
 - L4: The gate module and `internal/{sync,doctor,planbuild,tracker,gates,cli}` were run on git 2.25.1 with `init -b` translated. What still fails there is in the tests: five read `--path-format` themselves and two compare modes under the container's umask.
 - L5: The declared minimum stays at git 2.31; sync already warns below it.
+- L6: Once #832 was in the epic, its `containedWorktree` was the seventh call: with that git a merged worktree with a submodule was never removed. Same reader, with a test that failed before.
