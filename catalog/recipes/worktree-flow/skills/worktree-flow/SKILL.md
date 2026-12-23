@@ -225,9 +225,8 @@ The launcher is conservative by design:
   or configured base/integration names).
 - **Preserves** a worktree whose branch has no commits of its own yet, and every
   local branch that has no worktree under `<worktrees_dir>`.
-- Deletes a remote branch only when every push to it came from this clone, its
-  remote tip is the commit that was checked, and the remote integration branch already contains the
-  work. Otherwise it prints `kept …` with the reason and leaves the remote and the
+- Deletes a remote branch only when the integration branch of that remote already
+  contains its current remote tip, whoever pushed it. Otherwise it prints `kept …` with the reason and leaves the remote and the
   local branch. Do not delete a kept branch on your own: ask the user.
 - Removes nothing when `auto_remove_merged = false`.
 - Under submodules, enumerates per-module lists; uninitialized modules are

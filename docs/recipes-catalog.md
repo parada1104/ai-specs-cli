@@ -471,9 +471,8 @@ File-writing change work runs in a dedicated worktree; pure exploration stays
 outside one. The bundled cleanup command (`ai-specs worktree-cleanup`) removes only merged + clean worktrees
 (detecting regular, squash, and rebase merges by patch-id, plus a PR merge commit
 proven reachable from a resolved base candidate), preserves dirty and unmerged
-ones, and never touches the main worktree. A remote branch is deleted only when every
-push to it came from this clone, its remote tip is the commit that was checked, and the remote
-integration branch contains it.
+ones, and never touches the main worktree. A remote branch is deleted only when the
+integration branch of that remote contains its current tip, whoever pushed it.
 
 - **Provides:** skill `worktree-flow`, commands `/worktree-new`,
   `/worktree-clean`, the CLI verb `ai-specs worktree-cleanup`, and a

@@ -30,9 +30,8 @@ const worktreeCleanupUsage = `Usage: ai-specs worktree-cleanup [--dry-run] [--if
 
 Remove merged worktrees under the worktrees dir, and their branches. A worktree
 is merged only when its branch has commits of its own that the base contains. A
-remote branch is deleted only when its tip is the checked commit, every push to
-it came from this clone, and the base on that remote has it; otherwise it is kept
-with the local branch. Other local branches are never deleted.
+remote branch is deleted only when the base on that remote has its current tip,
+whoever pushed it; otherwise it is kept with the local branch. Other local branches are never deleted.
 
 Every cleanup input (worktrees dir, integration branch, topology, protected
 branches, auto_remove_merged) comes from the project's last ai-specs sync

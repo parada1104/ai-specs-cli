@@ -277,18 +277,18 @@ worktree removal, local branch deletion, and remote branch deletion.
 
 A remote branch is deleted only when all of this is true at that moment:
 
-- its tip on the remote is exactly the commit that was proven merged, so it has no
-  commits that were not checked;
-- every value this clone has seen it take there was pushed from this clone, and the
-  remote pushes only to the repository it reads;
-- the integration branch of that same remote already contains that work. A merge you have not
-  pushed yet does not count.
+- the integration branch of that same remote already contains the branch's current remote
+  tip, whoever pushed it. A merge you have not pushed yet does not count, and neither does
+  a commit this clone has not fetched;
+- the remote pushes only to the repository it reads.
 
 The deletion is conditional on that tip, so a push that arrives in between wins, and
 the remote ref is then verified absent with `git ls-remote`. If any proof is missing,
 the remote branch and the local branch stay, one line says why, and a later cleanup
-tries again. Some reasons never go away, such as a colleague's push. To delete such a
-branch yourself: `git push <remote> --delete <branch>`.
+tries again. To delete such a branch yourself: `git push <remote> --delete <branch>`.
+
+This includes a long-lived branch such as `release/2.0` if you work on it in a worktree
+under `worktrees_dir` and it is merged: use a branch of your own there instead.
 
 The cleanup implementation lives in the CLI (`worktree-gate --cleanup`), and its
 policy comes from the sync snapshot.

@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// Ownership tests: cleanup may only destroy what this clone created, committed to
-// and published. Every test uses a real local bare remote.
+// Ownership tests: cleanup may only destroy work done in this clone's worktrees that
+// the base already has. Every test uses a real local bare remote.
 
 func ownershipRepo(t *testing.T) (root, remote string) {
 	t.Helper()
@@ -128,7 +128,7 @@ func TestCleanupKeepsAnotherPersonsCommitsOnAWorktreeBranch(t *testing.T) {
 	if got := remoteTip(t, remote, "feat-shared"); got != theirs {
 		t.Fatalf("remote tip = %q, want the colleague's %s", got, theirs)
 	}
-	wantOutput(t, out, "kept origin/feat-shared and local feat-shared (remote tip is not the commit that was checked)")
+	wantOutput(t, out, "kept origin/feat-shared and local feat-shared (origin/feat-shared has commits not fetched here)")
 	if !hasLocalBranch(t, root, "feat-shared") {
 		t.Error("the local branch is the retry handle and must survive")
 	}
@@ -255,7 +255,8 @@ func TestCleanupPreservesAFastForwardedFreshWorktree(t *testing.T) {
 	}
 }
 
-func TestCleanupKeepsTheRemoteOfABranchSomeoneElseCreated(t *testing.T) {
+// A merged branch goes whoever created it.
+func TestCleanupDeletesAMergedBranchSomeoneElseCreated(t *testing.T) {
 	root, remote := ownershipRepo(t)
 	other := filepath.Join(t.TempDir(), "other")
 	cleanupGitTest(t, root, "clone", "-q", remote, other)
@@ -267,14 +268,41 @@ func TestCleanupKeepsTheRemoteOfABranchSomeoneElseCreated(t *testing.T) {
 	cleanupGitTest(t, root, "worktree", "add", "-q", "-b", "theirs", wt, "origin/theirs")
 	commitCleanupFile(t, wt, "mine.txt", "mine\n", "mine on top")
 	cleanupGitTest(t, wt, "push", "-q", "origin", "theirs")
-	tip := remoteTip(t, remote, "theirs")
 	mergeAndPush(t, root, "theirs")
 
-	out := cleanupOK(t, root)
-	if got := remoteTip(t, remote, "theirs"); got != tip {
-		t.Fatalf("remote tip = %q, want %s", got, tip)
+	cleanupOK(t, root)
+	wantGone(t, root, remote, wt, "theirs")
+}
+
+// Someone else's later commit on the branch decides by the same rule: the live
+// remote tip goes once the remote base has it, and stays until then.
+func TestCleanupGradesTheLiveRemoteTip(t *testing.T) {
+	for _, flow := range []string{"--squash", "--no-ff"} {
+		t.Run(flow, func(t *testing.T) {
+			root, remote := ownershipRepo(t)
+			wt := ownedWorktree(t, root, "feat-pair")
+			mergeAndPush(t, root, "feat-pair")
+			theirs := colleague(t, remote, "feat-pair", "hotfix.txt")
+			cleanupGitTest(t, root, "fetch", "-q", "origin")
+
+			out := cleanupOK(t, root)
+			wantOutput(t, out, "kept origin/feat-pair and local feat-pair (not integrated in origin/main yet)")
+			if got := remoteTip(t, remote, "feat-pair"); got != theirs {
+				t.Fatalf("remote tip = %q, want the colleague's %s", got, theirs)
+			}
+
+			host := filepath.Join(t.TempDir(), "host")
+			cleanupGitTest(t, root, "clone", "-q", remote, host)
+			cleanupGitTest(t, host, "merge", "-q", flow, "--no-edit", "origin/feat-pair")
+			if flow == "--squash" {
+				cleanupGitTest(t, host, "commit", "-qm", "feat-pair (#2)")
+			}
+			cleanupGitTest(t, host, "push", "-q", "origin", "main")
+			cleanupGitTest(t, root, "pull", "-q", "--ff-only", "origin", "main")
+			cleanupOK(t, root)
+			wantGone(t, root, remote, wt, "feat-pair")
+		})
 	}
-	wantOutput(t, out, "kept origin/theirs and local theirs (no proof that every push to it came from this clone)")
 }
 
 func TestCleanupMatchesRemoteRefNamesExactly(t *testing.T) {
