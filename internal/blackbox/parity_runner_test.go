@@ -157,7 +157,7 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 
 const (
 	parityEnvTexts     = "env-sin-direnv: the shipped text no longer mentions direnv or .envrc"
-	parityCleanupProof = "worktree-cleanup-firm-proof: /worktree-clean explains the kept branches and the new skip reason"
+	parityCleanupProof = "fix-worktree-flow-borrado: /worktree-clean explains the kept branches and the new skip reason"
 	parityLauncher     = "env-sin-direnv: entries with variables are rendered as `ai-specs mcp run`, pinned by internal/sync/mcplaunch_test.go"
 )
 

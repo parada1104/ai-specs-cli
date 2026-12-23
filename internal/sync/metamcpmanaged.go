@@ -5,9 +5,10 @@ package sync
 // connection, the project endpoint.
 //
 // Ownership is narrow on purpose: sync owns only `<project_slug>-<name>` servers
-// (marked in their description) and their membership. Any other namespace member
-// an operator added by hand is untouchable: reconciliation never removes or
-// modifies it, and namespaces.update always carries the foreign members back.
+// (marked in their description, see gatewayidentity.go) and their membership. Any
+// other namespace member an operator added by hand is untouchable:
+// reconciliation never removes or modifies it, and namespaces.update always
+// carries the foreign members back.
 
 import (
 	"ai-specs.dev/ai-specs/internal/credentials"
@@ -120,7 +121,7 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	// stays out of the gateway's desired set. An oauth naming no recognized key
 	// is discarded, as the direct render does.
 	direct, gatewayed := splitGatewayDirectAndManaged(merged, stderr)
-	changes, err := reconcileGateway(client, gatewayed, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
+	changes, err := reconcileGateway(client, gatewayed, direct.keys, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
 	if err != nil {
 		return err
 	}
@@ -196,8 +197,9 @@ func applyGatewayManagedOffline(merged *mcpObj, manifest *toml.Table, stderr io.
 }
 
 // reconcileGateway brings the gateway to the desired state and reports how many
-// objects it created, updated or deleted.
-func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime, home string, stderr io.Writer) (int, error) {
+// objects it created, updated or deleted. direct names the declared servers that
+// bypass the gateway.
+func reconcileGateway(client *metamcpClient, merged *mcpObj, direct []string, root, slug, runtime, home string, stderr io.Writer) (int, error) {
 	desired, held := gatewayDesiredServers(merged, root, slug, runtime, home, stderr, map[string]bool{})
 	existing, err := client.listServers()
 	if err != nil {
@@ -208,6 +210,17 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 		byName[server.Name] = server
 	}
 
+	// Both refusals come before the first write, so a refused sync changes nothing.
+	id := gatewayProjectIdentity(root)
+	if taken := gatewaySlugTaken(existing, slug, id); len(taken) > 0 {
+		return 0, fmt.Errorf("%s; nothing was changed. To fix it, %s", GatewayNameTakenMessage(slug), GatewayNameTakenFix(taken))
+	}
+	for _, want := range desired {
+		if owner, _, ok := gatewayParseMarker(byName[want.Name].Description); ok && owner != slug {
+			return 0, fmt.Errorf("mcp-gateway: server %s already belongs to project %q in this gateway; nothing was changed. To fix it, rename the server, or set a different [project].name in ai-specs/ai-specs.toml, and sync again", want.Name, owner)
+		}
+	}
+
 	changes := 0
 	desiredUUIDs := make([]string, 0, len(desired))
 	report := func(format string, args ...any) {
@@ -215,6 +228,10 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 	}
 	for _, want := range desired {
 		have, present := byName[want.Name]
+		want.Description = gatewayStampedMarker(slug, id)
+		if _, stored, ok := gatewayParseMarker(have.Description); ok && !id.restamps(stored) {
+			want.Description = have.Description
+		}
 		switch {
 		case !present:
 			uuid, createErr := client.createServer(want)
@@ -237,10 +254,30 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 		}
 	}
 
+	// A legacy row has an unknown owner: it is this project's only if the project
+	// declares its name, and is never deleted otherwise.
+	declared := make(map[string]bool, len(desired)+len(held)+len(direct))
+	for _, want := range desired {
+		declared[want.Name] = true
+	}
+	for _, name := range held {
+		declared[name] = true
+	}
+	for _, name := range direct {
+		declared[gatewayServerName(slug, name)] = true
+	}
 	owned := make(map[string]bool, len(existing))
 	for _, server := range existing {
-		if server.Description == gatewayOwnerMarker(slug) {
+		owner, stored, ok := gatewayParseMarker(server.Description)
+		switch {
+		case ok && owner != slug && stored.root != "" && id.sameProject(stored):
+			// Not deleted: another branch or clone may still use that name.
+			report("server %s belongs to this project under the name %q; if you renamed it, delete that server in MetaMCP to free the name", server.Name, owner)
+		case !ok || owner != slug:
+		case stored.root != "" || declared[server.Name]:
 			owned[server.UUID] = true
+		default:
+			report("server %s was registered by an earlier version and this project does not declare it; it is left in place and agents still see its tools; delete it in MetaMCP if nobody uses it", server.Name)
 		}
 	}
 	// A held server keeps its existing owned registration: it stays in the
@@ -265,6 +302,7 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 			return changes, err
 		}
 		changes++
+		report("deleted server %s", server.Name)
 	}
 	endpointChanges, err := reconcileGatewayEndpoint(client, slug, "", stderr)
 	if err != nil {
@@ -359,8 +397,7 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 			continue
 		}
 		server := metamcpServer{
-			Name:        gatewayServerName(slug, name),
-			Description: gatewayOwnerMarker(slug),
+			Name: gatewayServerName(slug, name),
 		}
 		url, command := gatewayObjString(cfg, "url"), gatewayObjString(cfg, "command")
 		if url != "" && (command == "" || mcpIsHTTPType(gatewayObjString(cfg, "type"))) {
@@ -572,8 +609,8 @@ func gatewayServerDiffers(have, want metamcpServer) bool {
 	return have.URL != want.URL || !gatewaySameStringMap(have.Headers, want.Headers)
 }
 
-// gatewayOwnerMarker is the description this CLI stamps on the servers it owns;
-// anything else in the gateway belongs to the operator.
+// gatewayOwnerMarker starts the description of every server this CLI writes;
+// anything without it belongs to the operator.
 func gatewayOwnerMarker(slug string) string { return gatewayOwnerPrefix + slug }
 
 // gatewayServerName is the gateway name of one project server.
@@ -796,20 +833,27 @@ func GatewayReachable(base string) bool {
 }
 
 // GatewayManagedEndpointExists signs in and reports whether the project endpoint
-// is registered. signInError is non-nil when the credential was rejected.
-func GatewayManagedEndpointExists(base, email, password, slug string) (exists bool, signInError, callError error) {
+// is registered. signInError is non-nil when the credential was rejected. takenBy
+// lists the servers showing that slug belongs to a project other than the one at
+// root.
+func GatewayManagedEndpointExists(base, email, password, slug, root string) (exists bool, takenBy []string, signInError, callError error) {
 	client := newMetaMCPClient(base)
 	if err := client.signIn(email, password); err != nil {
-		return false, err, nil
+		return false, nil, err, nil
 	}
+	servers, err := client.listServers()
+	if err != nil {
+		return false, nil, nil, err
+	}
+	takenBy = gatewaySlugTaken(servers, slug, gatewayProjectIdentity(root))
 	endpoints, err := client.listEndpoints()
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
 	for _, endpoint := range endpoints {
 		if endpoint.Name == slug {
-			return true, nil, nil
+			return true, takenBy, nil, nil
 		}
 	}
-	return false, nil, nil
+	return false, takenBy, nil, nil
 }

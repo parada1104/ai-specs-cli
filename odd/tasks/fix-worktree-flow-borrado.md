@@ -1,4 +1,4 @@
-# ODD Tasks: worktree-cleanup-firm-proof — never delete what is not provably ours and integrated
+# ODD Tasks: fix-worktree-flow-borrado — never delete what is not provably ours and integrated
 
 - **Branch:** `rparada1104/fix-worktree-flow-borrado` (base `development` `a2a652ad`; integrates into `epic/fallos-altos-prueba-en-vivo`)
 - **Mode:** `odd`
