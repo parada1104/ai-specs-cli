@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`install.sh` no longer breaks the install on git older than 2.35** (Ubuntu 22.04 and 20.04): narrowing the checkout removed every root file, so the release download failed and the installer asked for Go. Re-run the installer to repair an affected install. A checkout without a readable `VERSION` now fails with that reason.
+- **`install.sh` and the launcher accept the release binary on Linux amd64**: they read the expected digest from a comment line of `bin/SHA256SUMS` and discarded a correct download.
 - **`ai-specs sync` works on Alpine and other BusyBox systems**: it exited 1 without a message because BusyBox `mktemp` refuses a template that does not end in `XXXXXX`. When temporary files cannot be created, `sync` now says so.
 
 ## [1.0.0] - 2026-12-20

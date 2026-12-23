@@ -663,6 +663,23 @@ func instPortAssertFiles(t *testing.T, e *instPortEnv, res Result, present, abse
 	}
 }
 
+// The header of the real bin/SHA256SUMS names assets in comments, in the column
+// the digest lookup reads.
+func TestInstallPortIgnoresAssetNamesInDigestComments(t *testing.T) {
+	asset := instPortAsset(t)
+	e := instPortSetup(t, instPortPayload, instPortOpts{fileBase: true})
+	sums := filepath.Join(e.source, "bin", "SHA256SUMS")
+	WriteFile(t, sums, "#     "+asset+" ai-specs-other\n"+ReadFile(t, sums))
+	instPortGit(t, e.source, "commit", "-qam", "header")
+
+	// Without Go there is no local build to hide a discarded download.
+	res := instPortMustInstall(t, e, instPortRun{})
+
+	if !strings.Contains(res.Stdout, "verified release asset: "+asset) {
+		t.Errorf("the download was not verified:\n%s", res.Output())
+	}
+}
+
 func TestInstallPortNarrowsOnOldGit(t *testing.T) {
 	e := instPortNarrowSetup(t)
 	path := instPortGitShim(t, e, instPortOldGit)

@@ -268,7 +268,7 @@ if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1
     echo -e "${YELLOW}warning:${NC} $NO_HASH_TOOL" >&2
 fi
 if [ -z "$NO_HASH_TOOL" ] && [ -n "$ASSET" ] && [ -f "$TRUST_ROOT" ] && command -v curl >/dev/null 2>&1; then
-    EXPECTED="$(awk -v asset="$ASSET" '$2 == asset { print $1 }' "$TRUST_ROOT" | head -n 1)"
+    EXPECTED="$(awk -v asset="$ASSET" '$1 !~ /^#/ && $2 == asset { print $1 }' "$TRUST_ROOT" | head -n 1)"
     if [ -n "$EXPECTED" ] && curl -fsSL "$(_release_base)/$ASSET" -o "$ENTRY_TMP"; then
         GOT="$(_sha256_of "$ENTRY_TMP" || true)"
         if [ -n "$GOT" ] && [ "$GOT" = "$EXPECTED" ]; then
