@@ -95,6 +95,8 @@ func TestWorktreeCleanupUsesSnapshotPolicy(t *testing.T) {
 		Protected:         "main development",
 		WorktreesDir:      ".worktrees",
 		IntegrationBranch: "main",
+
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +124,7 @@ func TestWorktreeCleanupRejectsUnknownFlag(t *testing.T) {
 	home := t.TempDir()
 	if _, err := projectcache.WriteRuntimeSnapshot(project, home, projectcache.RuntimeSnapshot{
 		RepoTopology: "standalone", WorktreesDir: ".worktrees", IntegrationBranch: "main", Protected: "main",
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +145,7 @@ func TestWorktreeCleanupRejectsOptionAsScopeValue(t *testing.T) {
 	home := t.TempDir()
 	if _, err := projectcache.WriteRuntimeSnapshot(project, home, projectcache.RuntimeSnapshot{
 		RepoTopology: "standalone", WorktreesDir: ".worktrees", IntegrationBranch: "main", Protected: "main",
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -167,6 +171,7 @@ func TestWorktreeCleanupIfIntegrationRunsOnTheIntegrationBranch(t *testing.T) {
 	home := t.TempDir()
 	if _, err := projectcache.WriteRuntimeSnapshot(project, home, projectcache.RuntimeSnapshot{
 		RepoTopology: "standalone", WorktreesDir: ".worktrees", IntegrationBranch: "main", Protected: "main",
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +198,7 @@ func TestWorktreeCleanupIfIntegrationSkipsOnAFeatureBranch(t *testing.T) {
 	home := t.TempDir()
 	if _, err := projectcache.WriteRuntimeSnapshot(project, home, projectcache.RuntimeSnapshot{
 		RepoTopology: "standalone", WorktreesDir: ".worktrees", IntegrationBranch: "main", Protected: "main",
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -240,6 +246,7 @@ func TestWorktreeCleanupDryRunMutatesNothing(t *testing.T) {
 	home := t.TempDir()
 	if _, err := projectcache.WriteRuntimeSnapshot(project, home, projectcache.RuntimeSnapshot{
 		RepoTopology: "standalone", WorktreesDir: ".worktrees", IntegrationBranch: "main", Protected: "main",
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}); err != nil {
 		t.Fatal(err)
 	}

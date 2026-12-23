@@ -124,6 +124,7 @@ func writeTrackerSnapshot(t *testing.T, repo, home, mode string) {
 		GateMode: "always", GateScope: "auto", RepoTopology: "auto",
 		Protected: "main development", WorktreesDir: ".worktrees",
 		IntegrationBranch: "main", TrackerGateMode: mode,
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}
 	if _, err := projectcache.WriteRuntimeSnapshot(repo, home, snapshot); err != nil {
 		t.Fatal(err)
