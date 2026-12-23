@@ -40,6 +40,10 @@ type RuntimeSnapshot struct {
 	WorktreesDir      string
 	IntegrationBranch string
 	TrackerGateMode   string
+	// AutoRemoveMergedSet is false for snapshots written before the field
+	// existed; cleanup then removes nothing, so there is no default.
+	AutoRemoveMerged    bool
+	AutoRemoveMergedSet bool
 }
 
 // RuntimeSnapshotPath is the snapshot location for a project. It does not
@@ -106,6 +110,13 @@ func renderRuntimeSnapshot(snap RuntimeSnapshot) string {
 				quoted = `""`
 			}
 			sb.WriteString(field.key + " = " + quoted + "\n")
+		}
+		if snap.AutoRemoveMergedSet {
+			if snap.AutoRemoveMerged {
+				sb.WriteString("auto_remove_merged = true\n")
+			} else {
+				sb.WriteString("auto_remove_merged = false\n")
+			}
 		}
 		sb.WriteString("\n")
 	}
@@ -211,6 +222,12 @@ func ReadRuntimeSnapshot(projectRoot, cliHome string) (RuntimeSnapshot, bool, er
 			return RuntimeSnapshot{}, false, nil
 		}
 		*field.dest = text
+	}
+	if raw, present := table.Get("auto_remove_merged"); present {
+		if b, isBool := raw.(bool); isBool {
+			snap.AutoRemoveMerged = b
+			snap.AutoRemoveMergedSet = true
+		}
 	}
 	// The tracker table is optional: a snapshot written before T6 has no hint,
 	// and the ledger then resolves from env and the manifest as it always did.

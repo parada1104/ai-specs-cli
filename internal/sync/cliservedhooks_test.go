@@ -61,6 +61,7 @@ func TestSyncWritesRuntimeSnapshot(t *testing.T) {
 		Protected:         "main development",
 		WorktreesDir:      ".wt",
 		IntegrationBranch: "development",
+		AutoRemoveMerged:  true, AutoRemoveMergedSet: true,
 	}
 	if snapshot != want {
 		t.Fatalf("snapshot = %+v, want %+v", snapshot, want)

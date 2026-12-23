@@ -288,7 +288,8 @@ func TestProtectedNamesRefuseEachDestructiveWrapper(t *testing.T) {
 			return removeLocalBranchCleanup(root, record, cfg, &output)
 		}},
 		{name: "remote branch deletion", call: func() error {
-			return removeRemoteBranchCleanup(root, record, "origin", cfg, &output)
+			_, err := removeRemoteBranchCleanup(root, record, "origin", "main", cfg, &output)
+			return err
 		}},
 	}
 	for _, check := range checks {
@@ -317,6 +318,7 @@ func TestRemoteBranchDeletionIsVerified(t *testing.T) {
 	cleanupGitTest(t, wt, "commit", "-qm", "remote")
 	cleanupGitTest(t, wt, "push", "-q", "-u", "origin", "feat-remote")
 	cleanupGitTest(t, root, "merge", "-q", "--no-ff", "-m", "merge remote", "feat-remote")
+	cleanupGitTest(t, root, "push", "-q", "origin", "main")
 	var stdout, stderr bytes.Buffer
 	cfg := newCleanupConfig(root, ".worktrees", "main", "main", "standalone", false, nil)
 	if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
@@ -384,8 +386,8 @@ func TestCleanupDiscoversStaleLocalBranchWithNoWorktree(t *testing.T) {
 }
 
 // TestStaleBranchWithLandedContentIsStillRemovable keeps the feature honest:
-// preserving everything would be safe and useless. A stale branch whose commit
-// genuinely landed must still be cleaned up.
+// preserving everything would be safe and useless. A branch whose worktree an
+// earlier pass removed, and whose commit landed, must still be cleaned up.
 func TestStaleBranchWithLandedContentIsStillRemovable(t *testing.T) {
 	root := makeCleanupRepo(t)
 	cleanupGitTest(t, root, "checkout", "-qb", "stale-landed")
@@ -396,6 +398,7 @@ func TestStaleBranchWithLandedContentIsStillRemovable(t *testing.T) {
 	cleanupGitTest(t, root, "commit", "-qm", "stale landed")
 	cleanupGitTest(t, root, "checkout", "-q", "main")
 	cleanupGitTest(t, root, "merge", "-q", "--no-ff", "-m", "merge stale-landed", "stale-landed")
+	cleanupGitTest(t, root, "config", "branch.stale-landed.ai-specs-cleanup", pendingCleanupValue("stale-landed", cleanupGitTest(t, root, "rev-parse", "stale-landed")))
 
 	gh := filepath.Join(t.TempDir(), "gh")
 	if err := os.WriteFile(gh, []byte("#!/bin/sh\n[ \"$1\" = pr ] && [ \"$2\" = list ] && printf '%s\\n' '[]'\n"), 0700); err != nil {
@@ -924,9 +927,8 @@ func TestCleanupWithoutMatchingLedgerItemStillRemoves(t *testing.T) {
 	}
 }
 
-// TestCleanupClosesLedgerForStaleMergedLocalBranch covers the second removal
-// seam: a merged branch with no worktree still closes its ledger item before the
-// local branch is deleted.
+// TestCleanupClosesLedgerForStaleMergedLocalBranch covers a merged branch that
+// never had a worktree-flow worktree: its ledger item closes, the branch stays.
 func TestCleanupClosesLedgerForStaleMergedLocalBranch(t *testing.T) {
 	root := makeCleanupRepo(t)
 	cleanupGitTest(t, root, "checkout", "-qb", "stale-ledger")
@@ -944,8 +946,8 @@ func TestCleanupClosesLedgerForStaleMergedLocalBranch(t *testing.T) {
 	if code := runCleanup(root, cfg, &stdout, &stderr); code != 0 {
 		t.Fatalf("cleanup exit=%d stderr=%s stdout=%s", code, stderr.String(), stdout.String())
 	}
-	if err := exec.Command("git", "-C", root, "rev-parse", "--verify", "--quiet", "refs/heads/stale-ledger").Run(); err == nil {
-		t.Fatal("merged stale branch survived cleanup")
+	if err := exec.Command("git", "-C", root, "rev-parse", "--verify", "--quiet", "refs/heads/stale-ledger").Run(); err != nil {
+		t.Fatal("a branch without a worktree was deleted")
 	}
 	assertCleanupItemClosedAtArchiveClose(t, path, "stale-ledger")
 }

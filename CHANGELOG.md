@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`worktree-flow` no longer deletes branches it cannot prove are yours and integrated**: `git checkout <integration branch>`, `git pull` or `ai-specs worktree-cleanup` could delete a branch on `origin` that had another person's commits, that never had a worktree, or whose merge was only local. A remote branch is now deleted only when every push this clone has seen to it came from here, its remote tip is the commit that was checked, and the integration branch of the same remote contains it. Local branches are deleted only if their worktree was under `worktrees_dir`.
+- **A new worktree without commits is no longer removed** by the next `git pull`, with its ignored files, and neither is a merged worktree that contains another one.
+- **`auto_remove_merged = false` works**: it turns off every removal, local and remote. After upgrading, the git hooks and `ai-specs worktree-cleanup` remove nothing in a project until you run `ai-specs sync` there, because the previous version did not record this setting.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

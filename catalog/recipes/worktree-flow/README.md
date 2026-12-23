@@ -11,7 +11,7 @@ post-merge cleanup.
   a worktree for a change and to reclaim merged worktrees.
 - **`ai-specs worktree-cleanup`** — the CLI verb (no materialized script): removes
   only merged + clean worktrees, preserves dirty and unmerged ones, never touches
-  protected heads, deletes merged remote branches from the main worktree, verifies
+  protected heads, deletes a remote branch only with [firm proof](#remote-branches), verifies
   remote absence with `git ls-remote --heads`, and closes the matching tracker-ledger
   item at `archive-close` before any destructive removal.
 - **Managed `.git/hooks/post-merge` and `.git/hooks/post-checkout` triggers** — two
@@ -52,10 +52,11 @@ alias for one migration window (the project field wins; a recipe-only value is
 reported with a deprecation marker), and it is never written by new flows.
 
 Then run `ai-specs sync`. Sync writes the resolved cleanup policy (`worktrees_dir`,
-`integration_branch`, `[project].repo_topology`, protected branches) into the
-per-project cache snapshot, and `ai-specs worktree-cleanup` reads that snapshot —
-never `ai-specs.toml`. Without a snapshot the verb removes nothing and exits 2,
-telling you to run `ai-specs sync` first. There is no launcher script and no
+`integration_branch`, `auto_remove_merged`, `[project].repo_topology`, protected branches)
+into the per-project cache snapshot, and `ai-specs worktree-cleanup` reads that snapshot —
+never `ai-specs.toml`, except that `auto_remove_merged = false` there stops it at once.
+Without a snapshot the verb removes nothing and exits 2, telling you to run
+`ai-specs sync` first. There is no launcher script and no
 `WORKTREE_CLEANUP_BIN` escape hatch: cleanup always runs through the installed
 CLI.
 
@@ -146,7 +147,7 @@ harness — see the coverage matrix in `docs/runtime-hooks.md`.
 |---|---|---|
 | `worktrees_dir` | `.worktrees` | Directory that holds per-change worktrees. |
 | `integration_branch` | `main` | Branch worktrees are created from and merged into. |
-| `auto_remove_merged` | `true` | Whether merged worktrees are eligible for cleanup. |
+| `auto_remove_merged` | `true` | `false` turns every removal off: worktrees, local branches and remote branches, from the git hooks and from `ai-specs worktree-cleanup`. It takes effect at once; run `ai-specs sync` after setting it back to `true`. |
 | `gate_mode` | `always` | Main-worktree gate mode: `always`, `ask`, or `off`. |
 | `gate_scope` | `auto` | Scope policy: `auto`, `superrepo`, or `subrepo`; only proven superrepo `openspec/changes/**`, `odd/changes/**`, and `odd/tasks/**` planning paths receive an exception. |
 | `gate_impl` | `auto` | Gate implementation: `auto` / `go`. |
@@ -252,11 +253,24 @@ ai-specs worktree-cleanup
 ```
 
 The Go cleanup command repeats the protected-name check immediately before
-worktree removal, local branch deletion, and remote branch deletion. It deletes
-a remote only after merge proof and worktree release, then verifies the remote
-ref is absent with `git ls-remote --heads <remote> <branch>`. A surviving ref or
-verification failure is reported as a non-success; cleanup never claims remote
-removal without this proof.
+worktree removal, local branch deletion, and remote branch deletion.
+
+### Remote branches
+
+A remote branch is deleted only when all of this is true at that moment:
+
+- its tip on the remote is exactly the commit that was proven merged, so it has no
+  commits that were not checked;
+- every value this clone has seen it take there was pushed from this clone, and the
+  remote pushes only to the repository it reads;
+- the integration branch of that same remote already contains that work. A merge you have not
+  pushed yet does not count.
+
+The deletion is conditional on that tip, so a push that arrives in between wins, and
+the remote ref is then verified absent with `git ls-remote`. If any proof is missing,
+the remote branch and the local branch stay, one line says why, and a later cleanup
+tries again. Some reasons never go away, such as a colleague's push. To delete such a
+branch yourself: `git push <remote> --delete <branch>`.
 
 The cleanup implementation lives in the CLI (`worktree-gate --cleanup`), and its
 policy comes from the sync snapshot.
@@ -265,15 +279,16 @@ policy comes from the sync snapshot.
 
 Cleanup classification is a **domain port** of the autonomous Go ledger core, not an
 ad-hoc merge check in the actuator. `ledger.EvaluateWorktree` is a pure evaluator over
-one normalized observation — `detached`, `dirty`, `localMerged`, `prMergeCommit`,
-`mergeCommitInBase` — returning one outcome (`detached` / `dirty` / `merged` /
-`unmerged`) in safety order: detached, then dirty, then merge proof. It never shells
+one normalized observation — `detached`, `dirty`, `ownCommits`, `localMerged`,
+`prMergeCommit`, `mergeCommitInBase` — returning one outcome (`detached` / `dirty` /
+`no commits of its own` / `merged` / `unmerged`) in safety order: detached, then dirty,
+then merge proof, which counts only for a branch with commits of its own. It never shells
 out, reads the clock, touches the filesystem, or calls a provider, and it reuses no
 Tracker witness, store, or checkpoint. The Worktree and Tracker ports are separate;
 no universal artifact schema is introduced.
 
 The accepted observations are pinned by a JSON golden corpus under
-`gate/ledger/testdata/worktree-ledger-corpus/` (detached, dirty, local merged, PR merge
+`gate/ledger/testdata/worktree-ledger-corpus/` (detached, dirty, no own commits, local merged, PR merge
 commit in base, PR commit outside base, no evidence). Loading it from Go and requiring
 at least one preserve and one merged case keeps the corpus from passing vacuously.
 
@@ -294,6 +309,9 @@ destructive actions remain the host git operations and run only after a proven m
 | Worktree state | Action |
 |---|---|
 | Branch merged into base (regular **or** squash/rebase) or PR merge commit proven reachable from a resolved base candidate, clean | removed |
+| No commits of its own (a worktree you just created), or its last commit was not made in it (it came from a pull, or it was made before the worktree existed) | preserved (`no commits of its own`) |
+| Another worktree inside it, also one of a submodule | preserved (`contains the worktree …`) |
+| Local branch without a worktree under `worktrees_dir` | preserved, also on the remote (`kept`) |
 | Uncommitted changes | preserved (`dirty`) |
 | Branch not merged | preserved (`unmerged`) |
 | Main / detached HEAD | never touched |

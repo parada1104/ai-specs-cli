@@ -2,8 +2,10 @@ package runner
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"ai-specs.dev/worktree-gate/ledger"
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // cleanupConfig is intentionally independent from the pre-tool-use gate config.
@@ -159,7 +162,12 @@ func resolveBaseCandidatesCleanup(repoRoot, base string) []string {
 		candidates = append(candidates, ref)
 	}
 
-	emit(base)
+	// A tag with the same name would win over the branch and prove merges it never had.
+	if gitMemo(repoRoot, "rev-parse", "--verify", "--quiet", "refs/tags/"+base) != "" {
+		emit("refs/heads/" + base)
+	} else {
+		emit(base)
+	}
 	upstream := git(repoRoot, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", base+"@{u}")
 	emit(upstream)
 	configuredRemote := git(repoRoot, "config", "--get", "branch."+base+".remote")
@@ -565,6 +573,10 @@ func submodulesUnintegrated(subs []string) bool {
 		if err != nil || len(bytes.TrimSpace(stash)) > 0 {
 			return true
 		}
+		// Its linked worktrees keep their git dirs inside this one.
+		if len(worktreeRecords(sub)) > 1 {
+			return true
+		}
 		unpushed, err := newGitCommand(sub, "rev-list", "-n", "1", "HEAD", "--branches", "--not", "--remotes").Output()
 		if err != nil || len(bytes.TrimSpace(unpushed)) > 0 {
 			return true
@@ -589,6 +601,9 @@ func removeLocalBranchCleanup(repoRoot string, record worktreeRecord, cfg cleanu
 	}
 	if cfg.dryRun {
 		return nil
+	}
+	if tip := git(repoRoot, "rev-parse", "--verify", "--quiet", "refs/heads/"+record.branch); tip != record.sha {
+		return fmt.Errorf("worktree-cleanup: refusing local deletion for branch %q: it is no longer at the commit that was checked", record.branch)
 	}
 	if err := assertDeletable("local branch deletion", record.branch, cfg.protected); err == nil {
 		if err := runGit(repoRoot, "branch", "-d", record.branch); err == nil {
@@ -628,15 +643,6 @@ func requirePrimaryCleanupCheckout(root string) error {
 	return nil
 }
 
-func remoteRefExists(repoRoot, remote, branch string) (bool, error) {
-	cmd := newGitCommand(repoRoot, "ls-remote", "--heads", remote, branch)
-	out, err := cmd.Output()
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(string(out)) != "", nil
-}
-
 type localBranchRecord struct {
 	branch string
 	sha    string
@@ -645,7 +651,7 @@ type localBranchRecord struct {
 // localBranchRecordsCleanup enumerates every local branch explicitly. The NUL
 // delimiters keep branch names and object ids independent of line splitting.
 func localBranchRecordsCleanup(repoRoot string) []localBranchRecord {
-	raw := gitRawBytes(repoRoot, "for-each-ref", "--format=%(refname:short)%00%(objectname)%00", "refs/heads/")
+	raw := gitRawBytes(repoRoot, "for-each-ref", "--format=%(refname:lstrip=2)%00%(objectname)%00", "refs/heads/")
 	fields := bytes.Split(raw, []byte{0})
 	var records []localBranchRecord
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -735,6 +741,7 @@ func mergeEvidenceWorktreeObservation(repoRoot, branch, sha string, candidates [
 	if obs.Detached || obs.Dirty {
 		return obs
 	}
+	obs.OwnCommits = branchHasOwnCommits(repoRoot, branch, sha)
 	obs.LocalMerged = isMergedWithCandidates(repoRoot, sha, candidates)
 	if obs.LocalMerged {
 		return obs
@@ -772,7 +779,40 @@ func linkedWorktreeObservationCleanup(repoRoot string, record worktreeRecord, ca
 	// A submodule can hold work the superproject status cannot see, such as a local
 	// branch that no remote has while HEAD sits on a pushed commit. That is dirty.
 	obs.Dirty = strings.TrimSpace(git(record.path, "status", "--porcelain", "--untracked-files=all")) != "" || worktreeSubmodulesUnsafe(record.path)
-	return mergeEvidenceWorktreeObservation(repoRoot, record.branch, record.sha, candidates, obs)
+	obs = mergeEvidenceWorktreeObservation(repoRoot, record.branch, record.sha, candidates, obs)
+	obs.OwnCommits = obs.OwnCommits && worktreeReachedTip(record.path, record.sha)
+	return obs
+}
+
+// containedWorktree returns, relative to worktree, another linked worktree inside
+// it, of this repository or of a submodule. Removing the outer one would delete it,
+// and an ignored directory never shows in its status. A directory that cannot be
+// read is reported too.
+func containedWorktree(worktree string) string {
+	found := ""
+	_ = filepath.WalkDir(worktree, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			found = path
+			return filepath.SkipAll
+		}
+		if entry.Name() != ".git" || filepath.Dir(path) == filepath.Clean(worktree) {
+			return nil
+		}
+		if entry.IsDir() {
+			return filepath.SkipDir
+		}
+		// A submodule's gitfile points at .../modules/<name> instead.
+		gitDir := git(filepath.Dir(path), "rev-parse", "--absolute-git-dir")
+		if gitDir == "" || gitDir != git(filepath.Dir(path), "rev-parse", "--path-format=absolute", "--git-common-dir") {
+			found = filepath.Dir(path)
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if rel, err := filepath.Rel(worktree, found); found != "" && err == nil {
+		return rel
+	}
+	return found
 }
 
 // staleBranchObservationCleanup gathers the facts for a local branch with no
@@ -782,46 +822,77 @@ func staleBranchObservationCleanup(repoRoot string, record localBranchRecord, ca
 	return mergeEvidenceWorktreeObservation(repoRoot, record.branch, record.sha, candidates, ledger.WorktreeObservation{})
 }
 
-func removeRemoteBranchCleanup(repoRoot string, record worktreeRecord, remote string, cfg cleanupConfig, out io.Writer) error {
+// removeRemoteBranchCleanup deletes the remote branch only when the verdict
+// computed here holds: the live tip is the checked commit, this clone created
+// and published it, and the remote base already has it. kept means the branch
+// stays for a later pass, so the caller must keep the local one too.
+func removeRemoteBranchCleanup(repoRoot string, record worktreeRecord, remote, base string, cfg cleanupConfig, out io.Writer) (kept bool, err error) {
 	if err := assertDeletable("remote branch deletion", record.branch, cfg.protected); err != nil {
-		return err
+		return false, err
 	}
 	if branchHeldByWorktree(worktreeRecords(repoRoot), record.branch, "") {
-		return fmt.Errorf("worktree-cleanup: refusing remote deletion for branch %q: a worktree still holds it", record.branch)
+		return false, fmt.Errorf("worktree-cleanup: refusing remote deletion for branch %q: a worktree still holds it", record.branch)
 	}
 	if remote == "" {
 		formatCleanupStatus(out, "skipped %s (no remote)", record.branch)
-		return nil
+		return false, nil
 	}
 	if cfg.dryRun {
 		formatCleanupStatus(out, "would delete remote %s/%s", remote, record.branch)
-		return nil
+		return false, nil
 	}
-	if err := assertDeletable("remote branch deletion", record.branch, cfg.protected); err != nil {
-		return err
+	keep := func(reason string) (bool, error) {
+		formatCleanupStatus(out, "kept %s/%s and local %s (%s)", remote, record.branch, record.branch, reason)
+		return true, nil
+	}
+	if pushesElsewhere(repoRoot, remote) {
+		return keep(remote + " does not push to the one URL it reads")
+	}
+	tip, err := remoteBranchTip(repoRoot, remote, record.branch)
+	if err != nil {
+		return false, fmt.Errorf("worktree-cleanup: remote verification %s/%s failed: %w", remote, record.branch, err)
 	}
 	// A remote branch that is already gone is the goal state, not a failure.
 	// Someone deleting it through the host's UI is ordinary, and treating that
 	// as an error used to abort the entire cleanup pass.
-	if exists, err := remoteRefExists(repoRoot, remote, record.branch); err == nil && !exists {
+	if tip == "" {
 		formatCleanupStatus(out, "remote %s/%s already absent", remote, record.branch)
-		return nil
+		return false, nil
 	}
-	if err := runGit(repoRoot, "push", remote, "--delete", record.branch); err != nil {
-		return fmt.Errorf("worktree-cleanup: remote deletion %s/%s failed: %w", remote, record.branch, err)
+	reason := ""
+	switch {
+	case tip != record.sha:
+		reason = "remote tip is not the commit that was checked"
+	case !publishedFromHere(repoRoot, remote, record.branch, tip):
+		reason = "no proof that every push to it came from this clone"
+	default:
+		if reason, err = remoteBaseKeepReason(repoRoot, record, remote, base); err != nil {
+			return false, err
+		}
+	}
+	if reason != "" {
+		return keep(reason)
+	}
+	if err := assertDeletable("remote branch deletion", record.branch, cfg.protected); err != nil {
+		return false, err
+	}
+	// The lease makes the remote refuse if anyone pushed since the verdict.
+	ref := "refs/heads/" + record.branch
+	if err := runGit(repoRoot, "push", "--force-with-lease="+ref+":"+tip, remote, ":"+ref); err != nil {
+		return false, fmt.Errorf("worktree-cleanup: remote deletion %s/%s failed: %w", remote, record.branch, err)
 	}
 	if err := assertDeletable("remote deletion verification", record.branch, cfg.protected); err != nil {
-		return err
+		return false, err
 	}
-	exists, err := remoteRefExists(repoRoot, remote, record.branch)
+	survivor, err := remoteBranchTip(repoRoot, remote, record.branch)
 	if err != nil {
-		return fmt.Errorf("worktree-cleanup: remote verification %s/%s failed: %w", remote, record.branch, err)
+		return false, fmt.Errorf("worktree-cleanup: remote verification %s/%s failed: %w", remote, record.branch, err)
 	}
-	if exists {
-		return fmt.Errorf("worktree-cleanup: remote verification found surviving ref %s/%s", remote, record.branch)
+	if survivor != "" {
+		return false, fmt.Errorf("worktree-cleanup: remote verification found surviving ref %s/%s", remote, record.branch)
 	}
 	formatCleanupStatus(out, "verified remote %s/%s absent", remote, record.branch)
-	return nil
+	return false, nil
 }
 
 func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer) error {
@@ -838,11 +909,14 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 	// default; every recorded target is protected like the configured branches.
 	targets := cleanupTargets(repoRoot)
 	resolved := map[string][]string{}
-	candidatesFor := func(branch string) []string {
-		b := base
+	baseFor := func(branch string) string {
 		if target, ok := targets[branch]; ok {
-			b = target
+			return target
 		}
+		return base
+	}
+	candidatesFor := func(branch string) []string {
+		b := baseFor(branch)
 		if _, ok := resolved[b]; !ok {
 			resolved[b] = resolveBaseCandidatesCleanup(repoRoot, b)
 		}
@@ -860,6 +934,8 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		cfg.protected = protected
 	}
 	var failures []error
+	// Branches the linked loop already acted on are not graded again this pass.
+	handled := map[string]bool{}
 	for _, record := range records {
 		recordPath := filepath.Clean(record.path)
 		if !strings.HasPrefix(recordPath+string(filepath.Separator), prefix) {
@@ -874,6 +950,20 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		if !outcome.Merged {
 			formatCleanupStatus(out, "skipped %s (%s)", name, outcome.Reason)
 			continue
+		}
+		handled[record.branch] = true
+		if inner := containedWorktree(record.path); inner != "" {
+			formatCleanupStatus(out, "skipped %s (contains the worktree %s)", name, inner)
+			continue
+		}
+		// The marker is what lets a later pass finish the branch once the
+		// worktree is gone, so it is recorded before anything is destroyed.
+		if !cfg.dryRun {
+			if err := markPendingCleanup(repoRoot, record.branch, record.sha, cfg.protected); err != nil {
+				formatCleanupStatus(out, "failed %s (%v)", name, err)
+				failures = append(failures, err)
+				continue
+			}
 		}
 		// The VCS-boundary close runs before the destructive removal: a ledger
 		// store or write failure must preserve the candidate, not delete the work
@@ -905,9 +995,14 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		// branch invisible to every later pass. Keeping the local branch
 		// until the remote is provably gone makes the failure recoverable —
 		// the stale-branch sweep below rediscovers it on the next run.
-		if err := removeRemoteBranchCleanup(repoRoot, record, remote, cfg, out); err != nil {
+		kept, err := removeRemoteBranchCleanup(repoRoot, record, remote, baseFor(record.branch), cfg, out)
+		if err != nil {
 			formatCleanupStatus(out, "failed %s (%v)", name, err)
 			failures = append(failures, err)
+			continue
+		}
+		if kept {
+			formatCleanupStatus(out, "removed worktree %s", name)
 			continue
 		}
 		if err := removeLocalBranchCleanup(repoRoot, record, cfg, out); err != nil {
@@ -917,17 +1012,18 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		}
 		formatCleanupStatus(out, "removed %s", name)
 	}
-	// A local branch can outlive its linked worktree (for example after a
-	// manually removed worktree). Reconcile those branches in the same pass,
-	// but only after the linked candidates have been handled.
+	// A branch can outlive its worktree when a pass removed the worktree but not
+	// the branch. Only those, marked at their current tip, are retried here; any
+	// other local branch is reported and never deleted.
 	held := worktreeRecords(repoRoot)
+	var keptMerged []string
 	for _, local := range localBranchRecordsCleanup(repoRoot) {
 		// The base itself is never a stale feature candidate, even when the
 		// configured protected set is incomplete.
 		if local.branch == base {
 			continue
 		}
-		if isProtectedBranch(cfg.protected, local.branch) || branchHeldByWorktree(held, local.branch, "") {
+		if handled[local.branch] || isProtectedBranch(cfg.protected, local.branch) || branchHeldByWorktree(held, local.branch, "") {
 			continue
 		}
 		outcome := ledger.EvaluateWorktree(staleBranchObservationCleanup(repoRoot, local, candidatesFor(local.branch)))
@@ -935,7 +1031,8 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 			formatCleanupStatus(out, "skipped %s (%s)", local.branch, outcome.Reason)
 			continue
 		}
-		if cfg.dryRun {
+		ours := isPendingCleanup(repoRoot, local.branch, local.sha)
+		if ours && cfg.dryRun {
 			formatCleanupStatus(out, "would remove %s", local.branch)
 			continue
 		}
@@ -944,13 +1041,21 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 			failures = append(failures, err)
 			continue
 		}
+		if !ours {
+			keptMerged = append(keptMerged, local.branch)
+			continue
+		}
 		record := worktreeRecord{branch: local.branch, sha: local.sha}
 		remote := remoteForBranch(repoRoot, local.branch)
 		// Same ordering rule as the linked-worktree loop above: the local
 		// branch is the retry handle, so it outlives the remote deletion.
-		if err := removeRemoteBranchCleanup(repoRoot, record, remote, cfg, out); err != nil {
+		kept, err := removeRemoteBranchCleanup(repoRoot, record, remote, baseFor(local.branch), cfg, out)
+		if err != nil {
 			formatCleanupStatus(out, "failed %s (%v)", local.branch, err)
 			failures = append(failures, err)
+			continue
+		}
+		if kept {
 			continue
 		}
 		if err := removeLocalBranchCleanup(repoRoot, record, cfg, out); err != nil {
@@ -959,6 +1064,9 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 			continue
 		}
 		formatCleanupStatus(out, "removed %s", local.branch)
+	}
+	if len(keptMerged) > 0 {
+		formatCleanupStatus(out, "kept merged branches without a worktree under %s: %s", cfg.worktreesDir, strings.Join(keptMerged, ", "))
 	}
 	// Reconcile open ledger rows whose local branch is already gone (for example,
 	// deleted outside worktree-cleanup after merge). Close only when delivery or
@@ -1076,11 +1184,11 @@ func syncBaseCleanup(repoRoot string, submodulePass bool, cfg cleanupConfig, out
 		formatCleanupStatus(out, "skipped base sync %s (no remote)", base)
 		return nil
 	}
-	exists, err := remoteRefExists(repoRoot, remote, base)
+	tip, err := remoteBranchTip(repoRoot, remote, base)
 	if err != nil {
 		return fmt.Errorf("worktree-cleanup: base remote verification %s/%s failed: %w", remote, base, err)
 	}
-	if !exists {
+	if tip == "" {
 		formatCleanupStatus(out, "skipped base sync %s (remote ref absent)", base)
 		return nil
 	}
@@ -1172,6 +1280,44 @@ func mainCheckoutRoot(root string) string {
 	return ""
 }
 
+// autoRemoveDisabledLine is the one line of a pass the user turned off.
+const autoRemoveDisabledLine = "worktree-cleanup: auto_remove_merged = false; nothing was removed."
+
+// manifestAutoRemoveMerged reads the recipe's auto_remove_merged, from the config
+// table or a flat key. Absent means true; a non-boolean is an error.
+func manifestAutoRemoveMerged(manifest string) (bool, error) {
+	data, err := shared.ReadManifestRecipesJSON(manifest)
+	if err != nil {
+		return false, err
+	}
+	var recipes map[string]map[string]json.RawMessage
+	if err := json.Unmarshal(data, &recipes); err != nil {
+		return false, fmt.Errorf("deserialized recipes: %w", err)
+	}
+	recipe := recipes[worktreeFlowRecipeID]
+	raw, ok := recipe["auto_remove_merged"]
+	if nested, has := recipe["config"]; has {
+		var config map[string]json.RawMessage
+		if err := json.Unmarshal(nested, &config); err != nil {
+			return false, fmt.Errorf("recipe config: %w", err)
+		}
+		if value, present := config["auto_remove_merged"]; present {
+			raw, ok = value, true
+		}
+	}
+	if !ok {
+		return true, nil
+	}
+	// Sync accepts the quoted form too.
+	switch strings.ToLower(strings.Trim(string(raw), "\" ")) {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	}
+	return false, fmt.Errorf("auto_remove_merged must be true or false")
+}
+
 // worktreeFlowEnabled reads the recipe's [recipes.worktree-flow] table. A false
 // value, an absent table, and an absent enabled key all grant no authority.
 func worktreeFlowEnabled(manifest string) (bool, error) {
@@ -1219,6 +1365,15 @@ func cleanupRecipeGate(superRoot string, errOut io.Writer) (int, bool) {
 		fmt.Fprintf(errOut, "worktree-cleanup: worktree-flow is not enabled in %s; nothing to clean\n", manifest)
 		return 0, false
 	}
+	autoRemove, err := manifestAutoRemoveMerged(manifest)
+	if err != nil {
+		fmt.Fprintf(errOut, "worktree-cleanup: project manifest %s: %v; no destructive action taken\n", manifest, err)
+		return 2, false
+	}
+	if !autoRemove {
+		fmt.Fprintln(errOut, autoRemoveDisabledLine)
+		return 0, false
+	}
 	return 0, true
 }
 
@@ -1230,12 +1385,30 @@ type CleanupPolicy struct {
 	IntegrationBranch string
 	Topology          string
 	Protected         string
+	// AutoRemoveMerged false (the zero value) turns the whole pass off.
+	AutoRemoveMerged bool
 }
 
 // RunCleanupFromPolicy runs the cleanup pass for a project that has a sync
-// snapshot. It is the same decision path as --cleanup, minus the manifest read:
-// a project with a snapshot already authorized cleanup at sync time.
+// snapshot, which already authorized cleanup at sync time. The manifest is read for
+// one thing only: it can turn removal off before the next sync, never on.
 func RunCleanupFromPolicy(superRoot string, policy CleanupPolicy, dryRun bool, scopes []string, out, errOut io.Writer) int {
+	if !policy.AutoRemoveMerged {
+		fmt.Fprintln(errOut, autoRemoveDisabledLine)
+		return 0
+	}
+	if mainRoot := mainCheckoutRoot(superRoot); mainRoot != "" {
+		manifest := manifestPath(mainRoot)
+		autoRemove, err := manifestAutoRemoveMerged(manifest)
+		if err != nil && !os.IsNotExist(err) {
+			fmt.Fprintf(errOut, "worktree-cleanup: project manifest %s: %v; no destructive action taken\n", manifest, err)
+			return 2
+		}
+		if err == nil && !autoRemove {
+			fmt.Fprintln(errOut, autoRemoveDisabledLine)
+			return 0
+		}
+	}
 	cfg := newCleanupConfig(superRoot, policy.WorktreesDir, policy.IntegrationBranch, policy.IntegrationBranch, policy.Topology, dryRun, scopes)
 	for _, name := range strings.Fields(policy.Protected) {
 		cfg.protected[name] = struct{}{}
