@@ -25,8 +25,16 @@ func TestOpenCodePluginEventIsRefusedOnAProtectedBranch(t *testing.T) {
 	plugin := filepath.Join(repo, ".opencode", "plugin", "worktree-flow-worktree-gate.ts")
 	harness := filepath.Join(repoRoot, "tests", "fixtures", "workspace-context", "opencode_process_boundary.mjs")
 
-	for _, tool := range []string{"edit", "write"} {
-		args, _ := json.Marshal(map[string]string{"filePath": filepath.Join(repo, "src.py")})
+	file := map[string]string{"filePath": filepath.Join(repo, "src.py")}
+	// OpenCode gives some models apply_patch (patch in later versions) instead of
+	// edit and write; its only argument is the patch text.
+	patch := map[string]string{"patchText": "*** Begin Patch\n*** Update File: src.py\n@@\n-a\n+b\n*** End Patch"}
+	for _, tc := range []struct {
+		tool  string
+		input map[string]string
+	}{{"edit", file}, {"write", file}, {"apply_patch", patch}, {"patch", patch}} {
+		tool := tc.tool
+		args, _ := json.Marshal(tc.input)
 		out, err := exec.Command(node, harness, "--kind", "opencode", "--plugin", plugin,
 			"--cwd", repo, "--directory", repo, "--tool", tool, "--args-json", string(args)).Output()
 		if err != nil {
@@ -38,7 +46,8 @@ func TestOpenCodePluginEventIsRefusedOnAProtectedBranch(t *testing.T) {
 			} `json:"records"`
 		}
 		if err := json.Unmarshal(out, &res); err != nil || len(res.Records) != 1 {
-			t.Fatalf("want one spawn record (%v): %s", err, out)
+			t.Errorf("%s: want one spawn record (%v): %s", tool, err, out)
+			continue
 		}
 		gate := RunWith(t, repo, Options{Home: home, NoProjectPath: true, Stdin: string(res.Records[0].Input),
 			Env: map[string]string{"AI_SPECS_PROJECT_ROOT": repo}}, "worktree-gate", "--hook", "worktree-gate")

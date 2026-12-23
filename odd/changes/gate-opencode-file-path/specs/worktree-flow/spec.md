@@ -6,8 +6,8 @@
 
 The `worktree-flow` worktree gate (the CLI-served `ai-specs worktree-gate` command) MUST accept shell/bash
 command strings in addition to structured file paths. When no
-`tool_input.file_path` / `tool_input.notebook_path` / `tool_input.filePath` is
-present, the gate MUST
+`tool_input.file_path` / `tool_input.notebook_path` / `tool_input.filePath` and no
+patch target in `tool_input.patchText` is present, the gate MUST
 extract a command string from stdin JSON using this precedence (first non-empty
 string wins): `tool_input.command` → `tool_input.script` → `tool_input.cmd` →
 top-level `command` → top-level `script`. Top-level `command`/`cwd` MUST be

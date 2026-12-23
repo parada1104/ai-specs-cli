@@ -158,22 +158,50 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	if err != nil {
 		return allow()
 	}
-	target, ok := hook.NormalizeEvent(event, cwd)
-	if !ok || target.Path == "" || target.Probe == "" {
-		return allow()
+	run := planBuildGateRun{explain: explain, antigravity: antigravity, stdout: stdout, stderr: stderr,
+		ledgerGraded: map[string]bool{}, noted: map[string]bool{}}
+	// A patch writes several files: the first refused one refuses the call.
+	for _, target := range hook.NormalizeTargets(event, cwd) {
+		decision, reason := run.grade(target)
+		if decision == "allow" {
+			continue
+		}
+		if antigravity {
+			return writeAntigravityDecision(stdout, decision, reason)
+		}
+		return 2
+	}
+	return allow()
+}
+
+// planBuildGateRun is what the targets of one event share.
+type planBuildGateRun struct {
+	explain, antigravity bool
+	stdout, stderr       io.Writer
+	ledgerGraded         map[string]bool // repository roots whose work-start was graded
+	noted                map[string]bool // notes already printed
+}
+
+// grade returns the decision for one target; anything but "allow" refuses the
+// call. reason carries the text only for antigravity: otherwise it is already on
+// stderr.
+func (run *planBuildGateRun) grade(target hook.Target) (decision, reason string) {
+	explain, antigravity, stdout, stderr := run.explain, run.antigravity, run.stdout, run.stderr
+	if target.Path == "" || target.Probe == "" {
+		return "allow", ""
 	}
 	// The target repository is authoritative: no work tree means nothing to gate.
 	if worktreeGateGit(target.Probe, "rev-parse", "--is-inside-work-tree") != "true" {
-		return allow()
+		return "allow", ""
 	}
 	toplevel := worktreeGateGit(target.Probe, "rev-parse", "--show-toplevel")
 	if toplevel == "" {
-		return allow()
+		return "allow", ""
 	}
 	repoRoot := shared.RealPath(toplevel)
 	abs := target.Path
 	if !planBuildGateUnder(repoRoot, abs) {
-		return allow()
+		return "allow", ""
 	}
 	rel := planBuildGateRel(repoRoot, abs)
 	// The execution mode is resolved once.
@@ -183,7 +211,7 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	// (Cody, T2 L10): it is not product work.
 	if !gates.GradedPath(rel) {
 		planBuildGateNotGraded(explain, stderr)
-		return allow()
+		return "allow", ""
 	}
 	// Under artifact_scope = subrepo the superproject owes no ODD artifact: the
 	// change lives in its subrepo, so transversal config and docs work there needs
@@ -191,7 +219,7 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	// never grows an artifact the policy puts elsewhere (S7).
 	if planbuild.ResolveScope(repoRoot).Superproject && !planBuildGatePlanningTree(rel, mode) {
 		planBuildGateSuperprojectExempt(explain, stderr)
-		return allow()
+		return "allow", ""
 	}
 	change := ""
 	if name, ok := planbuild.ChangeFromBranch(planbuild.Branch(target.Probe)); ok {
@@ -215,11 +243,17 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		fmt.Fprintf(stderr, "%s: %srefutations %s\n", planBuildGateName, tierPart, verdict.Rules())
 	}
 	for _, note := range verdict.Notes {
+		if run.noted[note] {
+			continue
+		}
+		run.noted[note] = true
 		fmt.Fprintf(stderr, "%s: note: %s\n", planBuildGateName, note)
 	}
 	// Work-start fires before the first production write, and its block keeps
-	// precedence over the refutations below.
-	if facts.Production {
+	// precedence over the refutations below. It belongs to the repository, so one
+	// call never asks twice.
+	if facts.Production && !run.ledgerGraded[repoRoot] {
+		run.ledgerGraded[repoRoot] = true
 		var ledgerBuf bytes.Buffer
 		ledgerW := stderr
 		if antigravity {
@@ -227,10 +261,7 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		}
 		ledgerDecision, ledgerOK := planBuildGateGradeLedgerWithDecision(repoRoot, stdout, ledgerW, antigravity)
 		if !ledgerOK {
-			if antigravity {
-				return writeAntigravityDecision(stdout, ledgerDecision, ledgerBuf.String())
-			}
-			return 2
+			return ledgerDecision, ledgerBuf.String()
 		}
 	}
 	var blockBuf bytes.Buffer
@@ -243,12 +274,9 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		}
 	}
 	if !verdict.Allowed() {
-		if antigravity {
-			return writeAntigravityDecision(stdout, "deny", blockBuf.String())
-		}
-		return 2
+		return "deny", blockBuf.String()
 	}
-	return allow()
+	return "allow", ""
 }
 
 // planBuildGateNotGraded allows a write the gate never grades, and says so when it

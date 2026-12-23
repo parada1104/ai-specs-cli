@@ -274,34 +274,17 @@ func runTrackerCardGateHookWithMode(home string, stdin io.Reader, stdout, stderr
 	kind, cwd := trackerGateKindLine(lines[0])
 	switch kind {
 	case "path":
-		if len(lines) < 2 || lines[1] == "" {
-			return 0
-		}
-		filePath := lines[1]
-		if !filepath.IsAbs(filePath) {
-			base := cwd
-			if base == "" {
-				base, _ = os.Getwd()
+		// The checkpoint belongs to the repository, so a patch with several product
+		// files there is graded once.
+		graded := map[string]bool{}
+		for _, filePath := range lines[1:] {
+			repoRoot, ok := trackerGateProductRepo(cwd, filePath)
+			if !ok || graded[repoRoot] {
+				continue
 			}
-			filePath = filepath.Join(base, filePath)
+			graded[repoRoot] = true
+			trackerGateGradeMode(home, "apply-start", repoRoot, "", stdin, stdout, stderr, nonInteractiveProtoJSON)
 		}
-		repoRoot, ok := trackerGateResolveRepo(cwd, filePath)
-		if !ok {
-			return 0
-		}
-		target := shared.RealPath(filePath)
-		rel, err := filepath.Rel(shared.RealPath(repoRoot), target)
-		if err != nil || rel == "." {
-			return 0
-		}
-		rel = filepath.ToSlash(rel)
-		if rel == ".." || strings.HasPrefix(rel, "../") {
-			return 0
-		}
-		if !gates.LoadProductScope(repoRoot).Path(rel) {
-			return 0
-		}
-		trackerGateGradeMode(home, "apply-start", repoRoot, "", stdin, stdout, stderr, nonInteractiveProtoJSON)
 		return 0
 	case "shell":
 		repoRoot, ok := trackerGateResolveRepo(cwd, "")
@@ -320,6 +303,34 @@ func runTrackerCardGateHookWithMode(home string, stdin io.Reader, stdout, stderr
 		return 0
 	}
 	return 0
+}
+
+// trackerGateProductRepo returns the repository that owns filePath, and whether
+// the path is product work there.
+func trackerGateProductRepo(cwd, filePath string) (string, bool) {
+	if filePath == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(filePath) {
+		base := cwd
+		if base == "" {
+			base, _ = os.Getwd()
+		}
+		filePath = filepath.Join(base, filePath)
+	}
+	repoRoot, ok := trackerGateResolveRepo(cwd, filePath)
+	if !ok {
+		return "", false
+	}
+	rel, err := filepath.Rel(shared.RealPath(repoRoot), shared.RealPath(filePath))
+	if err != nil || rel == "." {
+		return "", false
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == ".." || strings.HasPrefix(rel, "../") {
+		return "", false
+	}
+	return repoRoot, gates.LoadProductScope(repoRoot).Path(rel)
 }
 
 // trackerGateKindLine splits the classifier's first line into its kind and cwd

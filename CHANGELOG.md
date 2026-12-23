@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`install.sh` and the launcher accept the release binary on Linux amd64**: they read the expected digest from a comment line of `bin/SHA256SUMS` and discarded a correct download.
 - **`mcp-gateway`: two projects with the same name no longer delete each other's servers** in a shared gateway. Each registered server records its project as hashes, and `ai-specs sync` stops before writing when another project already uses the name. Servers registered by an earlier version that a project no longer declares are warned about, not deleted.
 - **`ai-specs sync` works on Alpine and other BusyBox systems**: it exited 1 without a message because BusyBox `mktemp` refuses a template that does not end in `XXXXXX`. When temporary files cannot be created, `sync` now says so.
-- **The gates now see OpenCode's file writes**: OpenCode's `edit` and `write` name their target `filePath`, which `worktree-gate`, `plan-build-gate` and `tracker-card-gate` did not read, so a write on a protected branch passed. Upgrading the CLI is enough; no new sync is needed.
+- **The gates now see OpenCode's file writes**: OpenCode's `edit` and `write` name their target `filePath`, which `worktree-gate`, `plan-build-gate` and `tracker-card-gate` did not read, so a write on a protected branch passed. Upgrading the CLI is enough for these two. `apply_patch` and `patch`, which some models get instead, never reached the gates: now every file in the patch is graded. For these, run `ai-specs sync` in each project that uses OpenCode.
 
 ## [1.0.0] - 2026-12-20
 

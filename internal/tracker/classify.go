@@ -11,6 +11,8 @@ package tracker
 import (
 	"regexp"
 	"strings"
+
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // pyIsSpace is python str.isspace(). \s in the reference regexes and the no-arg
@@ -96,13 +98,26 @@ func classifyEvent(event []byte) ([]byte, bool) {
 	if !pyTruthy(filePath) {
 		filePath = ""
 	}
+	var paths []string
 	if path, isString := filePath.(string); isString && pyStrip(path) != "" {
-		if !pyPrintable(toolName) || !pyPrintable(cwd) || !pyPrintable(path) {
+		paths = append(paths, path)
+	}
+	// OpenCode's apply_patch and patch name their targets inside the patch text.
+	if text, isString := toolInput["patchText"].(string); isString {
+		paths = append(paths, shared.PatchTargets(text)...)
+	}
+	if len(paths) > 0 {
+		if !pyPrintable(toolName) || !pyPrintable(cwd) {
 			return nil, false
 		}
 		var b strings.Builder
 		b.WriteString("path\t" + toolName + "\t" + cwd + "\n")
-		b.WriteString(pyStrip(path) + "\n")
+		for _, path := range paths {
+			if !pyPrintable(path) {
+				return nil, false
+			}
+			b.WriteString(pyStrip(path) + "\n")
+		}
 		return []byte(b.String()), true
 	}
 
