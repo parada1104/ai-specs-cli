@@ -229,6 +229,8 @@ func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
 		t.Errorf("the vault MCP is CLI-served; no script is materialized, but %s exists", wrapper)
 	}
 
+	// The suite's PATH has no ai-specs: the entries name the CLI home's launcher.
+	launcher := filepath.Join(f.home, "bin", "ai-specs")
 	targets := map[string]string{
 		"claude": filepath.Join(f.project, ".mcp.json"),
 		"cursor": filepath.Join(f.project, ".cursor", "mcp.json"),
@@ -252,8 +254,8 @@ func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s lacks vault-canonical: %v", path, servers)
 			}
-			if cfg.Command != vaultPortCmd {
-				t.Errorf("command = %q, want %q", cfg.Command, vaultPortCmd)
+			if cfg.Command != launcher {
+				t.Errorf("command = %q, want %q", cfg.Command, launcher)
 			}
 			if !reflect.DeepEqual(cfg.Args[:min(3, len(cfg.Args))], vaultPortRunArgs) {
 				t.Errorf("args = %v, want %v --root <project>", cfg.Args, vaultPortRunArgs)
@@ -284,7 +286,7 @@ func TestVaultPortSyncVaultMCPUsesTheCLIVerbAcrossAgents(t *testing.T) {
 	if !ok {
 		t.Fatalf("opencode.json lacks vault-canonical")
 	}
-	want := append([]string{vaultPortCmd}, vaultPortRunArgs...)
+	want := append([]string{launcher}, vaultPortRunArgs...)
 	if !reflect.DeepEqual(demo.Command[:min(len(want), len(demo.Command))], want) {
 		t.Errorf("opencode command = %v, want %v --root <project>", demo.Command, want)
 	}

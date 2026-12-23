@@ -31,6 +31,13 @@ func TestMCPLaunchable(t *testing.T) {
 		{"oauth client without variables", `{"type": "http", "url": "https://x/mcp", "oauth": {"client_id": "abc"}}`, true, ""},
 		{"non-secret variable in args", `{"command": "npx", "args": ["${VAULT_PATH}"]}`, true, ""},
 		{"secret variable in args", `{"command": "npx", "args": ["--key=${API_KEY}"]}`, false, "API_KEY in the command line"},
+		{"access token by another name", `{"command": "npx", "args": ["${GITHUB_PAT}"]}`, false, "GITHUB_PAT in the command line"},
+		{"key", `{"command": "npx", "args": ["--key", "$OPENAI_KEY"]}`, false, "OPENAI_KEY in the command line"},
+		{"password", `{"command": "npx", "args": ["${DB_PASS}"]}`, false, "DB_PASS in the command line"},
+		{"names that only look alike", `{"command": "npx", "args": ["${KEY_PATH}", "${COMPASS_DIR}", "${PATTERN}"]}`, true, ""},
+		{"secret in a shell script", `{"command": "sh", "args": ["-c", "K=${API_KEY} exec server"]}`, true, ""},
+		{"secret beside a shell script", `{"command": "sh", "args": ["-c", "exec server", "x", "${API_KEY}"]}`, false, "API_KEY in the command line"},
+		{"default value", `{"type": "http", "url": "${BASE:-https://x}/mcp"}`, true, ""},
 		{"sse", `{"type": "sse", "url": "${BASE}/sse"}`, false, "retired SSE transport"},
 	}
 	for _, tc := range cases {
@@ -49,7 +56,7 @@ func TestMCPLaunchServers(t *testing.T) {
   "api": {"type": "http", "url": "${BASE}/mcp", "headers": {"Authorization": "Bearer ${T}"}, "env": {"BASE": "$BASE"}, "timeout": 30, "enabled": true},
   "plain": {"command": "npx"}
 }`)
-	got, err := mcpJSONDumpsIndent2(mcpLaunchServers(servers, "/project"))
+	got, err := mcpJSONDumpsIndent2(mcpLaunchServers(servers, "/project", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,5 +155,84 @@ func TestRenderMCPNamesEntriesItDoesNotLaunch(t *testing.T) {
 	}
 	if strings.Contains(string(written), "mcp run") || !strings.Contains(string(written), "${API_TOKEN}") {
 		t.Errorf("entry must be rendered as declared:\n%s", written)
+	}
+}
+
+// The post-checkout hook and graphical Git clients run sync without the user's
+// PATH; the entry must still start from an agent opened from the Dock.
+func TestRenderMCPFindsTheLauncherWithoutPATH(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	manifest := filepath.Join(root, "ai-specs", "ai-specs.toml")
+	spineWrite(t, manifest, "[mcp.demo]\ncommand = \"npx\"\nenv = { A = \"$A\" }\n", 0o644)
+	target := filepath.Join(root, ".mcp.json")
+	t.Setenv("PATH", t.TempDir())
+	render := func() (string, string) {
+		var stderr strings.Builder
+		if rc := RenderMCPFile(manifest, "claude", target, "mcpServers", RenderMCPOptions{Home: home}, io.Discard, &stderr); rc != 0 {
+			t.Fatalf("rc=%d %s", rc, stderr.String())
+		}
+		written, err := os.ReadFile(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(target); err != nil {
+			t.Fatal(err)
+		}
+		return string(written), stderr.String()
+	}
+
+	written, stderr := render()
+	if !strings.Contains(written, `"command": "ai-specs"`) || !strings.Contains(stderr, "ai-specs is not on PATH") {
+		t.Errorf("without any launcher the problem must be named; stderr=%q\n%s", stderr, written)
+	}
+
+	launcher := filepath.Join(home, "bin", "ai-specs")
+	spineWrite(t, launcher, "#!/bin/sh\n", 0o755)
+	written, stderr = render()
+	if !strings.Contains(written, `"command": "`+launcher+`"`) || strings.Contains(stderr, "not on PATH") {
+		t.Errorf("want the launcher of the CLI home; stderr=%q\n%s", stderr, written)
+	}
+}
+
+// The text of `sh -c` belongs to the shell: its own variables must survive, and
+// the entry's reach it through the environment.
+func TestResolveMCPLaunchLeavesShellScriptsAlone(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	spineWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), `[project]
+name = "p"
+
+[mcp.script]
+command = "/bin/bash"
+args = ["-lc", "D=ok; echo ${D} ${KEY_FILE}", "name", "${KEY_FILE}"]
+
+[mcp.web]
+type = "http"
+url = "${MCPL_BASE:-https://host}/mcp"
+headers = { X-Mode = "${MCPL_MODE:-read}", X-Key = "${KEY_FILE}" }
+`, 0o644)
+	t.Setenv("D", "")
+	t.Setenv("MCPL_BASE", "")
+	t.Setenv("MCPL_MODE", "write")
+	t.Setenv("KEY_FILE", "/k")
+
+	script, err := ResolveMCPLaunch(root, home, "script")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"-lc", "D=ok; echo ${D} ${KEY_FILE}", "name", "/k"}; !reflect.DeepEqual(script.Args, want) {
+		t.Errorf("args = %q, want %q", script.Args, want)
+	}
+	if len(script.Missing) != 0 || script.Env["KEY_FILE"] != "/k" {
+		t.Errorf("missing = %v, env = %v", script.Missing, script.Env)
+	}
+	web, err := ResolveMCPLaunch(root, home, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web.URL != "https://host/mcp" || web.Headers["X-Mode"] != "write" || len(web.Missing) != 0 {
+		t.Errorf("url = %q headers = %v missing = %v", web.URL, web.Headers, web.Missing)
+	}
+	if got := MCPManifestVariables(root); !reflect.DeepEqual(got, []string{"KEY_FILE"}) {
+		t.Errorf("variables that need a value = %v, want [KEY_FILE]", got)
 	}
 }

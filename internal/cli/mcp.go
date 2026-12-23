@@ -170,6 +170,11 @@ func mcpOAuth(launch syncpkg.MCPLaunch) *mcpbridge.OAuth { return launch.Login()
 // runMCPCommand starts a local server with its variables in the environment. A
 // variable without a value is left out, so the server reports it in its own words.
 func runMCPCommand(launch syncpkg.MCPLaunch, root string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(launch.Exposed) > 0 {
+		fmt.Fprintf(stderr, "ai-specs mcp %s: %s holds a credential and would be readable in the process list; not started. Pass it in env instead of args\n",
+			launch.Name, strings.Join(launch.Exposed, ", "))
+		return 1
+	}
 	if len(launch.Missing) > 0 {
 		fmt.Fprintf(stderr, "ai-specs mcp %s: %v\n", launch.Name, missingMCPVariables(launch))
 	}
@@ -178,16 +183,22 @@ func runMCPCommand(launch syncpkg.MCPLaunch, root string, stdin io.Reader, stdou
 		environ = append(environ, name+"="+value)
 	}
 	command := launch.Command
-	if !strings.ContainsRune(command, os.PathSeparator) {
-		found, err := exec.LookPath(command)
-		if err != nil {
-			// An agent opened from the Dock has the system PATH only.
-			if path := loginShellPath(); path != "" {
-				_ = os.Setenv("PATH", path)
-				environ = append(environ, "PATH="+path)
-				found, err = exec.LookPath(command)
-			}
+	bare := !strings.ContainsRune(command, os.PathSeparator)
+	missing := false
+	if bare {
+		_, err := exec.LookPath(command)
+		missing = err != nil
+	}
+	// An agent opened from the Dock has the system PATH only. The command may be
+	// there (sh) or have a path, and still call something that is not.
+	if _, own := launch.Env["PATH"]; missing || (!own && systemPathOnly()) {
+		if path := loginShellPath(); path != "" {
+			_ = os.Setenv("PATH", path)
+			environ = append(environ, "PATH="+path)
 		}
+	}
+	if bare {
+		found, err := exec.LookPath(command)
 		if err != nil {
 			fmt.Fprintf(stderr, "ai-specs mcp %s: %s is not installed or not on PATH\n", launch.Name, command)
 			return 127
@@ -206,6 +217,18 @@ func runMCPCommand(launch syncpkg.MCPLaunch, root string, stdin io.Reader, stdou
 	child.Env = environ
 	child.Stdin, child.Stdout, child.Stderr = stdin, stdout, stderr
 	return execMCPCommand(child, launch.Name, stderr)
+}
+
+// systemPathOnly reports a PATH without any directory of the user's.
+func systemPathOnly() bool {
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		switch dir {
+		case "", "/usr/bin", "/bin", "/usr/sbin", "/sbin":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // loginShellPath asks the user's login shell for its PATH, the way IDEs do.

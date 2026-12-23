@@ -155,10 +155,71 @@ func TestMCPMissingCommandGivenAsAPathIs127(t *testing.T) {
 // must not be reported (and printed) as a missing one.
 func TestMCPDollarInAResolvedValueIsNotReportedAsMissing(t *testing.T) {
 	root := mcpProject(t, "[mcp.local]\ncommand = 'true'\nargs = ['${MCPT_DSN}']\n")
-	t.Setenv("MCPT_DSN", "postgres://u:pa$SEEDEDtail@db/x")
+	t.Setenv("MCPT_DSN", "pa$SEEDEDtail")
 	code, stdout, stderr := runMCPTest(t, "", "run", "local", "--root", root)
 	if code != 0 || strings.Contains(stdout+stderr, "SEEDED") {
 		t.Fatalf("part of a resolved value was printed: %d %q", code, stderr)
+	}
+}
+
+// A name does not always tell: the value is checked before it reaches the
+// process list.
+func TestMCPRefusesASecretValueInTheCommandLine(t *testing.T) {
+	root := mcpProject(t, "[mcp.local]\ncommand = 'echo'\nargs = ['--db=${MCPT_DATABASE_URL}']\n")
+	for value, leaks := range map[string]bool{
+		"postgres://u:hunter2@db/x":        true,
+		"host=db password=hunter2":         true,
+		"https://db/x?api_key=hunter2":     true,
+		"github_pat_hunter2hunter2hunter2": true,
+		"postgres://localhost/x":           false,
+		"postgres://u@db/x":                false,
+		"/Users/me/sk-notes":               false,
+	} {
+		t.Setenv("MCPT_DATABASE_URL", value)
+		code, stdout, stderr := runMCPTest(t, "", "run", "local", "--root", root)
+		if strings.Contains(stderr, value) {
+			t.Errorf("%s: the value was printed: %q", value, stderr)
+		}
+		if leaks && (code != 1 || stdout != "" || !strings.Contains(stderr, "MCPT_DATABASE_URL")) {
+			t.Errorf("%s: code=%d stdout=%q stderr=%q; want a refusal that names the variable", value, code, stdout, stderr)
+		}
+		if !leaks && (code != 0 || stdout != "--db="+value+"\n") {
+			t.Errorf("%s: code=%d stdout=%q stderr=%q; want it to run", value, code, stdout, stderr)
+		}
+	}
+}
+
+// The Dock's PATH has sh but not what the script or an absolute command calls.
+func TestMCPSystemPATHIsCompletedFromTheLoginShell(t *testing.T) {
+	root := mcpProject(t, "[mcp.local]\ncommand = 'sh'\nargs = ['-c', 'ai-specs-test-tool']\n")
+	bin := t.TempDir()
+	mcpWrite(t, filepath.Join(bin, "ai-specs-test-tool"), "#!/bin/sh\necho found\n")
+	shell := filepath.Join(t.TempDir(), "login-shell")
+	mcpWrite(t, shell, "#!/bin/sh\nPATH='"+bin+":/usr/bin:/bin'\nshift\neval \"$1\"\n")
+	for _, path := range []string{shell, filepath.Join(bin, "ai-specs-test-tool")} {
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("SHELL", shell)
+	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+	if code, stdout, stderr := runMCPTest(t, "", "run", "local", "--root", root); code != 0 || stdout != "found\n" {
+		t.Errorf("system PATH: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	// A PATH the user set is left alone.
+	t.Setenv("PATH", t.TempDir()+":/usr/bin:/bin")
+	if code, stdout, _ := runMCPTest(t, "", "run", "local", "--root", root); code != 127 || stdout != "" {
+		t.Errorf("own PATH: code=%d stdout=%q, want the script's 127", code, stdout)
+	}
+}
+
+func TestMCPShellScriptKeepsItsOwnVariables(t *testing.T) {
+	root := mcpProject(t, "[mcp.local]\ncommand = 'sh'\nargs = ['-c', 'D=ok; echo ${D} ${MCPT_API_KEY}']\n")
+	t.Setenv("MCPT_API_KEY", "")
+	mcpWrite(t, filepath.Join(root, "ai-specs.env"), "MCPT_API_KEY=from-file\n")
+	code, stdout, stderr := runMCPTest(t, "", "run", "local", "--root", root)
+	if code != 0 || stdout != "ok from-file\n" || stderr != "" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 

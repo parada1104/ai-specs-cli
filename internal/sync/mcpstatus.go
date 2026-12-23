@@ -69,8 +69,9 @@ func PrintMCPLoginHints(root, home string, w io.Writer) {
 }
 
 // MCPManifestVariables lists the variables the enabled [mcp.*] entries of the
-// manifest reference. A bare $VAR inside a longer command line is left out: it
-// may belong to the shell the entry starts.
+// manifest need a value for. One with a default is left out, and so are a bare
+// $VAR inside a longer command line and the text of `sh -c`: they may belong to the
+// shell the entry starts.
 func MCPManifestVariables(root string) []string {
 	manifest, err := loadMaterializeManifest(materializeManifestPath(root))
 	if err != nil {
@@ -86,11 +87,10 @@ func MCPManifestVariables(root string) []string {
 		if enabled, set := cfg.vals["enabled"].(bool); set && !enabled {
 			continue
 		}
-		for _, key := range []string{"command", "args", "env"} {
-			names = append(names, mcpRefNames(cfg.vals[key], false)...)
-		}
+		names = append(names, mcpNeededNames(mcpWithoutScript(cfg), false)...)
+		names = append(names, mcpNeededNames(cfg.vals["env"], false)...)
 		for _, key := range []string{"url", "headers", "oauth"} {
-			names = append(names, mcpRefNames(cfg.vals[key], true)...)
+			names = append(names, mcpNeededNames(cfg.vals[key], true)...)
 		}
 	}
 	sort.Strings(names)

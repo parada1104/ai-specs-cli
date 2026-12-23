@@ -2016,6 +2016,9 @@ type RenderMCPOptions struct {
 	// ExcludeManifestServers renders only the recipe's contribution: managed
 	// mode already registered the manifest servers in the gateway.
 	ExcludeManifestServers bool
+	// Home is the CLI home. Its bin/ai-specs starts the generated entries when
+	// ai-specs is not on PATH.
+	Home string
 }
 
 // MCPResult is one target render's ownership outcome: the server names
@@ -2116,7 +2119,10 @@ func RenderMCPFile(tomlPath, agent, targetPath, mcpKey string, opts RenderMCPOpt
 	for _, notice := range mcpOAuthNotices(servers) {
 		fmt.Fprintf(stderr, "    ! %s\n", notice)
 	}
-	launched := mcpLaunch(servers, mcpProjectRoot(tomlPath))
+	launched := mcpLaunch(servers, mcpProjectRoot(tomlPath), opts.Home)
+	if opts.Home != "" && mcpLauncherMissing(servers, launched) {
+		fmt.Fprintln(stderr, "    ! ai-specs is not on PATH nor in the CLI home: MCP servers start only in agents that find ai-specs on their own PATH")
+	}
 	mcpPassEnvironment(agent, servers, launched)
 	servers = launched
 	for _, notice := range mcpAntigravityNotices(agent, servers, targetPath) {

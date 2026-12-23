@@ -42,9 +42,13 @@ For a remote entry left to the agent `opencode`, `${env:NAME}`, `${NAME}` and `$
 
 Nothing ai-specs configures may depend on direnv or on the environment of the agent. An MCP entry that references variables, or configures an OAuth client, MUST be rendered for every agent as a stdio server that runs `<absolute path of ai-specs> mcp run <name> --root <absolute project root>`. Keys the agent itself reads, such as `timeout`, are kept. An entry without variables or OAuth client MUST render as before. The generated file MUST NOT contain a value of a variable.
 
-At start, each variable MUST resolve as process environment > project `ai-specs.env` (worktree, then primary checkout) > `ai-specs credentials`. For agents that do not pass their environment to stdio servers (`codex`, `cursor`, `gemini`), the entry MUST name the variables, and an unexpanded reference received as a value counts as no value.
+At start, each variable MUST resolve as process environment > project `ai-specs.env` (worktree, then primary checkout) > `ai-specs credentials`. For agents that do not pass their environment to stdio servers (`codex`, `cursor`, `gemini`), the entry MUST name the variables, and an unexpanded reference received as a value counts as no value. `${VAR:-default}` resolves to the default when the variable has no value.
 
-Two kinds of entry MUST stay with the agent, with one notice that says why: one with a secret-looking variable in its command line, because ai-specs never puts a secret in process arguments, and one with the retired `sse` transport.
+The path of ai-specs is the one on the `PATH` of the sync, else `<AI_SPECS_HOME>/bin/ai-specs`. When neither exists, sync MUST say that agents may not find it.
+
+The text a shell runs (`sh -c <text>`) MUST be passed as written, with the entry's variables in the environment.
+
+Two kinds of entry MUST stay with the agent, with one notice that says why: one with a variable whose name marks a secret in its command line, because ai-specs never puts a recognised secret in process arguments, and one with the retired `sse` transport. A server whose command line would receive a value that carries a credential (a URL with a password, a `password=` setting, a well-known token prefix) MUST NOT start; the error names the variable, never the value.
 
 #### Scenario: Agent opened without the project's variables
 
@@ -52,6 +56,18 @@ Two kinds of entry MUST stay with the agent, with one notice that says why: one 
 - **WHEN** an agent without that variable in its environment starts the server
 - **THEN** the server receives `DEMO_TOKEN` with the value
 - **AND** no generated file, process argument or log contains it
+
+#### Scenario: Sync without ai-specs on the PATH
+
+- **GIVEN** a worktree created by a graphical Git client whose `PATH` lacks ai-specs
+- **WHEN** the post-checkout hook syncs it
+- **THEN** the entries name `<AI_SPECS_HOME>/bin/ai-specs`
+
+#### Scenario: Credential in a database URL
+
+- **GIVEN** `args = ['${DATABASE_URL}']` and a value with a password
+- **WHEN** the agent starts the server
+- **THEN** it exits non-zero, stderr names `DATABASE_URL` and the value is printed nowhere
 
 #### Scenario: Process environment wins
 

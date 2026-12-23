@@ -31,7 +31,7 @@ func TestLauncherNamesItsVariablesWhereTheAgentFiltersThem(t *testing.T) {
 		"claude": "",
 	} {
 		servers := passEnvServers(t)
-		launched := mcpLaunchServers(servers, "/project")
+		launched := mcpLaunchServers(servers, "/project", "")
 		mcpPassEnvironment(agent, servers, launched)
 		got, err := mcpJSONDumpsIndent2(mcpTranslateServers(agent, launched))
 		if err != nil {

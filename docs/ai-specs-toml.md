@@ -576,7 +576,8 @@ every agent's config as a stdio server that ai-specs starts:
 At start, `mcp run` reads the entry from the manifest and the enabled recipes,
 resolves the references, and then runs the command or connects to the HTTP server.
 The generated files name the server and the project, never a value. Restart the
-agent after changing a value.
+agent after changing a value. The path is the `ai-specs` on the `PATH`, or
+`<AI_SPECS_HOME>/bin/ai-specs` when sync runs without it, as in a Git hook.
 
 For an HTTP server with an OAuth client (`jinna`), log in once:
 
@@ -591,12 +592,26 @@ Two kinds of entry are **not** launched. They are written in the agent's own
 reference syntax, work only when the agent already has the variables, and
 `sync` says so:
 
-- a secret-looking variable (name containing `TOKEN`, `SECRET`, `PASSWORD`,
-  `API_KEY` or `APIKEY`) in `command` or `args`, because a command line is
-  visible to every process; move it to `env`;
+- a variable whose name says it is a secret (it contains `TOKEN`, `SECRET`,
+  `PASSWORD`, `API_KEY` or `APIKEY`, has a word such as `PAT`, `PASS`, `PWD`,
+  `CREDENTIALS` or `JWT`, or ends in `_KEY`) in `command` or `args`, because a
+  command line is visible to every process; move it to `env`;
 - `type = "sse"`; use the server's Streamable HTTP address (`type = "http"`).
 
 Antigravity omits these entries when they reference variables or use SSE.
+
+Names do not always tell, so `mcp run` also looks at the value: it does not start a
+server when a variable in its command line holds a URL with a password, a
+`password=` or `api_key=` setting, or a well-known token (`ghp_…`, `glpat-…`,
+`sk-…`), and it names the variable. A secret with another name and another shape is
+not recognised: pass secrets in `env`.
+
+References in an entry are `$VAR`, `${VAR}` and `${VAR:-default}`; ai-specs resolves
+them, not a shell. In `env`, and inside a longer argument, only the braced forms
+count. The text of a `sh -c` (or `bash -lc`, `zsh -c`…) is the exception: it is passed
+as written, the shell expands it, and the variables reach it through the
+environment. What the script then puts in the command line of another program is up
+to the script.
 
 ### Existing `.envrc` files
 

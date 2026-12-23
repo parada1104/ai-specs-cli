@@ -1205,7 +1205,7 @@ func (a *agentRun) syncMCP(agent, mcpPath, mcpKey string, out, errW io.Writer) i
 	}
 	res := MCPResult{}
 	opts := RenderMCPOptions{RecipeMCPPath: a.recipeMCP, Owned: owned, Recorded: recorded, BlockSHA: blockSHA,
-		ExcludeManifestServers: gatewayManagedManifestFile(a.tomlPath), Result: &res}
+		ExcludeManifestServers: gatewayManagedManifestFile(a.tomlPath), Result: &res, Home: a.r.home}
 	if rc := RenderMCPFile(a.tomlPath, agent, target, mcpKey, opts, out, errW); rc != 0 {
 		return rc
 	}

@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -40,6 +41,9 @@ type MCPLaunch struct {
 	Variables []string
 	// Missing are the ones without a value anywhere.
 	Missing []string
+	// Exposed are the ones whose value carries a credential and would end up in
+	// the command line.
+	Exposed []string
 }
 
 // MCPLaunchOAuth is the OAuth client of an HTTP entry.
@@ -56,42 +60,125 @@ func mcpProjectRoot(tomlPath string) string {
 
 // mcpLauncherCommand is the ai-specs the generated entry starts: an absolute
 // path, because an agent opened from the Dock does not have the shell's PATH.
-var mcpLauncherCommand = func() string {
+// Nor may sync: a Git hook or a graphical client runs it without one, so the
+// launcher of the CLI home comes next.
+var mcpLauncherCommand = func(home string) string {
 	if path, err := exec.LookPath("ai-specs"); err == nil {
 		if abs, err := filepath.Abs(path); err == nil {
 			return abs
 		}
 	}
-	return "ai-specs"
+	if home != "" {
+		if path, err := filepath.Abs(filepath.Join(home, "bin", "ai-specs")); err == nil {
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+				return path
+			}
+		}
+	}
+	return mcpLauncherUnresolved
 }
+
+const mcpLauncherUnresolved = "ai-specs"
+
+// mcpRefRe matches ${VAR}, ${VAR:-default} and $VAR.
+var mcpRefRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(:-[^{}]*)?\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
 
 // mcpExpandRefs replaces the references of one string. ${VAR} counts anywhere.
 // A bare $VAR counts as a whole value, and elsewhere only when bare is set: in
 // env it is literal text by contract, and in a command line it may belong to a
-// shell the entry starts.
-func mcpExpandRefs(s string, bare bool, value func(name string) string) string {
+// shell the entry starts. value gets optional for ${VAR:-default}, whose default
+// replaces an empty value.
+func mcpExpandRefs(s string, bare bool, value func(name string, optional bool) string) string {
 	s = mcpPlainRefs(s)
 	if name, whole := mcpEnvVarRefName(s); whole {
-		return value(name)
+		return value(name, false)
 	}
-	return gatewayVarRefRe.ReplaceAllStringFunc(s, func(match string) string {
-		sub := gatewayVarRefRe.FindStringSubmatch(match)
+	return mcpRefRe.ReplaceAllStringFunc(s, func(match string) string {
+		sub := mcpRefRe.FindStringSubmatch(match)
 		if sub[1] == "" && !bare {
 			return match
 		}
-		return value(sub[1] + sub[2])
+		if v := value(sub[1]+sub[3], sub[2] != ""); v != "" {
+			return v
+		}
+		return strings.TrimPrefix(sub[2], ":-")
 	})
 }
 
+// mcpCommandLine is the command and its arguments in one list. script is the
+// index of the text a shell runs (`sh -c <text>`), 0 when there is none. That text
+// is the shell's: it is passed as written and gets the variables from the
+// environment, so its own variables survive and no value is written into it.
+func mcpCommandLine(cfg *mcpObj) (line []any, script int) {
+	line = slices.Clone(mcpAsList(cfg.vals["command"]))
+	if s, ok := cfg.vals["command"].(string); ok && s != "" {
+		line = []any{s}
+	}
+	line = append(line, mcpAsList(cfg.vals["args"])...)
+	if len(line) == 0 {
+		return line, 0
+	}
+	shell, _ := line[0].(string)
+	if !slices.Contains([]string{"sh", "bash", "zsh", "dash", "ash", "ksh", "fish"}, filepath.Base(shell)) {
+		return line, 0
+	}
+	for i, item := range line[1:] {
+		flag, _ := item.(string)
+		if !strings.HasPrefix(flag, "-") {
+			break
+		}
+		if !strings.HasPrefix(flag, "--") && strings.HasSuffix(flag, "c") && i+2 < len(line) {
+			return line, i + 2
+		}
+	}
+	return line, 0
+}
+
+// mcpWithoutScript is the command line without the shell's text.
+func mcpWithoutScript(cfg *mcpObj) []any {
+	line, script := mcpCommandLine(cfg)
+	if script > 0 {
+		line = slices.Delete(line, script, script+1)
+	}
+	return line
+}
+
+// mcpSecretName reports a variable whose name says its value must not be in a
+// command line. It knows more names than isSecretVar, which only hides a prompt.
+func mcpSecretName(name string) bool {
+	if isSecretVar(name) {
+		return true
+	}
+	words := strings.Split(strings.ToUpper(name), "_")
+	for _, word := range words {
+		switch word {
+		case "PAT", "PASS", "PASSWD", "PWD", "PASSPHRASE", "CREDENTIAL", "CREDENTIALS", "JWT", "BEARER", "COOKIE":
+			return true
+		}
+	}
+	return words[len(words)-1] == "KEY"
+}
+
+// mcpSecretValueRe matches text that carries a credential: a URL with a password,
+// a password= or api_key= setting, and the prefixes of well-known tokens.
+var mcpSecretValueRe = regexp.MustCompile(`(?i)://[^/\s:@]*:[^/\s@]+@|(?:password|passwd|pwd|secret|token|api[-_]?key)=[^\s&]|^(?:gh[pousr]_|github_pat_|glpat-|xox[a-z]-|sk[-_])[a-z0-9_-]{16,}$`)
+
 // mcpRefNames lists the variables one entry field references.
-func mcpRefNames(v any, bare bool) []string {
+func mcpRefNames(v any, bare bool) []string { return mcpFindRefs(v, bare, true) }
+
+// mcpNeededNames is mcpRefNames without those that have a default.
+func mcpNeededNames(v any, bare bool) []string { return mcpFindRefs(v, bare, false) }
+
+func mcpFindRefs(v any, bare, withOptional bool) []string {
 	var names []string
 	var walk func(v any)
 	walk = func(v any) {
 		switch x := v.(type) {
 		case string:
-			mcpExpandRefs(x, bare, func(name string) string {
-				names = append(names, name)
+			mcpExpandRefs(x, bare, func(name string, optional bool) string {
+				if withOptional || !optional {
+					names = append(names, name)
+				}
 				return ""
 			})
 		case *mcpObj:
@@ -111,12 +198,11 @@ func mcpRefNames(v any, bare bool) []string {
 // mcpEntryVariables lists the variables an entry references. inArgs holds the
 // secret-looking ones that would end up written in the command line.
 func mcpEntryVariables(cfg *mcpObj) (names, inArgs []string) {
-	for _, key := range []string{"command", "args"} {
-		names = append(names, mcpRefNames(cfg.vals[key], true)...)
-		for _, name := range mcpRefNames(cfg.vals[key], false) {
-			if isSecretVar(name) {
-				inArgs = append(inArgs, name)
-			}
+	line, _ := mcpCommandLine(cfg)
+	names = append(names, mcpRefNames(line, true)...)
+	for _, name := range mcpRefNames(mcpWithoutScript(cfg), false) {
+		if mcpSecretName(name) {
+			inArgs = append(inArgs, name)
 		}
 	}
 	names = append(names, mcpRefNames(cfg.vals["env"], false)...)
@@ -152,13 +238,14 @@ func mcpLaunchable(cfg *mcpObj) (launch bool, why string) {
 }
 
 // mcpLaunchServers replaces every entry that needs variables with its launcher.
-func mcpLaunchServers(servers *mcpObj, root string) *mcpObj {
+func mcpLaunchServers(servers *mcpObj, root, home string) *mcpObj {
 	out := newMCPObj()
+	command := mcpLauncherCommand(home)
 	for _, name := range servers.keys {
 		cfg, ok := servers.vals[name].(*mcpObj)
 		if ok {
 			if launch, _ := mcpLaunchable(cfg); launch {
-				out.set(name, mcpLauncherEntry(name, root, cfg))
+				out.set(name, mcpLauncherEntry(command, name, root, cfg))
 				continue
 			}
 		}
@@ -167,9 +254,20 @@ func mcpLaunchServers(servers *mcpObj, root string) *mcpObj {
 	return out
 }
 
-func mcpLauncherEntry(name, root string, cfg *mcpObj) *mcpObj {
+// mcpLauncherMissing reports whether an entry got a launcher without a path.
+func mcpLauncherMissing(servers, launched *mcpObj) bool {
+	for _, name := range launched.keys {
+		entry, ok := launched.vals[name].(*mcpObj)
+		if ok && servers.vals[name] != launched.vals[name] && entry.vals["command"] == mcpLauncherUnresolved {
+			return true
+		}
+	}
+	return false
+}
+
+func mcpLauncherEntry(command, name, root string, cfg *mcpObj) *mcpObj {
 	entry := newMCPObj()
-	entry.set("command", mcpLauncherCommand())
+	entry.set("command", command)
 	entry.set("args", []any{"mcp", "run", name, "--root", root})
 	for _, key := range cfg.keys {
 		switch key {
@@ -256,9 +354,9 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 	}
 	launch.Variables, _ = mcpEntryVariables(cfg)
 	dropUnexpandedEnv(launch.Variables)
-	lookup := func(variable string) string {
+	lookup := func(variable string, optional bool) string {
 		value := gatewayEnvValue(root, variable)
-		if value == "" && !slices.Contains(launch.Missing, variable) {
+		if value == "" && !optional && !slices.Contains(launch.Missing, variable) {
 			launch.Missing = append(launch.Missing, variable)
 		}
 		return value
@@ -280,26 +378,34 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 		}
 		return out
 	}
-	command := mcpAsList(cfg.vals["command"])
-	if s, ok := cfg.vals["command"].(string); ok && s != "" {
-		command = []any{s}
-	}
-	if len(command) > 0 {
+	if line, script := mcpCommandLine(cfg); len(line) > 0 && cfg.vals["command"] != nil {
 		launch.Env = resolveMap("env", false)
-		line := append(slices.Clone(command), mcpAsList(cfg.vals["args"])...)
 		for i, item := range line {
 			s, _ := item.(string)
-			s = mcpExpandRefs(s, false, lookup)
+			if script == 0 || i != script {
+				var used []string
+				carries := false
+				s = mcpExpandRefs(s, false, func(variable string, optional bool) string {
+					value := lookup(variable, optional)
+					used = append(used, variable)
+					carries = carries || mcpSecretValueRe.MatchString(value)
+					return value
+				})
+				if len(used) > 0 && (carries || mcpSecretValueRe.MatchString(s)) {
+					launch.Exposed = append(launch.Exposed, used...)
+				}
+			}
 			if i == 0 {
 				launch.Command = s
 			} else {
 				launch.Args = append(launch.Args, s)
 			}
 		}
-		// A $VAR left in the line is for the shell the entry starts.
+		// A reference left in the line is for the shell the entry starts. It may be
+		// the shell's own variable, so having no value is not reported.
 		for _, variable := range mcpRefNames(line, true) {
 			if _, set := launch.Env[variable]; !set {
-				if value := lookup(variable); value != "" {
+				if value := gatewayEnvValue(root, variable); value != "" {
 					launch.Env[variable] = value
 				}
 			}
@@ -325,7 +431,7 @@ func ResolveMCPLaunch(root, home, name string) (MCPLaunch, error) {
 func mcpJoinURL(resolve func(any) string, raw any) string {
 	s, _ := raw.(string)
 	s = mcpPlainRefs(s)
-	if loc := gatewayVarRefRe.FindStringIndex(s); loc != nil && loc[0] == 0 && strings.HasPrefix(s[loc[1]:], "/") {
+	if loc := mcpRefRe.FindStringIndex(s); loc != nil && loc[0] == 0 && strings.HasPrefix(s[loc[1]:], "/") {
 		return strings.TrimRight(resolve(s[:loc[1]]), "/") + resolve(s[loc[1]:])
 	}
 	return resolve(s)

@@ -208,7 +208,7 @@ auth_env = 'GW_KEY'
 		if err != nil {
 			t.Fatal(err)
 		}
-		launched := mcpLaunchServers(parsed.(*mcpObj), "/project")
+		launched := mcpLaunchServers(parsed.(*mcpObj), "/project", "")
 		for _, agent := range []string{"claude", "codex", "cursor", "opencode", "omp", "pi"} {
 			got := openProjectAgentJinna(t, res.RecipeMCPDocument, agent)
 			want := openProjectAgentJinna(t, unmanaged.RecipeMCPDocument, agent)
@@ -243,7 +243,7 @@ func openProjectAgentJinna(t *testing.T, doc, agent string) string {
 		t.Fatal(err)
 	}
 	servers := parsed.(*mcpObj)
-	translated := mcpTranslateServers(agent, mcpLaunchServers(servers, "/project"))
+	translated := mcpTranslateServers(agent, mcpLaunchServers(servers, "/project", ""))
 	cfg, ok := translated.vals["jinna"].(*mcpObj)
 	if !ok {
 		t.Fatalf("%s: no jinna entry in %s", agent, doc)

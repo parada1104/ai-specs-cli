@@ -770,7 +770,7 @@ func TestCatalogMCPMatrixOfflineRejectsNetwork(t *testing.T) {
 func disableMCPLaunch(t *testing.T) {
 	t.Helper()
 	original := mcpLaunch
-	mcpLaunch = func(servers *mcpObj, _ string) *mcpObj { return servers }
+	mcpLaunch = func(servers *mcpObj, _, _ string) *mcpObj { return servers }
 	t.Cleanup(func() { mcpLaunch = original })
 }
 
@@ -778,7 +778,7 @@ func disableMCPLaunch(t *testing.T) {
 func pinMCPLauncher(t *testing.T) {
 	t.Helper()
 	original := mcpLauncherCommand
-	mcpLauncherCommand = func() string { return "ai-specs" }
+	mcpLauncherCommand = func(string) string { return "ai-specs" }
 	t.Cleanup(func() { mcpLauncherCommand = original })
 }
 
