@@ -41,6 +41,9 @@ func ProveBranchMerged(repoRoot, branch, sha, base string) MergeProof {
 	}
 	candidates := resolveBaseCandidatesCleanup(repoRoot, base)
 	obs := mergeEvidenceWorktreeObservation(repoRoot, branch, sha, candidates, ledger.WorktreeObservation{})
+	// This proof grades the merge, not a deletion, and the row may belong to a
+	// branch committed in another clone, so its own reflog is not required.
+	obs.OwnCommits = true
 	outcome := ledger.EvaluateWorktree(obs)
 	return MergeProof{Candidates: candidates, Merged: outcome.Merged}
 }

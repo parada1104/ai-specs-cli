@@ -156,7 +156,7 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, []string
 				return nil, nil, err
 			}
 		}
-		// Always regenerated when declared: the hook holds no policy, only the verb.
+		// Written when declared, unless the project has its own hook there.
 		if postMerge {
 			if err := materializeWorktreePostMergeHook(req.ProjectRoot, req.Stderr); err != nil {
 				return nil, nil, err
