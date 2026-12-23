@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`ai-specs sync` works on Alpine and other BusyBox systems**: it exited 1 without a message because BusyBox `mktemp` refuses a template that does not end in `XXXXXX`. When temporary files cannot be created, `sync` now says so.
+- **The gates now see OpenCode's file writes**: OpenCode's `edit` and `write` name their target `filePath`, which `worktree-gate`, `plan-build-gate` and `tracker-card-gate` did not read, so a write on a protected branch passed. Upgrading the CLI is enough; no new sync is needed.
 
 ## [1.0.0] - 2026-12-20
 

@@ -20,6 +20,10 @@ decision through its **exit code**:
   "tool_input": { "file_path": "..." }, "cwd": "..." }
 ```
 
+The worktree, plan-build and tracker gates read the write target from
+`file_path`, `notebook_path` or `filePath` (OpenCode's `edit` and `write`), in
+that order.
+
 | exit code | meaning |
 |-----------|---------|
 | `0` | allow the action |

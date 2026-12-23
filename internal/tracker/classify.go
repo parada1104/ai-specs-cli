@@ -86,6 +86,10 @@ func classifyEvent(event []byte) ([]byte, bool) {
 	if !pyTruthy(filePath) {
 		filePath = toolInput["notebook_path"]
 	}
+	// OpenCode's name for the target of edit and write.
+	if !pyTruthy(filePath) {
+		filePath = toolInput["filePath"]
+	}
 	if !pyTruthy(filePath) && toolCallArgs != nil {
 		filePath = toolCallArgs["Path"]
 	}

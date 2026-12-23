@@ -40,7 +40,8 @@ func ParseEvent(r io.Reader, processCwd string) Event {
 		tool, _ = tc["name"].(string)
 	}
 	cwd, trusted := eventCwd(raw, processCwd)
-	for _, key := range []string{"file_path", "notebook_path"} {
+	// filePath is OpenCode's name for the target of edit and write.
+	for _, key := range []string{"file_path", "notebook_path", "filePath"} {
 		if p, ok := ti[key].(string); ok && p != "" {
 			src := cwdSourceNone
 			base := ""

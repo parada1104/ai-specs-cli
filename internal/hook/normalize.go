@@ -33,7 +33,8 @@ func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
 		return Target{}, false
 	}
 	toolInput, _ := obj["tool_input"].(map[string]any)
-	fileValue := firstTruthy(toolInput["file_path"], toolInput["notebook_path"])
+	// filePath is OpenCode's name for the target of edit and write.
+	fileValue := firstTruthy(toolInput["file_path"], toolInput["notebook_path"], toolInput["filePath"])
 	if !truthy(fileValue) {
 		if tc, ok := obj["toolCall"].(map[string]any); ok {
 			if tcArgs, ok := tc["args"].(map[string]any); ok {
