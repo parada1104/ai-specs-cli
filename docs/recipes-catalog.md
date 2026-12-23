@@ -472,7 +472,9 @@ outside one. The bundled cleanup command (`ai-specs worktree-cleanup`) removes o
 (detecting regular, squash, and rebase merges by patch-id, plus a PR merge commit
 proven reachable from a resolved base candidate), preserves dirty and unmerged
 ones, and never touches the main worktree. A remote branch is deleted only when the
-integration branch of that remote contains its current tip, whoever pushed it.
+integration branch of that remote has its current tip in its history, whoever pushed it; after
+a squash or a rebase, only when that tip is the commit that was checked and every push to it
+came from this clone.
 
 - **Provides:** skill `worktree-flow`, commands `/worktree-new`,
   `/worktree-clean`, the CLI verb `ai-specs worktree-cleanup`, and a

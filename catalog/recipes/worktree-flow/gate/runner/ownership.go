@@ -1,7 +1,7 @@
 package runner
 
 // Acquisition and proofs behind the destructive steps of cleanup: what a branch
-// did itself and what the remote holds right now.
+// did itself, what this clone published, and what the remote holds right now.
 // Every answer that cannot be established is "not proven".
 
 import (
@@ -146,6 +146,21 @@ func remoteBranchTip(repoRoot, remote, branch string) (string, error) {
 	return "", nil
 }
 
+// publishedFromHere reports whether every value this clone has seen the remote
+// branch take, from its first one to tip, was pushed from here.
+func publishedFromHere(repoRoot, remote, branch, tip string) bool {
+	entries := readReflog(repoRoot, "refs/remotes/"+remote+"/"+branch)
+	if len(entries) == 0 || !isZeroOID(entries[0].old) || entries[len(entries)-1].new != tip {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.message != "update by push" {
+			return false
+		}
+	}
+	return true
+}
+
 // pushesElsewhere reports whether the remote pushes anywhere but the one URL it
 // reads: what was checked on one would then be deleted on another. get-url applies
 // insteadOf and pushInsteadOf.
@@ -176,27 +191,30 @@ func repositoryPath(url string) string {
 	return host[strings.LastIndex(host, "@")+1:] + "/" + strings.TrimSuffix(strings.TrimRight(repo, "/"), ".git")
 }
 
-// remoteBaseKeepReason proves the branch's live remote tip against the live tip of
-// the base on that same remote, without fetching: a merge that only another remote
-// has does not make this one safe. It returns "" when proven, else why not.
-func remoteBaseKeepReason(repoRoot, branch, tip, remote, base string) (string, error) {
-	notIntegrated := fmt.Sprintf("not integrated in %s/%s yet", remote, base)
+// remoteBaseContains reports whether the live base of that remote has tip itself in
+// its history. Only this makes the author irrelevant: the proofs that compare content
+// miss a commit that takes work back. A tip that was not fetched is not proven.
+func remoteBaseContains(repoRoot, remote, base, tip string) bool {
 	baseTip, err := remoteBranchTip(repoRoot, remote, base)
+	return err == nil && baseTip != "" && candidateHasMergedTipCleanup(repoRoot, tip, baseTip)
+}
+
+// remoteBaseKeepReason proves the checked commit against the live tip of the base
+// on the branch's own remote, without fetching: a merge that only another remote
+// has does not make this one safe. It returns "" when proven, else why not.
+func remoteBaseKeepReason(repoRoot string, record worktreeRecord, remote, base string) (string, error) {
+	notIntegrated := fmt.Sprintf("not integrated in %s/%s yet", remote, base)
+	tip, err := remoteBranchTip(repoRoot, remote, base)
 	if err != nil {
 		return "", fmt.Errorf("worktree-cleanup: base remote verification %s/%s failed: %w", remote, base, err)
 	}
-	if baseTip == "" {
+	if tip == "" {
 		return notIntegrated, nil
 	}
-	for _, live := range []struct{ name, sha string }{{branch, tip}, {base, baseTip}} {
-		if runGit(repoRoot, "cat-file", "-e", live.sha+"^{commit}") != nil {
-			return fmt.Sprintf("%s/%s has commits not fetched here", remote, live.name), nil
-		}
+	if runGit(repoRoot, "cat-file", "-e", tip+"^{commit}") != nil {
+		return fmt.Sprintf("%s/%s has commits not fetched here", remote, base), nil
 	}
-	obs := mergeEvidenceWorktreeObservation(repoRoot, branch, tip, []string{baseTip}, ledger.WorktreeObservation{})
-	// The caller already proved that work was done in the local branch; who made the
-	// remote's last commit does not matter.
-	obs.OwnCommits = true
+	obs := mergeEvidenceWorktreeObservation(repoRoot, record.branch, record.sha, []string{tip}, ledger.WorktreeObservation{})
 	if !ledger.EvaluateWorktree(obs).Merged {
 		return notIntegrated, nil
 	}
