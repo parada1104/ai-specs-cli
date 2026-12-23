@@ -35,6 +35,8 @@ func TestMCPLaunchable(t *testing.T) {
 		{"key", `{"command": "npx", "args": ["--key", "$OPENAI_KEY"]}`, false, "OPENAI_KEY in the command line"},
 		{"password", `{"command": "npx", "args": ["${DB_PASS}"]}`, false, "DB_PASS in the command line"},
 		{"names that only look alike", `{"command": "npx", "args": ["${KEY_PATH}", "${COMPASS_DIR}", "${PATTERN}"]}`, true, ""},
+		{"identifiers", `{"command": "npx", "args": ["${PWD}", "--project=${JIRA_PROJECT_KEY}", "${PUBLIC_KEY}"]}`, true, ""},
+		{"database password", `{"command": "npx", "args": ["${DB_PWD}"]}`, false, "DB_PWD in the command line"},
 		{"secret in a shell script", `{"command": "sh", "args": ["-c", "K=${API_KEY} exec server"]}`, true, ""},
 		{"secret beside a shell script", `{"command": "sh", "args": ["-c", "exec server", "x", "${API_KEY}"]}`, false, "API_KEY in the command line"},
 		{"default value", `{"type": "http", "url": "${BASE:-https://x}/mcp"}`, true, ""},

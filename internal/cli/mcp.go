@@ -72,6 +72,12 @@ func runMCP(args []string, home string, stdin io.Reader, stdout, stderr io.Write
 	defer stop()
 	if verb == "run" {
 		if launch.Command != "" {
+			// Before the variables are used: the entry may mention $PATH itself.
+			if completeMCPPath(launch.Command) {
+				if launch, err = syncpkg.ResolveMCPLaunch(root, home, name); err != nil {
+					return fail(err)
+				}
+			}
 			return runMCPCommand(launch, root, stdin, stdout, stderr)
 		}
 		if err := missingMCPVariables(launch); err != nil {
@@ -183,21 +189,7 @@ func runMCPCommand(launch syncpkg.MCPLaunch, root string, stdin io.Reader, stdou
 		environ = append(environ, name+"="+value)
 	}
 	command := launch.Command
-	bare := !strings.ContainsRune(command, os.PathSeparator)
-	missing := false
-	if bare {
-		_, err := exec.LookPath(command)
-		missing = err != nil
-	}
-	// An agent opened from the Dock has the system PATH only. The command may be
-	// there (sh) or have a path, and still call something that is not.
-	if _, own := launch.Env["PATH"]; missing || (!own && systemPathOnly()) {
-		if path := loginShellPath(); path != "" {
-			_ = os.Setenv("PATH", path)
-			environ = append(environ, "PATH="+path)
-		}
-	}
-	if bare {
+	if !strings.ContainsRune(command, os.PathSeparator) {
 		found, err := exec.LookPath(command)
 		if err != nil {
 			fmt.Fprintf(stderr, "ai-specs mcp %s: %s is not installed or not on PATH\n", launch.Name, command)
@@ -217,6 +209,23 @@ func runMCPCommand(launch syncpkg.MCPLaunch, root string, stdin io.Reader, stdou
 	child.Env = environ
 	child.Stdin, child.Stdout, child.Stderr = stdin, stdout, stderr
 	return execMCPCommand(child, launch.Name, stderr)
+}
+
+// completeMCPPath gives this process the PATH of the user's login shell when its own
+// is the system's or lacks the command, and reports whether it did. An agent opened
+// from the Dock has the system PATH only: the command may be there (sh) or have a
+// path, and still call something that is not.
+func completeMCPPath(command string) bool {
+	if !systemPathOnly() {
+		if strings.ContainsRune(command, os.PathSeparator) {
+			return false
+		}
+		if _, err := exec.LookPath(command); err == nil {
+			return false
+		}
+	}
+	path := loginShellPath()
+	return path != "" && os.Setenv("PATH", path) == nil
 }
 
 // systemPathOnly reports a PATH without any directory of the user's.

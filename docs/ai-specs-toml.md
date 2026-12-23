@@ -594,7 +594,8 @@ reference syntax, work only when the agent already has the variables, and
 
 - a variable whose name says it is a secret (it contains `TOKEN`, `SECRET`,
   `PASSWORD`, `API_KEY` or `APIKEY`, has a word such as `PAT`, `PASS`, `PWD`,
-  `CREDENTIALS` or `JWT`, or ends in `_KEY`) in `command` or `args`, because a
+  `CREDENTIALS` or `JWT`, or ends in `_KEY`; `PWD` and identifiers such as
+  `JIRA_PROJECT_KEY` or `PUBLIC_KEY` do not count) in `command` or `args`, because a
   command line is visible to every process; move it to `env`;
 - `type = "sse"`; use the server's Streamable HTTP address (`type = "http"`).
 
@@ -610,7 +611,8 @@ References in an entry are `$VAR`, `${VAR}` and `${VAR:-default}`; ai-specs reso
 them, not a shell. In `env`, and inside a longer argument, only the braced forms
 count. The text of a `sh -c` (or `bash -lc`, `zsh -c`…) is the exception: it is passed
 as written, the shell expands it, and the variables reach it through the
-environment. What the script then puts in the command line of another program is up
+environment. When the agent has only the system `PATH`, as when opened from the Dock,
+`$PATH` is the one of your login shell. What the script then puts in the command line of another program is up
 to the script.
 
 ### Existing `.envrc` files
