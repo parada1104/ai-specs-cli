@@ -1012,9 +1012,26 @@ func MergeHarnessEnvMissing(projectRoot string, values map[string]string) (strin
 	if len(missing) == 0 {
 		return HarnessEnvPath(projectRoot), false, nil
 	}
-	path, err := WriteHarnessEnv(projectRoot, missing)
-	if err != nil {
+	target := HarnessEnvPath(projectRoot)
+	if !isRegularFilePath(target) {
+		path, err := WriteHarnessEnv(projectRoot, missing)
+		return path, err == nil, err
+	}
+	// sync gets here on its own, so the lines already in the file stay as they
+	// are, comments and exports included. The last value of a key wins.
+	if err := projectWriteGuard(projectRoot, target, true); err != nil {
 		return "", false, err
 	}
-	return path, true, nil
+	raw, err := os.ReadFile(target)
+	if err != nil {
+		return "", false, fmt.Errorf("cannot read %s: %w", target, err)
+	}
+	text := string(raw)
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	if err := writeTextFileMode(target, text+formatDotenv(missing, nil), 0o600); err != nil {
+		return "", false, err
+	}
+	return target, true, nil
 }

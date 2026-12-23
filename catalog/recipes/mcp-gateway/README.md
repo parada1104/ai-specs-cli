@@ -14,7 +14,7 @@ enabled = true
 
 [recipes.mcp-gateway.config]
 provider = "metamcp"
-auth_env = "METAMCP_ENDPOINT_KEY"  # endpoint API key, value in ai-specs.env
+# auth_env = "METAMCP_ENDPOINT_KEY"  # default; endpoint API key, value in ai-specs.env
 # url = "http://127.0.0.1:12010"   # gateway base
 # runtime = "container"            # or "local", "remote"
 ```
@@ -39,7 +39,7 @@ headers = { Authorization = "Bearer ${EXAMPLE_TOKEN}" }
 | `provider` | `metamcp` | the only provider |
 | `mode` | `managed` | the only mode |
 | `url` | `http://127.0.0.1:12010` | MetaMCP base URL |
-| `auth_env` | none | **name** of the variable holding the endpoint API key |
+| `auth_env` | `METAMCP_ENDPOINT_KEY` | **name** of the variable holding the endpoint API key |
 | `runtime` | `container` | `local`, `container` or `remote`: where the gateway runs |
 | `image` | pinned `ghcr.io/parada1104/metamcp:2.6.0` | container image override (the pin is a release of the fork; see "Running a locally built MetaMCP image") |
 | `server_name` | `gateway` | name of the generated `[mcp.<server_name>]` entry |
@@ -112,6 +112,10 @@ unverified, or the vault directory does not exist.
    accumulate, and names each one it deletes.
 6. Leaves the agents with only `{url}/metamcp/<project>/mcp` and the
    `x-api-key: ${<auth_env>}` header.
+7. When `auth_env` has no value (process environment, `ai-specs.env` or
+   credentials), copies the gateway's `ai-specs-endpoint` key into
+   `ai-specs.env`. Sync never creates a key: without one it warns, and you create
+   it in the MetaMCP UI and run `ai-specs credentials set <auth_env>`.
 
 Everything a project registers is named after `[project].name`, so the
 description of each server also records which project wrote it, as two short
@@ -254,8 +258,9 @@ it again afterwards.
 
 ### Manual fallback
 
-If you run MetaMCP yourself, start it however you like and put the endpoint API key in
-`ai-specs.env`, and the admin email and password in `ai-specs credentials set <NAME>`
+If you run MetaMCP yourself, start it however you like. `ai-specs sync` copies the
+endpoint API key when the gateway has one named `ai-specs-endpoint`; otherwise
+store yours with `ai-specs credentials set METAMCP_ENDPOINT_KEY`. Put the admin email and password in `ai-specs credentials set <NAME>`
 (or in the process environment or `ai-specs.env` under the recipe's variable names).
 `ai-specs gateway up` then reports the gateway as already running and does nothing
 (unless `--recreate` regenerates its compose sources and restarts it).
