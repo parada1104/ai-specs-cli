@@ -1,30 +1,20 @@
 package doctor
 
-import (
-	"strings"
+import "ai-specs.dev/ai-specs/internal/sync"
 
-	"ai-specs.dev/ai-specs/internal/config"
-)
-
-// checkGatewayAuthEnv checks the credential variable the opt-in mcp-gateway
-// recipe declares: its value must be in ai-specs.env. No output when the recipe
-// is disabled or declares no auth_env.
+// checkGatewayAuthEnv checks that the endpoint key variable of the managed
+// mcp-gateway has a value where the launcher reads it. No output when managed
+// mode is not active.
 func (d *Doctor) checkGatewayAuthEnv() {
-	_, enabled, cfg := config.RecipeConfigState(d.manifestData(), "mcp-gateway")
-	if !enabled {
+	cfg := sync.GatewayManagedConfigFor(d.Root)
+	if !cfg.Active {
 		return
 	}
-	raw, _ := config.LookupNestedConfig(cfg, "auth_env")
-	name, _ := raw.(string)
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return
-	}
-	if strings.TrimSpace(loadHarnessEnv(d.Root)[name]) == "" {
+	if sync.GatewayEnvValue(d.Root, cfg.AuthEnv) == "" {
 		d.add(WARN, "gateway-auth-env",
-			"mcp-gateway auth_env "+name+" is missing/empty in ai-specs.env",
-			"add "+name+" to ai-specs.env and run ai-specs configure-recipes")
+			"mcp-gateway auth_env "+cfg.AuthEnv+" has no value in the environment, ai-specs.env or ai-specs credentials",
+			"run ai-specs sync to copy the endpoint API key from the gateway (ai-specs gateway up first if it is not running)")
 		return
 	}
-	d.add(OK, "gateway-auth-env", "mcp-gateway auth_env "+name+" is set in ai-specs.env")
+	d.add(OK, "gateway-auth-env", "mcp-gateway auth_env "+cfg.AuthEnv+" has a value")
 }

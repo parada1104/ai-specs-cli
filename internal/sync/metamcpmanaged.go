@@ -31,6 +31,7 @@ const (
 
 	gatewayDefaultAdminEmailEnv    = "METAMCP_ADMIN_EMAIL"
 	gatewayDefaultAdminPasswordEnv = "METAMCP_ADMIN_PASSWORD"
+	gatewayDefaultAuthEnv          = "METAMCP_ENDPOINT_KEY"
 
 	gatewayOwnerPrefix = "ai-specs mcp-gateway: scope=project project="
 )
@@ -128,9 +129,36 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 
 	// The project endpoint carries the gateway-held servers; the OAuth servers
 	// render directly beside it.
-	replaceWithGatewayManagedEndpoint(merged, direct, cfg, slug, stderr)
+	replaceWithGatewayManagedEndpoint(merged, direct, cfg, slug)
 	fmt.Fprintf(stdout, "mcp-gateway managed: %d change(s)\n", changes)
+	storeGatewayEndpointKey(client, root, gatewayConfigStringOr(cfg, "auth_env", gatewayDefaultAuthEnv), stdout, stderr)
 	return nil
+}
+
+// storeGatewayEndpointKey copies the endpoint key of an already bootstrapped
+// gateway into ai-specs.env when authEnv has no value: `gateway up` leaves a
+// running gateway alone, so a later project would otherwise never get it. It
+// never creates a key and never fails the sync.
+func storeGatewayEndpointKey(client *metamcpClient, root, authEnv string, stdout, stderr io.Writer) {
+	if gatewayEnvValue(root, authEnv) != "" {
+		return
+	}
+	howTo := fmt.Sprintf("set it with `ai-specs credentials set %s` and a key from the MetaMCP UI", authEnv)
+	key, err := client.findAPIKey(GatewayAPIKeyName)
+	if err != nil {
+		warnf(stderr, "%v; %s has no value: %s", err, authEnv, howTo)
+		return
+	}
+	if key == "" {
+		warnf(stderr, "mcp-gateway: %s has no value and the gateway has no %q key: %s", authEnv, GatewayAPIKeyName, howTo)
+		return
+	}
+	path, _, err := MergeHarnessEnvMissing(root, map[string]string{authEnv: key})
+	if err != nil {
+		warnf(stderr, "mcp-gateway: cannot store %s: %v; %s", authEnv, err, howTo)
+		return
+	}
+	fmt.Fprintf(stdout, "mcp-gateway: wrote the endpoint API key (%s) to %s\n", authEnv, path)
 }
 
 // splitGatewayDirectAndManaged partitions merged MCP servers into static-OAuth
@@ -154,12 +182,11 @@ func splitGatewayDirectAndManaged(merged *mcpObj, stderr io.Writer) (direct, gat
 
 // replaceWithGatewayManagedEndpoint replaces merged with only the direct-bypass
 // OAuth servers plus the managed gateway endpoint entry (no network calls).
-func replaceWithGatewayManagedEndpoint(merged, direct *mcpObj, cfg *toml.Table, slug string, stderr io.Writer) {
+func replaceWithGatewayManagedEndpoint(merged, direct *mcpObj, cfg *toml.Table, slug string) {
 	base := gatewayConfigString(cfg, "url")
 	if base == "" {
 		base = gatewayDefaultMetaMCPURL
 	}
-	authEnv := gatewayConfigString(cfg, "auth_env")
 	for _, key := range append([]string(nil), merged.keys...) {
 		merged.del(key)
 	}
@@ -173,13 +200,9 @@ func replaceWithGatewayManagedEndpoint(merged, direct *mcpObj, cfg *toml.Table, 
 	entry := newMCPObj()
 	entry.set("type", "http")
 	entry.set("url", mcpEndpointURL(base, slug))
-	if authEnv != "" {
-		headers := newMCPObj()
-		headers.set(gatewayMetaMCPAuthHeader, "${"+authEnv+"}")
-		entry.set("headers", headers)
-	} else {
-		warnf(stderr, "mcp-gateway: managed mode renders the endpoint without a credential; declare auth_env (the NAME of the variable holding the endpoint API key)")
-	}
+	headers := newMCPObj()
+	headers.set(gatewayMetaMCPAuthHeader, "${"+gatewayConfigStringOr(cfg, "auth_env", gatewayDefaultAuthEnv)+"}")
+	entry.set("headers", headers)
 	merged.set(serverName, entry)
 }
 
@@ -192,7 +215,7 @@ func applyGatewayManagedOffline(merged *mcpObj, manifest *toml.Table, stderr io.
 		return err
 	}
 	direct, _ := splitGatewayDirectAndManaged(merged, stderr)
-	replaceWithGatewayManagedEndpoint(merged, direct, cfg, gatewayProjectSlug(manifest), stderr)
+	replaceWithGatewayManagedEndpoint(merged, direct, cfg, gatewayProjectSlug(manifest))
 	return nil
 }
 
@@ -811,7 +834,7 @@ func GatewayManagedConfigFor(root string) GatewayManagedConfig {
 		EmailEnv:    gatewayConfigStringOr(cfg, "admin_email_env", gatewayDefaultAdminEmailEnv),
 		PasswordEnv: gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv),
 		Slug:        gatewayProjectSlug(manifest),
-		AuthEnv:     gatewayConfigString(cfg, "auth_env"),
+		AuthEnv:     gatewayConfigStringOr(cfg, "auth_env", gatewayDefaultAuthEnv),
 	}
 }
 
