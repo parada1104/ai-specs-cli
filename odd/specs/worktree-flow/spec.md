@@ -601,7 +601,8 @@ The resolved topology (not merely the configured `repo_topology` value) MUST be 
 
 The `worktree-flow` worktree gate (the CLI-served `ai-specs worktree-gate` command) MUST accept shell/bash
 command strings in addition to structured file paths. When no
-`tool_input.file_path` / `tool_input.notebook_path` is present, the gate MUST
+`tool_input.file_path` / `tool_input.notebook_path` / `tool_input.filePath` is
+present, the gate MUST
 extract a command string from stdin JSON using this precedence (first non-empty
 string wins): `tool_input.command` → `tool_input.script` → `tool_input.cmd` →
 top-level `command` → top-level `script`. Top-level `command`/`cwd` MUST be
@@ -635,7 +636,7 @@ missing/empty command field, unparseable or ambiguous command text that yields
 no confident write target, candidate path outside the repository, candidate path
 inside a linked worktree, non-write shell commands, and read-only interpreter
 bodies with no write API call. Path-mode behavior for structured
-`file_path`/`notebook_path` events MUST remain unchanged.
+`file_path`/`notebook_path`/`filePath` events MUST remain unchanged.
 
 #### Scenario: Redirection write blocks on protected main worktree
 
