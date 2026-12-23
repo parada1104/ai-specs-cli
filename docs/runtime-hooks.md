@@ -20,6 +20,15 @@ decision through its **exit code**:
   "tool_input": { "file_path": "..." }, "cwd": "..." }
 ```
 
+The worktree, plan-build and tracker gates read the write target from
+`file_path`, `notebook_path` or `filePath` (OpenCode's `edit` and `write`), in
+that order. They also grade every file named in `patchText` (OpenCode's
+`apply_patch` and `patch`), and one refused file refuses the whole patch.
+
+In OpenCode, a matcher that names `Edit`, `Write`, `MultiEdit` or `NotebookEdit`
+also fires for `apply_patch` and `patch`. A script of your own with such a matcher
+gets `patchText` instead of a path for them.
+
 | exit code | meaning |
 |-----------|---------|
 | `0` | allow the action |
