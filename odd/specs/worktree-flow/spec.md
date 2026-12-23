@@ -1114,15 +1114,14 @@ still decide. The hosted pull-request lookup stays as it is.
 
 ### Requirement: Remote branch deletion proof
 
-Cleanup SHALL delete a remote branch only when all of these hold, checked against the live
-remote immediately before the deletion:
+Cleanup SHALL delete a merged branch from the remote whoever created it or pushed to it, and
+only when both of these hold, checked against the live remote immediately before the deletion:
 
-1. the remote tip, read with an exact ref name, is the commit that was proven merged;
-2. every value this clone has seen that remote branch take, from its first one, was pushed
-   from here, as recorded in the reflog of its remote-tracking ref, and the remote pushes
-   only to the one repository it reads, whatever the protocol;
-3. that commit is integrated in the live tip of the base on that same remote, proven by the same merge
-   proofs. A base tip that is not present locally proves nothing, and cleanup MUST NOT fetch it.
+1. the live remote tip of the branch, read with an exact ref name, is integrated in the live tip
+   of the base on that same remote, proven by the same merge proofs. That tip is graded, not the
+   local one. A tip of either that is not present locally proves nothing, and cleanup MUST NOT
+   fetch it;
+2. the remote pushes only to the one repository it reads, whatever the protocol.
 
 The deletion MUST be conditional on the remote still being at that tip, so a concurrent push
 is never lost. When a proof is missing, cleanup MUST keep the remote branch and the local
@@ -1147,11 +1146,11 @@ branch, MUST say why in one line, and MUST NOT count it as a failure; a later pa
 - WHEN cleanup runs
 - THEN `upstream`'s branch MUST survive
 
-#### Scenario: A colleague's branch reviewed in a worktree
+#### Scenario: A colleague pushed to the branch and it was merged
 
-- GIVEN a remote branch that this clone fetched instead of creating, checked out under `worktrees_dir`
-- WHEN it is merged and cleanup runs
-- THEN the remote branch MUST survive
+- GIVEN a branch worked on under `worktrees_dir` that a colleague created or also pushed to
+- WHEN the remote base contains the branch's remote tip and cleanup runs
+- THEN the worktree, the local branch and the remote branch MUST be deleted
 
 ### Requirement: auto_remove_merged switch
 
