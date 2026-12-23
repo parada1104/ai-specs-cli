@@ -219,18 +219,19 @@ func (f *Folder) Create(name string, content []byte) (string, error) {
 		return "", fmt.Errorf("Obsidian did not confirm the new note: %s", strings.TrimSpace(out))
 	}
 	stored, err := os.Stat(target)
-	if err != nil {
+	if err != nil && created == full {
 		return "", fmt.Errorf("Obsidian reported %q, but %s is not in the vault folder: %v", created, rel, err)
 	}
 	if created != full {
-		// Same file under another spelling is fine; another file means a note
-		// with this name appeared meanwhile and Obsidian numbered ours.
-		other, err := os.Stat(filepath.Join(f.vault.Dir, filepath.FromSlash(created)))
-		if err != nil || !os.SameFile(stored, other) {
+		// Same file under another spelling is fine; another file means Obsidian
+		// numbered ours: a note with this name appeared meanwhile, or was deleted
+		// on disk so recently that Obsidian still counts it.
+		other, otherErr := os.Stat(filepath.Join(f.vault.Dir, filepath.FromSlash(created)))
+		if err != nil || otherErr != nil || !os.SameFile(stored, other) {
 			if !inline {
-				return "", fmt.Errorf("another note took the name %s; Obsidian created %s instead, without your text: delete it and create the note under another name", rel, created)
+				return "", fmt.Errorf("Obsidian already had a note named %s; it created %s instead, without your text: delete it and create the note under another name", rel, created)
 			}
-			return "", fmt.Errorf("another note took the name %s; Obsidian stored yours as %s", rel, created)
+			return "", fmt.Errorf("Obsidian already had a note named %s; it stored yours as %s", rel, created)
 		}
 	}
 	if got, err := os.ReadFile(target); err == nil && bytes.Equal(got, content) {

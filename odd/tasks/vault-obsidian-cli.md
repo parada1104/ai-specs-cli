@@ -22,7 +22,7 @@
 - [x] T4 (S3, S7) `ai-specs vault status|use|search|list|read|create`; personal vault name outside version control; configure step
 - [x] T5 (S9) `ref` on recipe dep skills, shared source cache keyed by commit
 - [x] T6 (S6, S8) `vault-context`, brief, README, catalog docs, CHANGELOG
-- [ ] T7 real-CLI check in an isolated container, temporary new and upgraded projects, `bin/SHA256SUMS`, close
+- [x] T7 real-CLI check in an isolated container, temporary new and upgraded projects, `bin/SHA256SUMS`, close
 
 ## Log
 - L1: "ai-specs-cli: vault-canonical-store con CLI de Obsidian obligatorio y MCP opcional. […] El éxito se mide en que activar la recipe y guardar o encontrar una nota sea simple." (full brief: Trello card `h7kgrvSV`)
@@ -34,3 +34,4 @@
 - L7: The generic dependency gate stays out of the way while `obsidian` is the only dependency in force: it would refuse to save the folder and the vault until the CLI works, and the vault step already explains what is missing.
 - L8: Independent review of the diff found seven defects, all fixed: the vault step could replace the chosen vault without asking; an unrelated `obsidian-cli` next to the command could be run; ambiguous vault names were accepted; a submodule worktree did not reach its superproject's manifest; the skill was wrong about the MCP's paths; `create` misreported a half-made note; `sync-agent` read the MCP switch before its migration.
 - L9: Rebased onto the epic with block A (#822). Its `ai-specs deps` and `host needs:` line looked for `obsidian` on PATH only, so an installed app with the CLI off read as "missing"; both now use the recipe's own detection (`not registered`, `without CLI`, `missing`).
+- L10: Real-CLI recheck after the rebase (Obsidian 1.15.1, container without network, synthetic vaults): status, search and read work, a new project and an upgraded one sync as specified, `ai-specs deps` tells the unregistered command apart. It found one unclear error: recreating a note deleted on disk a moment before makes Obsidian number the new one; the message now says where the text went.

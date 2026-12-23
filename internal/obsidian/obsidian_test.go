@@ -275,6 +275,20 @@ func TestCreateNeverReplacesOrDuplicates(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(f.dir, "work", "app", "b.md")); string(got) != "b.md" {
 		t.Errorf("the other note was overwritten: %q", got)
 	}
+
+	// A note deleted on disk a moment ago: Obsidian still counts it.
+	f.reply = func(args []string) (string, bool) {
+		if args[1] != "create" {
+			return "", false
+		}
+		if err := os.WriteFile(filepath.Join(f.dir, "work", "app", "c 1.md"), []byte("mine\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return "Created: work/app/c 1.md\n", true
+	}
+	if _, err := folder.Create("c", []byte("mine\n")); err == nil || !strings.Contains(err.Error(), "stored yours as work/app/c 1.md") {
+		t.Errorf("error = %v, want where the text is", err)
+	}
 }
 
 func TestPathsStayInTheProjectFolder(t *testing.T) {
