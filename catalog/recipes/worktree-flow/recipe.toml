@@ -137,8 +137,9 @@ description = "Best-effort block shell commands that write into the main worktre
 # Both targets below are CLI-SERVED since cli-served-recipes T3/S1/S4: sync
 # neither materializes the retired launcher nor stamps a post-merge wrapper.
 # The entry declares the asset and its git-resolved path; sync removes the old
-# user-editable launcher and always regenerates `.git/hooks/post-merge` as a
-# one-line `exec ai-specs worktree-cleanup` hook. The sources are kept as the
+# user-editable launcher and writes `.git/hooks/post-merge` (a short
+# `exec ai-specs worktree-cleanup` hook) when it is absent or ai-specs' own; a
+# hook the project wrote is preserved. The sources are kept as the
 # historical reference until T8 collapses them with the goldens.
 [[provides.templates]]
 source = "templates/worktree-cleanup.sh"

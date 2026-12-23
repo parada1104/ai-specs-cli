@@ -304,7 +304,7 @@ func TestRcpProsePortWorktreeSyncMaterializesPostMergeHook(t *testing.T) {
 		t.Errorf("post-merge hook must be executable for Git, mode %v", info.Mode())
 	}
 	content := ReadFile(t, e.postMergeHook())
-	// One CLI line, always regenerated, no policy of its own.
+	// One CLI call, no policy of its own.
 	rcpProsePortWantIn(t, content, `exec "$cli" worktree-cleanup`, "|| exit 0")
 	rcpProsePortWantNotIn(t, content, "__WORKTREE_")
 }
@@ -325,12 +325,15 @@ func TestRcpProsePortWorktreePostMergeHookFailsOpenWithoutACLI(t *testing.T) {
 	}
 }
 
-func TestRcpProsePortWorktreeSyncRegeneratesAnExistingPostMergeHook(t *testing.T) {
+func TestRcpProsePortWorktreeSyncPreservesAnExistingUserPostMergeHook(t *testing.T) {
 	e := rcpProsePortNew(t)
 	WriteFile(t, e.postMergeHook(), "#!/bin/sh\necho user hook\n")
 	e.add(rcpProsePortWorktreeFlow)
-	e.mustSync()
-	rcpProsePortWantIn(t, ReadFile(t, e.postMergeHook()), `exec "$cli" worktree-cleanup`)
+	r := e.mustSync()
+	if got := ReadFile(t, e.postMergeHook()); got != "#!/bin/sh\necho user hook\n" {
+		t.Errorf("user post-merge hook changed: %q", got)
+	}
+	rcpProsePortWantIn(t, r.Stderr, "preserved .git/hooks/post-merge")
 }
 
 func TestRcpProsePortWorktreePostMergeHookCarriesNoConfigAndTheSnapshotDoes(t *testing.T) {
