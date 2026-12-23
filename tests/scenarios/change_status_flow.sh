@@ -131,7 +131,7 @@ prep_case() {
 # fixture <dir> [extra toml]: a scratch repository whose BASE commit carries
 # ai-specs/ai-specs.toml, so every linked worktree inherits the manifest.
 fixture() {
-    local dir="$1" extra="${2:-}"
+    local dir="$1" extra="${2:-}" mode="${3:-odd}"
     git init -q "$dir" || fail "fixture: git init failed in $dir"
     mkdir -p "$dir/ai-specs" "$dir/src"
     cat >"$dir/ai-specs/ai-specs.toml" <<EOF
@@ -147,7 +147,7 @@ integration_branch = "main"
 [recipes.plan-build-flow]
 enabled = true
 [recipes.plan-build-flow.config]
-mode = "odd"
+mode = "$mode"
 $extra
 EOF
     printf 'package main\n\nfunc main() {}\n' >"$dir/src/app.go"
@@ -254,12 +254,13 @@ case_b() {
     pass "b1 changes workstream names the unreadable product_exclude exactly once"
 }
 
-# case_c — S5/S10: advise by default, require per project.
+# case_c — S5/S10: advise by default, require per project. In openspec mode: the merge-time
+# rules R3-R5 are not evaluated in odd mode.
 case_c() {
     prep_case "$T/c"
     say "== c: postures (S5, S10)"
     fixture "$S/require" 'require = ["merge"]
-risk_thresholds = { lines = 1, modules = 5 }'
+risk_thresholds = { lines = 1, modules = 5 }' openspec
     worktree "$S/require" .worktrees/ch feat/one
     product "$S/require/.worktrees/ch" 3
     R="$S/require/.worktrees/ch"
@@ -274,7 +275,7 @@ risk_thresholds = { lines = 1, modules = 5 }'
     has c2 "$S/c2.out" '^checkpoint: merge (posture require)' '^blocked: R3:'
     pass "c2 require: changes next exits 2 at the merge checkpoint with the R3 blocker"
 
-    fixture "$S/advise" 'risk_thresholds = { lines = 1, modules = 5 }'
+    fixture "$S/advise" 'risk_thresholds = { lines = 1, modules = 5 }' openspec
     worktree "$S/advise" .worktrees/ch feat/one
     product "$S/advise/.worktrees/ch" 3
     A="$S/advise/.worktrees/ch"
