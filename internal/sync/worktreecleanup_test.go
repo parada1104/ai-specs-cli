@@ -210,7 +210,7 @@ func TestWorktreePostCheckoutHookDelegatesWithIfIntegration(t *testing.T) {
 	}
 }
 
-// S12: the recipe declares the target and sync always regenerates it.
+// S12: the recipe declares the target and sync generates it.
 func TestSyncGeneratesPostCheckoutHook(t *testing.T) {
 	home, _ := spineEnv(t)
 	project := spineProject(t, cliServedManifest)
