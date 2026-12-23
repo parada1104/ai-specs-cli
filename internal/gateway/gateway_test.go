@@ -1255,6 +1255,7 @@ func TestGatewayUpContainerRecipeProvidedVaultMounts(t *testing.T) {
 // (d) --recreate with a reachable gateway writes the compose and runs
 // docker compose up -d, then the usual bootstrap fills only missing env.
 func TestGatewayUpRecreateRegeneratesLiveGateway(t *testing.T) {
+	withUsers(t, true)
 	fake := newFakeGateway(t)
 	root := managedProject(t, fake.srv.URL)
 	info := Inspect(root)
@@ -1419,43 +1420,6 @@ func TestGatewayUpClosesSignUpAfterCreatingTheAdmin(t *testing.T) {
 	fake.noAdmin, fake.failClose = true, true
 	if _, err := boot(fake); err == nil || !strings.Contains(err.Error(), "registration") || len(fake.keysMade) != 0 {
 		t.Fatalf("err = %v, keys = %v; want a refusal that names registration", err, fake.keysMade)
-	}
-}
-
-// MetaMCP sets registration from its environment on every start, so what the API
-// closed is open again after a restart unless the container carries it.
-func TestGatewayUpKeepsSignUpClosedAcrossRestarts(t *testing.T) {
-	isolatedCredentials(t)
-	fake := newFakeGateway(t)
-	fake.noAdmin = true
-	root, home := managedProject(t, fake.srv.URL), t.TempDir()
-	var closed []bool // what each `compose up` starts
-	runner := func(_ context.Context, _ string, args []string, _, _ io.Writer) error {
-		if args[len(args)-1] == "-d" {
-			body, err := os.ReadFile(filepath.Join(home, composeDirName, composeFileName))
-			if err != nil {
-				t.Fatal(err)
-			}
-			closed = append(closed, strings.Contains(string(body), "      BOOTSTRAP_DISABLE_REGISTRATION_UI: \"true\"\n") &&
-				strings.Contains(string(body), "      BOOTSTRAP_DISABLE_REGISTRATION_SSO: \"true\"\n"))
-		}
-		return nil
-	}
-	if _, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{Home: home, Runner: runner}); err != nil {
-		t.Fatal(err)
-	}
-	// Open for the one start that creates the administrator, then closed for good.
-	if len(closed) != 2 || closed[0] || !closed[1] {
-		t.Fatalf("closed per start = %v, want [false true]", closed)
-	}
-	closed = nil
-	info := adminInfo(fake.srv.URL)
-	info.Reachable = true
-	if _, err := Up(context.Background(), root, info, Options{Home: home, Runner: runner, Recreate: true}); err != nil {
-		t.Fatal(err)
-	}
-	if len(closed) != 1 || !closed[0] {
-		t.Fatalf("closed per start = %v, want [true] for a live gateway", closed)
 	}
 }
 

@@ -27,12 +27,16 @@ anything, and MUST name the cause and the alternatives. An image set in
 A signed-in MetaMCP user can create stdio servers, which run commands. When
 `ai-specs gateway up` creates the administrator, when a first boot finds no endpoint
 key yet, and on every first boot of the local runtime, it MUST disable registration
-through the form and through SSO before it creates the endpoint key. MetaMCP sets
-registration from its environment on every start, so a container that `gateway up`
-leaves running, `--recreate` included, MUST carry registration closed in its
-environment. If closing fails,
-the command MUST exit non-zero, say registration is open and stop the gateway it
-started, container or local, so that the next `gateway up` tries again.
+through the form and through SSO before it creates the endpoint key. If that fails, the
+command MUST exit non-zero, say registration is open and stop the gateway it started,
+container or local, so that the next `gateway up` tries again.
+
+MetaMCP sets registration from its environment on every start. The container MUST
+therefore start with registration closed in its environment, `--recreate` included,
+unless its own database has no user. Only then does it start open, once, to create the
+administrator, and it is restarted closed. Any failure or interruption in between MUST
+stop the container and leave the compose file closed. When the database does not answer,
+the command MUST exit non-zero without starting MetaMCP.
 
 #### Scenario: Anonymous sign-up after gateway up
 
@@ -45,6 +49,18 @@ started, container or local, so that the next `gateway up` tries again.
 - **GIVEN** a container started by `ai-specs gateway up`
 - **WHEN** Docker restarts it and someone without a session posts to `/api/auth/sign-up/email`
 - **THEN** no account is created
+
+#### Scenario: Wrong administrator password on a stopped gateway
+
+- **GIVEN** a stopped container with an administrator, and another password in the credentials
+- **WHEN** `ai-specs gateway up` runs
+- **THEN** it exits non-zero and no account can be created at any moment
+
+#### Scenario: Live gateway whose first boot was cut short
+
+- **GIVEN** a gateway that answers and has no user
+- **WHEN** `ai-specs gateway up --recreate` runs
+- **THEN** it creates the administrator and the endpoint key, and leaves registration closed
 
 #### Scenario: Closing registration failed on the first boot
 

@@ -18,6 +18,7 @@ func TestMain(m *testing.M) {
 	// The fake docker runners stand for a ready Docker; preflight_test.go
 	// restores the real check.
 	upPreflight = func(context.Context, Info, Options) error { return nil }
+	hasUsers = func(context.Context, string, Options) (bool, error) { return false, nil }
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

@@ -148,7 +148,8 @@ migrated: the process environment still wins.
   recreates only changed services: the named `pgdata` volume and the persisted
   compose secrets are kept. A live gateway already has its administrator and
   endpoint key, so the first-boot bootstrap does not run: no key is created and
-  `ai-specs.env` is not written.
+  `ai-specs.env` is not written. If its database has no user yet, because a first
+  boot was cut short, the bootstrap does run.
 - A configured URL without a port publishes the scheme's default port (`http` 80,
   `https` 443) and `APP_URL`/`NEXT_PUBLIC_APP_URL` omit port 80 (`http://localhost`);
   an explicit non-80 port renders exactly as before (the default

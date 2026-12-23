@@ -11,6 +11,7 @@ package gateway
 // the endpoint API key goes to ai-specs.env alone).
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -23,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +40,8 @@ const (
 	composeDirName  = "metamcp"
 	composeFileName = "docker-compose.yml"
 	metamcpPort     = "12008"
+	composeDBUser   = "metamcp_user"
+	composeDBName   = "metamcp_db"
 	defaultAdmin    = "admin@ai-specs.local"
 	apiKeyName      = "ai-specs-endpoint"
 )
@@ -247,9 +251,8 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		return Result{}, err
 	}
 	var result Result
-	// A live gateway has its administrator. Any other start may have to create one,
-	// which goes through sign-up.
-	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts, info.Reachable)
+	// On disk registration is closed, except during the start that needs it open.
+	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts, true)
 	if err != nil {
 		return result, err
 	}
@@ -265,50 +268,91 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		}
 		fmt.Fprintf(opts.Out, "  %s %s (%s) and starting the gateway…\n", verb, effectiveImage(info), label)
 	}
-	if err := composeUp(ctx, composePath, opts); err != nil {
+	users, err := hasUsers(ctx, composePath, opts)
+	if err != nil {
 		return result, err
 	}
-	result.Installed = true
-	result.Recreated = opts.Recreate && info.Reachable
-	if err := waitHealthy(ctx, info.Base, opts); err != nil {
-		return result, err
+	start := func(closed bool) error {
+		if _, err := writeComposeForProject(opts.home(), root, info, extraMounts, closed); err != nil {
+			return err
+		}
+		if err := composeUp(ctx, composePath, opts); err != nil {
+			return err
+		}
+		return waitHealthy(ctx, info.Base, opts)
 	}
-	if result.Recreated {
-		// A live gateway already has its administrator and endpoint key: the
-		// first-boot bootstrap would only risk a new key or new env writes.
-		result.EndpointURL = endpointURL(info)
-		return result, nil
+	if users {
+		if err := start(true); err != nil {
+			return result, err
+		}
+		result.Installed, result.Recreated = true, opts.Recreate && info.Reachable
+		if result.Recreated {
+			// A live gateway already has its administrator and endpoint key: the
+			// first-boot bootstrap would only risk a new key or new env writes.
+			result.EndpointURL = endpointURL(info)
+			return result, nil
+		}
+		return bootstrapGateway(root, info, opts, result)
 	}
-	result, err = bootstrapGateway(root, info, opts, result)
+
+	// The administrator is created through sign-up: open for this one start.
+	if err = start(false); err == nil {
+		result.Installed = true
+		result, err = bootstrapGateway(root, info, opts, result)
+	}
 	if err == nil {
-		err = keepSignUpClosed(ctx, root, info, extraMounts, opts)
+		if opts.Out != nil {
+			fmt.Fprintln(opts.Out, "  restarting the gateway with registration closed…")
+		}
+		err = start(true)
 	}
-	if errors.Is(err, sync.ErrSignUpOpen) {
-		// Stopped, so the next run closes registration instead of finding it "running".
-		if stopErr := composeStop(ctx, composePath, opts); stopErr != nil {
-			err = fmt.Errorf("%w (and the gateway could not be stopped: %v)", err, stopErr)
+	if err != nil {
+		// Whatever failed, it may be running open: stopped, the next run tries again
+		// instead of finding it "running". An interrupted ctx must not prevent it.
+		ctx := context.WithoutCancel(ctx)
+		_, closeErr := writeComposeForProject(opts.home(), root, info, extraMounts, true)
+		if stopErr := errors.Join(closeErr, composeStop(ctx, composePath, opts)); stopErr != nil {
+			err = fmt.Errorf("%w (and the gateway could not be stopped, so %w: %w)", err, sync.ErrSignUpOpen, stopErr)
 		}
 	}
 	return result, err
 }
 
-// keepSignUpClosed restarts the gateway, whose administrator exists by now, with
-// registration closed in its environment.
-func keepSignUpClosed(ctx context.Context, root string, info Info, extraMounts []sync.GatewayVolumeMount, opts Options) error {
-	if opts.Out != nil {
-		fmt.Fprintln(opts.Out, "  restarting the gateway with registration closed…")
+// hasUsers is Up's call to databaseHasUsers, a seam for the fake docker runners.
+var hasUsers = databaseHasUsers
+
+// databaseHasUsers starts the gateway's database alone and reports whether anyone
+// has an account. A database that MetaMCP never migrated has nobody.
+func databaseHasUsers(ctx context.Context, composePath string, opts Options) (bool, error) {
+	compose := []string{"compose", "-f", composePath, "-p", composeProject}
+	if err := opts.runner()(ctx, "docker", append(slices.Clone(compose), "up", "-d", "postgres"), opts.Out, opts.Out); err != nil {
+		return false, fmt.Errorf("mcp-gateway: docker compose up failed: %w; see the docker output above", err)
 	}
-	composePath, err := writeComposeForProject(opts.home(), root, info, extraMounts, true)
-	if err == nil {
-		err = composeUp(ctx, composePath, opts)
+	deadline := time.Now().Add(opts.timeout())
+	query := func(sql string) (string, error) {
+		for {
+			var out, errOut bytes.Buffer
+			err := opts.runner()(ctx, "docker", append(slices.Clone(compose), "exec", "-T", "postgres",
+				"psql", "-U", composeDBUser, "-d", composeDBName, "-Atc", sql), &out, &errOut)
+			if err == nil {
+				return strings.TrimSpace(out.String()), nil
+			}
+			if time.Now().After(deadline) {
+				return "", fmt.Errorf("mcp-gateway: the gateway's database did not answer within %s: %w: %s",
+					opts.timeout(), err, strings.TrimSpace(errOut.String()))
+			}
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(opts.interval()):
+			}
+		}
 	}
-	if err == nil {
-		err = waitHealthy(ctx, info.Base, opts)
+	if table, err := query("select to_regclass('public.users')"); err != nil || table == "" {
+		return false, err
 	}
-	if err != nil {
-		return fmt.Errorf("mcp-gateway: %w after a restart of the container; run `ai-specs gateway up` again: %w", sync.ErrSignUpOpen, err)
-	}
-	return nil
+	answer, err := query("select exists (select 1 from users)")
+	return answer == "t", err
 }
 
 // bootstrapGateway is the first boot of a gateway that answers: administrator,
