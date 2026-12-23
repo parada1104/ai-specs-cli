@@ -290,6 +290,8 @@ func TestVaultPortNonWritingSyncsKeepTheMCPWithAGatewayMigrationPending(t *testi
 				root = filepath.Join(TempDir(t), "new-worktree")
 				wbGit(t, f.project, "worktree", "add", root, "-b", "feat/x")
 			}
+			// Each entry names the project it is started for.
+			want = strings.ReplaceAll(want, f.project, root)
 			env["AI_SPECS_VENDOR_FIXTURE_ROOT"] = vaultPortFixtureRoot(t)
 			res := RunWith(t, root, Options{Home: f.home, Env: env}, command...)
 			if res.Code != 0 {
