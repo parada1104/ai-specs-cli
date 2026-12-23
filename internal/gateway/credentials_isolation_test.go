@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"os"
 	"testing"
 )
@@ -14,6 +15,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("AI_SPECS_HOME", dir)
+	// The fake docker runners stand for a ready Docker; preflight_test.go
+	// restores the real check.
+	upPreflight = func(context.Context, Info, Options) error { return nil }
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

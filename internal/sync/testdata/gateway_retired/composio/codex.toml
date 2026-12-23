@@ -1,0 +1,11 @@
+# managed-by: ai-specs (do not remove block): MCP servers
+[mcp_servers.docs]
+type = "http"
+url = "https://docs.example/mcp"
+
+[mcp_servers."composio.tools"]
+type = "http"
+url = "https://connect.composio.dev/mcp"
+headers = { x-consumer-api-key = "${COMPOSIO_KEY}" }
+
+# end managed-by: ai-specs: MCP servers

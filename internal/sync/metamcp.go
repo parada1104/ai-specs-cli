@@ -545,9 +545,21 @@ type GatewayBootstrap struct {
 	CreatedKey   bool
 }
 
+// closeSignUp disables registration through the form and through SSO.
+func (c *metamcpClient) closeSignUp() error {
+	for _, proc := range []string{"config.setSignupDisabled", "config.setSsoSignupDisabled"} {
+		if err := c.mutate(proc, map[string]bool{"disabled": true}, nil); err != nil {
+			return fmt.Errorf("mcp-gateway: registration on %s is still open to anyone who reaches it; close it in the MetaMCP settings: %w", c.base, err)
+		}
+	}
+	return nil
+}
+
 // EnsureGatewayAdmin signs in (creating the account when needed) and returns an
-// endpoint API key, creating it under keyName when absent.
-func EnsureGatewayAdmin(base, email, password, name, keyName string) (GatewayBootstrap, error) {
+// endpoint API key, creating it under keyName when absent. Any signed-in user
+// can create STDIO servers, which run commands, so creating the administrator
+// also closes registration; closeSignUp closes it for an existing one too.
+func EnsureGatewayAdmin(base, email, password, name, keyName string, closeSignUp bool) (GatewayBootstrap, error) {
 	var out GatewayBootstrap
 	client := newMetaMCPClient(base)
 	if err := client.signIn(email, password); err != nil {
@@ -555,6 +567,11 @@ func EnsureGatewayAdmin(base, email, password, name, keyName string) (GatewayBoo
 			return out, fmt.Errorf("mcp-gateway: no session on %s: %v; and %w", base, err, signUpErr)
 		}
 		out.CreatedAdmin = true
+	}
+	if out.CreatedAdmin || closeSignUp {
+		if err := client.closeSignUp(); err != nil {
+			return out, err
+		}
 	}
 	key, created, err := client.ensureAPIKey(keyName)
 	if err != nil {

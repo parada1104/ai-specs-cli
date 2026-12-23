@@ -73,11 +73,10 @@ func TestGatewayRecipeDeclaresDocker(t *testing.T) {
 		values map[string]any
 		want   bool
 	}{
-		{map[string]any{"mode": "endpoint"}, false},
-		{map[string]any{"mode": "managed"}, true},
-		{map[string]any{"mode": "managed", "runtime": "container"}, true},
-		{map[string]any{"mode": "managed", "runtime": "local"}, false},
-		{map[string]any{"mode": "managed", "runtime": "remote"}, false},
+		{nil, true},
+		{map[string]any{"runtime": "container"}, true},
+		{map[string]any{"runtime": "local"}, false},
+		{map[string]any{"runtime": "remote"}, false},
 	} {
 		got := false
 		for _, dep := range recipe.CliDepsFor(tc.values) {

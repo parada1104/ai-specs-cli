@@ -17,12 +17,47 @@ import (
 	"ai-specs.dev/ai-specs/internal/toml"
 )
 
-// GatewayMetaMCPImage is the single pin for the CLI-managed MetaMCP image
-// (public fork carrying server-side RFC 9728 discovery, 5xx candidate fallback,
+// GatewayImagePin names one published MetaMCP image.
+type GatewayImagePin struct {
+	Repository string
+	Tag        string
+	// Digest is the manifest list's sha256:..., empty to pin by tag only
+	// (`docker buildx imagetools inspect`).
+	Digest string
+	// Platforms are the linux architectures the manifest list publishes.
+	Platforms []string
+}
+
+// Ref renders repository:tag, plus @digest when one is set.
+func (p GatewayImagePin) Ref() string {
+	ref := p.Repository + ":" + p.Tag
+	if p.Digest != "" {
+		ref += "@" + p.Digest
+	}
+	return ref
+}
+
+// GatewayMetaMCPPin is the single pin for the CLI-managed MetaMCP image (public
+// fork carrying server-side RFC 9728 discovery, 5xx candidate fallback,
 // WWW-Authenticate resource_metadata parsing, runtime 401 refresh, pool
-// recovery, OAuth UI, and in-process introspection fixes; currently published
-// as linux/arm64).
-const GatewayMetaMCPImage = "ghcr.io/parada1104/metamcp:ai-dev-13ce5dd"
+// recovery, OAuth UI, and in-process introspection fixes). A new release of the
+// fork only changes these four values.
+var GatewayMetaMCPPin = GatewayImagePin{
+	Repository: "ghcr.io/parada1104/metamcp",
+	Tag:        "ai-dev-13ce5dd",
+	Digest:     "sha256:43c0a8a038e272d84d17130870663173d66f27058afd489c5f3c74d8cf9340f6",
+	Platforms:  []string{"arm64"},
+}
+
+// GatewayMetaMCPImage is the pinned image reference.
+var GatewayMetaMCPImage = GatewayMetaMCPPin.Ref()
+
+// runtime "local" installs this commit of the fork: ai-dev plus the change that
+// keeps the backend on loopback, which that runtime must never lack.
+const (
+	GatewayMetaMCPRepo   = "https://github.com/parada1104/metamcp"
+	GatewayMetaMCPCommit = "664d234312f2d97c1607237fa821d70978242393"
+)
 
 // gatewayImageRuntimes are the commands the pinned MetaMCP image ships (probed
 // with `docker run --rm --entrypoint sh <image> -c 'command -v ...'`): the

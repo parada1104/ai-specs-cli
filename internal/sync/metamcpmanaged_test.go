@@ -84,10 +84,7 @@ func runManaged(t *testing.T, root string, fake *fakeMetaMCP) (*mcpObj, string, 
 	if home == "" {
 		home = t.TempDir()
 	}
-	handled, err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr)
-	if err == nil && !handled {
-		t.Fatalf("managed path not taken")
-	}
+	err = applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr)
 	return merged, stdout.String(), stderr.String(), err
 }
 
@@ -107,26 +104,24 @@ func assertChanges(t *testing.T, stdout string, want string) {
 	}
 }
 
-// S1: a project without the recipe, with it disabled, or in endpoint mode sees
-// no change and no HTTP call.
-func TestGatewayManagedIsInertInEndpointMode(t *testing.T) {
+// S1: a project without the recipe or with it disabled sees no change and no
+// HTTP call.
+func TestGatewayManagedIsInertWithoutTheRecipe(t *testing.T) {
 	fake := newFakeMetaMCP(t)
 	managedEnv(t)
 	for name, body := range map[string]string{
 		"absent":   "",
-		"disabled": "\n[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = '" + fake.srv.URL + "'\n",
-		"endpoint": "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\nurl = '" + fake.srv.URL + "'\nauth_env = 'K'\n",
-		"default":  "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'executor'\nurl = '" + fake.srv.URL + "'\n",
+		"disabled": "\n[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\nurl = '" + fake.srv.URL + "'\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			manifest := gatewayManifest(t, "\n[mcp.fs]\ncommand = 'x'\n"+body)
 			merged := mcpReadServers(manifest)
 			before, _ := mcpJSONDumpsIndent2(merged)
 			var stdout, stderr bytes.Buffer
-			handled, err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &stdout, &stderr)
+			err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &stdout, &stderr)
 			after, _ := mcpJSONDumpsIndent2(merged)
-			if err != nil || handled || before != after || stdout.Len() != 0 || stderr.Len() != 0 {
-				t.Fatalf("not inert: handled=%v err=%v stdout=%q stderr=%q", handled, err, stdout.String(), stderr.String())
+			if err != nil || before != after || stdout.Len() != 0 || stderr.Len() != 0 {
+				t.Fatalf("not inert: err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
 			}
 			if gatewayManagedActive(manifest) {
 				t.Fatalf("gatewayManagedActive = true")
@@ -138,24 +133,20 @@ func TestGatewayManagedIsInertInEndpointMode(t *testing.T) {
 	}
 }
 
-// S2: managed needs metamcp; an unknown mode names the accepted values.
-func TestGatewayManagedRequiresMetamcp(t *testing.T) {
+// S2: managed and metamcp are the only values, and both are the defaults.
+func TestGatewayManagedConfigValues(t *testing.T) {
 	fake := newFakeMetaMCP(t)
 	managedEnv(t)
 	cases := []struct{ name, config, want string }{
-		{"executor", "mode = 'managed'\nprovider = 'executor'\n", `mcp-gateway: mode "managed" requires provider "metamcp"`},
-		{"default provider", "mode = 'managed'\n", `mcp-gateway: mode "managed" requires provider "metamcp"`},
-		{"unknown mode", "mode = 'sideways'\nprovider = 'metamcp'\n", `mcp-gateway: unknown mode "sideways" (valid: endpoint, managed)`},
-		{"metamcp needs managed", "mode = 'endpoint'\nprovider = 'metamcp'\n", `mcp-gateway: provider "metamcp" requires mode "managed"`},
+		{"retired provider", "mode = 'managed'\nprovider = 'executor'\n", `mcp-gateway: provider "executor" was retired; set provider = "metamcp" in [recipes.mcp-gateway.config]`},
+		{"unknown provider", "provider = 'nope'\n", `mcp-gateway: unknown provider "nope" (valid: metamcp)`},
+		{"unknown mode", "mode = 'sideways'\n", `mcp-gateway: unknown mode "sideways" (valid: managed)`},
+		{"retired mode", "mode = 'endpoint'\nprovider = 'metamcp'\n", `mcp-gateway: mode "endpoint" was retired; remove the mode line from [recipes.mcp-gateway.config]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			manifest := gatewayManifest(t, "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nurl = '"+fake.srv.URL+"'\n"+tc.config)
-			merged := mcpReadServers(manifest)
-			_, err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{})
-			if err == nil {
-				err = applyGatewayRecipeMCP(merged, manifest, &bytes.Buffer{})
-			}
+			err := applyGatewayManaged(mcpReadServers(manifest), manifest, t.TempDir(), t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{})
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
@@ -163,6 +154,9 @@ func TestGatewayManagedRequiresMetamcp(t *testing.T) {
 				t.Fatalf("HTTP calls made before validation")
 			}
 		})
+	}
+	if !gatewayManagedActive(gatewayManifest(t, "\n[recipes.mcp-gateway]\nenabled = true\n")) {
+		t.Fatal("a bare section must be managed metamcp")
 	}
 }
 

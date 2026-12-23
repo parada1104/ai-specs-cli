@@ -12,8 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ai-specs changes status` `promoted_specs`**: non-blocking, sorted list of the mode's promoted specs (excluding `tasks/`, `evidence/`, `changes/`, `archive/`) in `--json`, plus a `specs:` summary line in text output when non-empty.
 - **`ai-specs deps`**: lists the host tools and Playwright browsers the enabled recipes need for the active provider and mode, with their state and who provides them. `ai-specs deps install [gh glab jq chromium]` installs them only after a yes (`--yes` without a terminal). On Linux without Homebrew, `gh`, `glab` and `jq` come from their official release, pinned and SHA-256 checked, into `~/.local/bin` without sudo.
 - **`ai-specs sync` names missing host tools in one `host needs:` line**, and `ai-specs doctor` checks the `gh`/`glab` login (offline) and the Docker daemon.
+- **`mcp-gateway` with `runtime = "local"`**: `ai-specs gateway up` can build and run MetaMCP on this host from the pinned commit of our fork, after confirmation. Node, pnpm, git and Postgres (`METAMCP_DATABASE_URL`) are yours. It listens on 127.0.0.1 only. `ai-specs gateway down` stops it.
 
 ### Changed
+- **MetaMCP is the only `mcp-gateway` provider**: `executor`, `executor-cloud`, `composio` and `custom` were retired. `ai-specs sync` moves an existing connection to a plain `[mcp.<server_name>]` entry and says so; agents keep the same URL and header.
+- **`ai-specs gateway up` checks the host first**: it tells apart Docker missing, Compose missing and a stopped daemon, and on an architecture without a published image it stops before touching anything. The image is pinned by tag and digest.
+- **`ai-specs gateway up` closes MetaMCP registration** (the form and SSO) once it has created the administrator: any signed-in user can add servers that run commands.
 - **Playwright MCP uses Chromium**, not the system Google Chrome, with a pinned `@playwright/mcp` version. The browser check looks for the exact build the project's Playwright and the MCP launch, and reports missing Linux libraries.
 - **Real minimum versions**: git 2.31, gh 2.40, glab 1.37, Node.js 20 for Playwright.
 - **`delivery sync` and `worktree-cleanup` say why the host could not be asked** (CLI missing, no login, or Bitbucket, which has no CLI) and the next command.

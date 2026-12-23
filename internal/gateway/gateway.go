@@ -65,7 +65,10 @@ type Result struct {
 	Installed      bool
 	// Recreated reports that a live gateway was recomposed and restarted
 	// via --recreate (Installed is also set).
-	Recreated     bool
+	Recreated bool
+	// LocalDir and LogPath are set by runtime "local" only.
+	LocalDir      string
+	LogPath       string
 	Bootstrapped  bool
 	ComposePath   string
 	EndpointURL   string
@@ -101,6 +104,9 @@ type Options struct {
 	// compose on failure), then the compose is rewritten and
 	// `docker compose up -d` recreates the changed services.
 	Recreate bool
+	// PortBusy reports a taken local port (seam of runtime "local"; nil dials
+	// it for real).
+	PortBusy func(port string) bool
 }
 
 func (o Options) runner() func(context.Context, string, []string, io.Writer, io.Writer) error {
@@ -211,9 +217,6 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	if runtimeMode == "" {
 		runtimeMode = "container"
 	}
-	if runtimeMode == "local" {
-		return Result{}, fmt.Errorf(`runtime "local": ai-specs does not install a host MetaMCP; start it on this host`)
-	}
 	if !info.Local {
 		return Result{}, fmt.Errorf(
 			"the gateway at %s does not answer and it is not a local URL: start it where it runs, or set [recipes.mcp-gateway.config] url to a local gateway to let ai-specs install one", info.Base)
@@ -221,23 +224,23 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	if runtimeMode == "remote" {
 		return Result{}, fmt.Errorf(`runtime "remote": ai-specs does not install a remote MetaMCP; start it where it runs`)
 	}
-	if runtimeMode == "container" {
-		if err := opts.ensureContainerArtifact(); err != nil {
+	if runtimeMode == "local" {
+		return upLocal(ctx, root, info, opts)
+	}
+	if err := upPreflight(ctx, info, opts); err != nil {
+		return Result{}, err
+	}
+	if err := opts.ensureContainerArtifact(); err != nil {
+		return Result{}, err
+	}
+	extraMounts, hasManagedCLI, err := sync.GatewayProjectMounts(root, opts.home())
+	if err != nil {
+		return Result{}, fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
+	}
+	if hasManagedCLI || sync.GatewayRegistryNeedsManagedCLI(opts.home()) {
+		if err := opts.ensureContainerCLI(); err != nil {
 			return Result{}, err
 		}
-	}
-	var extraMounts []sync.GatewayVolumeMount
-	if runtimeMode == "container" {
-		mounts, hasManagedCLI, err := sync.GatewayProjectMounts(root, opts.home())
-		if err != nil {
-			return Result{}, fmt.Errorf("mcp-gateway: %w; the compose was not rewritten", err)
-		}
-		if hasManagedCLI || sync.GatewayRegistryNeedsManagedCLI(opts.home()) {
-			if err := opts.ensureContainerCLI(); err != nil {
-				return Result{}, err
-			}
-		}
-		extraMounts = mounts
 	}
 	if err := opts.ensureCustomImageAvailable(ctx, info); err != nil {
 		return Result{}, err
@@ -273,6 +276,12 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 		result.EndpointURL = endpointURL(info)
 		return result, nil
 	}
+	return bootstrapGateway(root, info, opts, result)
+}
+
+// bootstrapGateway is the first boot of a gateway that answers: administrator,
+// endpoint API key and the key's line in ai-specs.env.
+func bootstrapGateway(root string, info Info, opts Options, result Result) (Result, error) {
 	email, password := opts.Email, opts.Password
 	if email == "" {
 		email = defaultAdmin
@@ -293,7 +302,7 @@ func Up(ctx context.Context, root string, info Info, opts Options) (Result, erro
 	if keyName == "" {
 		keyName = apiKeyName
 	}
-	bootstrap, err := sync.EnsureGatewayAdmin(info.Base, email, password, "ai-specs", keyName)
+	bootstrap, err := sync.EnsureGatewayAdmin(info.Base, email, password, "ai-specs", keyName, info.Runtime == "local")
 	if err != nil {
 		return result, err
 	}
@@ -655,7 +664,7 @@ func composeUp(ctx context.Context, composePath string, opts Options) error {
 	run := opts.runner()
 	if err := run(ctx, "docker", []string{"compose", "-f", composePath, "-p", composeProject, "up", "-d"},
 		opts.Out, opts.Out); err != nil {
-		return fmt.Errorf("mcp-gateway: docker compose up failed: %w (is Docker running?)", err)
+		return fmt.Errorf("mcp-gateway: docker compose up failed: %w; see the docker output above", err)
 	}
 	return nil
 }

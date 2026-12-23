@@ -376,6 +376,15 @@ func (r *runner) run(opts options) int {
 		fmt.Fprintln(r.stdout, "  ✓ removed retired [recipes.jinna-mcp-recipe] from ai-specs/ai-specs.toml (folded into [recipes.tracker-flow])")
 	}
 
+	// MetaMCP is the only mcp-gateway provider: a retired one becomes a plain
+	// [mcp.*] entry before anything validates the recipe.
+	if plan, err := config.MigrateGatewayRecipe(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	} else if plan != nil {
+		reportGatewayMigration(r.stdout, plan)
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "ai-specs sync")
 	fmt.Fprintf(r.stdout, "  root:    %s\n", root)

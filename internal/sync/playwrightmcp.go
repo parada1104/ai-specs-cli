@@ -28,7 +28,7 @@ func playwrightMCPRecipeIDs(recipeIDs []string, manifest *toml.Table, stderr io.
 	_, enabled, cfg := config.RecipeConfigState(manifest, playwrightRecipeID)
 	keep := enabled && playwrightMCPOn(cfg)
 	if keep && gatewayManagedActive(manifest) {
-		_, _, _, gwCfg, _ := gatewayModeState(manifest)
+		_, gwCfg, _ := gatewayModeState(manifest)
 		if gatewayRuntimeValue(gwCfg) == gatewayRuntimeContainer {
 			warnf(stderr, "%s: mcp = true ignored: mcp-gateway runs in a container (no browsers, no access to the host's localhost); set [recipes.mcp-gateway.config].runtime = \"local\" to keep the Playwright MCP", playwrightRecipeID)
 			keep = false
