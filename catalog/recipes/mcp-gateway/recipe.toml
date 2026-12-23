@@ -41,6 +41,7 @@ help_text = "MetaMCP base URL. Optional: defaults to http://127.0.0.1:12010."
 [config.auth_env]
 required = false
 type = "string"
+default = "METAMCP_ENDPOINT_KEY"
 validation = { regex = "^[A-Za-z_][A-Za-z0-9_]*$" }
 help_text = "NAME of the environment variable holding the endpoint API key. The value lives in ai-specs.env, never in the manifest."
 

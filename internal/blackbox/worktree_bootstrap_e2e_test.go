@@ -386,7 +386,7 @@ func TestWorktreeBootstrapSymlinkedRoot(t *testing.T) {
 }
 
 func TestWorktreeBootstrapManagedGatewayNoRawServerLeak(t *testing.T) {
-	runCase := func(t *testing.T, authLine string, plain bool) {
+	runCase := func(t *testing.T, authLine string) {
 		t.Helper()
 		home := setupWBHome(t)
 		repo := setupWBRepo(t, home, "", ".env\n.envrc\nai-specs.env\n")
@@ -432,15 +432,11 @@ url = "http://localhost:12010"
 		nested := filepath.Join(repo, ".worktrees", "gw-wt")
 		wbRunGitWorktreeAdd(t, home, repo, nested, "feat/gw-wt")
 
-		// The gateway entry carries its address, or is launched when an auth
-		// header needs a variable.
+		// The entry is launched: its auth header needs a variable.
 		wantGateway := func(name, text string) {
 			t.Helper()
-			want := "http://localhost:12010/metamcp/wb-demo/mcp"
-			if !plain {
-				text = strings.Join(strings.Fields(text), "")
-				want = `"gateway":{"command":"ai-specs","args":["mcp","run","gateway","--root",`
-			}
+			text = strings.Join(strings.Fields(text), "")
+			want := `"gateway":{"command":"ai-specs","args":["mcp","run","gateway","--root",`
 			if !strings.Contains(text, want) {
 				t.Errorf("%s missing %s:\n%s", name, want, text)
 			}
@@ -474,11 +470,11 @@ url = "http://localhost:12010"
 		assertZeroDirty(t, nested)
 	}
 
-	t.Run("no-auth-env", func(t *testing.T) {
-		runCase(t, "", true)
+	t.Run("default-auth-env", func(t *testing.T) {
+		runCase(t, "")
 	})
 	t.Run("with-auth-env", func(t *testing.T) {
-		runCase(t, `auth_env = "METAMCP_API_KEY"`, false)
+		runCase(t, `auth_env = "METAMCP_API_KEY"`)
 	})
 }
 
