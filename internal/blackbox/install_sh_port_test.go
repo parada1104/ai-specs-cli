@@ -613,3 +613,139 @@ func TestInstallPortSucceedsWithoutCallingPython3(t *testing.T) {
 		t.Errorf("stdout mentions TUI deps:\n%s", res.Stdout)
 	}
 }
+
+// instPortGitShim puts a git first on PATH that runs body before handing the
+// call to the real git ($real). install.sh calls git as "git -C <home> ...".
+func instPortGitShim(t *testing.T, e *instPortEnv, body string) string {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(e.base, "gitshim")
+	mustMkdir(t, dir)
+	shim := "#!/bin/sh\n" + fmt.Sprintf("real=%q\n", real) + body + "\nexec \"$real\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(shim), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
+}
+
+// Before git 2.35, "sparse-checkout set --cone a b" takes --cone as one more
+// pattern in non-cone mode and exits 0.
+const instPortOldGit = `if [ "$3 $4 $5" = "sparse-checkout set --cone" ]; then
+	dir=$2
+	shift 4
+	printf '%s\n' "$@" | "$real" -C "$dir" sparse-checkout set --no-cone --stdin
+	exit
+fi`
+
+func instPortNarrowSetup(t *testing.T) *instPortEnv {
+	t.Helper()
+	return instPortSetup(t, instPortPayload, instPortOpts{fileBase: true, extra: map[string]string{
+		".gitignore":     "/dist/\n",
+		"docs/file.txt":  "docs\n",
+		"tests/file.txt": "tests\n",
+	}})
+}
+
+func instPortAssertFiles(t *testing.T, e *instPortEnv, res Result, present, absent []string) {
+	t.Helper()
+	for _, name := range present {
+		if _, err := os.Stat(filepath.Join(e.home(), name)); err != nil {
+			t.Errorf("%s must be checked out: %v\n%s", name, err, res.Output())
+		}
+	}
+	for _, name := range absent {
+		if _, err := os.Stat(filepath.Join(e.home(), name)); err == nil {
+			t.Errorf("%s must be left out\n%s", name, res.Output())
+		}
+	}
+}
+
+// The header of the real bin/SHA256SUMS names assets in comments, in the column
+// the digest lookup reads.
+func TestInstallPortIgnoresAssetNamesInDigestComments(t *testing.T) {
+	asset := instPortAsset(t)
+	e := instPortSetup(t, instPortPayload, instPortOpts{fileBase: true})
+	sums := filepath.Join(e.source, "bin", "SHA256SUMS")
+	WriteFile(t, sums, "#     "+asset+" ai-specs-other\n"+ReadFile(t, sums))
+	instPortGit(t, e.source, "commit", "-qam", "header")
+
+	// Without Go there is no local build to hide a discarded download.
+	res := instPortMustInstall(t, e, instPortRun{})
+
+	if !strings.Contains(res.Stdout, "verified release asset: "+asset) {
+		t.Errorf("the download was not verified:\n%s", res.Output())
+	}
+}
+
+func TestInstallPortNarrowsOnOldGit(t *testing.T) {
+	e := instPortNarrowSetup(t)
+	path := instPortGitShim(t, e, instPortOldGit)
+
+	res := instPortMustInstall(t, e, instPortRun{path: path})
+	instPortAssertFiles(t, e, res, []string{"VERSION", "docs"}, []string{"tests"})
+
+	res = instPortMustInstall(t, e, instPortRun{path: path})
+	if !strings.Contains(res.Stdout, "checkout already narrowed") {
+		t.Errorf("a second run must find the checkout narrowed:\n%s", res.Output())
+	}
+}
+
+func TestInstallPortRepairsACheckoutNarrowedByOldGit(t *testing.T) {
+	e := instPortNarrowSetup(t)
+	path := instPortGitShim(t, e, instPortOldGit)
+	instPortMustInstall(t, e, instPortRun{path: path})
+	// The state the previous installer left behind on git < 2.35.
+	instPortGit(t, e.home(), "sparse-checkout", "set", "--no-cone", "bin", "docs")
+	instPortGit(t, e.home(), "config", "core.sparseCheckoutCone", "false")
+	patterns := filepath.Join(e.home(), ".git", "info", "sparse-checkout")
+	WriteFile(t, patterns, "--cone\nbin\ndocs\n")
+	instPortGit(t, e.home(), "read-tree", "-mu", "HEAD")
+	instPortAssertFiles(t, e, Result{}, nil, []string{"VERSION"})
+
+	res := instPortMustInstall(t, e, instPortRun{path: path})
+
+	instPortAssertFiles(t, e, res, []string{"VERSION", "docs"}, []string{"tests"})
+	if strings.Contains(ReadFile(t, patterns), "--cone") {
+		t.Errorf("the broken patterns survived:\n%s", ReadFile(t, patterns))
+	}
+}
+
+func TestInstallPortRestoresTheFullCheckoutWhenNarrowingGoesWrong(t *testing.T) {
+	cases := map[string]string{
+		"set fails": `if [ "$3 $4" = "sparse-checkout set" ]; then exit 1; fi`,
+		"set drops the root files": `if [ "$3 $4" = "sparse-checkout set" ]; then
+	"$real" "$@" || exit
+	printf '%s\n' bin docs | "$real" -C "$2" sparse-checkout set --no-cone --stdin
+	exit
+fi`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := instPortNarrowSetup(t)
+			res := instPortMustInstall(t, e, instPortRun{path: instPortGitShim(t, e, body)})
+
+			instPortAssertFiles(t, e, res, []string{"VERSION", "docs", "tests"}, nil)
+			if !strings.Contains(res.Stderr, "restored the full checkout") {
+				t.Errorf("missing the warning:\n%s", res.Output())
+			}
+		})
+	}
+}
+
+func TestInstallPortNamesAnUnreadableVersion(t *testing.T) {
+	e := instPortNarrowSetup(t)
+	instPortGit(t, e.source, "rm", "-q", "VERSION")
+	instPortGit(t, e.source, "commit", "-qm", "drop VERSION")
+
+	res := e.install(t, instPortRun{})
+
+	if res.Code == 0 || !strings.Contains(res.Stderr, "cannot read "+filepath.Join(e.home(), "VERSION")) {
+		t.Errorf("exit %d, the error must name VERSION:\n%s", res.Code, res.Output())
+	}
+	if strings.Contains(res.Output(), "Install Go") {
+		t.Errorf("Go is not the cause:\n%s", res.Output())
+	}
+}
