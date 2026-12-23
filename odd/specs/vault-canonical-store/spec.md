@@ -182,7 +182,7 @@ use the same detection: an installed app whose command is not registered is neve
 with note paths relative to the project folder, and SHALL refuse a path that leaves that folder. A failure
 the `obsidian` command prints with exit status 0 SHALL become a non-zero exit. `create` SHALL take the note
 from stdin, SHALL store it byte for byte, and SHALL refuse an existing note instead of writing a
-numbered copy.
+numbered copy. `search` SHALL print each matching line once, however many matches it holds.
 
 #### Scenario: Content survives
 
@@ -195,6 +195,12 @@ numbered copy.
 - **GIVEN** `decisiones/x.md` exists
 - **WHEN** `ai-specs vault create decisiones/x.md` runs
 - **THEN** it exits non-zero, the note is unchanged and no `x 1.md` appears
+
+#### Scenario: Two words on one line
+
+- **GIVEN** line 2 of `a.md` has both words of the query, and lines 6 and 7 have the same text
+- **WHEN** `ai-specs vault search` runs
+- **THEN** line 2 appears once, and lines 6 and 7 both appear
 
 ### Requirement: The project folder is a rule, not a sandbox
 

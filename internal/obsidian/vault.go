@@ -122,7 +122,8 @@ func (f *Folder) contained(rel string) error {
 	}
 }
 
-// Search returns the matching lines as "<note>:<line>: <text>".
+// Search returns the matching lines as "<note>:<line>: <text>", each one once:
+// Obsidian repeats a line for every match in it.
 func (f *Folder) Search(query string, limit int) ([]string, error) {
 	args := []string{"search:context", "query=" + query, "path=" + f.path}
 	if limit > 0 {
@@ -132,7 +133,15 @@ func (f *Folder) Search(query string, limit int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return f.relative(out), nil
+	var lines []string
+	seen := map[string]bool{}
+	for _, line := range f.relative(out) {
+		if !seen[line] {
+			seen[line] = true
+			lines = append(lines, line)
+		}
+	}
+	return lines, nil
 }
 
 // List returns the notes below sub, or below the whole folder when sub is empty.

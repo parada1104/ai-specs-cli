@@ -342,6 +342,13 @@ func TestSearchAndListReturnRelativePathsAndReportErrors(t *testing.T) {
 	if got := strings.Join(f.calls[len(f.calls)-1], " "); got != "vault=Demo search:context query=hit path=work/app limit=5" {
 		t.Errorf("command = %q", got)
 	}
+	// One line per match, as Obsidian 1.15.1 printed it; the last two are different
+	// lines with the same text.
+	answer = "work/app/a.md:2: alfa y beta\nwork/app/a.md:2: alfa y beta\nwork/app/a.md:6: igual\nwork/app/a.md:7: igual\n"
+	lines, err = folder.Search("alfa beta", 0)
+	if err != nil || strings.Join(lines, "|") != "a.md:2: alfa y beta|a.md:6: igual|a.md:7: igual" {
+		t.Errorf("Search with two matches on a line = %q, %v", lines, err)
+	}
 	answer = "No matches found.\n"
 	if lines, err := folder.Search("nothing", 0); err != nil || len(lines) != 0 {
 		t.Errorf("no matches = %q, %v", lines, err)
