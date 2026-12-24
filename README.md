@@ -236,7 +236,8 @@ When a release requires a post-upgrade action, it prints that under
 **Action required** — read it, because nothing else will tell you.
 
 After upgrading, run `ai-specs sync` in each project to refresh generated
-artifacts.
+artifacts. Coming from 1.0.1 or older, the first command in a terminal asks once which
+coding agents get the global skill: see [`docs/machine-setup.md`](docs/machine-setup.md).
 
 ### Install footprint
 

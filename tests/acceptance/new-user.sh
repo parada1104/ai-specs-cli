@@ -219,13 +219,19 @@ up_1() {
     git checkout -q main
     local_has release/1.0
 
-    ai-specs sync </dev/null
+    # That upgrade cannot ask for the global skill. Without a terminal nothing waits.
+    local out
+    mkdir -p "$HOME/.claude"
+    out="$(ai-specs sync </dev/null 2>&1)" || die "sync failed: $out"
+    has "$out" "ai-specs setup"
+    [ ! -e "$HOME/.ai-specs/setup.json" ] || die "sync chose agents without a terminal"
     git checkout -q tmp
     git checkout -q main
     local_has release/1.0
-    local out
+    ai-specs setup --agents claude </dev/null
     out="$(ai-specs doctor 2>&1)" || die "doctor failed: $out"
     has "$out" "0 ERROR"
+    lacks "$out" "ai-specs setup"
 }
 
 # --- sync ------------------------------------------------------------------------

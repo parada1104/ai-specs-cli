@@ -36,6 +36,8 @@ With no argument, ask what they need, or run `ai-specs guide` to list the topics
 5. Never use `--adopt-brief`, in `sync`, `init` or `sync-agent`. It hands over a hand-written `AGENTS.md`: give
    the command to the user, who runs it.
 6. Talk to the user in their language.
+7. Set `AI_SPECS_NO_SETUP=1` when you run `ai-specs`, and never answer the list of agents that
+   `ai-specs setup` opens: the user chooses.
 
 If the `ai-specs` command is missing, say so and offer to install it from
 https://github.com/parada1104/ai-specs-cli. Do not imitate its effects by hand.

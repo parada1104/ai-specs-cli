@@ -42,3 +42,17 @@ Copies are plain files, recorded in `~/.ai-specs/setup.json`.
 
 `ai-specs upgrade` and a second run of `install.sh` renew the copies you did not edit.
 The installer opens the list when it runs in a terminal; `AI_SPECS_NO_SETUP=1` skips it.
+
+## Coming from 1.0.1 or older
+
+The `upgrade` of those versions installs the new binary without running it, so it cannot
+ask. The first of `sync`, `init`, `doctor`, `upgrade`, `recipe add|remove|list`,
+`configure-recipes` or the `ai-specs` menu that you run in a terminal opens the list,
+with nothing checked, and then does what you asked. It asks once: choosing none or
+pressing Esc also counts as an answer. Ctrl-C stops the command too, and the question stays open.
+
+It never waits for somebody who is not there. Without a terminal, or inside a coding agent,
+`sync`, `init` and `doctor` only print one line with `ai-specs setup`. In a terminal, the
+list closes after a minute without a key and the question stays open. Hooks, gates, MCP
+servers, `version`, help, `--dry-run` and JSON output never ask. `AI_SPECS_NO_SETUP=1`
+turns it off.

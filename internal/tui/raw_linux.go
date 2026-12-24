@@ -13,7 +13,11 @@ import (
 // exactly as it was. ISIG is cleared with ICANON because the line discipline would
 // otherwise CONSUME Ctrl-C as SIGINT and the prompt layer would never see the abort
 // (see the darwin twin for the measured PTY failure behind this).
-func enterRawMode(f *os.File) (func(), error) {
+func enterRawMode(f *os.File) (func(), error) { return enterRaw(f, 1, 0) }
+
+// enterRaw is enterRawMode with the terminal's VMIN and VTIME: with 0 and n, a read
+// returns empty after n tenths of a second without a key.
+func enterRaw(f *os.File, vmin, vtime uint8) (func(), error) {
 	var saved syscall.Termios
 	if err := ioctl(f.Fd(), syscall.TCGETS, unsafe.Pointer(&saved)); err != nil {
 		return nil, err
@@ -25,8 +29,8 @@ func enterRawMode(f *os.File) (func(), error) {
 	// (odd/tasks/go-20-u3b-advisories.md S8).
 	raw.Lflag &^= syscall.ICANON | syscall.ECHO | syscall.ISIG | syscall.IEXTEN
 	raw.Iflag &^= syscall.ICRNL | syscall.IXON | syscall.IXOFF
-	raw.Cc[syscall.VMIN] = 1
-	raw.Cc[syscall.VTIME] = 0
+	raw.Cc[syscall.VMIN] = vmin
+	raw.Cc[syscall.VTIME] = vtime
 	if err := ioctl(f.Fd(), syscall.TCSETS, unsafe.Pointer(&raw)); err != nil {
 		return nil, err
 	}

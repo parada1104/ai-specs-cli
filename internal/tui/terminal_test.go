@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"testing"
+	"time"
 )
 
 // fakeTerminal builds a Terminal over a pipe whose raw-mode entry is scripted, so
@@ -103,5 +104,40 @@ func TestTerminalResumeDoesNotReenterTwice(t *testing.T) {
 	}
 	if *enters != 1 {
 		t.Errorf("Resume on a live terminal: enters=%d, want 1 (no re-entry)", *enters)
+	}
+}
+
+// emptyReads answers like a terminal with VTIME: nothing after each wait.
+type emptyReads struct {
+	wait time.Duration
+	key  byte // delivered on read number at
+	at   int
+	n    int
+}
+
+func (r *emptyReads) Read(p []byte) (int, error) {
+	r.n++
+	time.Sleep(r.wait)
+	if r.n == r.at {
+		p[0] = r.key
+		return 1, nil
+	}
+	return 0, io.EOF
+}
+
+func TestIdleReaderEndsOnlyWithoutAKey(t *testing.T) {
+	const tick = 10 * time.Millisecond
+	r := &idleReader{in: &emptyReads{wait: tick, key: 'x', at: 3}, tick: tick, limit: time.Minute}
+	if n, err := r.Read(make([]byte, 1)); n != 1 || err != nil || r.expired {
+		t.Errorf("a late key: n=%d err=%v expired=%v", n, err, r.expired)
+	}
+	r = &idleReader{in: &emptyReads{wait: tick}, tick: tick, limit: 3 * tick}
+	if _, err := r.Read(make([]byte, 1)); err != io.EOF || !r.expired {
+		t.Errorf("no key: err=%v expired=%v", err, r.expired)
+	}
+	gone := &emptyReads{}
+	r = &idleReader{in: gone, tick: time.Minute, limit: time.Hour}
+	if _, err := r.Read(make([]byte, 1)); err != io.EOF || !r.expired || gone.n != 1 {
+		t.Errorf("a closed terminal must end at once: err=%v reads=%d", err, gone.n)
 	}
 }

@@ -32,6 +32,10 @@ If the project is already configured, this is a review: propose only differences
   end your turn.
 - **An automatic, preselected or timed-out answer is never a yes.** With nobody to
   answer (CI, a non-interactive run), deliver the plan with its open questions and stop.
+- **Run `export AI_SPECS_NO_SETUP=1` before any other command**, or put it in front of each
+  one if your shell does not keep it. Otherwise `ai-specs` may open the list of agents that
+  get the global skill. That answer is the user's: if the list appears anyway, press nothing.
+  It closes by itself in a minute.
 - **Never read** `.env` files, credentials or key files. Their names are enough.
 - **Never commit or push**, and never install a tool or a recipe the user did not accept.
 - Do not edit `AGENTS.md` to change what it says: change `[brief]` and sync.

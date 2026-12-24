@@ -62,7 +62,7 @@ missing until you delete the old one: better to ask twice than to lose it.
 Those versions accepted any file, and the next sync replaced it. If the file was adopted
 and not replaced yet, sync now recognizes that ai-specs did not write it and keeps it. The
 exception is a generated file that was edited by hand and then adopted: it looks generated,
-so check it with `git diff` after the first sync.
+so check it with `git diff` after the first init or sync.
 
 ## `CLAUDE.md`
 

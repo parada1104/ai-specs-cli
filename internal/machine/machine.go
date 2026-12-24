@@ -125,6 +125,9 @@ func (e Env) Detected(a Agent) bool {
 	})
 }
 
+// AnyDetected reports whether there is an agent on this machine to offer.
+func (e Env) AnyDetected() bool { return slices.ContainsFunc(agents, e.Detected) }
+
 // destination is the file that gives agent a the skill when chosen is the choice.
 func (e Env) destination(a Agent, chosen []string) string {
 	if !a.ownCopy && slices.Contains(chosen, a.ID) && slices.Contains(chosen, shared) {
@@ -188,6 +191,21 @@ func Load(e Env) (state State, found bool, err error) {
 		return State{}, false, fmt.Errorf("%s is damaged (%v). Nothing was changed; fix or delete the file and run 'ai-specs setup' again", path, err)
 	}
 	return state, true, nil
+}
+
+// Answered reports whether setup already has an answer. A damaged record counts as
+// one: only setup itself explains how to repair it.
+func Answered(aiHome string) bool {
+	_, err := os.Lstat(StatePath(aiHome))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// Decline records that the user wants no agent, unless there is an answer already.
+func Decline(e Env) error {
+	if Answered(e.AIHome) {
+		return nil
+	}
+	return save(e, State{})
 }
 
 func save(e Env, state State) error {
