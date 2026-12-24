@@ -1,7 +1,8 @@
 package cli
 
 // `ai-specs setup`: the machine layer. It chooses the coding agents that get
-// the global "ai-specs" skill; internal/machine owns the files.
+// the global "ai-specs" skill (internal/machine owns the files) and the ones that get
+// Engram memory (setupmemory.go).
 
 import (
 	"errors"
@@ -13,34 +14,41 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"ai-specs.dev/ai-specs/internal/engram"
 	"ai-specs.dev/ai-specs/internal/machine"
 	"ai-specs.dev/ai-specs/internal/tui"
 )
 
 const setupUsage = `Usage: ai-specs setup
        ai-specs setup --agents <name,...>|none
+       ai-specs setup --memory <name,...>
        ai-specs setup --list
 
-Install one global "ai-specs" skill in the coding agents you choose. This is
-separate from [agents].enabled of a project.
+Install one global "ai-specs" skill in the coding agents you choose, and Engram
+memory in the ones that want it. This is separate from [agents].enabled of a
+project.
 
   (no flags)   Choose in a list (needs a terminal); run it again to change it
   --agents     Set the exact choice without a terminal; "none" removes all
-  --list       Show every agent, its path and the state of its copy
+  --memory     Run Engram's own installer for these agents without a terminal.
+               It works in every repository, saves your prompts on this machine
+               and lets Claude Code save without asking. It removes nothing
+  --list       Show every agent, its path, the state of its copy and its memory
   --refresh    Renew the copies nobody edited (upgrade and install.sh use it)
   --help       Show this help
 
 Agents: %s
+Agents with Engram memory: %s
 `
 
 func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) int {
 	valid := strings.Join(machine.IDs(), ", ")
 	var list, refresh bool
-	var names *string
+	var names, memoryNames *string
 	for i := 0; i < len(args); i++ {
 		switch arg := args[i]; {
 		case arg == "-h" || arg == "--help":
-			fmt.Fprintf(stdout, setupUsage, valid)
+			fmt.Fprintf(stdout, setupUsage, valid, strings.Join(engram.IDs(), ", "))
 			return 0
 		case arg == "--list":
 			list = true
@@ -52,17 +60,23 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 		case strings.HasPrefix(arg, "--agents="):
 			value := strings.TrimPrefix(arg, "--agents=")
 			names = &value
+		case arg == "--memory" && i+1 < len(args):
+			i++
+			memoryNames = &args[i]
+		case strings.HasPrefix(arg, "--memory="):
+			value := strings.TrimPrefix(arg, "--memory=")
+			memoryNames = &value
 		default:
 			fmt.Fprintf(stderr, "ERROR: unexpected argument: %s\n", arg)
 			fmt.Fprintln(stderr, "Run 'ai-specs setup --help' for usage.")
 			return 2
 		}
 	}
-	if list && refresh || names != nil && (list || refresh) {
-		fmt.Fprintln(stderr, "ERROR: use only one of --agents, --list and --refresh.")
+	if list && refresh || (names != nil || memoryNames != nil) && (list || refresh) {
+		fmt.Fprintln(stderr, "ERROR: --list and --refresh go alone.")
 		return 2
 	}
-	var chosen []string
+	var chosen, memory []string
 	if names != nil && *names != "none" {
 		for _, name := range strings.Split(*names, ",") {
 			name = strings.TrimSpace(name)
@@ -73,7 +87,19 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 			chosen = append(chosen, name)
 		}
 	}
-	interactive := names == nil && !list && !refresh
+	if memoryNames != nil {
+		for _, name := range strings.Split(*memoryNames, ",") {
+			name = strings.TrimSpace(name)
+			if _, ok := engram.Find(name); !ok {
+				fmt.Fprintf(stderr, "ERROR: Engram has no hooks for '%s'. Valid: %s.\n", name, strings.Join(engram.IDs(), ", "))
+				return 2
+			}
+			if !slices.Contains(memory, name) {
+				memory = append(memory, name)
+			}
+		}
+	}
+	interactive := names == nil && memoryNames == nil && !list && !refresh
 	if interactive && !isTTY(stdin, stdout) {
 		fmt.Fprintf(stderr, "ERROR: there is no terminal to choose in. Use: ai-specs setup --agents <name,...>|none\nAgents: %s\n", valid)
 		return 2
@@ -93,7 +119,7 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 		if err != nil {
 			return fail(err)
 		}
-		printSetupList(rows, stdout)
+		printSetupList(rows, memoryHost(env), stdout)
 		return 0
 	case refresh:
 		if err := machine.Refresh(env, stdout, stderr); err != nil {
@@ -111,7 +137,10 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 		}
 		return 0
 	}
-	if err := applySetup(env, chosen, stdout, stderr); err != nil {
+	if names != nil {
+		err = applySetup(env, chosen, stdout, stderr)
+	}
+	if err = errors.Join(err, setupMemory(env, memory, stdout, stderr)); err != nil {
 		return fail(err)
 	}
 	return 0
@@ -138,14 +167,19 @@ func askSetup(env machine.Env, stdin io.Reader, stdout, stderr io.Writer) error 
 		return err
 	}
 	chosen, picked, err := pickSetupAgents(env, terminal, stdout)
+	var memory []string
+	if picked {
+		memory = pickMemoryAgents(env, terminal, stdout)
+	}
 	terminal.Close()
 	switch {
 	case err != nil:
 		return err
-	case picked:
-		return applySetup(env, chosen, stdout, stderr)
 	case terminal.Interrupted():
 		return errSetupInterrupted
+	case picked:
+		err := applySetup(env, chosen, stdout, stderr)
+		return errors.Join(err, setupMemory(env, memory, stdout, stderr))
 	case terminal.TimedOut():
 		fmt.Fprintln(stdout, "No answer, so nothing changed. Choose the agents any time with: ai-specs setup")
 		return nil
@@ -202,12 +236,20 @@ func pickSetupAgents(env machine.Env, keys tui.KeySource, stdout io.Writer) (cho
 	return chosen, picked, nil
 }
 
-func printSetupList(rows []machine.Status, stdout io.Writer) {
+func printSetupList(rows []machine.Status, host engram.Host, stdout io.Writer) {
 	yes := map[bool]string{true: "yes", false: "no"}
 	table := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "AGENT\tSELECTED\tDETECTED\tSTATE\tPATH")
+	fmt.Fprintln(table, "AGENT\tSELECTED\tDETECTED\tMEMORY\tSTATE\tPATH")
 	for _, row := range rows {
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\n", row.Agent, yes[row.Selected], yes[row.Detected], row.State, row.Path)
+		memory := "-" // Engram has no hooks for it
+		if agent, ok := engram.Find(row.Agent); ok {
+			status := host.Inspect(agent)
+			memory = yes[status.Ready()]
+			if status.Installed && !status.Ready() {
+				memory = "incomplete"
+			}
+		}
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n", row.Agent, yes[row.Selected], yes[row.Detected], memory, row.State, row.Path)
 	}
 	table.Flush()
 }

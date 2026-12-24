@@ -22,7 +22,7 @@ through the manifest.
 | Capability | Meaning | Typical provider |
 |------------|---------|------------------|
 | `tracker` | Work-state tracking (cards/issues/work packages, status, dependencies) | `tracker-flow` (`provider` = `trello`, `linear` or `jinna`); future `jira-*`, `github-issues-*` |
-| `memory` | Operational/session memory (searchable continuity) | the gentle-ai stack (Engram) |
+| `memory` | Operational/session memory (searchable continuity) | `engram-memory` |
 | `canonical-store` | Durable decisions and handoffs | `vault-canonical-store`; future `notion-*` |
 | `vcs-pr-flow` | Branch → PR/MR → review → merge | `vcs-flow` (`provider` = `github` gh, `gitlab` glab, or `bitbucket` Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR) |
 | `ui-browser-testing` | Browser UI suites/smokes (+ optional explore surface) | `playwright-ui-flow` (CLI/discipline; optional Playwright MCP with `mcp = true`) |

@@ -42,6 +42,7 @@ What makes a scenario worth running:
 | `catalog/recipes/tracker-flow`, `internal/tracker` | [Other recipes](#other-recipes) | TR |
 | `catalog/recipes/vault-canonical-store`, `internal/obsidian` | [Other recipes](#other-recipes) | VA |
 | `catalog/recipes/playwright-ui-flow` | [Other recipes](#other-recipes) | PW |
+| `catalog/recipes/engram-memory`, `internal/engram`, `internal/cli/setupmemory.go` | [Other recipes](#other-recipes) | EN |
 
 ## How to run them
 
@@ -133,6 +134,9 @@ use the real MetaMCP.
 | VA-2 | With Obsidian open: search, read and create a note, then create it again | The first note is never replaced | manual |
 | PW-1 | `playwright-ui-flow` with its defaults | Syncs, 0 errors | `new-user` |
 | PW-2 | With `mcp = true`: `deps install chromium` and open a local page from an agent | The browser opens, or the missing system libraries are named | manual |
+| EN-1 | `engram-memory` with its defaults and no Engram | Syncs, 0 errors, and names `ai-specs setup` | `new-user` |
+| EN-2 | In a container with the four real agents: `ai-specs setup --memory claude,pi,codex,opencode`, twice | Engram is installed, `doctor` shows the four set up, and the second run changes nothing | manual |
+| EN-3 | With your account, in each agent: take a decision, close, and ask about it in a new session | It was saved without asking, and it is remembered | manual |
 
 ## What CI runs
 

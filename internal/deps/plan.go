@@ -66,6 +66,8 @@ var packageMap = map[string][2]string{
 	"gh":   {"gh", "gh"},
 	"glab": {"glab", "glab"},
 	"jq":   {"jq", "jq"},
+	// Engram's own tap; it has no apt package.
+	"engram": {"gentleman-programming/tap/engram", ""},
 }
 
 // hostSystem is platform.system()'s answer in Go's own vocabulary

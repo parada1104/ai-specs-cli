@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -70,5 +71,33 @@ func TestDescribeObsidianTellsTheCausesApart(t *testing.T) {
 				t.Errorf("need = %+v, want state %q", need, tc.want)
 			}
 		})
+	}
+}
+
+func TestMemoryLineOnlySpeaksForTheRecipe(t *testing.T) {
+	home, root := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PI_CODING_AGENT_DIR", "")
+	write := func(path, text string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := filepath.Join(root, "ai-specs", "ai-specs.toml")
+	const agents = "[agents]\nenabled = ['pi', 'cursor']\n"
+	write(manifest, agents)
+	if line := memoryLine(root); line != "" {
+		t.Errorf("recipe off: %q", line)
+	}
+	write(manifest, agents+"[recipes.engram-memory]\nenabled = true\n")
+	if line := memoryLine(root); line != "  ! Engram memory is not set up for you in: pi. Run: ai-specs setup" {
+		t.Errorf("not set up: %q", line)
+	}
+	write(filepath.Join(home, ".pi", "agent", "settings.json"), `{"packages":["npm:gentle-engram"]}`)
+	if line := memoryLine(root); line != "" {
+		t.Errorf("set up: %q", line)
 	}
 }
