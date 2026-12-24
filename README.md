@@ -237,8 +237,8 @@ coding agents get the global skill: see [`docs/machine-setup.md`](docs/machine-s
 
 ### Install footprint
 
-`~/.ai-specs` is a partial clone with a sparse checkout: `odd/`, `tests/`,
-`.github/` and `tmp/` are not materialized, since nothing reads them at runtime.
+`~/.ai-specs` is a partial clone with a sparse checkout: `tests/`, `.github/`
+and `tmp/` are not materialized, since nothing reads them at runtime.
 The full commit history is kept — `ai-specs upgrade` needs it to verify your
 install has not diverged, which a shallow clone would break.
 
