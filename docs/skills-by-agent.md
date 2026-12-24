@@ -18,8 +18,9 @@ own `ai-specs/skills` mirror instead.
 | antigravity | `.agents/plugins/ai-specs/skills` | reads `AGENTS.md` |
 
 The generated `AGENTS.md` carries no skill index: agents with a skills folder
-find skills by their frontmatter `description`. It does name the bundled
-`harness-*` skills under `## Useful Commands`.
+find skills by their frontmatter `description`.
 
-The global `ai-specs` skill that `ai-specs setup` installs on the machine is
-separate from all of this: see [machine-setup.md](machine-setup.md).
+The CLI ships no skills about itself. `ai-specs setup` installs one global `ai-specs`
+skill in the agents you choose ([machine-setup.md](machine-setup.md)), and
+`ai-specs guide <topic>` serves the instructions. `AGENTS.md` names both under
+`## Useful Commands`.

@@ -550,6 +550,12 @@ func readLock(aiSpecs string) (*toml.Table, bool) {
 	return root, true
 }
 
+// retiredBundledSkills are skills the CLI no longer ships. A project's copy goes only
+// while it is byte for byte what the lock says ai-specs wrote; any other is the user's.
+var retiredBundledSkills = map[string]bool{
+	"harness-lifecycle": true, "harness-migrate": true, "harness-recipes": true, "harness-skills-deps": true,
+}
+
 // RemoveBundledSkillLeftovers mirrors remove_bundled_skill_leftovers. A nil
 // lockSkills means "read the legacy lock from disk" (Python None); an explicit
 // empty map mirrors a caller-supplied {}.
@@ -570,23 +576,30 @@ func RemoveBundledSkillLeftovers(aiSpecs, cliHome string, lockSkills map[string]
 		}
 		srcSkill := filepath.Join(bundledSrc, name, "SKILL.md")
 		projSkill := filepath.Join(child, "SKILL.md")
-		if !isFile(srcSkill) || !isFile(projSkill) {
+		retired := retiredBundledSkills[name] && !isFile(srcSkill)
+		if (!isFile(srcSkill) && !retired) || !isFile(projSkill) {
 			continue
 		}
 		projNorm, err := normalizedBytes(projSkill)
 		if err != nil {
 			continue
 		}
-		srcNorm, err := normalizedBytes(srcSkill)
-		if err != nil {
-			continue
+		matchesSource := false
+		if !retired {
+			srcNorm, err := normalizedBytes(srcSkill)
+			if err != nil {
+				continue
+			}
+			matchesSource = bytes.Equal(projNorm, srcNorm)
 		}
-		matchesSource := bytes.Equal(projNorm, srcNorm)
 		lockHash := ""
 		if files, ok := lockSkills[name]; ok {
 			lockHash = files["SKILL.md"]
 		}
 		matchesLock := lockHash != "" && sha256Hex(projNorm) == lockHash
+		if retired && !matchesLock {
+			continue
+		}
 		if !(matchesSource || matchesLock) {
 			warn(stderr, fmt.Sprintf(
 				"keeping customized ai-specs/skills/%s/ "+

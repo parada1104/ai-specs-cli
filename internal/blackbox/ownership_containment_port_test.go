@@ -579,9 +579,9 @@ func TestOwnPortLeftoverCleanupDoesNotFollowOutsideSkillsRoot(t *testing.T) {
 	f := ownPortNew(t)
 	f.dropClaude()
 	outside := f.outside("outside-skills")
-	ownPortCopyTree(t, filepath.Join(repoRoot, "bundled-skills", "harness-lifecycle"),
-		filepath.Join(outside, "harness-lifecycle"))
-	user := filepath.Join(outside, "harness-lifecycle", "SKILL.md")
+	ownPortCopyTree(t, filepath.Join(repoRoot, "bundled-skills", "skill-creator"),
+		filepath.Join(outside, "skill-creator"))
+	user := filepath.Join(outside, "skill-creator", "SKILL.md")
 	original, err := os.ReadFile(user)
 	if err != nil {
 		t.Fatal(err)

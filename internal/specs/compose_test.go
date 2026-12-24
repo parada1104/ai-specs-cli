@@ -226,3 +226,28 @@ func TestAppendCreatesAMissingRequirementsSection(t *testing.T) {
 		t.Errorf("Content = %q, want %q", got.Content, want)
 	}
 }
+
+// Removing neighbours, up to every requirement of the spec, takes only their own text,
+// whatever the blank lines between them.
+func TestAdjacentRequirementsAreRemovedTogether(t *testing.T) {
+	third := requirement("Third requirement", "Third body.")
+	head := strings.TrimRight(canonicalDoc(), "\n") + "\n"
+	for _, gap := range []string{"\n", "\n\n\n", "  \n\n"} {
+		canonical := canonicalDoc(existingBlock + gap + untouchedBlock + gap + third)
+		for name, tc := range map[string]struct {
+			delta string
+			want  string
+		}{
+			"all":       {removedSection(existingBlock, untouchedBlock, third), head},
+			"last two":  {removedSection(untouchedBlock, third), canonicalDoc(existingBlock)},
+			"first two": {removedSection(existingBlock, untouchedBlock), canonicalDoc(third)},
+			"all, one added": {removedSection(existingBlock, untouchedBlock, third) + "\n" + addedSection(addedBlock),
+				canonicalDoc(addedBlock)},
+		} {
+			got := Compose(&canonical, deltaDoc(tc.delta), "capability", "odd/specs", true)
+			if len(got.Blockers) != 0 || got.Content != tc.want {
+				t.Errorf("%s, gap %q: blockers %q, content %q, want %q", name, gap, got.Blockers, got.Content, tc.want)
+			}
+		}
+	}
+}

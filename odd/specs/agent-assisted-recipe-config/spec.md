@@ -31,7 +31,7 @@ tests and real-runtime agent evals.
 ### Requirement: Natural-language entry to assisted configure
 
 The harness SHALL provide an agent-facing assisted recipe configuration flow
-reachable from natural-language intent (via always-on literacy skill guidance
+reachable from natural-language intent (via the `ai-specs` skill and `ai-specs guide recipes`
 and/or documented entry phrases). The flow SHALL identify target recipe id(s)
 from user language, using `ai-specs recipe list` (or equivalent) when the id is
 ambiguous.
@@ -446,15 +446,15 @@ that a runtime-specific behavioral difference is attributable.
 
 ### Requirement: Documentation and validation coverage
 
-The assisted configure behavior SHALL be documented in agent-facing literacy
+The assisted configure behavior SHALL be documented in `ai-specs guide recipes`
 and/or project docs, including the two evidence tiers and how to run each, and
 SHALL be covered by the repository's existing validation conventions.
 
-#### Scenario: Literacy documents the flow
+#### Scenario: The guide documents the flow
 
-- **GIVEN** the shipped harness recipes/lifecycle literacy skills
-- **WHEN** an agent loads the relevant skill for recipe configuration
-- **THEN** the skill SHALL describe the inspect → recommend → apply →
+- **GIVEN** the recipes guide
+- **WHEN** an agent follows it to configure a recipe
+- **THEN** the guide SHALL describe the inspect → recommend → apply →
   sync/verify → report sequence
 - **AND** SHALL state the approval gate, preserve-config/overrides, and
   no-secret-literal rules

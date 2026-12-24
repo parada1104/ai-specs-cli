@@ -190,7 +190,12 @@ func TestBehaviorGoldenPortSyncPlanBuildHook(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		text := ""
 		if utf8.Valid(data) {
-			text = behaviorNormalize(parityEnvHeader.Replace(string(data)), root, install)
+			// retirar-harness: the AGENTS.md bullet was reworded.
+			raw := strings.ReplaceAll(string(data), parityPointer, parityFrozenPointer)
+			if d.Name() == ".ai-specs.lock" {
+				raw = parityFrozenBaseline(path, raw)
+			}
+			text = behaviorNormalize(parityEnvHeader.Replace(raw), root, install)
 			tree[rel] = behaviorSHA256([]byte(text))
 		} else {
 			tree[rel] = behaviorSHA256(data)
