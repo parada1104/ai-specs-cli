@@ -223,7 +223,8 @@ func (d *Doctor) checkAgentOutputs(agent string, plat platformInfo, mcpCount int
 					"run ai-specs sync")
 			}
 		case exists(instrPath):
-			d.add(ERROR, plat.instructionsPath, "not a symlink", "run ai-specs sync")
+			d.add(ERROR, plat.instructionsPath, "not a symlink",
+				sync.InstructionFileRemedy(d.Root, plat.instructionsPath))
 		default:
 			d.add(ERROR, plat.instructionsPath, "missing; run ai-specs sync", "ai-specs sync")
 		}
@@ -362,7 +363,7 @@ func (d *Doctor) checkSkillsSymlink(name, skillsPath string) {
 		return
 	}
 	if exists(skillsPath) {
-		d.add(ERROR, name, "not a symlink", "run ai-specs sync")
+		d.add(ERROR, name, "not a symlink", "move what is yours to ai-specs/skills/, delete it, then run ai-specs sync")
 		return
 	}
 	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")
@@ -417,7 +418,7 @@ func (d *Doctor) checkCommandsSymlink(name, commandsPath string) {
 		return
 	}
 	if exists(commandsPath) {
-		d.add(ERROR, name, "not a symlink", "run ai-specs sync")
+		d.add(ERROR, name, "not a symlink", "move what is yours to ai-specs/commands/, then run ai-specs sync")
 		return
 	}
 	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")

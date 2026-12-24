@@ -221,7 +221,7 @@ func paritySetupDoctorDegraded(t *testing.T, project string) {
 func paritySetupAdoptBrief(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest(parityClaude(), nil, ""))
 	parityAISpecsDirs(t, project)
-	parityPut(t, project, "AGENTS.md", "# my own brief\n\n- **Project**: `parity-fixture`\n")
+	parityPut(t, project, "AGENTS.md", "# parity-fixture\n\n- **Project**: `parity-fixture`\n")
 }
 
 func paritySetupMCPPerAgent(t *testing.T, project string) {

@@ -5,7 +5,7 @@ A recipe adds a way of working: skills, commands, hooks, MCP servers and rules i
 
 ```bash
 ai-specs recipe list                                  # available and installed
-ai-specs recipe init <id>                             # what it needs, read-only
+ai-specs recipe init <id>                             # setup steps; only some recipes have them
 ai-specs recipe add <id>
 ai-specs recipe configure <id> --inspect --json       # fields, values and signals
 ai-specs recipe configure <id> --set key=value        # repeatable; --dry-run to try

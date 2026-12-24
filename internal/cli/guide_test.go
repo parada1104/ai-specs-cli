@@ -114,3 +114,32 @@ func TestGuideInitSaysHowTheRepositoryIs(t *testing.T) {
 		t.Error("the guide wrote to the project")
 	}
 }
+
+func TestGuideInitSeesALinkedBriefAndTheProjectAbove(t *testing.T) {
+	root := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %s", out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "CLAUDE.md"), []byte("Use pnpm.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("CLAUDE.md", filepath.Join(root, "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := guideRun(t, "init", root); !strings.Contains(out, "AGENTS.md: a link to `CLAUDE.md`") {
+		t.Errorf("the guide does not report the link:\n%.600s", out)
+	}
+
+	sub := filepath.Join(root, "web", "src")
+	for _, dir := range []string{sub, filepath.Join(root, "ai-specs")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "ai-specs", "ai-specs.toml"), []byte("[project]\nname = \"store\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := guideRun(t, "init", sub); !strings.Contains(out, "already set up in `"+root+"`") || strings.Contains(out, "not initialized\n") {
+		t.Errorf("the guide does not find the project above:\n%.600s", out)
+	}
+}

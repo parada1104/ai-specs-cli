@@ -791,7 +791,7 @@ func TestRunBodyBlockedInstructionsContinueOtherAgents(t *testing.T) {
 				t.Errorf("gemini later steps ran after its instructions refusal")
 			}
 		}
-		if !strings.Contains(errOut.String(), "    → move or delete the file above, then re-run sync\n") {
+		if !strings.Contains(errOut.String(), "    → move its lines to AGENTS.md, delete it, then run ai-specs sync (step 6 of ai-specs guide init)\n") {
 			t.Errorf("agents %v: remediation hint missing: %q", tc.agents, errOut.String())
 		}
 		if !strings.Contains(errOut.String(), "ERROR: "+strconv.Itoa(blockedCount)+" agent instruction file(s) were left untouched ("+blockedAgents+"); the other agents were synced.\n") {
@@ -1463,7 +1463,7 @@ func TestManifestFatalPathContractPinned(t *testing.T) {
 // skillsRefusalLine is the one-line refusal for an occupied skills path.
 func skillsRefusalLine(path string) string {
 	return "    ✗ refuse to overwrite non-symlink: " + path +
-		" — move or delete it so ai-specs can create the symlink\n"
+		" — move what is yours to ai-specs/skills/, then delete it so ai-specs can create the symlink\n"
 }
 
 func mustSymlink(t *testing.T, target, link string) {
@@ -1862,5 +1862,25 @@ func TestRenderHooksRefusesWriteThroughOutsideShimLeaf(t *testing.T) {
 	}
 	if !strings.Contains(errOut.String(), "outside the project root") {
 		t.Errorf("stderr = %q, want the containment refusal", errOut.String())
+	}
+}
+
+func TestInstructionFileRemedyNeverDeletesTheOnlyCopy(t *testing.T) {
+	dir := t.TempDir()
+	for _, rel := range []string{"CLAUDE.md", ".github/copilot-instructions.md"} {
+		spineWrite(t, filepath.Join(dir, rel), "- Rule Z.\n", 0o644)
+		agents := filepath.Join(dir, "AGENTS.md")
+		if err := os.Symlink(rel, agents); err != nil {
+			t.Fatal(err)
+		}
+		if got := InstructionFileRemedy(dir, rel); !strings.Contains(got, "rm AGENTS.md && mv "+rel+" AGENTS.md") || strings.Contains(got, "delete") {
+			t.Errorf("%s is the only copy, but the remedy is %q", rel, got)
+		}
+		if err := os.Remove(agents); err != nil {
+			t.Fatal(err)
+		}
+		if got := InstructionFileRemedy(dir, rel); !strings.HasPrefix(got, "move its lines to AGENTS.md") {
+			t.Errorf("%s without a link: %q", rel, got)
+		}
 	}
 }

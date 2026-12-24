@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"ai-specs.dev/ai-specs/internal/projectcache"
 )
 
 // checkBundledAssets is doctor._check_bundled_assets: CLI-bundled skills and
@@ -36,7 +38,7 @@ func (d *Doctor) checkBundledAssets() {
 // when git still tracks CLI-bundled assets removed from disk. It never runs
 // `git rm`; it only guides the developer.
 func (d *Doctor) checkTrackedBundledLeftovers() {
-	if skillIDs := trackedBundledLeftovers(d.Root, bundledSkillIDs(), "ai-specs/skills/{name}"); len(skillIDs) > 0 {
+	if skillIDs := trackedBundledLeftovers(d.Root, append(bundledSkillIDs(), projectcache.RetiredBundledSkillIDs()...), "ai-specs/skills/{name}"); len(skillIDs) > 0 {
 		paths := make([]string, 0, len(skillIDs))
 		for _, id := range skillIDs {
 			paths = append(paths, "ai-specs/skills/"+id)

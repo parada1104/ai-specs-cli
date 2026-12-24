@@ -243,7 +243,7 @@ func TestOwnPortRealSkillsDirIsRefusedAndLeftUntouched(t *testing.T) {
 	r := f.sync()
 	ownPortCode(t, r, 1)
 	ownPortContains(t, "stderr", r.Stderr, "    ✗ refuse to overwrite non-symlink: "+f.skills)
-	ownPortContains(t, "stderr", r.Stderr, "move or delete it so ai-specs can create the symlink")
+	ownPortContains(t, "stderr", r.Stderr, "move what is yours to ai-specs/skills/, then delete it so ai-specs can create the symlink")
 	ownPortFile(t, f.userSkill, []byte("# mine\n"), "user skill")
 	if ownPortIsSymlink(f.skills) {
 		t.Error("skills dir was replaced by a symlink")

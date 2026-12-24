@@ -27,6 +27,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -556,6 +557,52 @@ var retiredBundledSkills = map[string]bool{
 	"harness-lifecycle": true, "harness-migrate": true, "harness-recipes": true, "harness-skills-deps": true,
 }
 
+// RetiredBundledSkillIDs lists the retired skills, sorted.
+func RetiredBundledSkillIDs() []string {
+	ids := make([]string, 0, len(retiredBundledSkills))
+	for id := range retiredBundledSkills {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// firstUserFile returns the first file of an in-project skill copy that is neither the
+// bundled one nor the one the lock records, or "" when ai-specs wrote all of them.
+func firstUserFile(dir, src string, lockFiles map[string]string) string {
+	own := ""
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || path == dir { // a linked folder is refused later
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if entry.Name() == ".DS_Store" { // macOS leaves one in every folder it opens
+			return nil
+		}
+		if entry.Type().IsRegular() {
+			data, err := normalizedBytes(path)
+			if err != nil {
+				return err
+			}
+			if hash := lockFiles[filepath.ToSlash(rel)]; hash != "" && hash == sha256Hex(data) {
+				return nil
+			}
+			if bundled, err := normalizedBytes(filepath.Join(src, rel)); err == nil && bytes.Equal(bundled, data) {
+				return nil
+			}
+		}
+		own = filepath.ToSlash(rel)
+		return fs.SkipAll
+	})
+	if err != nil {
+		return err.Error()
+	}
+	return own
+}
+
 // RemoveBundledSkillLeftovers mirrors remove_bundled_skill_leftovers. A nil
 // lockSkills means "read the legacy lock from disk" (Python None); an explicit
 // empty map mirrors a caller-supplied {}.
@@ -597,8 +644,8 @@ func RemoveBundledSkillLeftovers(aiSpecs, cliHome string, lockSkills map[string]
 			lockHash = files["SKILL.md"]
 		}
 		matchesLock := lockHash != "" && sha256Hex(projNorm) == lockHash
-		if retired && !matchesLock {
-			continue
+		if retired && lockHash == "" {
+			continue // the project's own skill
 		}
 		if !(matchesSource || matchesLock) {
 			warn(stderr, fmt.Sprintf(
@@ -608,6 +655,12 @@ func RemoveBundledSkillLeftovers(aiSpecs, cliHome string, lockSkills map[string]
 		}
 		if err := containLeftover(filepath.Dir(child), child); err != nil {
 			warn(stderr, fmt.Sprintf("kept leftover ai-specs/skills/%s/: %s", name, err))
+			continue
+		}
+		if own := firstUserFile(child, filepath.Join(bundledSrc, name), lockSkills[name]); own != "" {
+			warn(stderr, fmt.Sprintf(
+				"keeping ai-specs/skills/%s/ (ai-specs did not write %s as it is now; "+
+					"move what is yours and delete the folder)", name, own))
 			continue
 		}
 		if err := RemoveTreePy(child); err != nil {
@@ -860,7 +913,7 @@ func trackedBundledLeftovers(projectRoot string, bundledIDs []string, pathTempla
 
 // TrackedBundledSkillLeftovers mirrors tracked_bundled_skill_leftovers.
 func TrackedBundledSkillLeftovers(projectRoot, cliHome string) []string {
-	return trackedBundledLeftovers(projectRoot, BundledSkillIDs(cliHome), "ai-specs/skills/{name}")
+	return trackedBundledLeftovers(projectRoot, append(BundledSkillIDs(cliHome), RetiredBundledSkillIDs()...), "ai-specs/skills/{name}")
 }
 
 // TrackedBundledCommandLeftovers mirrors tracked_bundled_command_leftovers.

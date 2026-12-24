@@ -45,7 +45,8 @@ command to the user; it never runs the adoption itself.
    before writing anything and shows it.
 4. Run `ai-specs sync`. From here on the file grows from the manifest and the recipes.
 
-The comparison ignores headings, spacing and list markers. A line you reworded counts as
+The comparison ignores spacing, list markers, heading levels and a title that only names the
+project or the file. Any other heading counts, because it can be a rule. A line you reworded counts as
 missing until you delete the old one: better to ask twice than to lose it.
 
 **To keep it yours**, add this at the top; sync never writes the file again:
@@ -69,7 +70,8 @@ It is a relative link to `AGENTS.md`. Sync does not replace a regular `CLAUDE.md
 and names it. Do not remove it until each of its lines is in `AGENTS.md`: if that file is
 hand-written, add them there, because `[brief]` does not reach it yet; if ai-specs
 maintains it, add them to `[brief]` and sync, which regenerates `AGENTS.md` before it
-stops at `CLAUDE.md`. Then remove the file and sync again.
+stops at `CLAUDE.md`. Then remove the file and sync again. If `AGENTS.md` is the link and
+`CLAUDE.md` the file, turn it around first: `rm AGENTS.md && mv CLAUDE.md AGENTS.md`.
 
 ## In the code
 

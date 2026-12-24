@@ -22,7 +22,8 @@ var (
 	briefBoldLabel    = regexp.MustCompile(`^\*\*[^*]+\*\*:?\s*`)
 	briefFence        = regexp.MustCompile("^(?:(`{3,})[^`]*|(~{3,}).*)$")
 	briefIndentedCode = regexp.MustCompile("^(?: {4}| {0,3}\t)")
-	briefStructure    = regexp.MustCompile("^(?:#{1,6}(?:\\s.*)?|[-*_=]{3,}|\\|?[\\s:|-]+\\|?)$")
+	briefHeading      = regexp.MustCompile(`^#{1,6}(?:\s+(.*?))??(?:\s+#+)?\s*$`)
+	briefStructure    = regexp.MustCompile("^(?:[-*_=]{3,}|\\|?[\\s:|-]+\\|?)$")
 	briefTitle        = regexp.MustCompile(`^# .+ Runtime Brief$`)
 )
 
@@ -36,13 +37,17 @@ func briefPlainLine(line string) string {
 }
 
 // briefUnplacedLines returns the lines of disk that the generated brief does not have.
-// Headings, rules, fences and table borders carry no instruction and are left out. Inside
-// a code block or an HTML comment every line counts: there a # is not a heading.
+// Rules, fences, table borders and a title that only names the project or the file carry no
+// instruction and are left out; any other heading counts by its text, because it can be a
+// rule. Inside a code block or an HTML comment every line counts: there a # is no heading.
 func briefUnplacedLines(disk, generated []byte) []string {
 	known := map[string]bool{}
 	var plain []string
 	for _, line := range strings.Split(string(generated), "\n") {
 		p := briefPlainLine(line)
+		if m := briefHeading.FindStringSubmatch(p); m != nil {
+			known[briefPlainLine(m[1])] = true
+		}
 		if p == "" {
 			continue
 		}
@@ -51,10 +56,12 @@ func briefUnplacedLines(disk, generated []byte) []string {
 		known[briefBoldLabel.ReplaceAllString(p, "")] = true
 	}
 	text := strings.Join(plain, " ")
+	generatedTitle, _, _ := strings.Cut(strings.ToLower(string(generated)), "\n")
 
 	var out []string
 	fence := "" // the marker that opened the current code block
 	comment := false
+	first := true // until the first line with text, which may be a title
 	for _, line := range strings.Split(strings.TrimPrefix(string(disk), "\ufeff"), "\n") {
 		trimmed := strings.TrimSpace(line)
 		p := briefPlainLine(line)
@@ -73,6 +80,14 @@ func briefUnplacedLines(disk, generated []byte) []string {
 		if fence == "" {
 			if open, end := strings.LastIndex(line, "<!--"), strings.LastIndex(line, "-->"); open >= 0 || end >= 0 {
 				comment = open > end
+			}
+		}
+		title := first && strings.HasPrefix(trimmed, "# ")
+		first = first && trimmed == ""
+		if m := briefHeading.FindStringSubmatch(trimmed); m != nil && !literal {
+			p = briefPlainLine(m[1])
+			if name := strings.ToLower(p); title && (name == "agents.md" || name == "claude.md" || containsPhrase(generatedTitle, name)) {
+				continue
 			}
 		}
 		if trimmed == "" || !literal && (p == "" || briefStructure.MatchString(trimmed)) || known[p] {

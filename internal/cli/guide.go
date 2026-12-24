@@ -103,6 +103,10 @@ func writeGuideFacts(root, home string, stdout io.Writer) {
 	manifest, err := config.LoadManifest(filepath.Join(root, "ai-specs", "ai-specs.toml"))
 	switch {
 	case errors.As(err, new(*config.ManifestNotFoundError)):
+		if project := guideProjectAbove(root); project != "" {
+			fmt.Fprintf(stdout, "- AI Specs: this folder belongs to a project already set up in `%s`. Work from there; do not run `init` here\n", project)
+			break
+		}
 		fmt.Fprintln(stdout, "- AI Specs: not initialized")
 		if regularInitFile(filepath.Join(root, "AGENTS.md")) {
 			fmt.Fprintln(stdout, "- AGENTS.md: hand-written; `init` and `sync` leave it alone")
@@ -122,12 +126,31 @@ func writeGuideFacts(root, home string, stdout io.Writer) {
 			fmt.Fprintf(stdout, "- %s\n", line)
 		}
 	}
+	if to, err := os.Readlink(filepath.Join(root, "AGENTS.md")); err == nil {
+		fmt.Fprintf(stdout, "- AGENTS.md: a link to `%s`; turn it around before you remove that file (step 6 of `ai-specs guide init`)\n", to)
+	}
 	for _, name := range []string{"CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"} {
 		if fi, err := os.Lstat(filepath.Join(root, name)); err == nil && fi.Mode().IsRegular() {
 			fmt.Fprintf(stdout, "- %s: a regular file; sync stops there if it needs that path\n", name)
 		}
 	}
 	fmt.Fprintln(stdout)
+}
+
+// guideProjectAbove returns the closest folder above root, inside the same git repository,
+// that has a manifest.
+func guideProjectAbove(root string) string {
+	prefix, ok := coverageGit(root, "rev-parse", "--show-prefix")
+	if !ok {
+		return ""
+	}
+	for range strings.Count(strings.TrimSpace(prefix), "/") {
+		root = filepath.Dir(root)
+		if _, err := os.Stat(filepath.Join(root, "ai-specs", "ai-specs.toml")); err == nil {
+			return root
+		}
+	}
+	return ""
 }
 
 func guideAgents(manifest *toml.Table) []string {

@@ -236,7 +236,7 @@ func preflightLegacyCommandsDir(root, home, path string, isCopy bool, errW io.Wr
 		return 0
 	}
 	if !info.IsDir() {
-		fmt.Fprintf(errW, "    ✗ refuse to overwrite non-symlink: %s — move or delete it so ai-specs can manage commands\n", path)
+		fmt.Fprintf(errW, "    ✗ refuse to overwrite non-symlink: %s — move it away so ai-specs can manage commands\n", path)
 		return 1
 	}
 	lockPath := filepath.Join(root, bundledLockRel)

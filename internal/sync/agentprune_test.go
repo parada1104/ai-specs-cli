@@ -298,7 +298,7 @@ func TestSyncRetiredAgentKeepsUnrecordedContent(t *testing.T) {
 	if names := mcpServerNames(t, filepath.Join(unrecorded, "mcp.json")); !names["theirs"] || len(names) != 1 {
 		t.Fatalf(".omp/mcp.json servers = %v, want the user's only", names)
 	}
-	want := "  ! .opencode/commands: 1 command copy(ies) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)"
+	want := "  ! .opencode/commands: 1 command copy(ies) not recorded as ai-specs-managed (kept; delete them only if ai-specs wrote them)"
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("stderr missing %q:\n%s", want, stderr)
 	}
@@ -359,7 +359,7 @@ func TestSyncRetiredAgentKeepsUnrecordedLinks(t *testing.T) {
 	if !strings.Contains(out, "  ✓ removed retired agent claude MCP record .mcp.json") {
 		t.Fatalf("stdout = %s", out)
 	}
-	want := "  ! CLAUDE.md, .claude/skills, .claude/commands: retired agent link(s) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)"
+	want := "  ! CLAUDE.md, .claude/skills, .claude/commands: retired agent link(s) not recorded as ai-specs-managed (kept; delete them only if ai-specs wrote them)"
 	if !strings.Contains(stderr, want) {
 		t.Fatalf("stderr missing %q:\n%s", want, stderr)
 	}
