@@ -21,12 +21,17 @@ curl -fsSL https://raw.githubusercontent.com/parada1104/ai-specs-cli/main/instal
 
 Requires: `bash`, `git`.
 
+In a terminal the installer then asks which coding agents get the global `ai-specs`
+skill. Change that any time with `ai-specs setup`; see
+[`docs/machine-setup.md`](docs/machine-setup.md).
+
 ## Quick start
 
 ```bash
 cd my-project
-ai-specs init                        # scaffold ai-specs/ + AGENTS.md + .gitignore
-# edit ai-specs/ai-specs.toml — set [agents].enabled, add [[deps]], add [mcp.*]
+ai-specs init                        # scaffold ai-specs/ + AGENTS.md + .gitignore (asks name and agents)
+# or, without a terminal:  ai-specs init --agents claude,codex
+# then tell your agent: run `ai-specs guide init` and follow it
 ai-specs sync                        # vendor deps + regen AGENTS.md + fan out per agent
 ai-specs brief check                  # what only a hand-written AGENTS.md says
 ai-specs sync --adopt-brief           # hand that AGENTS.md to ai-specs, once nothing would be lost
@@ -68,6 +73,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | Command | Description |
 |---------|-------------|
 | `ai-specs` / `ai-specs hub [path]` | Interactive status + command menu (see below) |
+| `ai-specs setup [--agents <list>\|none] [--list]` | Install the global `ai-specs` skill in your coding agents |
 | `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `ai-specs.env` values |
 | `ai-specs init [path]` | Bootstrap `ai-specs/` (idempotent) |
 | `ai-specs sync [path]` | Vendor deps, regen AGENTS.md, fan out (compact output by default) |

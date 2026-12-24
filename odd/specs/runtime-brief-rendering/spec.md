@@ -485,7 +485,7 @@ SHALL be preserved.
 
 Adoption SHALL otherwise require an explicit user action, and SHALL be refused while
 the file has a line that the generated brief lacks. Headings, rules, fences and table
-borders do not count as lines.
+borders do not count as lines, except inside a code block, where every line counts.
 
 #### Scenario: an up-to-date brief adopts silently
 - **GIVEN** no baseline, and a brief identical to what would be written
@@ -509,6 +509,11 @@ borders do not count as lines.
 - **WHEN** the user runs sync with the adopt option
 - **THEN** sync exits non-zero before its first write and lists that line
 - **AND** the file, the lock and every later sync keep the line
+
+#### Scenario: a comment inside a code block is a line
+- **GIVEN** a brief with `# never against production` inside a fenced code block
+- **WHEN** the user runs sync with the adopt option
+- **THEN** sync refuses and lists that comment
 
 ### Requirement: A skipped write is always reported
 

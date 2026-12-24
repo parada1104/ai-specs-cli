@@ -562,7 +562,7 @@ below is Go code; the legacy branch survives only as frozen bytes
 
 | Surface | Rule |
 |---|---|
-| `init` | Wizard only when the terminal test passes **and** no `--name` **and** no `--force` **and** `ai-specs.toml` absent (`shouldInitTUI`, `internal/cli/init.go:303-318`). `--tui` in CI degrades to classic init (rc 3), it does not fail. FROZEN |
+| `init` | Asks the project name and the agents when the terminal test passes, `ai-specs.toml` is absent and `--name`/`--agents` leave something to ask; `--tui` and `--no-tui` override (`shouldInitTUI`, `internal/cli/init.go`). `--tui` in CI degrades to classic init, it does not fail |
 | `hub` | One matrix on `(initialized, tty)` (`internal/hub/hub.go:198-211`): uninitialized + non-TTY prints the uninitialized error and exits 2; initialized + non-TTY prints the status block and returns the **doctor's** exit code; initialized + TTY runs the menu; uninitialized + TTY runs the init offer. FROZEN |
 | `configure-recipes` | **Requires** a TTY; exit 3 otherwise (`internal/cli/recipe.go:2890-2897`). The exit code is FROZEN; the message is the registered divergence recorded below |
 | `recipe add` | The TTY branch is the config TAIL only: `ttyNow && (has_config || has_mcp_env)` opens the wizard, the `Configure now?` confirm and the dependency gate (`internal/cli/recipe.go:437-470`). Off the TTY, or with nothing to configure, the frozen `Next steps:` block prints. The manifest write has ALREADY happened at that point (`config.AppendRecipeSegments`, `internal/cli/recipe.go:383-391`), so a declined confirm leaves the recipe registered and prints `You can configure later with: ai-specs configure-recipes` |

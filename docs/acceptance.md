@@ -31,7 +31,7 @@ What makes a scenario worth running:
 
 | The change touches | Zone | Scenarios |
 | --- | --- | --- |
-| `install.sh`, `bin/ai-specs`, `internal/upgrade`, `internal/home` | [Installer](#installer-and-upgrade) | IN, UP |
+| `install.sh`, `bin/ai-specs`, `internal/upgrade`, `internal/home`, `internal/machine` | [Installer](#installer-and-upgrade) | IN, UP |
 | `internal/sync`, `internal/projectcache`, `internal/cli/init.go`, `templates`, `bundled-skills` | [Sync](#init-and-sync) | SY |
 | `catalog/recipes/worktree-flow`, `internal/hook`, `internal/sync/worktreecleanup.go`, `internal/sync/hooksrender.go` | [worktree-flow](#worktree-flow) | WT, SY-2, SY-4 |
 | `catalog/recipes/mcp-gateway`, `internal/gateway`, `internal/sync/metamcpmanaged.go`, `internal/sync/gatewayidentity.go` | [mcp-gateway](#mcp-gateway) | GW |
@@ -66,6 +66,9 @@ the ones with an old git.
 | IN-4 | `ai-specs upgrade` with a stored credential | New version, same credential | `new-user` |
 | IN-5 | Run the installer again with a stored credential | It works and keeps it. **Known failure** | `new-user` |
 | IN-6 | After a release: the published command on a clean Ubuntu 22.04 and Debian, amd64 and arm64 | As IN-1, from the real download | manual |
+| IN-7 | Install without a terminal, then `setup --agents` and run the installer again | The installer only names `ai-specs setup`; the chosen agents have the skill and keep it | `new-user` |
+| IN-8 | Edit a copy of the skill, then `ai-specs upgrade` | The edit stays and its path is named | `new-user` |
+| IN-9 | An `ai-specs` skill folder of yours, then `setup` | It is left as it is and setup says so | `new-user` |
 | UP-1 | Upgrade from the last published version, with a project made with it | New version; no branch is deleted before or after `sync` | `new-user` |
 | UP-2 | Upgrade from 0.24 | The first command after it works | `scenario` `upgrade_from_0_24` |
 
