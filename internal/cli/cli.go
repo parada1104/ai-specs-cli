@@ -89,6 +89,7 @@ const (
 	routeDeliverySync                       // native: `delivery sync`, read-only VCS probe into delivery record
 	routeBrief                              // native: `brief check`, what adopting AGENTS.md would lose
 	routeDeps                               // native: `deps`, the host needs of the enabled recipes and their opt-in install
+	routeGuide                              // native: `guide [topic]`, the instructions a coding agent follows
 	routeSetup                              // native: `setup`, the global "ai-specs" skill in the chosen agents
 	routeUnknown                            // unknown command: usage error, exit 2
 )
@@ -144,6 +145,7 @@ var native = map[string]route{
 	"worktree-cleanup":  {kind: routeWorktreeCleanup},
 	"verify":            {kind: routeVerify},
 	"deps":              {kind: routeDeps},
+	"guide":             {kind: routeGuide},
 	"brief":             {kind: routeBrief},
 	"setup":             {kind: routeSetup},
 }
@@ -350,6 +352,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runner.Run(rest, stdin, stdout, stderr, version)
 	case routeWorktreeCleanup:
 		return runWorktreeCleanup(home, args[1:], stdout, stderr)
+	case routeGuide:
+		return runGuide(args[1:], home, stdout, stderr)
 	case routeBrief:
 		return runBrief(args[1:], home, stdout, stderr)
 	case routeDeps:

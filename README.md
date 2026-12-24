@@ -81,6 +81,8 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs sync [path] [-v\|--verbose]` | Sync with full per-step detail instead of the compact summary |
 | `ai-specs sync-agent [path] [--all\|--<agent>] [-v\|--verbose]` | Fan out per-agent configs only; `-v` forwards through fan-out |
 | `ai-specs doctor [path]` | Read-only health check |
+| `ai-specs guide [topic]` | Instructions a coding agent follows: `init`, `brief`, `recipes`, `skills`, `mcp`... |
+| `ai-specs brief check [path]` | Who maintains `AGENTS.md`, and the lines only that file has |
 | `ai-specs credentials set` / `get` / `unset` / `list` `[NAME]` | Global encrypted secrets shared by every project (process env > `ai-specs.env` > credentials); `set` reads the value from a hidden prompt or stdin |
 | `ai-specs rules-audit [path]` | Read-only legacy rules inventory (JSON) |
 | `ai-specs refresh-bundled [path]` | Update bundled skills/commands from the CLI |
