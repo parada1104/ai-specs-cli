@@ -29,7 +29,8 @@ ai-specs init                        # scaffold ai-specs/ + AGENTS.md + .gitigno
 # or, without a terminal:  ai-specs init --agents claude,codex
 # then tell your agent: run `ai-specs guide init` and follow it
 ai-specs sync                        # vendor deps + regen AGENTS.md + fan out per agent
-ai-specs sync --adopt-brief           # explicitly hand an existing AGENTS.md to ai-specs
+ai-specs brief check                  # what only a hand-written AGENTS.md says
+ai-specs sync --adopt-brief           # hand that AGENTS.md to ai-specs, once nothing would be lost
 ```
 
 Your agent configs are now generated from the manifest. Re-run `ai-specs sync`

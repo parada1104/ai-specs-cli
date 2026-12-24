@@ -66,5 +66,9 @@ func RenderBaselineBrief(req BaselineBriefRequest) (action string, rc int) {
 		stdout,
 		stderr,
 	)
+	if action == "refused" {
+		// Already explained on stderr, and the file is intact: init goes on.
+		return action, 0
+	}
 	return action, rc
 }

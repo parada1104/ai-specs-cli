@@ -31,7 +31,7 @@
     {
       "name": "marker preserves",
       "stdout": "",
-      "stderr": "  ℹ AGENTS.md left unchanged (marker; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "stderr": "  ℹ AGENTS.md left unchanged: it has the \u003c!-- ai-specs:runtime-brief --\u003e marker, so it is yours\n",
       "rc": 0,
       "agents": {
         "present": true,
@@ -45,7 +45,7 @@
     {
       "name": "marker preserves with inert preserve flag",
       "stdout": "",
-      "stderr": "  ℹ AGENTS.md left unchanged (marker; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "stderr": "  ℹ AGENTS.md left unchanged: it has the \u003c!-- ai-specs:runtime-brief --\u003e marker, so it is yours\n",
       "rc": 0,
       "agents": {
         "present": true,
@@ -59,7 +59,7 @@
     {
       "name": "untracked preserves",
       "stdout": "",
-      "stderr": "  ℹ AGENTS.md left unchanged (untracked; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "stderr": "  ℹ AGENTS.md left unchanged (untracked; preserving existing file)\n    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n    to see the lines only it has: ai-specs brief check\n    to let ai-specs manage it:  the user runs ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
       "rc": 0,
       "agents": {
         "present": true,
@@ -87,7 +87,7 @@
     {
       "name": "user_modified preserves",
       "stdout": "",
-      "stderr": "  ℹ AGENTS.md left unchanged (user_modified; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "stderr": "  ℹ AGENTS.md left unchanged (user_modified; preserving existing file)\n    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n    to see the lines only it has: ai-specs brief check\n    to let ai-specs manage it:  the user runs ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
       "rc": 0,
       "agents": {
         "present": true,
@@ -115,7 +115,7 @@
     {
       "name": "corrupt lock is undetermined and preserves",
       "stdout": "",
-      "stderr": "  ℹ AGENTS.md left unchanged (undetermined; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "stderr": "  ℹ AGENTS.md left unchanged (undetermined; preserving existing file)\n    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n    to see the lines only it has: ai-specs brief check\n    to let ai-specs manage it:  the user runs ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
       "rc": 0,
       "agents": {
         "present": true,
