@@ -388,6 +388,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	if loaded.ConfigSchema != nil {
 		fields = make([]config.RecipeConfigField, 0, len(loaded.ConfigSchema.Fields))
 		for key, f := range loaded.ConfigSchema.Fields {
+			if recipeConfigureProjectOwnedKeys[key] {
+				continue // [project] owns it; the recipe key is a deprecated alias
+			}
 			// A required_when field is required over the declared defaults (provider
 			// defaults to trello), so a fresh trello manifest still marks board_id REQUIRED.
 			fields = append(fields, config.RecipeConfigField{
@@ -2030,13 +2033,24 @@ func sortedStringKeys(set map[string]bool, to func(string) rcJSON) []rcJSON {
 // declaration order, each row in the Python dict's fixed key order; the table
 // rows carry the declared shape verbatim (schema.ConfigTable.ShapeJSON — the
 // same JSON STRUCTURED_CONFIG_SHAPES serializes to on the Python side).
-func configureSchemaDocument(home, recipeID string, recipe *schema.Recipe) (rcJSON, error) {
+func configureSchemaDocument(home, recipeID string, recipe *schema.Recipe, current *toml.Table) (rcJSON, error) {
 	fields := map[string]*schema.ConfigField{}
 	tables := map[string]*schema.ConfigTable{}
 	if recipe.ConfigSchema != nil {
-		fields = recipe.ConfigSchema.Fields
+		fields = maps.Clone(recipe.ConfigSchema.Fields)
 		tables = recipe.ConfigSchema.Tables
 	}
+	// A project-owned key is a recipe field only for a manifest that still has it.
+	maps.DeleteFunc(fields, func(key string, _ *schema.ConfigField) bool {
+		if !recipeConfigureProjectOwnedKeys[key] {
+			return false
+		}
+		if current == nil {
+			return true
+		}
+		_, present := current.Get(key)
+		return !present
+	})
 	order := configureConfigDeclarationOrder(home, recipeID)
 	appendSortedMissing := func(keys []string, present map[string]bool) []string {
 		var missing []string
@@ -2161,7 +2175,7 @@ func configureInspect(root, recipeID, home string) (rcJSON, error) {
 	}
 	present, enabled, current := config.RecipeConfigState(manifest, recipeID)
 
-	schemaDocument, err := configureSchemaDocument(home, recipeID, recipe)
+	schemaDocument, err := configureSchemaDocument(home, recipeID, recipe, current)
 	if err != nil {
 		return rcNull(), err
 	}

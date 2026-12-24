@@ -42,12 +42,12 @@ skills/{skill-name}/
 
 ---
 
-## Naming (melon-alquimia)
+## Naming (example: a `store` project)
 
 | Type | Pattern | Examples |
 |------|---------|----------|
-| Monorepo / infra (root `skills/`) | `melon-{area}` | `melon-monorepo` |
-| App / MS (under `<subrepo>/skills/<name>/`) | `melon-{area}` or `melon-ms-{service}` | `melon-front-web`, `melon-ms-auth` |
+| Monorepo / infra (root `skills/`) | `store-{area}` | `store-monorepo` |
+| App / MS (under `<subrepo>/skills/<name>/`) | `store-{area}` or `store-ms-{service}` | `store-front-web`, `store-ms-auth` |
 | Meta | `skill-*` | `skill-creator`, `skill-sync` |
 
 Use `metadata.scope` values defined in [skill-sync/SKILL.md](../skill-sync/SKILL.md).

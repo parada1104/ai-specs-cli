@@ -94,6 +94,31 @@ func TestChangesFinishArchivesAndGrades(t *testing.T) {
 	}
 }
 
+// A fix after the archive is refused under the same name, and the refusal's
+// way out works.
+func TestChangesFinishRefusalNamesTheWayToAddAFix(t *testing.T) {
+	root := changesOddRepo(t)
+	changesOddChange(t, root, "thing")
+	if code, _, stderr := runChangesCLI(t, "changes", "finish", "thing", "--root", root, "--date", "2026-01-02"); code != 0 {
+		t.Fatalf("first finish: exit = %d, stderr = %q", code, stderr)
+	}
+	folder := planbuild.ChangeFolder(root, planbuild.ModeOdd, "thing")
+	changesWrite(t, filepath.Join(folder, "specs", "capability", "spec.md"),
+		strings.ReplaceAll(changesDelta, "Archive rule", "Review fix"))
+
+	code, _, stderr := runChangesCLI(t, "changes", "finish", "thing", "--root", root, "--date", "2026-01-03")
+	if code != 1 || !strings.Contains(stderr, "odd/changes/thing-r1-fixes") ||
+		!strings.Contains(stderr, "ai-specs changes finish thing-r1-fixes --root .") {
+		t.Fatalf("exit = %d, stderr = %q; want the way out", code, stderr)
+	}
+	if err := os.Rename(folder, planbuild.ChangeFolder(root, planbuild.ModeOdd, "thing-r1-fixes")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runChangesCLI(t, "changes", "finish", "thing-r1-fixes", "--root", root, "--date", "2026-01-03"); code != 0 {
+		t.Fatalf("finish after the rename: exit = %d, stderr = %q", code, stderr)
+	}
+}
+
 // Positional <change> wins over --change, matching the documented precedence.
 func TestChangesFinishPositionalWinsOverFlag(t *testing.T) {
 	root := changesOddRepo(t)

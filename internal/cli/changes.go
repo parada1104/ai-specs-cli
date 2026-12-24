@@ -584,6 +584,11 @@ func runChangesArchive(args []string, stdout, stderr io.Writer) int {
 	if existing, found := datedArchiveFor(archiveBase, change); found {
 		fmt.Fprintf(stderr, "changes archive: an archive for '%s' already exists at %s; "+
 			"refusing to create a second one\n", change, existing)
+		if isActive {
+			fix := nextFixName(archiveBase, change)
+			fmt.Fprintf(stderr, "To add a fix, rename %s to %s and run 'ai-specs changes finish %s --root .'\n",
+				repoRelative(root, src), repoRelative(root, planbuild.ChangeFolder(root, mode, fix)), fix)
+		}
 		return 1
 	}
 
@@ -744,6 +749,16 @@ func repoRelative(root, path string) string {
 // archiveDateRe is the exact YYYY-MM-DD shape the dated archive demands;
 // time.Parse then rejects an impossible calendar date such as 2026-02-30.
 var archiveDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// nextFixName is the first <change>-rN-fixes that has no archive yet.
+func nextFixName(archiveBase, change string) string {
+	for n := 1; ; n++ {
+		name := fmt.Sprintf("%s-r%d-fixes", change, n)
+		if _, found := datedArchiveFor(archiveBase, name); !found {
+			return name
+		}
+	}
+}
 
 // datedArchiveFor reports an existing archive of the change: any
 // YYYY-MM-DD-<change> folder, or the undated legacy <change> folder. It mirrors
