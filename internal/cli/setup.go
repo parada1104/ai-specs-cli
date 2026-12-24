@@ -130,6 +130,9 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 	if err != nil {
 		return fail(err)
 	}
+	if len(chosen) == 0 {
+		fmt.Fprintln(stdout, "No agent has the ai-specs skill. Choose them any time with: ai-specs setup")
+	}
 	return 0
 }
 
