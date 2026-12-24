@@ -56,13 +56,9 @@ func TestTrackerCardGateRelaysAStoreNoteBesideItsOwnLine(t *testing.T) {
 	input := `{"tool_name":"Write","cwd":"` + repo + `","tool_input":{"file_path":"lib/app.go"}}`
 	code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
 
-	root := sharedRealPath(repo)
 	want := "worktree-gate: 1 ledger row(s) from " + predecessor +
 		" are part of this answer; the next write carries them into the ledger file\n" +
-		"tracker-card-gate: needs-item at apply-start for " + branch +
-		" — create the tracker card and record it with `ai-specs changes tracker --root '" + root +
-		"' --checkpoint apply-start --link <item-id>`, or record the decline with `ai-specs changes tracker --root '" + root +
-		"' --checkpoint apply-start --skip` (Tracker advisory).\n"
+		trackerWorkStartMessage(repo, branch)
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("gate = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}

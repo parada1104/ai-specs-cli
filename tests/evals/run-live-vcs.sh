@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opt-in live eval runner for the vcs-flow recipe (one scenario set per provider).
-# Does NOT run plan-build-flow or other capability clients.
+# Does NOT run other capability clients.
 #
 # Usage:
 #   ./tests/evals/run-live-vcs.sh

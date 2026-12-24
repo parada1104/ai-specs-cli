@@ -103,9 +103,10 @@ Trigger: a new structured change or feature request.
 1. Detect whether an item is already linked: read the recorded link with
    `ai-specs changes tracker --root "$PWD" --json` (the ledger row is the link, not a
    document). Search recent comments on candidate items for references to the
-   change folder path.
+   branch or the change folder path, when the project keeps one.
 2. If an item exists, post a structured linking comment with the change name, the
-   change folder path (relative to the project root) and the expected artifacts.
+   branch, the change folder path (relative to the project root) when there is one,
+   and the expected artifacts.
 3. If no item exists, create one from a bundled template in the provider's initial
    state (the adapter names the state or list). Template type: `feature`, `bug`,
    `spike`, `epic` or `handoff`. Then post the same linking comment.
@@ -199,8 +200,10 @@ verified Go predicate. The tracker host only supplies the mode and the hooks.
 
 - **Every Tracker verdict is advisory.** A `block` / `ask` / `needs-item` verdict is
   reported on stderr and the host exits `0`. It never blocks source changes, a merge,
-  a close or unrelated work. Only the Plan Build `work-start` checkpoint may still
-  block, separately.
+  a close or unrelated work.
+- **`work-start` speaks once.** The hook reports a branch with no recorded item or
+  decline on its first product write, then stays silent about it until `pr-review`.
+  Answer that notice when it appears: link the item or record the human's decline.
 - **Activation** is proven by the binding witness that `ai-specs sync` writes. A
   missing or unreadable witness means the ledger is dormant. No provider is guessed.
 - **Explicit writes only.** Items are opened, linked, closed and exempted by explicit
@@ -221,7 +224,7 @@ verified Go predicate. The tracker host only supplies the mode and the hooks.
   `--decide '{"checkpoint":"apply-start","kind":"opt-out","choice":"continue"}'`. The
   decline is lifecycle-scoped and is **not repeated** at every checkpoint; it is never inferred. Without a terminal the prompt is
   advisory and records nothing.
-- **Lifecycle host.** The `pre-merge` checkpoint is Plan Build-independent:
+- **Lifecycle host.** The `pre-merge` checkpoint has its own verb:
 
   ```bash
   ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>

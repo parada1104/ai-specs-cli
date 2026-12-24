@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"ai-specs.dev/ai-specs/internal/deliveryledger"
-	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/planledger"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
 	"ai-specs.dev/worktree-gate/shared"
@@ -301,7 +301,7 @@ func runDeliverySync(args []string, stdout, stderr io.Writer) int {
 	}
 	branch := req.set["branch"]
 	if branch == "" {
-		branch = strings.TrimSpace(planbuild.Branch(root))
+		branch = strings.TrimSpace(project.Branch(root))
 	}
 	if branch == "" {
 		fmt.Fprintf(stderr, "delivery sync: cannot determine current branch for --root %s\n", root)

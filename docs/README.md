@@ -14,17 +14,17 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | [`docs/mcp-distribution.md`](mcp-distribution.md) | How `[mcp.<name>]` entries render into each agent's native config file (incl. `antigravity` and timeout unit notes) |
 | [`docs/bundled-merge-rules.md`](bundled-merge-rules.md) | SHA-256 lock-backed merge behavior for bundled and vendored skills |
 
-## Capabilities & shipped catalog (8 recipes)
+## Capabilities & shipped catalog (7 recipes)
 
 | Document | Covers |
 |----------|--------|
+| [`docs/design-rules.md`](design-rules.md) | What the CLI guarantees: ownership, precedence, migrations, secrets |
 | [`docs/capabilities.md`](capabilities.md) | Capability model, `vcs-pr-flow` baseline, Tracker Ledger port, and Worktree domain port |
 | [`docs/recipes-catalog.md`](recipes-catalog.md) | Full catalog guide, agent-assisted `recipe configure`, `recipe files`, CLI prerequisites, and migration notes |
 | [`docs/recipe-schema.md`](recipe-schema.md) | Canonical `recipe.toml` schema (`[[capabilities]]`, `[[deps.cli]]`, `[config]`, `[[provides.mcp]]`, `[[provides.user_files]]`, `when_config`) |
 
 | Recipe | Tier | Capability | Transport / MCP | README |
 |--------|------|------------|-----------------|--------|
-| `plan-build-flow` | Foundational | `plan-build-flow` | Ambient skill + CLI-served `plan-build-gate` | [`catalog/recipes/plan-build-flow/README.md`](../catalog/recipes/plan-build-flow/README.md) |
 | `worktree-flow` | Foundational | `worktree-isolation`, `worktree-cleanup` | `git` + CLI-served `worktree-gate` | [`catalog/recipes/worktree-flow/README.md`](../catalog/recipes/worktree-flow/README.md) |
 | `vcs-flow` | Specific | `vcs-pr-flow` | `gh` (`github`), `glab` + `jq` (`gitlab`), or Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR (`bitbucket`) | [`catalog/recipes/vcs-flow/README.md`](../catalog/recipes/vcs-flow/README.md) |
 | `tracker-flow` | Specific | `tracker` | HTTP OAuth (`trello`, `linear`, `jinna`, `jira`) + unified ledger | [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md) |
@@ -33,7 +33,7 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | `engram-memory` | Specific | `memory` | Engram's own integration, installed by `ai-specs setup` | [`catalog/recipes/engram-memory/README.md`](../catalog/recipes/engram-memory/README.md) |
 | `mcp-gateway` | Specific | — | Opt-in managed MetaMCP gateway | [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md) |
 
-Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes-catalog.md`](recipes-catalog.md) and each replacement README): `session-context` (now core bundled skills), `tdd-flow` (use `[project].test_command` and `ai-specs verify`), `git-pr-flow` / `gitlab-mr-flow` / `bitbucket-pr-flow` (unified in `vcs-flow`), `trello-mcp-workflow` (replaced by `tracker-flow`), `jinna-mcp-recipe` (folded into `tracker-flow` under `provider = "jinna"`), and `playwright-mcp` (merged into `playwright-ui-flow` with `mcp = true`).
+Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes-catalog.md`](recipes-catalog.md) and each replacement README): `plan-build-flow` (no replacement: ai-specs no longer grades plans or specs), `session-context` (now core bundled skills), `tdd-flow` (use `[project].test_command` and `ai-specs verify`), `git-pr-flow` / `gitlab-mr-flow` / `bitbucket-pr-flow` (unified in `vcs-flow`), `trello-mcp-workflow` (replaced by `tracker-flow`), `jinna-mcp-recipe` (folded into `tracker-flow` under `provider = "jinna"`), and `playwright-mcp` (merged into `playwright-ui-flow` with `mcp = true`).
 
 ## Workflows, hooks, delivery & verification
 
@@ -41,9 +41,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 |----------|--------|
 | [`docs/machine-setup.md`](machine-setup.md) | `ai-specs setup`: the global `ai-specs` skill and Engram memory in your coding agents |
 | [`docs/runtime-hooks.md`](runtime-hooks.md) | Portable `[[provides.hooks]]` adapters, `worktree-gate`, `tracker-card-gate`, and unified ledger checkpoints (`<git-common-dir>/ai-specs/ledger/state.json`) |
-| [`docs/archive-flow.md`](archive-flow.md) | Local pre-PR archive flow (`odd/changes/archive/` and `ai-specs changes finish`) |
-| [`docs/artifact-scope.md`](artifact-scope.md) | Moving ODD artifacts into subrepos under `[project].artifact_scope = "subrepo"` |
-| [`docs/verify-receipt.md`](verify-receipt.md) | `ai-specs verify` commit-bound test receipts replacing self-reported `## Verification` rows |
+| [`docs/verify-receipt.md`](verify-receipt.md) | `ai-specs verify` commit-bound test receipts |
 
 ## Operational guides & testing
 

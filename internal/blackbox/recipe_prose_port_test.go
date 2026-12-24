@@ -425,8 +425,8 @@ func TestRcpProsePortWorktreePostMergeHookExecsTheCleanupVerb(t *testing.T) {
 
 // --- test_worktree_flow_recipe.py: WorktreeFlowGoldenContentTests ---
 
-func TestRcpProsePortWorktreeSkillMentionsSDDArtifactPhases(t *testing.T) {
-	rcpProsePortWantIn(t, rcpProsePortCatalog(t, "worktree-flow", "skills", "worktree-flow", "SKILL.md"), "SDD artifact phases")
+func TestRcpProsePortWorktreeSkillCoversPlanningThatWritesFiles(t *testing.T) {
+	rcpProsePortWantIn(t, rcpProsePortCatalog(t, "worktree-flow", "skills", "worktree-flow", "SKILL.md"), "| Planning phases that write files | Yes |")
 }
 
 func TestRcpProsePortWorktreeRepoTopologyConfigIsDocumentedAsDeprecatedAlias(t *testing.T) {
@@ -566,12 +566,6 @@ func TestRcpProsePortGitPRFlowDoesNotStagePremergeGuardianIntoTheProject(t *test
 		"premerge_guardian.py", "ai-specs/bin/premerge_guardian.py")
 }
 
-// The canonical guardian is the native `ai-specs gates premerge`; the Python copy is gone.
-func TestRcpProsePortCanonicalGuardianIsTheNativeGate(t *testing.T) {
-	rcpProsePortWantMissing(t, filepath.Join(repoRoot, "lib", "_internal", "premerge_guardian.py"), "the Python guardian is retired")
-	rcpProsePortWantFile(t, filepath.Join(repoRoot, "internal", "gates", "gates.go"), "the native guardian")
-}
-
 // --- test_git_pr_flow_recipe.py: GitPrFlowGoldenContentTests ---
 
 func rcpProsePortSkill(t *testing.T) string {
@@ -589,10 +583,6 @@ func TestRcpProsePortGitSkillDoesNotOwnTheArchiveTail(t *testing.T) {
 
 func TestRcpProsePortGitSkillDoesNotInvokeThePremergeGuardian(t *testing.T) {
 	rcpProsePortWantNotIn(t, rcpProsePortSkill(t), "premerge_guardian.py")
-}
-
-func TestRcpProsePortGitSkillPointsArtifactOwnershipAtPlanBuild(t *testing.T) {
-	rcpProsePortWantIn(t, rcpProsePortSkill(t), "Artifact ownership", "plan-build-flow")
 }
 
 func TestRcpProsePortGitSkillInvokesTheTrackerCardGateBeforeMerge(t *testing.T) {

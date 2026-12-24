@@ -15,7 +15,7 @@ import (
 // command and long flag documented under the four flow recipes' skills/ and
 // commands/ trees (including adapters/) exists in the real compiled binary.
 func TestLedgerDocContractCommandsAndFlagsExist(t *testing.T) {
-	recipes := []string{"tracker-flow", "vcs-flow", "worktree-flow", "plan-build-flow"}
+	recipes := []string{"tracker-flow", "vcs-flow", "worktree-flow"}
 	cmdRe := regexp.MustCompile("`ai-specs ([a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)?)(?: [^`]*)?`")
 	fencedCmdRe := regexp.MustCompile(`(?m)^[ \t]*(?:[A-Z_]+=\S+[ \t]+)*ai-specs ([a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)?)(.*)$`)
 	flagRe := regexp.MustCompile(`--[a-z][a-z0-9-]*`)
@@ -49,9 +49,8 @@ func TestLedgerDocContractCommandsAndFlagsExist(t *testing.T) {
 
 	// Known top-level subcommands with sub-verbs.
 	hasSubverb := map[string]map[string]bool{
-		"changes":  {"status": true, "next": true, "tracker": true, "target": true, "workstream": true, "finish": true, "prepush": true, "start": true},
+		"changes":  {"status": true, "next": true, "tracker": true, "target": true, "prepush": true},
 		"delivery": {"record": true, "show": true, "sync": true},
-		"gates":    {"premerge": true, "prearchive": true},
 		"recipe":   {"add": true, "init": true, "list": true, "remove": true, "status": true},
 		"tracker":  {"evidence": true, "reconcile": true},
 	}

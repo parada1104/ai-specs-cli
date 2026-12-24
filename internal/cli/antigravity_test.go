@@ -69,17 +69,14 @@ func TestAntigravityGateCLIFormats(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(origWD) })
 
-	t.Run("plan-build-gate denies direct odd/specs edit with exit 0", func(t *testing.T) {
+	t.Run("plan-build-gate allows an odd/specs edit with exit 0", func(t *testing.T) {
 		payload := `{"cwd":"` + repo + `","hookEventName":"PreToolUse","toolCall":{"id":"1","name":"write_file","args":{"Path":"` + filepath.Join(repo, "odd", "specs", "core", "spec.md") + `"}}}`
 		var out, errBuf bytes.Buffer
 		rc := Run([]string{"plan-build-gate", "--format", "antigravity"}, home, strings.NewReader(payload), &out, &errBuf)
 		if rc != 0 {
 			t.Fatalf("rc=%d want 0 stderr=%s", rc, errBuf.String())
 		}
-		doc := assertAntigravityProto(t, out.String(), "deny")
-		if doc["reason"] == nil || doc["reason"] == "" {
-			t.Errorf("expected deny reason, got %s", out.String())
-		}
+		assertAntigravityProto(t, out.String(), "allow")
 	})
 
 	t.Run("plan-build-gate allows odd/tasks edit with exit 0", func(t *testing.T) {
@@ -102,8 +99,9 @@ func TestAntigravityGateCLIFormats(t *testing.T) {
 		assertAntigravityProto(t, out.String(), "allow")
 	})
 
-	t.Run("unknown format rejected across all 3 gates", func(t *testing.T) {
-		for _, verb := range []string{"worktree-gate", "plan-build-gate", "tracker-card-gate"} {
+	// plan-build-gate refuses no argument: see TestPlanBuildGateAllowsEverythingSilently.
+	t.Run("unknown format rejected by the gates that grade", func(t *testing.T) {
+		for _, verb := range []string{"worktree-gate", "tracker-card-gate"} {
 			var out, errBuf bytes.Buffer
 			rc := Run([]string{verb, "--format", "bogus"}, home, strings.NewReader("{}"), &out, &errBuf)
 			if rc != 2 || !strings.Contains(errBuf.String(), "unknown --format") {

@@ -187,7 +187,6 @@ func TestAntigravityHooksRenderSchemaMatchersAndPreserveUser(t *testing.T) {
     {"recipe":"worktree-flow","id":"worktree-gate","event":"pre-tool-use","matcher":"Edit|Write|MultiEdit|NotebookEdit","command":"ai-specs worktree-gate --hook worktree-gate"},
     {"recipe":"worktree-flow","id":"worktree-gate-shell","event":"pre-tool-use","matcher":"Bash|Shell|Execute|Terminal","command":"ai-specs worktree-gate --hook worktree-gate-shell"},
     {"recipe":"demo","id":"post-write","event":"post-tool-use","matcher":"Write","command":"echo post"},
-    {"recipe":"plan-build-flow","id":"plan-build-gate","event":"pre-tool-use","matcher":"Edit|Write|MultiEdit|NotebookEdit","command":"ai-specs plan-build-gate"},
     {"recipe":"tracker-flow","id":"tracker-card-gate","event":"pre-tool-use","matcher":"Edit|Write|MultiEdit|NotebookEdit","command":"ai-specs tracker-card-gate"},
     {"recipe":"demo","id":"on-start","event":"session-start","command":"echo start"},
     {"recipe":"demo","id":"on-stop","event":"stop","command":"echo stop"}
@@ -253,7 +252,6 @@ func TestAntigravityHooksRenderSchemaMatchersAndPreserveUser(t *testing.T) {
 	checkGrouped("ai-specs-worktree-gate", "PreToolUse", "write_file|edit_file", "ai-specs worktree-gate --format antigravity")
 	checkGrouped("ai-specs-worktree-gate-shell", "PreToolUse", "run_command", "ai-specs worktree-gate --format antigravity")
 	checkGrouped("ai-specs-post-write", "PostToolUse", "write_file|edit_file", "echo post")
-	checkGrouped("ai-specs-plan-build-gate", "PreToolUse", "write_file|edit_file", "ai-specs plan-build-gate --format antigravity")
 	checkGrouped("ai-specs-tracker-card-gate", "PreToolUse", "write_file|edit_file", "ai-specs tracker-card-gate --format antigravity")
 	checkFlat("ai-specs-on-start", "SessionStart", "echo start")
 	checkFlat("ai-specs-on-stop", "Stop", "echo stop")

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opt-in live eval runner for vault-canonical-store only.
-# Does NOT run plan-build-flow or vcs-pr-flow clients.
+# Does NOT run vcs-pr-flow clients.
 #
 # Usage:
 #   ./tests/evals/run-live-vault.sh

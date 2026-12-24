@@ -265,7 +265,7 @@ func TestVcsFlowPortSkillCleanupRunsFromMainRepoRootBeforeBaseSync(t *testing.T)
 
 func TestVcsFlowPortSkillOwnsNoPlanBuildArtifacts(t *testing.T) {
 	skill := vfpSkill(t)
-	rcpProsePortWantIn(t, skill, "Artifact ownership", "plan-build-flow")
+	rcpProsePortWantIn(t, skill, "Artifact ownership", "imposes no\nplanning-artifact precondition")
 	rcpProsePortWantNotIn(t, skill, "openspec/changes/<slug>/", "archive and record SDD/OpenSpec artifacts", "premerge_guardian.py")
 }
 

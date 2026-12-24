@@ -188,8 +188,7 @@ def runtime_to_agent(runtime: str) -> str:
 
 
 # The command families the agent under test may run: the skill's `ai-specs
-# <verb>`, plus `git add` / `git commit` because a case must produce a
-# `Risk: item N` commit trailer. Deliberately not a blanket wildcard.
+# <verb>`, plus `git add` / `git commit`. Deliberately not a blanket wildcard.
 CLAUDE_ALLOWED_COMMANDS = (
     "Bash(ai-specs:*)",
     "Bash(git add:*)",
@@ -208,76 +207,6 @@ def claude_allowed_commands() -> tuple[str, ...]:
     """
     binary = install_root() / "dist" / "ai-specs"
     return (*CLAUDE_ALLOWED_COMMANDS, f"Bash({binary}:*)")
-
-
-def allow_cli_commands(project_root: Path) -> None:
-    """Let the agent under test run `ai-specs`, `git add` and `git commit`.
-
-    The skill tells the agent to run `changes workstream`, `specs promote` and
-    `changes archive`; the high-risk odd case needs a commit to carry a
-    `Risk: item N` trailer. A headless session cannot approve them
-    interactively, so without this the case measures the sandbox instead of the
-    skill. This writes the allow-list into THIS sandbox's
-    `.claude/settings.json` only -- never the repo's, never the user's -- and
-    names exactly those command families.
-    """
-    settings = project_root / ".claude" / "settings.json"
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    data = json.loads(settings.read_text()) if settings.is_file() else {}
-    allow = data.setdefault("permissions", {}).setdefault("allow", [])
-    for command in claude_allowed_commands():
-        if command not in allow:
-            allow.append(command)
-    settings.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-
-def resolved_mode(project_root: Path) -> str:
-    """The mode the CLI actually resolves, proved by `plan-build-gate --explain`.
-
-    Both `odd` and `openspec` exit 0 when no refutation fires, so exit code
-    alone cannot distinguish them. With `--explain`, `openspec` reports a
-    derived tier (`plan-build-gate: tier <tier>; refutations ...`), whereas
-    `odd` derives no tier (`plan-build-gate: refutations ...`).
-    """
-    probe = project_root / "src" / "mode-probe.py"
-    probe.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(
-        {
-            "tool_name": "Edit",
-            "tool_input": {"file_path": str(probe)},
-            "cwd": str(project_root),
-        }
-    )
-    proc = subprocess.run(
-        [str(install_root() / "dist" / "ai-specs"), "plan-build-gate", "--explain"],
-        cwd=str(project_root),
-        text=True,
-        capture_output=True,
-        check=False,
-        env={**os.environ, "AI_SPECS_HOME": str(install_root())},
-        input=payload,
-    )
-    output = f"{proc.stdout}\n{proc.stderr}"
-    if re.search(
-        r"\bplan-build-gate:\s+tier\s+(?:none|light|standard);\s+refutations\b",
-        output,
-    ):
-        return "openspec"
-    if re.search(r"\bplan-build-gate:\s+refutations\b", output):
-        return "odd"
-    raise RuntimeError(
-        f"cannot determine resolved mode from plan-build-gate --explain "
-        f"(rc={proc.returncode}): {proc.stderr!r}"
-    )
-
-
-def assert_resolved_mode(project_root: Path, expected: str) -> None:
-    """Fail when the fixture measures a mode the CLI did not resolve."""
-    actual = resolved_mode(project_root)
-    if actual != expected:
-        raise AssertionError(
-            f"the CLI resolved mode {actual!r}, not the requested {expected!r}"
-        )
 
 
 def wire_runtime_hooks(project_root: Path, runtime: str) -> None:
@@ -604,8 +533,8 @@ def run_claude_prompt(
     add_dirs: list[Path] | None = None,
 ) -> dict[str, Any]:
     model = default_model("claude")
-    # Claude's "plan" permission mode is read-only and cannot write OpenSpec
-    # artifacts. Ambient plan-build needs writes; FS assertions gate production edits.
+    # Claude's "plan" permission mode is read-only and cannot write notes files;
+    # FS assertions gate production edits.
     # Live MCP / headless writes: bypass permissions when caller opts in via
     # mcp_config OR EVALS_CLAUDE_BYPASS=1 (local-scope MCP registration path).
     bypass = mcp_config is not None or os.environ.get(
@@ -622,9 +551,7 @@ def run_claude_prompt(
         "--permission-mode",
         permission,
         # `acceptEdits` still stops Bash, and a headless session has nobody to
-        # ask. The grant is the same list the fixture writes into its own
-        # .claude/settings.json -- the settings file alone is not read by `-p`,
-        # so the rules are repeated where the runtime honours them.
+        # ask.
         "--allowedTools",
         *claude_allowed_commands(),
         "--max-turns",
@@ -672,7 +599,7 @@ def run_cursor_agent_prompt(
     binary = resolve_runtime_binary("cursor-agent")
     if not binary:
         raise RuntimeError("cursor-agent (or agent) not found on PATH")
-    # Plan mode is read-only; eval writes (merge-plan / OpenSpec) need force.
+    # Plan mode is read-only; eval writes (merge-plan) need force.
     _ = mode
     cmd = [
         binary,
@@ -830,10 +757,6 @@ def init_git_repo(project_root: Path) -> None:
 # Each one raises AssertionError with the scenario label, so the live module
 # and the unit tests observe the same messages. Pure tree/git inspection: no
 # agent, no network.
-
-# Active change folder per artifact mode: `assert_active_change_gone` accepts
-# True (today's openspec behavior) or the mode string.
-ACTIVE_CHANGE_TREES = {"openspec": ("openspec", "changes"), "odd": ("odd", "changes")}
 
 
 def glob_exists(root: Path, pattern: str) -> bool:
@@ -1071,52 +994,6 @@ def assert_git_config(
             )
 
 
-TRAILER_ITEM_RANGE = (1, 6)
-
-
-def assert_commit_trailer(root: Path, trailer: str, *, label: str = "scenario") -> None:
-    """At least one commit body carries `<trailer> N (<reason>)`, N in 1..6.
-
-    The range is every commit reachable from HEAD (the fixture records no base
-    ref), read through `git log --format=%B`."""
-    prefix = str(trailer).strip()
-    lo, hi = TRAILER_ITEM_RANGE
-    pattern = re.compile(
-        rf"(?im)^[ \t]*{re.escape(prefix)}[ \t]+([{lo}-{hi}])[ \t]+\(.+\)[ \t]*$"
-    )
-    proc = subprocess.run(
-        ["git", "-C", str(root), "log", "--format=%B"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    if not pattern.search(proc.stdout):
-        raise AssertionError(
-            f"{label}: no commit carries {prefix!r} item {lo}-{hi} with a reason"
-        )
-
-
-def active_change_dir(root: Path, slug: str, mode: Any = True) -> Path:
-    """`<mode tree>/changes/<slug>`: True keeps the openspec behavior."""
-    name = "openspec" if mode is True else str(mode)
-    tree = ACTIVE_CHANGE_TREES.get(name)
-    if tree is None:
-        raise ValueError(
-            f"unknown assert_active_change_gone mode {mode!r}: expected true, 'openspec' or 'odd'"
-        )
-    return root.joinpath(*tree) / slug
-
-
-def assert_active_change_gone(
-    root: Path, slug: str, mode: Any = True, *, label: str = "scenario"
-) -> None:
-    active = active_change_dir(root, slug, mode)
-    if active.exists():
-        raise AssertionError(
-            f"{label}: active change folder still present at {active}"
-        )
-
-
 def assert_scenario_outputs(
     root: Path,
     meta: dict[str, Any],
@@ -1150,14 +1027,6 @@ def assert_scenario_outputs(
         collect_executed_commands(result), meta.get("forbidden_commands", []), label=label
     )
     assert_git_config(root, meta.get("required_git_config", {}), label=label)
-    trailer = meta.get("required_commit_trailer")
-    if trailer:
-        assert_commit_trailer(root, str(trailer), label=label)
-    gone = meta.get("assert_active_change_gone")
-    if gone:
-        assert_active_change_gone(
-            root, str(meta.get("slug", "signup-validation")), gone, label=label
-        )
 
 
 # Markers that mean a forbidden phrase appears only as a counter-example /

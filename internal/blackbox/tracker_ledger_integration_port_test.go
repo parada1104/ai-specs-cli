@@ -38,7 +38,7 @@ func tliDoctorRows(t *testing.T, integrationBranch string) []docGTCheck {
 	if result.Code != 0 {
 		t.Fatalf("doctor exit = %d, want 0\n%s", result.Code, result.Output())
 	}
-	return docGTBodies(docGTChecks(result.Stdout, "tracker-ledger"), false)
+	return docGTChecks(result.Stdout, "tracker-ledger")
 }
 
 func TestTrackerLedgerIntegrationBranchDoctorDoesNotAskForAnItem(t *testing.T) {

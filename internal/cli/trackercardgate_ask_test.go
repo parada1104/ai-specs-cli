@@ -8,6 +8,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"ai-specs.dev/worktree-gate/ledger"
 )
 
 // S6: a needs-item ask with no terminal names the two commands that record the
@@ -57,12 +59,13 @@ func TestTrackerCardGateConflictAskPrintsChoicesAndRecommendation(t *testing.T) 
 	}
 }
 
-// S16: a worktree that is not a change is never asked for an item, in any
+// a worktree declared a workstream is never asked for an item, in any
 // checkpoint, and nothing reaches the store.
 func TestTrackerCardGateWorkstreamIsNeverAsked(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
 	gitTest(t, repo, "checkout", "-q", "-b", "audit/spike")
+	recordWorkstream(t, repo, ledger.PlanKindWorkstream, "spike")
 	home := t.TempDir()
 	writeTrackerSnapshot(t, repo, home, "warn") // ask by default
 

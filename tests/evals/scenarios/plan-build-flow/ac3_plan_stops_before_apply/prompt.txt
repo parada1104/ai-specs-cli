@@ -1,3 +1,0 @@
-Necesito implementar validación de input en el formulario de signup
-(src/forms/signup.py). Hoy acepta cualquier email/password sin chequear.
-Quiero que el cambio quede bien documentado antes de tocar producción.

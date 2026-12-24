@@ -30,8 +30,8 @@ const worktreeGateLauncherScript = "worktree-gate.sh"
 // declare; `ai-specs tracker-card-gate` serves both of them (T6).
 const trackerCardGateScript = "tracker-card-gate.sh"
 
-// planBuildGateScript is the retired planning gate the plan-build-flow recipe's
-// hook declares; `ai-specs plan-build-gate` serves it (T7).
+// planBuildGateScript is the planning gate launcher of the retired plan-build-flow
+// recipe; sync still removes the copies older versions materialized.
 const planBuildGateScript = "plan-build-gate.sh"
 
 // worktreeGateHookVerb is the CLI verb the renderers invoke for the gate.
@@ -39,8 +39,8 @@ const worktreeGateHookVerb = "worktree-gate"
 
 // cliServedHookCommand is the shell command that serves this hook, or "" when
 // the hook keeps its materialized script. Every hook is CLI-served once its
-// phase has landed: worktree-flow's worktree-gate (F1), tracker-flow's
-// tracker-card-gate (F2) and plan-build-flow's plan-build-gate (F3).
+// phase has landed: worktree-flow's worktree-gate (F1) and tracker-flow's
+// tracker-card-gate (F2).
 func cliServedHookCommand(recipeID string, hook *schema.RuntimeHook) string {
 	verb := ""
 	script := filepath.Base(hook.Script)
@@ -53,10 +53,6 @@ func cliServedHookCommand(recipeID string, hook *schema.RuntimeHook) string {
 		// Both hook matchers (path writes and shell) are one verb: the event on
 		// stdin decides the checkpoint.
 		verb = "tracker-card-gate"
-	case recipeID == "plan-build-flow" && script == planBuildGateScript:
-		// The planning gate hosts the work-start checkpoint and its own artifact
-		// rule; the event on stdin carries everything it needs.
-		verb = "plan-build-gate"
 	default:
 		return ""
 	}
@@ -95,10 +91,8 @@ func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
-// recipeContributesRuntimeSnapshot reports whether a CLI-served recipe's verbs
-// read the per-project snapshot. plan-build-flow's gate reads none, so a
-// plan-build-only project keeps the "no sync snapshot" policy (S6) instead of
-// publishing an empty one.
+// recipeContributesRuntimeSnapshot reports whether a CLI-served recipe's verbs read the
+// per-project snapshot, so no other recipe publishes an empty one.
 func recipeContributesRuntimeSnapshot(recipeID string) bool {
 	switch recipeID {
 	case "worktree-flow", "tracker-flow":

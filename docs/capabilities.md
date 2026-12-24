@@ -9,7 +9,7 @@ capability is the contract.
 
 | Tier | Role | Speaks in terms of | Examples |
 |------|------|--------------------|----------|
-| **Foundational** | Encodes a reusable *pattern*; tool-agnostic and configurable | capabilities | `worktree-flow`, `plan-build-flow` |
+| **Foundational** | Encodes a reusable *pattern*; tool-agnostic and configurable | capabilities | `worktree-flow` |
 | **Specific** | A concrete integration that *provides* a capability | a named tool/service | `tracker-flow`, `vault-canonical-store`, future `github-*`, `gitlab-*`, `jira-*` |
 
 A foundational recipe should never hardcode a vendor (Trello, Engram, Obsidian,
@@ -21,7 +21,7 @@ through the manifest.
 
 | Capability | Meaning | Typical provider |
 |------------|---------|------------------|
-| `tracker` | Work-state tracking (cards/issues/work packages, status, dependencies) | `tracker-flow` (`provider` = `trello`, `linear` or `jinna`); future `jira-*`, `github-issues-*` |
+| `tracker` | Work-state tracking (cards/issues/work packages, status, dependencies) | `tracker-flow` (`provider` = `trello`, `linear`, `jinna` or `jira`); future `github-issues-*` |
 | `memory` | Operational/session memory (searchable continuity) | `engram-memory` |
 | `canonical-store` | Durable decisions and handoffs | `vault-canonical-store`; future `notion-*` |
 | `vcs-pr-flow` | Branch → PR/MR → review → merge | `vcs-flow` (`provider` = `github` gh, `gitlab` glab, or `bitbucket` Atlassian Remote MCP v2 HTTP OAuth 2.1 DCR) |
@@ -151,18 +151,16 @@ target`, `worktree-gate --ledger --write/--decide`) refuse with exit 2.
   reads as an empty item set; a corrupt file reads as unevaluable, never as a
   synthesized item. A branch reused after its item closed opens a new item, and two
   open items for one identity are a human conflict, never a silent pick.
-- **Five checkpoints.** `work-start` (plan-build gate), `apply-start` and
-  `pr-review` (tracker gate), `pre-merge` (tracker gate direct host mode), and
+- **Five checkpoints.** `work-start`, `apply-start` and `pr-review` (tracker gate hook), `pre-merge` (tracker gate direct host mode), and
   `archive-close` (the verified worktree cleanup at the merge boundary) all reach
 the same predicate and share one exit contract (`0` allow/ask/dormant,
-  `2` only when the host must stop). Path hosts never block `openspec/**`.
-- **Tracker lifecycle is Plan Build-independent.** The `pre-merge` checkpoint is
+  `2` only when the host must stop). No tracker host blocks a write.
+- **The tracker lifecycle needs no planning artifact.** The `pre-merge` checkpoint is
   hosted by the `ai-specs tracker-card-gate` verb
   (`--root <root> --checkpoint pre-merge`, optional slug; `--stage pre-merge`
   stays as a compatibility alias). The host
-  grades with **no `openspec/` tree** and never infers tracker item closure from
-  an OpenSpec archive: `archive-close` is the tracker item close boundary, not
-  the spec archive. Only its own host grades that checkpoint — the tracker gate's
+  never infers tracker item closure from any archive: `archive-close` is the tracker
+  item close boundary. Only its own host grades that checkpoint — the tracker gate's
   direct mode refuses `--checkpoint archive-close` and `--stage pre-archive` with a
   usage error naming `ai-specs worktree-cleanup`, which records the close after the
   merge (T10).
@@ -187,21 +185,17 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
   deliberate write, never because a `## Tracker` section parses. Grading is pure: no
   checkpoint, in any mode, creates, mutates, or deletes store state, so `always` with
   no item blocks and leaves the store byte-identical. At a classified `gh pr create`
-  event, the hook separately opens a local lifecycle row for an active bound tracker
-  and a proven change, without fabricating a provider item or opt-out. The managed
-  Git pre-push hook reaches the same observer through `changes prepush` (the hook
-  bytes stay untouched; the behavior is CLI-served), so creation does not depend on
-  an agent remembering the tracker checkpoint. These observers must be installed
-  and cannot see operations that bypass both hooks.
+  event the hook grades `pr-review`, and the managed Git pre-push hook runs the same
+  read-only grade through `changes prepush`. Neither opens a row, and neither sees
+  operations that bypass both hooks.
   Opening is **not** agent-only: the local lifecycle writers include the generic
   machine write surface and the
   VCS-boundary `archive-close` writer invoked
   by verified cleanup at a merge boundary. An explicit maintenance close is also
   available through `changes tracker --root <repo> --branch <branch> --close`: it
-  requires an active tracker binding and a local branch tip that is an ancestor of
-  the integration branch. If the branch is absent, the command refuses to close
-  an open row: restore a verified local ref before trying again. This does not
-  query or close a provider card. None performs a provider or network call from a grade path.
+  requires an active tracker binding and proof of the merge, from the local branch, the
+  delivery record or `--merged-sha`. Without proof it refuses and names `--abandon
+  --reason` for work that was dropped. This does not query or close a provider card. None performs a provider or network call from a grade path.
 - **Coverage and retention.** `ai-specs changes tracker --root <repo> --coverage`
   reports local branches as linked, skipped, no-obligation, missing, or unknown;
   it also reports open rows whose local branches are absent. It never backfills or
@@ -221,9 +215,9 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
   decision kind and core item field now has a production writer.
 - **`bind` is the generic lifecycle write.** `{"kind":"bind",…}` opens-if-absent and
   links in one locked transaction, appending the existing `open` and `link` decisions
-  (no new decision kind). It is usable by SDD, ODD, and no-flow callers alike and
-  requires **no** repository tracker artifact (`## Tracker`, `tracker.none`, or an
-  `openspec/` tree) and no provider/network call, so a valid external binding can seed
+  (no new decision kind). It is usable by any caller, whatever planning flow it
+  follows, and requires **no** repository tracker artifact (`## Tracker` or
+  `tracker.none`) and no provider/network call, so a valid external binding can seed
   the branch item before any apply boundary. A `change-ambiguous` identity is refused
   unless the payload carries an explicit slug, and a closed row is never reopened — a
   later explicit `bind` opens a distinct new primary (D17).
@@ -279,19 +273,16 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
 - **No provider writes.** The ledger records and reconciles evidence, and its two
   authorized lifecycle writers (`bind` and the VCS `archive-close` close) write only
   the local store; none performs an MCP/API create, update, move, comment, or label
-  call. `always` blocks until an item is supplied, it does not create one.
-- **Witness-derived configuration.** The plan-build work-start gate, the tracker
-  gate, the tracker-ledger host, and `doctor` resolve the bound recipe id from the
+  call. `always` keeps reporting `block` until an item is supplied; it does not create one.
+- **Witness-derived configuration.** The tracker gate, the
+  tracker-ledger host, and `doctor` resolve the bound recipe id from the
   witness and read `recipes.<id>.config` for `ledger_mode` / `gate_mode`; the legacy
   literal survives only as the bridge's fallback. No host resolves its config
   section from a hardcoded recipe id. Reading the witness is acquisition, not
   grading.
-- **`work-start` host.** `work-start` is hosted by `plan-build-flow`'s
-  `ai-specs plan-build-gate` hook, which resolves the witness-bound recipe id in
-  process, so `recipes.<witness recipe id>.config` drives its effective mode. A
-  tracker-bound project without `plan-build-flow` enabled has an unhosted
-  `work-start`; `doctor` reports it as an INFO line
-  (`work-start is unhosted`) while the other four checkpoints keep grading.
+- **`work-start` host.** `tracker-flow`'s `tracker-card-gate` hook hosts it on the
+  first production write of a branch with no recorded item or decline. It prints one
+  notice per branch, in every mode, and never blocks.
 
 This is the project-level Python→Go strangler policy applied at the seam it
 touches: the ledger row `ai-specs changes tracker --link` records is the single

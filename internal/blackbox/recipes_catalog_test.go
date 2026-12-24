@@ -26,7 +26,6 @@ var catalogConfigKeys = []struct {
 	keys   []string
 }{
 	{"worktree-flow", []string{"WORKTREE_GATE_PROTECTED"}},
-	{"plan-build-flow", []string{"artifact_store_default"}},
 	{"tracker-flow", []string{"board_id", "forbidden_tools", "card_validation_required"}},
 	{"playwright-ui-flow", []string{"mcp", "playwright_config"}},
 }

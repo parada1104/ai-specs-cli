@@ -21,8 +21,8 @@ post-merge cleanup.
   checkout of a new linked worktree (`$1 = 0000...0000`), and runs
   `ai-specs worktree-cleanup --if-integration` on subsequent branch checkouts.
   Sync regenerates both while they are its own and preserves any other hook,
-  printing how to opt in. They are workflow-agnostic: no SDD/ODD/OpenSpec
-  dependency and no provider mutation. Cleanup may perform the documented
+  printing how to opt in. They depend on no planning
+  workflow and change nothing at the provider. Cleanup may perform the documented
   read-only PR merge-commit acquisition when local proofs are inconclusive.
 
 ## Enable
@@ -141,8 +141,8 @@ canonical descendants `<superrepo>/openspec/changes/**`, `<superrepo>/odd/change
 and `<superrepo>/odd/tasks/**` (including archive and nonexistent descendants).
 Symlink escapes, prefix lookalikes, unrelated repositories, and ambiguous Git relationships remain blocked or fail open
 conservatively. Linked worktrees stay allowed before scope evaluation.
-Production authorization remains owned by the `plan-build-flow` gate; a central
-plan does not authorize subrepo code writes.
+A central plan does not authorize subrepo code writes: each subrepo's own protected
+branch still applies.
 
 **Delegation caveat:** the gate is a `pre-tool-use` hook. On opencode/pi/omp it
 may not see tool calls made inside a delegated subagent/task (separate process
@@ -241,15 +241,13 @@ which closes the matching open
 ignoring any stored change slug) **before** removing a provably merged worktree or
 local branch. The close is idempotent and never reopens a closed row (D17), and it
 performs no provider or network call — it writes only the local ledger store under
-`<git-common-dir>/ai-specs/ledgers/`.
+`<git-common-dir>/ai-specs/ledger/state.json`.
 
 The hook is fail-open for the merge itself: it reports cleanup failures on stderr
 and exits `0`, so it never changes the already-sealed merge outcome. The
 destructive cleanup it triggers fails closed: if the ledger close cannot be
 persisted, the candidate worktree/branch is preserved instead of removed. Without
-the hook, the direct tracker host
-(`ai-specs tracker-card-gate --root <root> --checkpoint archive-close`) remains
-the fallback.
+the hook, run `ai-specs worktree-cleanup` yourself.
 
 `ai-specs sync` writes the hook when it is absent or its own (it carries the
 worktree-flow marker, or is byte for byte a hook an earlier version generated),

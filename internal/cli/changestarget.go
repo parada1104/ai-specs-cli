@@ -22,9 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"ai-specs.dev/ai-specs/internal/gates"
-	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/planledger"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/shared"
 )
@@ -161,7 +160,7 @@ func targetOf(worktree ledger.WorktreeStore, commonDir, branch, root string) tar
 				From: decision.From, Reason: decision.Reason, Open: true}
 		}
 	}
-	return targetDecision{Branch: branch, Target: gates.BaseRef(root, nil), Source: targetProjectDefault}
+	return targetDecision{Branch: branch, Target: project.BaseRef(root), Source: targetProjectDefault}
 }
 
 // targetValue is the target as a line prints it: `none` when it resolves to no ref
@@ -200,7 +199,7 @@ func gatesTarget(root string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	decision := targetOf(loaded.File.Worktree, loaded.Ident.CommonDir, planbuild.Branch(root), root)
+	decision := targetOf(loaded.File.Worktree, loaded.Ident.CommonDir, project.Branch(root), root)
 	if !decision.Open || decision.Target == "" {
 		return "", false
 	}
@@ -210,8 +209,8 @@ func gatesTarget(root string) (string, bool) {
 // targetRefExists reports a branch the override may name: a local branch, or a
 // remote-tracking one named with its remote (origin/epic/x).
 func targetRefExists(root, branch string) bool {
-	return planbuild.RefExists(root, "refs/heads/"+branch) ||
-		planbuild.RefExists(root, "refs/remotes/"+branch)
+	return project.RefExists(root, "refs/heads/"+branch) ||
+		project.RefExists(root, "refs/remotes/"+branch)
 }
 
 // targetSetRefusal is the reason an override is refused, "" when it may be recorded.
@@ -238,7 +237,7 @@ func runChangesTarget(args []string, stdout, stderr io.Writer) int {
 		return status
 	}
 	root := request.root
-	branch := planbuild.Branch(root)
+	branch := project.Branch(root)
 	loc, ident := targetStore(root)
 	if ident.CommonDir == "" {
 		fmt.Fprintf(stderr, "changes target: cannot name this checkout: --root %s is not a Git "+
@@ -300,7 +299,7 @@ func runChangesTarget(args []string, stdout, stderr io.Writer) int {
 	}
 	loaded.Report.Note(stderr, "changes target")
 	return targetReport(stdout, stderr, request.asJSON,
-		targetDecision{Branch: branch, Target: gates.BaseRef(root, nil), Source: targetProjectDefault})
+		targetDecision{Branch: branch, Target: project.BaseRef(root), Source: targetProjectDefault})
 }
 
 // targetReport prints the decision: one JSON object, or the one line the family speaks.

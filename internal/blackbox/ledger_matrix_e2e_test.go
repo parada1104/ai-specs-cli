@@ -443,11 +443,6 @@ enabled = true
 [recipes.tracker-flow.config]
 %s
 
-[recipes.plan-build-flow]
-enabled = true
-[recipes.plan-build-flow.config]
-mode = "odd"
-
 [tracking]
 tracker = %q
 `, vcsProvider, trackerConfig, trackerProvider)

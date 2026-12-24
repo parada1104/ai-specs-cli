@@ -5,12 +5,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/worktree-gate/shared"
 )
 
-func writeOpenspecTrackingConfig(t *testing.T, root string) {
+func writeTrackingDeclaration(t *testing.T, root string) {
 	t.Helper()
-	writeFile(t, filepath.Join(root, "openspec", "config.yaml"), "tracking:\n  provider: trello\n")
+	writeManifest(t, root, "[tracking]\ntracker = \"trello\"\n")
 }
 
 // writeExecutableFile writes an executable test script.
@@ -18,17 +19,6 @@ func writeExecutableFile(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
 		t.Fatalf("write %s: %v", path, err)
-	}
-}
-
-func TestTrackerDeclared(t *testing.T) {
-	root := t.TempDir()
-	if trackerDeclared(root) {
-		t.Fatal("no openspec config must not be declared")
-	}
-	writeOpenspecTrackingConfig(t, root)
-	if !trackerDeclared(root) {
-		t.Fatal("tracking: line must declare the ledger")
 	}
 }
 
@@ -46,7 +36,7 @@ func TestTrackerLedgerNotInPlay(t *testing.T) {
 
 func TestTrackerLedgerMissingInstalledCLI(t *testing.T) {
 	root := t.TempDir()
-	writeOpenspecTrackingConfig(t, root)
+	writeTrackingDeclaration(t, root)
 
 	d := New(root, t.TempDir())
 	d.checkTrackerLedger()
@@ -59,7 +49,7 @@ func TestTrackerLedgerMissingInstalledCLI(t *testing.T) {
 
 func TestTrackerLedgerWarnFromBinary(t *testing.T) {
 	root := t.TempDir()
-	writeOpenspecTrackingConfig(t, root)
+	writeTrackingDeclaration(t, root)
 	home := t.TempDir()
 	gate := filepath.Join(home, "dist", "ai-specs")
 	if err := os.MkdirAll(filepath.Dir(gate), 0o755); err != nil {
@@ -78,7 +68,7 @@ func TestTrackerLedgerWarnFromBinary(t *testing.T) {
 
 func TestTrackerLedgerUnreadableVerdict(t *testing.T) {
 	root := t.TempDir()
-	writeOpenspecTrackingConfig(t, root)
+	writeTrackingDeclaration(t, root)
 	home := t.TempDir()
 	gate := filepath.Join(home, "dist", "ai-specs")
 	if err := os.MkdirAll(filepath.Dir(gate), 0o755); err != nil {
@@ -153,33 +143,29 @@ func TestTrackerLedgerUsesInstalledCLI(t *testing.T) {
 	}
 }
 
-// S11: the tracker declaration is read where the mode keeps it — the manifest's
-// [tracking] table in odd, openspec/config.yaml in openspec.
-func TestTrackerDeclaredFollowsTheMode(t *testing.T) {
-	const manifestTracking = "\n[tracking]\ntracker = \"trello\"\n"
+// The tracker is declared only in the manifest's [tracking] table, and the two readers
+// agree. openspec/config.yaml belonged to the retired planning flow.
+func TestTrackerDeclarationHasOneSource(t *testing.T) {
 	cases := []struct {
 		name     string
 		manifest string
 		yaml     bool
 		want     bool
 	}{
-		{"odd reads the manifest", residualOddManifest + manifestTracking, false, true},
-		{"odd ignores openspec/config.yaml", residualOddManifest, true, false},
-		{"odd with no declaration", residualOddManifest, false, false},
-		{"openspec reads openspec/config.yaml", residualOpenspecManifest, true, true},
-		{"openspec ignores the manifest table", residualOpenspecManifest + manifestTracking, false, false},
+		{"the manifest table", "[tracking]\ntracker = \"trello\"\n", false, true},
+		{"no declaration", "[project]\nname = \"demo\"\n", false, false},
+		{"openspec/config.yaml alone", "[project]\nname = \"demo\"\n", true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			writeManifest(t, root, tc.manifest)
 			if tc.yaml {
-				writeOpenspecTrackingConfig(t, root)
+				writeFile(t, filepath.Join(root, "openspec", "config.yaml"), "tracking:\n  provider: trello\n")
 			}
-			if got := trackerDeclared(root); got != tc.want {
-				t.Fatalf("trackerDeclared = %v, want %v", got, tc.want)
+			if got := project.TrackingDeclared(root); got != tc.want {
+				t.Fatalf("project.TrackingDeclared = %v, want %v", got, tc.want)
 			}
-			// One declaration, two readers: the worktree-flow witness agrees.
 			if got := shared.TrackingDeclared(root); got != tc.want {
 				t.Fatalf("shared.TrackingDeclared = %v, want %v", got, tc.want)
 			}
@@ -187,24 +173,9 @@ func TestTrackerDeclaredFollowsTheMode(t *testing.T) {
 	}
 }
 
-// S11: this repository declares its tracker in its own manifest, so the
-// declaration survives openspec/config.yaml leaving. The manifest is copied into a
-// root with no openspec/ tree at all.
-func TestThisRepositoryDeclaresItsTrackerInTheManifest(t *testing.T) {
-	manifest, err := os.ReadFile(filepath.Join("..", "..", "ai-specs", "ai-specs.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := t.TempDir()
-	writeManifest(t, root, string(manifest))
-	if !trackerDeclared(root) {
-		t.Fatal("this repository's manifest declares no tracker: the ledger would go dormant once openspec/config.yaml leaves")
-	}
-}
-
 func TestTrackerLedgerCoverageHealthChecks(t *testing.T) {
 	root := t.TempDir()
-	writeOpenspecTrackingConfig(t, root)
+	writeTrackingDeclaration(t, root)
 	home := t.TempDir()
 	gate := filepath.Join(home, "dist", "ai-specs")
 	if err := os.MkdirAll(filepath.Dir(gate), 0o755); err != nil {

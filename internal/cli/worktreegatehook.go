@@ -64,8 +64,8 @@ func worktreeGateHookRequest(args []string) (string, bool) {
 // "PreToolUse decision control"; docs.claude.com/en/docs/claude-code/hooks); the
 // generated Cursor wrapper and pi/omp extension forward the plain stdout line.
 // Runtimes with no such channel (opencode) simply ignore it and stay silent.
-// shortcut: the event name is fixed to PreToolUse because the only CLI-served
-// hooks are worktree-gate's pre-tool-use ones; derive it if that widens.
+// shortcut: the event name is fixed to PreToolUse because every CLI-served hook is a
+// pre-tool-use one; derive it if that widens.
 func worktreeGateAgentMessage(stdout io.Writer, agent, message string) {
 	switch agent {
 	case "":

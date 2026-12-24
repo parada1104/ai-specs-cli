@@ -24,8 +24,7 @@ var guideTopics = []struct{ name, summary string }{
 	{"recipes", "Add, configure or remove a recipe"},
 	{"skills", "Add a project skill or an external one"},
 	{"mcp", "Configure an MCP server"},
-	{"changes", "Follow a change from plan to merge"},
-	{"migrate", "Move planning artifacts between OpenSpec and ODD"},
+	{"changes", "Follow a branch from its first edit to its merge"},
 	{"doctor", "Find out why something does not work"},
 	{"upgrade", "Update the CLI and the global skill"},
 }

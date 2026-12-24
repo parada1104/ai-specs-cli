@@ -13,14 +13,16 @@ package cli
 //
 //	hook mode  no --root/--checkpoint/--stage. One pre-tool-use event on stdin
 //	           maps a product path write to `apply-start` and a PR/MR creation
-//	           (`gh pr create`, `glab mr create`) to `pr-review`.
+//	           (`gh pr create`, `glab mr create`) to `pr-review`. A write on a
+//	           branch with no tracker item is the `work-start` checkpoint instead:
+//	           it is reported on the branch's first product write, and only once.
 //	host mode  `--root <root> --checkpoint pre-merge`, or the retained `--stage
 //	           pre-merge` alias, grades the lifecycle checkpoint directly.
 //	           `archive-close` is NOT a host checkpoint: tracker item closure is
 //	           recorded by `ai-specs worktree-cleanup` after the merge, so the old
 //	           host alias is a usage error that names that replacement (T10).
 //
-// What is product work is the project's one predicate (gates.LoadProductScope),
+// What is product work is the project's one predicate (project.LoadProductScope),
 // not a folder list: no directory name can decide that a change owes nothing.
 //
 // Exit codes: 0 for every Tracker verdict — the gate is advisory and never
@@ -43,8 +45,8 @@ import (
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/config"
-	"ai-specs.dev/ai-specs/internal/gates"
-	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/planledger"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/ai-specs/internal/projectcache"
 	"ai-specs.dev/ai-specs/internal/tracker"
 	"ai-specs.dev/worktree-gate/ledger"
@@ -86,10 +88,12 @@ const trackerCardGateUsage = `Usage: ai-specs tracker-card-gate [--format antigr
 
 Grade the pre-merge Tracker ledger checkpoint. With no arguments it is a
 pre-tool-use hook: it reads one hook event on stdin and grades a product path
-write at apply-start and ` + "`gh pr create`" + ` at pr-review. Grading is
-strictly read-only and never opens a ledger row, creates a provider item, or
-records an opt-out. Every verdict is advisory — a block or ask is reported on
-stderr and the exit code stays 0.
+write at apply-start and ` + "`gh pr create`" + ` at pr-review. The first product
+write of a branch with no tracker item is reported once, as work-start. Grading
+never opens a ledger row, creates a provider item, or records an opt-out. Every
+verdict is advisory — a block or ask is reported on
+stderr and the exit code stays 0. In Claude Code, work-start is also returned as
+context for the agent.
 
 Options:
   --root <path>       Repository to grade. Required for the direct host mode.
@@ -330,7 +334,7 @@ func trackerGateProductRepo(cwd, filePath string) (string, bool) {
 	if rel == ".." || strings.HasPrefix(rel, "../") {
 		return "", false
 	}
-	return repoRoot, gates.LoadProductScope(repoRoot).Path(rel)
+	return repoRoot, project.LoadProductScope(repoRoot).Path(rel)
 }
 
 // trackerGateKindLine splits the classifier's first line into its kind and cwd
@@ -385,8 +389,8 @@ func trackerGateResolveRepo(cwd, hint string) (string, bool) {
 // trackerGateIsIntegration reports whether root's checked-out branch is the declared
 // integration branch. Integration branches owe the tracker ledger nothing.
 func trackerGateIsIntegration(root string) bool {
-	integration := gates.IntegrationBranch(root)
-	return integration != "" && integration == planbuild.Branch(root)
+	integration := project.IntegrationBranch(root)
+	return integration != "" && integration == project.Branch(root)
 }
 
 // trackerGateGrade runs the checkpoint through the Go predicate and reports the
@@ -431,6 +435,10 @@ func trackerGateGradeMode(home, checkpoint, root, slug string, stdin io.Reader, 
 	if err := json.Unmarshal([]byte(out), &verdict); err != nil || verdict.Decision == "" {
 		return
 	}
+	if checkpoint == ledger.CheckpointApplyStart && verdict.Active && verdict.Reason == ledger.ReasonNeedsItem {
+		trackerGateWorkStart(root, stdout, stderr)
+		return
+	}
 	if trackerGateWouldAnswer(verdict) && trackerGateWorkstream(root) {
 		// A worktree that is not a change owes nothing (S16): it opens no row and
 		// is never asked for an item, so the ask surfaces stay silent.
@@ -467,6 +475,55 @@ func trackerGateGradeMode(home, checkpoint, root, slug string, stdin io.Reader, 
 		fmt.Fprintf(stderr, "%s: %s at %s — %s (Tracker advisory).\n",
 			trackerGateName, verdict.Decision, checkpoint, trackerGateOr(verdict.Reason, "no primary item"))
 	}
+}
+
+// trackerGateNoticeKey marks, in the branch's own config section, that the work-start
+// notice reached the agent. Git drops the section with the branch but carries it along on a
+// rename or a copy, so the value names the branch too.
+const trackerGateNoticeKey = "ai-specs-work-start"
+
+// trackerGateWorkStart reports a branch whose product work starts with no tracker item.
+// It speaks on the first write, before anything diverges, and stays silent until
+// pr-review: apply-start would repeat the same line on every edit. It never blocks and
+// never prompts, whatever the ledger mode. The branch is marked only when the runtime
+// hands the notice to its agent: a notice nobody read must not use up the only one, also
+// because another agent may work on the same branch. A marker git cannot write only means
+// the notice is repeated.
+func trackerGateWorkStart(root string, stdout, stderr io.Writer) {
+	branch := project.Branch(root)
+	if branch == "" {
+		return
+	}
+	if declared, _, err := planledger.Workstream(root); err == nil && declared {
+		return
+	}
+	key, value := "branch."+branch+"."+trackerGateNoticeKey, "refs/heads/"+branch
+	if worktreeGateGit(root, "config", "--local", "--get", key) == value {
+		return
+	}
+	notice := fmt.Sprintf(trackerGateNeedsItem, trackerGateName, ledger.CheckpointWorkStart,
+		branch, trackerItemNoun(root, trackerGateProvider(root)),
+		trackerGateLinkCommand(root, ledger.CheckpointWorkStart), trackerGateSkipCommand(root, ledger.CheckpointWorkStart))
+	fmt.Fprint(stderr, notice)
+	if trackerGateDeliver(stdout, os.Getenv(worktreeGateAgentEnv), notice) {
+		_ = worktreeGateGit(root, "config", "--local", "--replace-all", key, value)
+	}
+}
+
+// trackerGateDeliver hands a notice already written on stderr to the agent, and reports
+// whether the named runtime does show it. Claude Code ignores the stderr of a hook that
+// exits 0, so it gets the notice as context. The generated pi and omp extensions relay
+// that stderr themselves. OpenCode's plugin drops it, and Antigravity documents only the
+// reason of a denial, so neither counts as delivered.
+func trackerGateDeliver(stdout io.Writer, agent, notice string) bool {
+	switch agent {
+	case "claude":
+		worktreeGateAgentMessage(stdout, agent, strings.TrimSpace(notice))
+		return true
+	case "pi", "omp":
+		return true
+	}
+	return false
 }
 
 // trackerGateLedger runs `worktree-gate --ledger` in process and returns its
@@ -559,7 +616,7 @@ func trackerGateMode(home, root string) string {
 // already printed them for this invocation.
 func trackerGateResolvedMode(home, root string) string {
 	configuredLedger, configuredGate := "", ""
-	if manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root)); err == nil {
+	if manifest, err := config.LoadManifest(project.ManifestPathFor(root)); err == nil {
 		if _, _, cfg := config.RecipeConfigState(manifest, trackerGateProvider(root)); cfg != nil {
 			if value, ok := config.LookupNestedConfig(cfg, "ledger_mode"); ok {
 				// A non-string value is not a ledger mode: it falls through silently,
@@ -698,23 +755,17 @@ func trackerGateWouldAnswer(verdict trackerGateVerdict) bool {
 }
 
 // trackerGateWorkstream reports whether this worktree is not a change at all. It
-// is the same fact collection the write gate and `changes status` grade, so the
-// tracker surfaces cannot disagree about what owes nothing.
+// reads the same facts as `changes status`, so the tracker surfaces cannot disagree
+// about what owes nothing.
 func trackerGateWorkstream(root string) bool {
-	mode := planbuild.ResolveRepo(root)
-	branch := planbuild.Branch(root)
-	change, _ := planbuild.ChangeFromBranch(branch)
-	facts := gates.WriteFactsFor(root, mode, change, "")
-	// The integration line is not a workstream: it owes no change artifact but it
-	// is the line changes merge into, so the write gate keeps grading there. The
-	// tracker ledger owes it nothing when it is the declared integration branch
-	// (ledger-unbound L7): the predicate grades it allow and `changes tracker` reports
-	// "owed: nothing (integration branch)" before this is asked. A base-only line
-	// (no declared integration_branch) is still graded here.
-	if statusIntegrationBranch(root, branch, facts.Base) != "" {
+	facts := project.WorktreeFactsFor(root, "")
+	// The integration line is not a workstream: it is the line changes merge into. A
+	// declared integration branch is settled before this is asked; a base-only line (no
+	// declared integration_branch) is still graded.
+	if statusIntegrationBranch(root, facts.Branch, facts.Base) != "" {
 		return false
 	}
-	return facts.Workstream
+	return facts.Workstream()
 }
 
 // trackerGateProvider names the tracker recipe the witness bound at root, "" when

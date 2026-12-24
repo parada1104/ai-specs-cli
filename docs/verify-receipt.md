@@ -1,8 +1,8 @@
 # Verify receipt
 
 `ai-specs verify` runs the project's declared test commands at HEAD and records
-each exit code as a receipt. The pre-merge gates read that receipt instead of
-grading self-reported evidence (`## Verification` rows or `verify-report.md`).
+each exit code as a receipt, so that "the tests passed" names the commit it is true
+for. No other command requires one: run it before a pull request and quote its result.
 
 ## Command
 
@@ -51,60 +51,24 @@ There are no timestamps: the same inputs produce byte-identical files. The file 
 written atomically (temp file plus rename). The git common directory is shared by
 all worktrees of a repository, so a receipt is reachable from any of them.
 
-## How the gate uses it
+## When a receipt counts
 
-A receipt passes the gate only when all three hold:
+A receipt passes only when all three hold:
 
 1. the file exists for the current HEAD;
 2. its `(scope, cmd)` list equals the current declared list, in order (otherwise
    the receipt is stale: the declared commands changed);
 3. every entry has `exit_code` `0`.
 
-Otherwise the blocker names the reason and the fix, for example
-`missing receipt for <sha>: run \`ai-specs verify --root <root>\``,
-`failing \`npm test\` exit 1 (in web)`, or `stale: declared commands changed`.
-
-Who grades the receipt:
-
-- **openspec `standard`**: the pre-archive gate and `ai-specs gates premerge`.
-  `light` and `none` never grade it (advisory).
-- **odd**: `ai-specs gates premerge` grades it only when `[project].test_command`
-  is declared. With no declaration, odd behaves as before. An invalid declaration
-  is a blocker.
-- `ai-specs changes finish` grades the receipt in its pre-archive step, and not in
-  the post-archive grade it runs before the archive commit: no receipt can bind a
-  HEAD that does not exist yet.
-
-The `gates premerge` merge-time refutation R5 (opt-in through `require = ["merge"]`)
-uses the same receipt.
-
-## Typical flow
-
-1. Commit the work.
-2. `ai-specs verify --root <root>`: records the receipt for that HEAD.
-3. `ai-specs changes finish --root <root>` (openspec standard runs the pre-archive
-   gate here, against the receipt from step 2).
-4. Commit the archive. The HEAD changed, so run `ai-specs verify` again.
-5. `ai-specs gates premerge --root <root>` before the pull request.
-
 Each receipt is for one HEAD. Any new commit needs a new `ai-specs verify`.
 
-## Migration from `## Verification` rows
+## Declaring the commands
 
-- Remove nothing to start. The `## Verification` section is no longer read, and its
-  rows record nothing the gate checks. A plan that still has them is accepted.
-- Declare the commands once in `ai-specs/ai-specs.toml`:
+```toml
+[project]
+test_command = "go test ./..."           # or an array of commands
+```
 
-  ```toml
-  [project]
-  test_command = "go test ./..."           # or an array of commands
-  ```
-
-  Per-subrepo commands go in `[project.test_commands]`, keyed by a name listed in
-  `[project].subrepos`.
-- Replace each `- **S1: PASS** — \`cmd\`, exit 0` row with a run of
-  `ai-specs verify`. One receipt covers the whole declared list, not one row per `S#`.
-- A standard change no longer needs `verify-report.md`. Delete it at your
-  convenience; the gate ignores it.
-- The former `tdd-flow` recipe `test_command` is migrated to `[project].test_command`
-  by `ai-specs sync`.
+Per-subrepo commands go in `[project.test_commands]`, keyed by a name listed in
+`[project].subrepos`. `ai-specs sync` moves the `test_command` of the retired
+`tdd-flow` recipe to `[project].test_command`.

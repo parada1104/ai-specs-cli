@@ -10,14 +10,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
 
-	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/worktree-gate/gitpath"
 	"ai-specs.dev/worktree-gate/shared"
 )
@@ -46,31 +44,6 @@ func trackerWitnessPath(common string) string {
 		return ""
 	}
 	return filepath.Join(common, "ai-specs", "ledger", "witness.json")
-}
-
-// trackerDeclared mirrors doctor._tracker_declared: a config read, not a grade. The
-// declaration lives where the mode keeps it: the manifest's [tracking] table in odd,
-// openspec/config.yaml otherwise.
-func trackerDeclared(root string) bool {
-	if planbuild.ResolveRepo(root) == planbuild.ModeOdd {
-		return planbuild.ManifestTrackingDeclared(root)
-	}
-	for _, name := range []string{"config.yaml", "config.yml"} {
-		candidate := filepath.Join(root, "openspec", name)
-		if !isFile(candidate) {
-			continue
-		}
-		raw, err := os.ReadFile(candidate)
-		if err != nil {
-			continue
-		}
-		for _, line := range pySplitLines(string(raw)) {
-			if strings.HasPrefix(strings.TrimLeftFunc(line, unicode.IsSpace), "tracking:") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // trackerRecipeID reads the witness-bound recipe id via the single authoritative
@@ -133,7 +106,7 @@ func (d *Doctor) trackerLedgerInPlay() bool {
 	if recipeID != "" && d.trackerRecipeEnabled(recipeID) {
 		return true
 	}
-	if trackerDeclared(d.Root) {
+	if project.TrackingDeclared(d.Root) {
 		return true
 	}
 	witness := trackerWitnessPath(trackerCommonDir(d.Root))
@@ -264,14 +237,6 @@ func runTrackerLedger(binary, root string) (finding map[string]any, reason strin
 func (d *Doctor) checkTrackerLedger() {
 	if !d.trackerLedgerInPlay() {
 		return
-	}
-	if trackerWitnessState(d.Root) == "bound" && !d.trackerRecipeEnabled("plan-build-flow") {
-		// L5: work-start stays hosted by plan-build-flow. Where that recipe is
-		// not enabled the checkpoint is unhosted while the other four keep
-		// grading; doctor reports the limitation and issues no write.
-		d.add(INFO, "tracker-ledger",
-			"work-start is unhosted: enable plan-build-flow to grade that checkpoint",
-			"enable the plan-build-flow recipe, or grade work-start with an explicit --write")
 	}
 	if trackerWitnessState(d.Root) == "unbound" {
 		// In play with an unbound witness means the manifest declares a tracker (the

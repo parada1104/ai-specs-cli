@@ -118,9 +118,9 @@ func TestReadmeLinksToDedicatedManifestAndRecipeReferences(t *testing.T) {
 func TestRecipeReferenceCoversCurrentV2ContractAndBoundaries(t *testing.T) {
 	manifestDocsContainsAll(t, manifestDocsRead(t, "docs", "recipe-schema.md"), []string{
 		"[`docs/ai-specs-toml.md`](ai-specs-toml.md)",
-		"Missing `required` causes a validation error.",
+		"A table without `required` is not a field: it is kept as a section of its own.",
 		"The current validator treats\n`type` as descriptive metadata",
-		"| `condition` | string | no | `\"not_exists\"` (default) — skip if target already exists |",
+		"| `condition` | string | no | `\"not_exists\"` (default) — never replace a file the user has or edited |",
 		"Only `source` and `target` are part of the supported docs contract.",
 		"## Reference recipe: `tracker-flow`",
 	})

@@ -40,8 +40,7 @@ redaction. The interactive `ai-specs configure-recipes` wizard remains
 unchanged, and `ai-specs recipe init` remains read-only and does not sync.
 
 The broader evidence MVP covers `worktree-flow` topology grounding without an
-`init.md`, `tracker-flow` MCP/secrets/init guidance, and
-`plan-build-flow` plain config. Runtime evidence lives in the existing
+`init.md` and `tracker-flow` MCP/secrets/init guidance. Runtime evidence lives in the existing
 `tests/evals/` system as an additive client; deterministic helper tests remain
 the merge gate. An optional Orca/OMP orchestration skill may invoke the
 existing live runners across runtimes and aggregate per-runtime results, but it
@@ -67,7 +66,6 @@ never touches the foundational layer.
 |--------|------|-------|---------------------|--------------|------------|
 | [`playwright-ui-flow`](#playwright-ui-flow) | Specific | Playwright UI test/smoke discipline + CLI surface; optional Playwright MCP (`mcp = true`) | `ui-browser-testing` | `playwright` | `ui_test_command`, `ui_smoke_command`, `playwright_config`, `mcp` |
 | [`mcp-gateway`](#mcp-gateway) | Specific | Opt-in MetaMCP gateway in front of the project's MCP servers (off by default) | — | `gateway` (computed from config) | `url`, `auth_env`, `runtime`, `server_name` |
-| [`plan-build-flow`](#plan-build-flow) | Foundational | Ambient skill-only plan/build workflow (no slash commands) | `plan-build-flow` | — | `artifact_store_default`, `mode` |
 | [`worktree-flow`](#worktree-flow) | Foundational | Isolated `.worktrees/` + safe post-merge cleanup (standalone / monorepo-apps / monorepo-submodules) | `worktree-isolation`, `worktree-cleanup` | — | `worktrees_dir`, `integration_branch`, `auto_remove_merged`, `repo_topology` (deprecated alias of `[project].repo_topology`), `gate_mode`, `gate_scope`, `WORKTREE_GATE_PROTECTED` |
 | [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account`, `pr_template` |
 | [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear, jinna/OpenProject or Jira via `provider`) + item-per-change gate | `tracker` | `trello`, `linear`, `jinna`, `jira` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `project_key` (jira), `item_template`, `default_list`, `epic_list`, `gate_mode` |
@@ -86,7 +84,7 @@ without a yes; the table says which tools ai-specs can install and which you bri
 
 | Recipe | Host needs | When | Who installs it |
 |--------|------------|------|-----------------|
-| `worktree-flow`, `plan-build-flow`, `tracker-flow`, `vcs-flow` | `git` >= 2.31 | always | you |
+| `worktree-flow`, `tracker-flow`, `vcs-flow` | `git` >= 2.31 | always | you |
 | `vcs-flow` | `gh` >= 2.40.0 | `provider = github` | ai-specs, after a yes |
 | `vcs-flow` | `glab` >= 1.37.0 and `jq` | `provider = gitlab` | ai-specs, after a yes |
 | `vcs-flow` | no CLI (Atlassian Remote MCP v2 over HTTP with OAuth 2.1 DCR) | `provider = bitbucket` | nothing to install |
@@ -339,154 +337,6 @@ provider = "metamcp"
 # auth_env = "METAMCP_ENDPOINT_KEY"  # the default
 ```
 
-## plan-build-flow
-
-**Ambient skill-only change workflow.** The bundled skill auto-invokes on
-substantial requests to produce reviewable planning artifacts, waits for human
-authorization, then implements, validates, and closes the change — without
-`/plan` or `/build` commands. Implementation defers to an isolated-worktree
-workflow when one is enabled, without hard-depending on it.
-
-In `openspec` mode, full planning follows `explore -> proposal -> spec/design -> tasks`: spec and
-design may run in parallel after proposal, and tasks waits for both. A
-host-advertised executor may handle the current phase; absent or unavailable
-execution falls back inline, while malformed, partial, or blocked results stop
-and preserve state. Standard and Light remain collapsed and unchanged.
-
-One session-level preflight owns execution mode, artifact store, review budget,
-delivery strategy, and chain strategy. Plan-build consumes those values without
-recollecting or overriding them. Final plan review derives intent, scope, key
-decisions, affected areas, risks, open questions, and labeled
-recommendations/assumptions from the available artifacts, then requires
-explicit accept, adjust, or stop. Automatic mode blocks unresolved product
-decisions.
-
-In `openspec` mode it is the sole ceremony/depth classification source (`Light` /
-`Standard`), replacing the retired ceremony contract (`Full` was removed); `odd` mode has no
-depth or tier — ODD owns the plan, and ai-specs grades only the spec artifacts and
-the objective refutations.
-
-Explore, plan, and verify read the promoted specs the request touches first
-(`odd/specs/<domain>/spec.md` in `odd` mode, `openspec/specs/<domain>/spec.md` in
-`openspec` mode): an orchestrator that delegates exploration passes those spec paths to
-the explorer and tells it to read them before scanning code; task logs, evidence and
-archives are not bulk-read; code stays ground truth and any drift is reconciled in the
-change's delta; verify checks both the delta and the touched promoted invariants.
-`ai-specs changes status` lists the promoted specs as `promoted_specs` in `--json`
-and as a `specs:` line in text — a report that never blocks or changes the exit.
-
-Delta specifications are promoted before archive by `ai-specs specs promote <slug> --root <root>`:
-in `odd` mode each `odd/changes/<slug>/specs/<domain>/spec.md` delta is composed into
-`odd/specs/<domain>/spec.md`; in `openspec` mode each
-`openspec/changes/<slug>/specs/<domain>/spec.md` delta is composed into
-`openspec/specs/<domain>/spec.md`. ADDED
-requirements are appended, MODIFIED requirements replace the full canonical block
-with the exact same requirement name, unrelated canonical requirements and
-sections survive, and a rerun after an interruption is a no-op. A colliding ADDED
-requirement, a MODIFIED target that does not exist, an unsupported RENAMED delta,
-and a destructive REMOVED delta without explicit approval all block without
-writing. Only the promoter writes canonical specs; the guardian only validates
-and never mutates them. In `odd` mode any unpromoted delta blocks the pre-merge check, whatever the
-change's size; in `openspec` an unpromoted or unresolved Standard delta blocks
-the pre-archive and pre-merge checks, and Light and changes without deltas are
-unaffected.
-
-`ai-specs migrate --to odd|sdd [--root <dir>] [--dry-run | --apply] [--answer <id>=<option>]... [--answers <file>] [--json]`
-migrates a whole project between the OpenSpec layout and the ODD layout, in either direction:
-canonical specs, change deltas (a bare `## Requirements` heading can become `## ADDED Requirements`),
-plans (`tasks.md` ⇄ `odd/tasks/<change>.md`, `design.md` ⇄ `## Design`, `proposal.md` and other notes
-kept verbatim under `## Migrated from OpenSpec`), the archive, and the declared mode. The default is a
-dry run. Points it cannot decide alone are printed as `questions[]` (id, context, options,
-recommendation); `--apply` exits 3 and writes nothing until each one has an explicit answer. Nothing is
-deleted: the previous tree moves into `<git-common-dir>/ai-specs/migrate-backup/<UTC>-to-<target>/`.
-It refuses (exit 1) on a mode that does not match the source, uncommitted changes in the paths it
-touches, an `abort` answer, or a multi-repo topology; a migrated tree is "nothing to do" (exit 0).
-Back to OpenSpec, a missing `proposal.md`/`design.md` is a marked skeleton to complete, never invented
-content. `ai-specs guide migrate` has the steps an agent follows with the user. Canonical specs move
-byte-identical, so R-a pairs each deletion with its addition in the other tree and the migration
-branch passes it; a spec the target tree already held is a deletion with no counterpart, which the
-plan names in an `R-a:` warning (the command never fabricates a delta or an archive to silence it).
-
-`ai-specs specs migrate-to-odd [--root <dir>] [--domain <name>]... [--dry-run]` moves canonical
-domains from `openspec/specs/<domain>` to `odd/specs/<domain>` as a pure rename (`spec.md` bytes are
-never edited). It requires `[recipes.plan-build-flow.config] mode = "odd"`, is idempotent (a domain
-already under `odd/specs` is reported as already-migrated), refuses with exit 1 and moves nothing
-when a domain exists in both trees, and after a real run lists the remaining references to
-`openspec/specs` so the operator can finish the sweep.
-
-OpenSpec archive-tail uses the canonical dated destination
-`openspec/changes/archive/YYYY-MM-DD-<slug>/` with a valid ISO calendar date.
-The exact undated `archive/<slug>/` form remains a legacy fallback only when no
-dated candidate exists. The pre-merge guardian inspects only direct children,
-rejects invalid or near-match names, and fails closed for multiple dated or
-dated-plus-undated candidates.
-
-This OpenSpec archive is Plan Build's change-folder boundary and is separate from
-a tracker recipe's `archive-close` checkpoint: `archive-close` is tracker item
-closure recorded by the verified worktree cleanup (`ai-specs worktree-cleanup`)
-at the merge boundary, never moving the change folder, never inferring closure
-from archive state, and writing nothing. The tracker gate's direct mode grades
-`pre-merge` only and refuses the retired `archive-close` host alias, naming
-`ai-specs worktree-cleanup` as the replacement. The pre-merge artifact guardian
-is tracker-free.
-
-- **Provides:** skill `plan-build-flow`; capability `plan-build-flow`.
-- **Config:**
-
-  | Key | Type | Required | Default | Accepted values | Description |
-  |-----|------|----------|---------|-----------------|-------------|
-  | `artifact_store_default` | string | no | `openspec` | `openspec`, `engram`, `both` | External-session persistence preference for planning artifacts; may be overridden in the project manifest and is materialized into the brief during sync. Plan-build readiness is always proven by file-backed artifacts, never by the store selection. |
-  | `mode` | string | no | — (absent means `auto`) | `auto`, `odd`, `openspec` | Execution mode of the flow, resolved once per repository: `auto` derives it from the state directory the harness keeps in the Git common directory, `odd` keeps every planning artifact under `odd/`, and `openspec` keeps the OpenSpec change tree. An explicit `odd` or `openspec` wins over the derivation. |
-
-  The generated rule is repository-declared guidance. An external session runtime may
-  consume it when asked where planning artifacts should live, but runtime session behavior
-  is outside this recipe. Plan-build readiness is always proven by file-backed artifacts
-  under the canonical `openspec/changes/<slug>/` tree (`odd/` in odd mode: `odd/changes/<change>/specs/`
-  and `odd/specs/`) — in openspec `tasks.md`, tier minimum planning
-  files, and `verify-report.md` — never by the store selection; Engram MAY mirror artifacts
-  but never replaces them.
-
-  The composed answer is two read-only verbs: `ai-specs changes status` reports the
-  phase, what the change owes and the facts behind it, and `ai-specs changes next`
-  prints the one next step with the `target:` it was graded against and the
-  `checkpoint:` with its posture (`advise` by default; exit `0`/`2`/`3`).
-  `ai-specs changes target` records the branch a worktree integrates into —
-  inferred from the branch it was cut from, overridden with `--set <branch>
-  --reason <text>` — while the project's `integration_branch` stays the default.
-  Two declarations are written by hand in `[recipes.plan-build-flow.config]`, like
-  `high_risk_paths` and `product_exclude`, because the recipe schema models
-  scalars only: `require = ["merge"]` turns the merge-time rules R3/R4/R5 from
-  advice into blockers, and `risk_thresholds = { lines = 1000, modules = 5 }`
-  overrides the CLI defaults (a malformed value is a note and is not applied).
-  With `[project].artifact_scope = "subrepo"` the ODD artifacts live in the
-  repository the session runs in (`--root` is that submodule, the manifest stays
-  central); see [`artifact-scope.md`](artifact-scope.md).
-
-- **Full README:** [`catalog/recipes/plan-build-flow/README.md`](../catalog/recipes/plan-build-flow/README.md)
-
-```toml
-[recipes.plan-build-flow]
-enabled = true
-version = "1.8.0"
-
-[recipes.plan-build-flow.config]
-artifact_store_default = "both"
-mode = "auto"
-```
-
-### Cross-repository planning boundaries
-
-For a recognized initialized submodule linked worktree, repository **topology**
-derives the containing **superproject** as the **central** planning root. The
-central `openspec/changes/` tree is the single planning-artifact location for
-that cross-repository change: active plans are looked up there and writes remain
-limited to that subtree, never to arbitrary superproject production paths.
-**Standalone** and non-submodule worktrees retain nearest-root behavior. An
-unresolved relationship is **fail-safe** and does not guess an unrelated parent.
-There is **no duplication** and **no orchestration**: the recipe does not copy,
-synchronize, or create duplicate repository-local plans, worktrees, branches, or
-pull requests.
-
 ## worktree-flow
 
 **Isolated git worktrees under `.worktrees/` with safe post-merge cleanup.**
@@ -546,7 +396,7 @@ came from this clone.
   | `integration_branch` | string | `main` | Branch worktrees are created from and merged into. |
   | `auto_remove_merged` | boolean | `true` | `false` turns every removal off: worktrees, local branches and remote branches. |
   | `gate_mode` | string | `always` | Main-worktree gate mode. `always` keeps the current block (+ worktree guidance), `ask` blocks and tells the agent to ask the user for a destination (worktree / feature branch / explicit protected-branch override), and `off` disables the gate. |
-  | `gate_scope` | string | `auto` | Scope policy: `auto` / `superrepo` / `subrepo`; only proven canonical `<superrepo>/openspec/changes/**` planning paths are excepted. |
+  | `gate_scope` | string | `auto` | Scope policy: `auto` / `superrepo` / `subrepo`; only the proven superrepo planning trees (`openspec/changes/**`, `odd/changes/**`, `odd/tasks/**`) are excepted. |
   | `gate_impl` | string | `auto` | Gate implementation: `auto` / `go` (see "Gate implementation" above). |
   | `WORKTREE_GATE_SCOPE` | string | — | Optional invocation override; invalid values warn and fall back to the stamped scope. |
   | `repo_topology` | string | — | **Deprecated alias.** Topology is declared once in `[project].repo_topology` (`auto` / `standalone` / `monorepo-apps` / `monorepo-submodules`); the project field wins, and a recipe-only value still works for one migration window with a deprecation marker. Auto detects initialized submodules; never auto-selects `monorepo-apps`. Shared `<worktrees_dir>/<subrepo>-<slug>` layout under submodules; cleanup enumerates per-module. |

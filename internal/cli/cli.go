@@ -31,7 +31,6 @@ const (
 	routeSync                               // native sync spine (card [Go 07.S1])
 	routeSyncAgent                          // native sync-agent fan-out (card [Go 07.S15])
 	routeDoctor                             // native: `doctor` health diagnostic (card [Go 08])
-	routeMigrate                            // native: `migrate --to odd|sdd` planning-layout migration (odd/tasks/migrate-sdd-odd.md)
 	routeRulesAudit                         // native: `rules-audit` legacy rules inventory (card [Go 08])
 	routeBriefRenderPolicy                  // native internal seam: lib/init.sh's policy gate (S19b)
 	routeBaselineBrief                      // native internal seam: lib/init.sh's baseline render (S19b)
@@ -53,19 +52,12 @@ const (
 	routeConfigureRecipes                   // native: `configure-recipes`, port of lib/recipe-config.sh + config_wizard.py (GO-20 U6e)
 	routeRecipe                             // native: lib/recipe.sh's dispatcher remainder — usage/bare/unknown (GO-20 U6e)
 	routeRecipeInitVerb                     // native: `recipe init`, port of lib/recipe-init.sh (GO-20 U7-2)
-	routeSpecs                              // native: the `specs` family remainder — usage/help/unknown (GO-20 U2e U-A)
-	routeSpecsPromote                       // native: `specs promote`, port of lib/_internal/spec_promotion.py (GO-20 U2e U-A)
-	routeChanges                            // native: the `changes` family remainder — usage/help/unknown (I5/P4)
-	routeChangesArchive                     // native: `changes archive`, the mechanical pre-merge archive (I5/P4)
-	routeChangesFinish                      // native: `changes finish`, promote+verify+archive before the PR
+	routeChanges                            // native: the `changes` family remainder — usage/help/unknown
 	routeChangesPrepush                     // native: `changes prepush`, the pre-push hook's advisory entry point
-	routeChangesWorkstream                  // native: `changes workstream`, the report and the S16 decision (change-ledger-v2 T3)
 	routeChangesStatus                      // native: `changes status`, the read-only composite (change-ledger-v2 T7)
 	routeChangesNext                        // native: `changes next`, the one next step and its posture (change-ledger-v2 T8)
 	routeChangesTarget                      // native: `changes target`, the integration target of this worktree (change-ledger-v2 T8b)
 	routeChangesTracker                     // native: `changes tracker`, the recorded tracker answer (change-ledger-v2 T9)
-	routeGates                              // native: the `gates` family remainder — usage/help/unknown (GO-20 U2e U-B)
-	routeGatesPremerge                      // native: `gates premerge`, port of lib/_internal/premerge_guardian.py (GO-20 U2e U-B)
 	routeVerify                             // native: `verify`, runs the declared test commands and records the HEAD receipt (ROB-10 T3)
 	routeGateway                            // native: the `gateway` family — guided MetaMCP install (metamcp-guided-install T3)
 	routeCredentials                        // native: the `credentials` family — global encrypted secret store (ROB-3)
@@ -82,7 +74,8 @@ const (
 	routeMCP                                // native: the MCP servers ai-specs starts for the agents (run, login, logout, vault-fs)
 	routeVault                              // native: the `vault` family — the canonical vault through the official obsidian command
 	routeTrackerCardGate                    // native: `tracker-card-gate`, the CLI-served Tracker card gate (T6)
-	routePlanBuildGate                      // native: `plan-build-gate`, the CLI-served planning gate (T7)
+	routePlanBuildGate                      // native: `plan-build-gate`, the no-op kept for unsynced hooks
+	routeRetiredPlanning                    // native: the verbs that left with plan-build-flow — says so, exit 2
 	routeDelivery                           // native: `delivery`, usage for the delivery/PR ledger section (ROB-6)
 	routeDeliveryRecord                     // native: `delivery record`, upsert a branch's delivery/PR record
 	routeDeliveryShow                       // native: `delivery show`, print a branch's delivery/PR record
@@ -124,7 +117,9 @@ var native = map[string]route{
 	"sync":                {kind: routeSync},
 	"sync-agent":          {kind: routeSyncAgent},
 	"doctor":              {kind: routeDoctor},
-	"migrate":             {kind: routeMigrate},
+	"migrate":             {kind: routeRetiredPlanning},
+	"specs":               {kind: routeRetiredPlanning},
+	"gates":               {kind: routeRetiredPlanning},
 	"rules-audit":         {kind: routeRulesAudit},
 	"brief-render-policy": {kind: routeBriefRenderPolicy},
 	"baseline-brief":      {kind: routeBaselineBrief},
@@ -217,34 +212,11 @@ func Route(args []string) route {
 		}
 		return route{kind: routeRecipe}
 	}
-	// `specs promote` (GO-20 U2e U-A) is the family's only verb; the root
-	// dispatcher has no `promote` of its own, and every remaining arm of the
-	// family (bare `specs`, `--help|-h|help`, unknown subcommands) resolves to
-	// the native family remainder.
-	if args[0] == "specs" {
-		if len(args) > 1 && args[1] == "promote" {
-			return route{kind: routeSpecsPromote}
-		}
-		return route{kind: routeSpecs}
-	}
-	// `changes archive` (I5/P4), `changes workstream` (change-ledger-v2 T3),
-	// `changes status` (T7), `changes next` (T8) and `changes target` (T8b) are the
-	// family's verbs; the root dispatcher has no `archive`, `workstream`, `status`,
-	// `next` or `target` of its own, and every remaining arm of the family (bare
-	// `changes`, `--help|-h|help`, unknown subcommands — the retired `start`
-	// included) resolves to the native family remainder.
+	// Every remaining arm of the family (bare `changes`, help, unknown and retired
+	// subcommands) resolves to the native family remainder.
 	if args[0] == "changes" {
-		if len(args) > 1 && args[1] == "archive" {
-			return route{kind: routeChangesArchive}
-		}
-		if len(args) > 1 && args[1] == "finish" {
-			return route{kind: routeChangesFinish}
-		}
 		if len(args) > 1 && args[1] == "prepush" {
 			return route{kind: routeChangesPrepush}
-		}
-		if len(args) > 1 && args[1] == "workstream" {
-			return route{kind: routeChangesWorkstream}
 		}
 		if len(args) > 1 && args[1] == "status" {
 			return route{kind: routeChangesStatus}
@@ -259,16 +231,6 @@ func Route(args []string) route {
 			return route{kind: routeChangesTracker}
 		}
 		return route{kind: routeChanges}
-	}
-	// `gates premerge` (GO-20 U2e U-B) is the family's only verb; the root
-	// dispatcher has no `premerge` of its own, and every remaining arm of the
-	// family (bare `gates`, `--help|-h|help`, unknown subcommands) resolves to
-	// the native family remainder.
-	if args[0] == "gates" {
-		if len(args) > 1 && args[1] == "premerge" {
-			return route{kind: routeGatesPremerge}
-		}
-		return route{kind: routeGates}
 	}
 	if args[0] == "vault" {
 		return route{kind: routeVault}
@@ -368,9 +330,9 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		// (--root/--checkpoint/--stage) and is selected from the same verb.
 		return runTrackerCardGate(home, args[1:], stdin, stdout, stderr)
 	case routePlanBuildGate:
-		// Pre-tool-use hook only: one event on stdin, no arguments, like the
-		// script it replaces.
-		return runPlanBuildGate(args[1:], stdin, stdout, stderr)
+		return runPlanBuildGate(args[1:], stdin, stdout)
+	case routeRetiredPlanning:
+		return runRetiredPlanningVerb(args[0], stderr)
 	case routeMCP:
 		return runMCP(args[1:], home, stdin, stdout, stderr)
 	case routeVault:
@@ -397,8 +359,6 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return sync.RunAgent(args, home, stdin, stdout, stderr)
 	case routeDoctor:
 		return runDoctor(args, home, stdout, stderr)
-	case routeMigrate:
-		return runMigrate(args[1:], stdout, stderr)
 	case routeRulesAudit:
 		return runRulesAudit(args, home, stdout, stderr)
 	case routeBriefRenderPolicy:
@@ -478,27 +438,12 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runRecipeInitVerb(args[2:], home, selfPath(), stdout, stderr)
 	case routeRecipeFiles:
 		return runRecipeFiles(args[2:], home, selfPath(), stdout, stderr)
-	case routeSpecs:
-		// args[0]=specs: the family remainder sees the subcommand slot.
-		return runSpecsDispatch(args[1:], stdout, stderr)
-	case routeSpecsPromote:
-		// args[0]=specs, args[1]=promote: the verb's own grammar sees args[2:].
-		return runSpecsPromote(args[2:], stdout, stderr)
 	case routeChanges:
 		// args[0]=changes: the family remainder sees the subcommand slot.
 		return runChangesDispatch(args[1:], stdout, stderr)
-	case routeChangesArchive:
-		// args[0]=changes, args[1]=archive: the verb's own grammar sees args[2:].
-		return runChangesArchive(args[2:], stdout, stderr)
-	case routeChangesFinish:
-		// args[0]=changes, args[1]=finish: the verb's own grammar sees args[2:].
-		return runChangesFinish(args[2:], stdout, stderr)
 	case routeChangesPrepush:
 		// args[0]=changes, args[1]=prepush: the verb's own grammar sees args[2:].
 		return runChangesPrepush(home, args[2:], stdin, stdout, stderr)
-	case routeChangesWorkstream:
-		// args[0]=changes, args[1]=workstream: the verb's own grammar sees args[2:].
-		return runChangesWorkstream(args[2:], stdout, stderr)
 	case routeChangesStatus:
 		// args[0]=changes, args[1]=status: the verb's own grammar sees args[2:].
 		return runChangesStatus(args[2:], stdout, stderr)
@@ -528,12 +473,6 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 	case routeCredentials:
 		// args[0]=credentials: the family remainder sees the subcommand slot.
 		return runCredentialsDispatch(args[1:], stdin, stdout, stderr)
-	case routeGates:
-		// args[0]=gates: the family remainder sees the subcommand slot.
-		return runGatesDispatch(args[1:], stdout, stderr)
-	case routeGatesPremerge:
-		// args[0]=gates, args[1]=premerge: the verb's own grammar sees args[2:].
-		return runGatesPremerge(args[2:], stdout, stderr)
 	case routeVerify:
 		// args[0]=verify: the verb's own grammar sees args[1:].
 		return runVerify(args[1:], stdout, stderr)

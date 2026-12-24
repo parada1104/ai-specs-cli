@@ -21,8 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"ai-specs.dev/ai-specs/internal/gates"
-	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
 	"ai-specs.dev/worktree-gate/shared"
@@ -450,7 +449,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	// gate grades it allow at every checkpoint, so an answer is refused there rather than
 	// silently dropped, and a row bound there would never close, because cleanup never
 	// removes that branch.
-	if integration := gates.IntegrationBranch(root); integration != "" && integration == planbuild.Branch(root) {
+	if integration := project.IntegrationBranch(root); integration != "" && integration == project.Branch(root) {
 		action := ""
 		switch {
 		case request.linkSet:
@@ -563,7 +562,7 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 func resolveChangesTrackerCloseTarget(request changesTrackerArgs, action, root string, stderr io.Writer) (target, commonDir string, ok bool) {
 	target = request.branch
 	if target == "" {
-		target = planbuild.Branch(root)
+		target = project.Branch(root)
 	}
 	if target == "" || target != strings.TrimSpace(target) {
 		fmt.Fprintf(stderr, "changes tracker: invalid branch name; refusing %s\n", action)
@@ -573,7 +572,7 @@ func resolveChangesTrackerCloseTarget(request changesTrackerArgs, action, root s
 		fmt.Fprintf(stderr, "changes tracker: invalid branch name; refusing %s\n", action)
 		return "", "", false
 	}
-	if integration := gates.IntegrationBranch(root); integration != "" && target == integration {
+	if integration := project.IntegrationBranch(root); integration != "" && target == integration {
 		fmt.Fprintf(stderr, "changes tracker: refusing to --%s on the integration branch %s: it owes the tracker "+
 			"ledger nothing, and a row there never closes because cleanup never removes that branch; "+
 			"close the change worktree's row with --branch instead\n", action, integration)
@@ -606,7 +605,7 @@ func runChangesTrackerClose(request changesTrackerArgs, root string, stdout, std
 		fmt.Fprintf(stderr, "changes tracker: close failed: %s\n", err)
 		return 2
 	}
-	integration := gates.IntegrationBranch(root)
+	integration := project.IntegrationBranch(root)
 	delivRec, hasDelivery, dErr := ledger.ReadDelivery(loc, target)
 	if request.baseSet {
 		integration = strings.TrimSpace(request.base)

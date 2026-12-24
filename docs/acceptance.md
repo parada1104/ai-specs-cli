@@ -38,7 +38,7 @@ What makes a scenario worth running:
 | `internal/credentials`, `internal/mcpbridge` | [Installer](#installer-and-upgrade), [mcp-gateway](#mcp-gateway), [tracker-flow](#other-recipes) | IN-4, IN-5, GW-1, TR-2 |
 | `internal/deps`, `internal/doctor` | [Other recipes](#other-recipes) | VC-1, PW-2, SY-1 |
 | `catalog/recipes/vcs-flow` | [Other recipes](#other-recipes) | VC |
-| `catalog/recipes/plan-build-flow`, `internal/planbuild`, `internal/gates`, `internal/specs` | [Other recipes](#other-recipes) | PB |
+| `internal/cli/changes.go`, `internal/project` | [Other recipes](#other-recipes) | CH |
 | `catalog/recipes/tracker-flow`, `internal/tracker` | [Other recipes](#other-recipes) | TR |
 | `catalog/recipes/vault-canonical-store`, `internal/obsidian` | [Other recipes](#other-recipes) | VA |
 | `catalog/recipes/playwright-ui-flow` | [Other recipes](#other-recipes) | PW |
@@ -125,9 +125,8 @@ use the real MetaMCP.
 | --- | --- | --- | --- |
 | VC-1 | `vcs-flow` with its defaults and no `gh` | Syncs, and names `gh` and the command that installs it | `new-user` |
 | VC-2 | In a test repository: `deps install`, log in, and have an agent open a PR (GitHub) or MR (GitLab) | It is opened with the template, from the right account | manual |
-| PB-1 | `plan-build-flow` with its defaults | Syncs, 0 errors | `new-user` |
-| PB-2 | `changes status` and `next` along a change | They report what is owed | `scenario` `change_status_flow` |
-| PB-3 | Take a change to its archive with `verify`, `changes finish` and `gates premerge`, in both modes | Each step's advice works | manual |
+| CH-1 | `changes status` and `next` along a branch | They report its phase and the next step | `scenario` `change_status_flow` |
+| CH-2 | A project with the retired `plan-build-flow`, synced and not synced | Edits are never blocked; sync removes the hook and keeps `odd/` and `openspec/` | `new-user` |
 | TR-1 | `tracker-flow` with its defaults and a board | Syncs, 0 errors | `new-user` |
 | TR-2 | On a test board of the provider: `mcp login` or the agent's login, link an item and move it | The item changes there. Switch provider and repeat | manual |
 | VA-1 | `vault-canonical-store` with its defaults and a folder | Syncs, 0 errors | `new-user` |

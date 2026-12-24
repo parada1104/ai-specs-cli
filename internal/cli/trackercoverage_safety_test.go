@@ -33,12 +33,14 @@ func TestCoverageDoesNotSuggestLinkingWrongCheckout(t *testing.T) {
 	}
 }
 
-func TestCoverageDoesNotClassifyOddPlanAsWorkstream(t *testing.T) {
+// The planning trees are not product work, the branch's own plan included.
+func TestCoverageOwesNothingForAPlanningOnlyBranch(t *testing.T) {
 	repo := coverageRepo(t)
-	coverageBranch(t, repo, "feat/planned", "odd/tasks/planned.md")
+	coverageBranch(t, repo, "feat/planned", "odd/tasks/planned.md",
+		"odd/changes/planned/specs/cap/spec.md", "openspec/changes/planned/tasks.md")
 	code, out, stderr := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--coverage")
-	if code != 0 || stderr != "" || !strings.Contains(out, "missing: feat/planned") {
-		t.Fatalf("coverage = (%d, %q, %q), expected missing for ODD plan", code, out, stderr)
+	if code != 0 || stderr != "" || !strings.Contains(out, "no-obligation: feat/planned") {
+		t.Fatalf("coverage = (%d, %q, %q), expected no obligation for a plan", code, out, stderr)
 	}
 }
 

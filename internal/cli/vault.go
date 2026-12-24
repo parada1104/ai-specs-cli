@@ -18,7 +18,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/obsidian"
-	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/ai-specs/internal/sync"
 )
@@ -220,7 +220,7 @@ func vaultProject(start string) (root, scope string, err error) {
 	if start == "" {
 		start = "."
 	}
-	root, ok := planbuild.ProjectRoot(start)
+	root, ok := project.ProjectRoot(start)
 	if !ok {
 		return "", "", fmt.Errorf("no ai-specs project at %s; run: ai-specs init", start)
 	}

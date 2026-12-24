@@ -42,5 +42,5 @@ ai-specs skills remove <id>
 
 Read it before you add it: it is somebody else's instructions for your agent.
 
-If names collide, the local skill wins over the recipe's, and the recipe's over the
-external one. Never edit `ai-specs/.deps/` or the agents' skill folders: sync owns them.
+If names collide, the local skill wins over the recipe's, the recipe's over the external
+one, and that one over the CLI's own. Never edit `ai-specs/.deps/` or the agents' skill folders: sync owns them.

@@ -41,15 +41,9 @@ blocker when the adapter's CLI or MCP is missing or unauthenticated.
 ## Artifact ownership
 
 This skill owns provider transport, PR/MR review and merge, and worktree/branch
-cleanup only. It does not own SDD/OpenSpec planning, spec promotion, archive, or
-the pre-merge artifact guardian, and it imposes no planning-artifact
-precondition on the branch.
-
-When the `plan-build-flow` recipe is enabled, that recipe owns artifact
-planning, promotion, and archive, together with its own pre-archive and
-pre-merge gates; finish them before requesting this skill's merge. A project
-that does not enable Plan Build can create and merge a PR/MR with no OpenSpec
-change tree.
+cleanup only. It does not own planning, specs or their archive, and it imposes no
+planning-artifact precondition on the branch. When the project follows a planning
+flow of its own, finish that flow's steps before requesting this skill's merge.
 
 ## Preconditions
 
@@ -174,8 +168,7 @@ ai-specs delivery record --root <main-repo-root> --branch <branch-name> --approv
    with `responseFields` and confirm it matches `APPROVED_SHA`.
 8. Classify `HEAD_BRANCH` (see **Head branch class**). Before the provider merge
    command, report the Tracker item state with the tracker gate's direct host
-   mode. This is Tracker item reporting, not OpenSpec artifact or archive
-   validation; the verb is the single host to the verified Go `--ledger`
+   mode. This is Tracker item reporting, not a check of planning artifacts; the verb is the single host to the verified Go `--ledger`
    predicate, and it is safe when dormant or unbound. Tracker checkpoints only
    exist when the tracker recipe is installed: without that recipe, skip this
    step (there is no tracker lifecycle to report). The Tracker gate is advisory:

@@ -1,13 +1,13 @@
 package cli
 
 // `ai-specs changes status --root <repo-root> [--json] [--explain]
-// [--ledger worktree|plan|tracker]` (change-ledger-v2 T7, S3/S4/S12/S14/S16).
+// [--ledger worktree|tracker]` (change-ledger-v2 T7).
 //
 // The verb is the READ-ONLY composite the `changes` family was missing: it collects
 // one fact set per capability — the worktree (identity, base, divergence, merge proof,
-// the lifecycle row), the plan (tier, artifacts, the standing declaration) and the
-// tracker (row, card, exemption, conflict, opt-outs) — consumes the review receipt
-// gentle-ai recorded for the candidate, and derives the phase from those facts alone.
+// the lifecycle row, the standing declaration) and the tracker (row, card, exemption,
+// conflict, opt-outs) — consumes the review receipt gentle-ai recorded for the
+// candidate, and derives the phase from those facts alone.
 //
 // Two invariants shape every line below. A ledger is not mixed with another (S3): each
 // capability's facts come from its own section and none is written. And no fact is
@@ -21,9 +21,8 @@ import (
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/config"
-	"ai-specs.dev/ai-specs/internal/gates"
-	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/planledger"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/ai-specs/internal/receipts"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
@@ -35,74 +34,30 @@ import (
 const (
 	statusWorkstream  = "workstream"
 	statusOpen        = "open"
-	statusPlanned     = "planned"
 	statusMerged      = "merged"
 	statusCleaned     = "cleaned"
 	statusIntegration = "integration"
 	statusUnknown     = "unknown"
 )
 
-// The posture a phase's checkpoint is graded under (T8, L5 item 6): advise is the
-// default, require is the project's opt-in per checkpoint, and a phase with no
-// checkpoint has no posture at all — a workstream owes nothing (S16).
-const (
-	statusPostureAdvise  = "advise"
-	statusPostureRequire = "require"
-	statusPostureNone    = "none"
-)
-
-// statusCheckpoint is the checkpoint a phase is heading to, "" when it has none.
-func statusCheckpoint(phase string) string {
-	switch phase {
-	case statusOpen, statusPlanned:
-		// Both are on their way to a merge; the phases that follow it (merged,
-		// integration, cleaned) and the ones no posture governs have no checkpoint.
-		return gates.CheckpointMerge
-	}
-	return ""
-}
-
-// statusPosture is the posture of one checkpoint: `none` when there is no checkpoint
-// to govern, otherwise the project's declaration or the default `advise`.
-func statusPosture(posture gates.Posture, checkpoint string) string {
-	switch {
-	case checkpoint == "":
-		return statusPostureNone
-	case posture.Requires(checkpoint):
-		return statusPostureRequire
-	}
-	return statusPostureAdvise
-}
-
 // changesStatusUsage is the verb's own usage.
-const changesStatusUsage = `Usage: ai-specs changes status --root <repo-root> [--json] [--explain] [--ledger worktree|plan|tracker]
+const changesStatusUsage = `Usage: ai-specs changes status --root <repo-root> [--json] [--explain] [--ledger worktree|tracker]
 
-Report what this worktree is, what it owes and what it can do next, composed from the
-three capability ledgers and the review receipt. It is read-only: it writes no ledger
-file, no backup, no creation token and no declaration.
+Report what this worktree is and what it can do next, composed from the worktree and
+tracker ledgers and the review receipt. It is read-only: it writes no ledger file, no
+backup, no creation token and no declaration.
 
 The phase is derived from the facts, first match wins: unknown (git cannot name the
 checkout) -> integration (this checkout is on the integration branch, so it is the
 line changes merge into, not a change worktree) -> cleaned (the lifecycle row is
 closed and none is open) -> merged (the local merge proof the cleanup owns holds and
-the work is real) -> planned (a plan or a delta) -> open (a change with neither) ->
-workstream (no artifact and no product-path divergence, so it owes nothing). A squash
-merge the local proof cannot see stays planned or open, and the next line says so.
+the lifecycle row is open) -> open (product paths diverge from the base) -> workstream
+(no product-path divergence, so it owes nothing). A squash merge the local proof
+cannot see stays open, and the next line says so.
 
-Exit: 0 a resolved phase; 2 the facts refuse the pending write (the verdict carries
-blockers, or the project requires this checkpoint's posture and a merge-time rule
-fires); 3 a fact the answer needs is unknown, because git or a ledger could not
-answer it. Usage errors keep the family's 2. The review receipt is reported, never
-graded, so it never changes the exit.
-
-The posture is the T8 half: the checkpoint the phase heads to (open and planned head
-to merge; every other phase has none), the posture it is graded under there, and the
-advice it carries. Advise is the default, so the merge-time rules R3 (the size and
-module threshold), R4 (a removed high-risk path) and R5 (a plan whose S# rows carry
-no evidence) are printed as advice lines and never change the exit. A project that
-declares require = ["merge"] in [recipes.plan-build-flow.config] of
-ai-specs/ai-specs.toml turns them into blockers and exit 2. A workstream has no
-checkpoint, so it is never subject to a posture.
+Exit: 0 a resolved phase; 3 a fact the answer needs is unknown, because git or a
+ledger could not answer it. Usage errors keep the family's 2. The review receipt is
+reported, never graded, so it never changes the exit.
 
 When a tracker recipe is enabled but the tracker witness is not bound (unbound,
 ambiguous, declared-not-bound or missing), a warning: line follows tracker: and the
@@ -111,10 +66,10 @@ ai-specs sync binds it again. The warning never changes the exit.
 
 Options:
   --root <path>       Resolved repository root. Required.
-  --json              Print one JSON object: the phase, the posture and the per-ledger facts.
+  --json              Print one JSON object: the phase and the per-ledger facts.
   --explain           Print every fact with its source on stderr.
-  --ledger <name>     Narrow the report to one capability: worktree, plan or tracker.
-                      The posture and the exit stay the composite's.
+  --ledger <name>     Narrow the report to one capability: worktree or tracker. The
+                      phase and the exit stay the composite's.
   --help, -h          Show this help
 `
 
@@ -171,9 +126,9 @@ func parseChangesStatus(args []string, stdout, stderr io.Writer) (changesStatusA
 		return usageError("ERROR: missing required option: --root")
 	}
 	switch request.ledger {
-	case "", string(ledger.SectionWorktree), string(ledger.SectionPlan), string(ledger.SectionTracker):
+	case "", string(ledger.SectionWorktree), string(ledger.SectionTracker):
 	default:
-		return usageError("ERROR: --ledger must be one of worktree, plan, tracker: " + request.ledger)
+		return usageError("ERROR: --ledger must be one of worktree, tracker: " + request.ledger)
 	}
 	return request, 0, false
 }
@@ -201,36 +156,21 @@ func unknownFact(name, source, reason string) statusFact {
 }
 
 // statusReport is the composite answer: the phase and why it won, one fact list per
-// capability, the blocker lines and the unknowns the answer still needs. The posture
-// fields are the T8 half: the checkpoint the phase heads to, the posture it is graded
-// under there, and the rules that only advise under the default posture.
+// capability and the unknowns the answer still needs.
 type statusReport struct {
-	Phase      string `json:"phase"`
-	Why        string `json:"why"`
-	Next       string `json:"next"`
-	Checkpoint string `json:"checkpoint"`
-	Posture    string `json:"posture"`
+	Phase string `json:"phase"`
+	Why   string `json:"why"`
+	Next  string `json:"next"`
 	// Target is the branch this checkout integrates into, and TargetSource where that
 	// answer came from: a recorded decision of the worktree ledger (inferred or
 	// override) or the project's own default (T8b, S1).
 	Target       string       `json:"target,omitempty"`
 	TargetSource string       `json:"target_source,omitempty"`
 	Worktree     []statusFact `json:"worktree,omitempty"`
-	Plan         []statusFact `json:"plan,omitempty"`
 	Tracker      []statusFact `json:"tracker,omitempty"`
 	Delivery     []statusFact `json:"delivery,omitempty"`
 	Review       []statusFact `json:"review,omitempty"`
-	Blockers     []string     `json:"blockers"`
-	Advice       []string     `json:"advice"`
 	Unknown      []string     `json:"unknown"`
-	// Siblings are the other subrepos holding the same change name (S8); absent when
-	// none does, so the report stays byte-identical for every other project.
-	Siblings []statusSibling `json:"siblings,omitempty"`
-	// PromotedSpecs are the canonical specs of the mode (odd/specs/ or openspec/specs/),
-	// sorted repository-relative paths an explore reads before scanning code. It is a
-	// report, never a grade: it never blocks, never changes the exit, and is absent
-	// when the tree holds none.
-	PromotedSpecs []string `json:"promoted_specs,omitempty"`
 	// needed are the unknown facts the phase depends on: they decide exit 3 and are
 	// reported in Unknown, never hidden behind a resolved-looking phase.
 	needed []statusFact
@@ -245,21 +185,13 @@ type statusReport struct {
 	// printed once on stderr and never persisted: a scope that changed because its
 	// declaration could not be read must never be silent (L8-1).
 	scopeNotes []string
-	// postureNotes names a posture or merge-time declaration that could not be read, in
-	// the same spirit: a rule that could not run is never silent, and never a pass.
-	postureNotes []string
 }
 
 // statusEvidence is the resolved fact set the phase is derived from: one field per
 // fact of L5 item 1, so the precedence is testable without a repository.
 type statusEvidence struct {
-	Checkout   bool
-	Base       string
-	Plan       bool
-	Delta      bool
-	PlanPath   string
-	DeltaPath  string
-	Divergence []string
+	Checkout bool
+	Base     string
 	// DivergenceKnown reports whether git answered the divergence. The last two phases
 	// are told apart by it alone, so an unanswered divergence cannot resolve either.
 	DivergenceKnown bool
@@ -267,6 +199,7 @@ type statusEvidence struct {
 	ClosedRow       bool
 	Merged          bool
 	Workstream      bool
+	Declared        bool
 	// Integration names the integration branch this checkout sits on, "" when it is
 	// not one: the integration line is never a workstream (L8-2).
 	Integration string
@@ -276,7 +209,6 @@ type statusEvidence struct {
 // whose fact is missing reports `unknown` instead of falling through to a phase the
 // facts do not support.
 func resolveStatusPhase(evidence statusEvidence) (phase, why string) {
-	artifacts := statusArtifacts(evidence)
 	switch {
 	case !evidence.Checkout:
 		return statusUnknown, "git cannot name this checkout, so no fact of the worktree can be read"
@@ -285,31 +217,18 @@ func resolveStatusPhase(evidence statusEvidence) (phase, why string) {
 			", the line changes merge into, so it is not a change worktree"
 	case !evidence.OpenRow && evidence.ClosedRow:
 		return statusCleaned, "the lifecycle row for this branch is closed and none is open, so the work is cleaned"
-	case evidence.Merged && (evidence.Plan || evidence.Delta || evidence.OpenRow):
+	case evidence.Merged && evidence.OpenRow:
 		return statusMerged, "the local merge proof holds against " + evidence.Base +
-			": the branch tip's work is in the base, and the work is real (a plan, a delta or an open row)"
-	case evidence.Plan || evidence.Delta:
-		return statusPlanned, "the worktree carries " + artifacts
+			": the branch tip's work is in the base, and its lifecycle row is still open"
 	case !evidence.DivergenceKnown:
 		return statusUnknown, "git could not answer the divergence of this branch, so a change cannot " +
 			"be told apart from a workstream"
 	case !evidence.Workstream:
-		return statusOpen, "product paths diverge from " + evidence.Base +
-			" and the worktree carries no plan and no delta yet"
+		return statusOpen, "product paths diverge from " + evidence.Base
+	case evidence.Declared:
+		return statusWorkstream, "somebody declared this worktree a workstream"
 	}
-	return statusWorkstream, "no plan, no delta and no product-path divergence from " + evidence.Base
-}
-
-// statusArtifacts names the artifacts a change carries, so a phase line always says
-// what decided it.
-func statusArtifacts(evidence statusEvidence) string {
-	switch {
-	case evidence.Plan && evidence.Delta:
-		return "a plan at " + evidence.PlanPath + " and a delta at " + evidence.DeltaPath
-	case evidence.Plan:
-		return "a plan at " + evidence.PlanPath
-	}
-	return "a delta at " + evidence.DeltaPath
+	return statusWorkstream, "no product path diverges from " + evidence.Base
 }
 
 // statusNext is the next step the phase implies, in the verb a human can run.
@@ -323,30 +242,26 @@ func statusNext(report statusReport) string {
 		// The cleanup runs from the main checkout; from the integration line itself it
 		// is the one step left.
 		return "ai-specs worktree-cleanup"
-	case statusPlanned, statusOpen:
+	case statusOpen:
 		if mergeProof := statusFind(report.Worktree, "merge-proof"); mergeProof != nil &&
 			mergeProof.Known && mergeProof.Value == "not merged" {
-			// L5 item 1: a squash or rebase merge the local proof cannot see stays here,
-			// and the line says so instead of guessing it merged.
-			return "ai-specs gates premerge --root " + report.root +
-				" (no local merge proof: a squash or rebase merge the proof cannot see also stays here)"
+			// A squash or rebase merge the local proof cannot see stays here, and the line
+			// says so instead of guessing it merged.
+			return "open or update the pull request into " + targetValue(report.Target) +
+				" (no local merge proof: after a squash or rebase merge, run ai-specs worktree-cleanup)"
 		}
-		return "ai-specs gates premerge --root " + report.root
+		return "open or update the pull request into " + targetValue(report.Target)
 	case statusWorkstream:
 		return "nothing owed — when product paths change, this becomes a change"
 	}
 	return "resolve the unknown facts this report names"
 }
 
-// statusExitCode is L5 item 2: 0 a resolved phase, 3 an unknown fact the answer needs,
-// 2 the facts refusing the requested step. The review receipt is reported, never
-// graded, so it is not part of this decision.
+// statusExitCode is 0 for a resolved phase and 3 when a fact the answer needs is
+// unknown. The review receipt is reported, never graded, so it is not part of this.
 func statusExitCode(report statusReport) int {
 	if len(report.needed) > 0 {
 		return 3
-	}
-	if len(report.Blockers) > 0 {
-		return 2
 	}
 	return 0
 }
@@ -384,8 +299,7 @@ const (
 	statusSourceBranch    = "git symbolic-ref --quiet --short HEAD"
 	statusSourceRoot      = "git rev-parse --show-toplevel"
 	statusSourceBase      = "ai-specs base resolution (manifest base_branch, then development, main, master)"
-	statusSourceFacts     = "gates.WriteFactsFor, the collection the write gate grades"
-	statusSourceVerdict   = "gates.WriteFacts.Verdict()"
+	statusSourceFacts     = "the product-path diff against the base, plus the untracked files"
 	statusSourceReceipt   = "gentle-ai review assess --committed-only --json"
 	statusSourceReceipts  = "the ledger worktree section"
 	statusSourceTracker   = "the ledger tracker section"
@@ -400,12 +314,9 @@ const (
 // backup is kept. narrow drops the sections `--ledger` did not ask for; the phase and the
 // exit stay the composite's.
 func collectStatus(root, narrow string) statusReport {
-	// The blocker and unknown lists are always arrays, never null: a host reads them as
-	// lists, and an empty list is an answer ("nothing blocks", "nothing is unknown").
-	report := statusReport{root: root, Blockers: []string{}, Advice: []string{}, Unknown: []string{}}
-	mode := planbuild.ResolveRepo(root)
-	branch := planbuild.Branch(root)
-	change, _ := planbuild.ChangeFromBranch(branch)
+	// The unknown list is always an array, never null: an empty list is an answer.
+	report := statusReport{root: root, Unknown: []string{}}
+	branch := project.Branch(root)
 	// The ledger is read once, and the integration target comes out of that one read: it
 	// is the base of every fact below (T8b, S1), so a branch cut from epic/x is graded
 	// against epic/x and the epic's own work is never part of its diff, its size or its
@@ -420,17 +331,12 @@ func collectStatus(root, narrow string) statusReport {
 	}
 	target := targetOf(loaded.File.Worktree, loaded.Ident.CommonDir, branch, root)
 	report.Target, report.TargetSource = target.Target, target.Source
-	var base *string
+	base := ""
 	if target.Open {
-		base = &target.Target
+		base = target.Target
 	}
-	facts := gates.WriteFactsFor(root, mode, change, "", base)
+	facts := project.WorktreeFactsFor(root, base)
 	report.scopeNotes = facts.Scope.Notes
-	// The untracked listing is collected here, once, and written back into the collected
-	// facts, so the report and the workstream predicate cannot disagree about whether git
-	// answered it (L5 item 8).
-	untracked, untrackedOK := planbuild.UntrackedPaths(root)
-	facts.Untracked, facts.UntrackedKnown = statusProductPaths(untracked, facts.Scope), untrackedOK
 
 	view := loaded.File.View()
 	openRow, closedRow := statusRows(view, loaded.Ident.CommonDir, branch)
@@ -439,53 +345,18 @@ func collectStatus(root, narrow string) statusReport {
 	evidence := statusEvidence{
 		Checkout:        ledgerErr == nil,
 		Base:            facts.Base,
-		Plan:            facts.HasPlan,
-		Delta:           facts.HasDelta,
-		PlanPath:        facts.PlanPath,
-		DeltaPath:       facts.DeltaPath,
-		Divergence:      workstreamDivergence(facts),
 		DivergenceKnown: facts.Base != "" && facts.DiffKnown && facts.UntrackedKnown,
 		OpenRow:         openRow != nil,
 		ClosedRow:       closedRow != nil,
 		Merged:          proof.Merged,
-		Workstream:      facts.Workstream,
+		Workstream:      facts.Workstream(),
+		Declared:        facts.Declared,
 		Integration:     statusIntegrationBranch(root, branch, facts.Base),
 	}
 	report.Phase, report.Why = resolveStatusPhase(evidence)
 
-	verdict := facts.Verdict()
-	for _, blocker := range verdict.Blockers {
-		report.Blockers = append(report.Blockers, blocker.String())
-	}
-	// The posture half (L5 items 6-7): one collection, so `status` and `next` cannot
-	// disagree about which checkpoint the phase heads to or which rules advise. R1/R2
-	// above keep blocking in both postures; R3-R5 advise unless the project requires
-	// this checkpoint. A phase with no checkpoint is subject to no posture at all
-	// (S16), so the merge facts — and the numstat call behind them — are not collected
-	// for it, and no advice can appear beside `posture none`.
-	posture := gates.LoadPosture(root)
-	report.Checkpoint = statusCheckpoint(report.Phase)
-	report.Posture = statusPosture(posture, report.Checkpoint)
-	report.postureNotes = append(report.postureNotes, posture.Notes...)
-	report.Siblings = statusSiblings(root, change)
-	report.PromotedSpecs = planbuild.PromotedSpecs(root, mode)
-	for _, sibling := range report.Siblings {
-		report.postureNotes = append(report.postureNotes, statusSiblingNote(change, sibling))
-	}
-	if report.Checkpoint != "" {
-		merge := gates.MergeFactsFor(root, facts)
-		report.postureNotes = append(report.postureNotes, facts.MergeNotes(merge)...)
-		for _, refutation := range facts.MergeRefutations(merge, posture.Thresholds) {
-			if report.Posture == statusPostureRequire {
-				report.Blockers = append(report.Blockers, refutation.String())
-				continue
-			}
-			report.Advice = append(report.Advice, refutation.String())
-		}
-	}
 	report.Worktree, report.needed = statusWorktreeFacts(facts, loaded.Ident, branch, proof, openRow, closedRow,
 		ledgerErr, report.needed)
-	report.Plan = statusPlanFacts(facts, verdict, loaded, ledgerErr, report.needed)
 	report.Tracker = statusTrackerFacts(root, loaded.Ident.CommonDir, view, openRow, closedRow)
 	report.Tracker = append(report.Tracker, statusLedgerHealthFacts(root, loaded.Ident.CommonDir, loaded.File, openRow)...)
 	report.Delivery = statusDeliveryFacts(loaded.File.Delivery, branch)
@@ -498,7 +369,7 @@ func collectStatus(root, narrow string) statusReport {
 		report.Review = statusReviewFacts(root, worktreeGateGit(root, "rev-parse", "--verify", facts.Base))
 	}
 	if narrow != "" {
-		report.Worktree, report.Plan, report.Tracker = statusNarrow(narrow, report)
+		report.Worktree, report.Tracker = statusNarrow(narrow, report)
 		report.Delivery = nil
 	}
 	return report
@@ -506,16 +377,11 @@ func collectStatus(root, narrow string) statusReport {
 
 // statusNarrow keeps the one capability `--ledger` named: the phase and the exit are the
 // composite's, the facts are the narrowed capability's.
-func statusNarrow(narrow string, report statusReport) (worktree, plan, tracker []statusFact) {
-	switch narrow {
-	case string(ledger.SectionWorktree):
-		return report.Worktree, nil, nil
-	case string(ledger.SectionPlan):
-		return nil, report.Plan, nil
-	case string(ledger.SectionTracker):
-		return nil, nil, report.Tracker
+func statusNarrow(narrow string, report statusReport) (worktree, tracker []statusFact) {
+	if narrow == string(ledger.SectionWorktree) {
+		return report.Worktree, nil
 	}
-	return report.Worktree, report.Plan, report.Tracker
+	return nil, report.Tracker
 }
 
 // statusLegacyTrackerRecipe mirrors ledger_bridge.LEGACY_RECIPE_ID (and doctor's
@@ -531,7 +397,7 @@ func statusIntegrationBranch(root, branch, base string) string {
 	if branch == "" {
 		return ""
 	}
-	names := []string{gates.IntegrationBranch(root)}
+	names := []string{project.IntegrationBranch(root)}
 	if base != "" {
 		names = append(names, strings.TrimPrefix(base, "origin/"))
 	}
@@ -541,19 +407,6 @@ func statusIntegrationBranch(root, branch, base string) string {
 		}
 	}
 	return ""
-}
-
-// statusProductPaths keeps the listing's product paths: divergence is product work,
-// and an untracked note or a scratch file is not a change. It reads the same predicate
-// the gate grades, so the report and the gate cannot disagree.
-func statusProductPaths(paths []string, scope gates.ProductScope) []string {
-	var product []string
-	for _, path := range paths {
-		if scope.Path(path) {
-			product = append(product, path)
-		}
-	}
-	return product
 }
 
 // statusRows resolves this branch's lifecycle rows from the worktree section. The match is
@@ -581,7 +434,7 @@ func statusRows(view ledger.View, commonDir, branch string) (open, closed *ledge
 // statusWorktreeFacts is the worktree capability's fact set, plus the unknowns the phase
 // needs. The identity is answered by the plan port's read-form identity: the same checkout
 // git names, with no token minted to name it.
-func statusWorktreeFacts(facts gates.WriteFacts, ident ledger.PlanIdentity, branch string,
+func statusWorktreeFacts(facts project.WorktreeFacts, ident ledger.PlanIdentity, branch string,
 	proof runner.MergeProof, openRow, closedRow *ledger.Item, ledgerErr error,
 	needed []statusFact) ([]statusFact, []statusFact) {
 	commonDir := statusIdentityFact("common-dir", ident.CommonDir, statusSourceCommonDir,
@@ -616,7 +469,7 @@ func statusWorktreeFacts(facts gates.WriteFacts, ident ledger.PlanIdentity, bran
 		needed = append(needed, baseFact)
 	}
 
-	divergence := knownFact("divergence", statusJoin(workstreamDivergence(facts)), statusSourceFacts)
+	divergence := knownFact("divergence", statusJoin(facts.Divergence), statusSourceFacts)
 	switch {
 	case !facts.DiffKnown && facts.Base != "":
 		divergence = unknownFact("divergence", statusSourceFacts,
@@ -652,7 +505,14 @@ func statusWorktreeFacts(facts gates.WriteFacts, ident ledger.PlanIdentity, bran
 		}
 	}
 
-	worktree := []statusFact{commonDir, branchFact, rootFact, baseFact, divergence, mergeFact, rowFact}
+	declaration := knownFact("declaration", "none", statusSourcePlan)
+	if ledgerErr != nil {
+		declaration = unknownFact("declaration", statusSourcePlan, "the ledger could not be read")
+	} else if facts.Declared {
+		declaration = knownFact("declaration", "workstream: "+facts.DeclaredReason, statusSourcePlan)
+	}
+
+	worktree := []statusFact{commonDir, branchFact, rootFact, baseFact, divergence, mergeFact, rowFact, declaration}
 	return worktree, needed
 }
 
@@ -663,50 +523,6 @@ func statusIdentityFact(name, value, source, reason string) statusFact {
 		return unknownFact(name, source, reason)
 	}
 	return knownFact(name, value, source)
-}
-
-// statusPlanFacts is the plan capability's fact set: the tier the artifacts infer
-// (openspec only: odd derives none, so the fact is absent), the artifacts themselves, the standing declaration and the refutations the verdict proves.
-func statusPlanFacts(facts gates.WriteFacts, verdict gates.Verdict, loaded planledger.Ledger,
-	ledgerErr error, needed []statusFact) []statusFact {
-	tierFact := unknownFact("tier", statusSourceVerdict,
-		"the branch pairs no change, so no tier can be inferred here")
-	if facts.Change != "" {
-		tierFact = knownFact("tier", verdict.Tier, statusSourceVerdict)
-	}
-	artifacts := knownFact("artifacts", "none", statusSourceFacts)
-	switch {
-	case facts.HasPlan && facts.HasDelta:
-		artifacts = knownFact("artifacts", "plan and delta", statusSourceFacts)
-	case facts.HasPlan:
-		artifacts = knownFact("artifacts", "plan only", statusSourceFacts)
-	case facts.HasDelta:
-		artifacts = knownFact("artifacts", "delta only", statusSourceFacts)
-	}
-	planPath := knownFact("plan", "none", statusSourceFacts)
-	if facts.HasPlan {
-		planPath = knownFact("plan", facts.PlanPath, statusSourceFacts)
-	}
-	deltaPath := knownFact("delta", "none", statusSourceFacts)
-	if facts.HasDelta {
-		deltaPath = knownFact("delta", facts.DeltaPath, statusSourceFacts)
-	}
-	declaration := knownFact("declaration", "none", statusSourcePlan)
-	if ledgerErr != nil {
-		declaration = unknownFact("declaration", statusSourcePlan, "the ledger could not be read")
-		needed = append(needed, declaration)
-	} else if declared, reason := loaded.File.Plan.Workstream(loaded.Ident.Key()); declared {
-		declaration = knownFact("declaration", "declared: "+reason, statusSourcePlan)
-	}
-	refutations := knownFact("refutations", "none", statusSourceVerdict)
-	if rules := verdict.Rules(); rules != "none" {
-		refutations = knownFact("refutations", rules, statusSourceVerdict)
-	}
-	rest := []statusFact{artifacts, planPath, deltaPath, declaration, refutations}
-	if facts.Mode == planbuild.ModeOdd {
-		return rest
-	}
-	return append([]statusFact{tierFact}, rest...)
 }
 
 // statusTrackerFacts is the tracker capability's fact set: the provider recipe the
@@ -874,7 +690,7 @@ func statusTrackerRecipe(root, commonDir string) string {
 			recipe = bound
 		}
 	}
-	manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root))
+	manifest, err := config.LoadManifest(project.ManifestPathFor(root))
 	if err != nil {
 		return ""
 	}
@@ -952,8 +768,8 @@ func statusJoin(values []string) string {
 	return fmt.Sprintf("%s, +%d more", strings.Join(values[:shown], ", "), len(values)-shown)
 }
 
-// statusLines is the human report: one line per capability plus the phase, the next step
-// and every blocker the facts prove.
+// statusLines is the human report: one line per capability plus the phase and the next
+// step.
 func statusLines(report statusReport) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "worktree: %s, base %s, %s\n",
@@ -964,22 +780,6 @@ func statusLines(report statusReport) string {
 	fmt.Fprintf(&out, "target:   %s (%s)\n", targetValue(report.Target),
 		report.TargetSource)
 	fmt.Fprintf(&out, "phase:    %s — %s\n", report.Phase, report.Why)
-	if len(report.Plan) > 0 {
-		artifacts := statusFactValue(report.Plan, "artifacts")
-		if artifacts == "none" {
-			artifacts = "no artifacts"
-		}
-		// Odd reports no tier, so the artifacts lead the line.
-		lead := artifacts
-		if tierFact := statusFind(report.Plan, "tier"); tierFact != nil {
-			lead = statusFactValue(report.Plan, "tier")
-			if tierFact.Known {
-				lead += " (" + artifacts + ")"
-			}
-		}
-		fmt.Fprintf(&out, "plan:     %s, refutations: %s\n", lead,
-			statusFactValue(report.Plan, "refutations"))
-	}
 	if len(report.Tracker) > 0 {
 		fmt.Fprintf(&out, "tracker:  %s\n", statusTrackerLine(report.Tracker))
 		if warning := statusTrackerWarning(report.Tracker); warning != "" {
@@ -992,39 +792,16 @@ func statusLines(report statusReport) string {
 	if len(report.Delivery) > 0 {
 		fmt.Fprintf(&out, "delivery: %s\n", statusDeliveryLine(report.Delivery))
 	}
-	if line := statusPromotedSpecsLine(report.PromotedSpecs); line != "" {
-		fmt.Fprintf(&out, "specs:    %s\n", line)
-	}
 	if len(report.Review) > 0 {
 		fmt.Fprintf(&out, "review:   %s\n", statusFactValue(report.Review, "receipt"))
 	}
 	fmt.Fprintf(&out, "next:     %s\n", report.Next)
-	if report.Checkpoint != "" {
-		// The human report keeps its ten-column labels; `changes next` prints the same
-		// facts with its own short labels.
-		fmt.Fprintf(&out, "posture:  %s at the %s checkpoint\n", report.Posture, report.Checkpoint)
-	}
-	for _, blocker := range report.Blockers {
-		fmt.Fprintf(&out, "blocked:  %s\n", blocker)
-	}
-	for _, advice := range report.Advice {
-		fmt.Fprintf(&out, "advice:   %s\n", advice)
-	}
 	return out.String()
-}
-
-// statusPromotedSpecsLine summarizes the promoted specs an explore reads first: the
-// count and the first few paths; "" when there are none, so the line is absent.
-func statusPromotedSpecsLine(paths []string) string {
-	if len(paths) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%d promoted (read before scanning code): %s", len(paths), statusJoin(paths))
 }
 
 // relayStatusNotes prints what reading the facts cost, once, under the verb's own
 // prefix: the ledger itself, the store's own report, and the declarations that could
-// not be read. The posture notes go the same way as the scope notes.
+// not be read.
 func relayStatusNotes(report statusReport, stderr io.Writer, prefix string) {
 	if report.ledgerErr != nil {
 		where := planledger.Store(report.root)
@@ -1038,7 +815,7 @@ func relayStatusNotes(report statusReport, stderr io.Writer, prefix string) {
 		// differs in place, a source nobody could read, a backup that could not be kept.
 		report.report.Note(stderr, prefix)
 	}
-	for _, note := range append(append([]string{}, report.scopeNotes...), report.postureNotes...) {
+	for _, note := range report.scopeNotes {
 		fmt.Fprintf(stderr, "%s: note: %s\n", prefix, note)
 	}
 }
@@ -1129,7 +906,6 @@ func explainStatusFacts(report statusReport, stderr io.Writer) {
 		facts []statusFact
 	}{
 		{string(ledger.SectionWorktree), report.Worktree},
-		{string(ledger.SectionPlan), report.Plan},
 		{string(ledger.SectionTracker), report.Tracker},
 		{string(ledger.SectionDelivery), report.Delivery},
 		{"review", report.Review},
