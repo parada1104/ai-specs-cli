@@ -140,6 +140,55 @@ in_5() {
     [ "$(ai-specs credentials get ACCEPTANCE_KEY)" = invented-value ] || die "the credential is gone"
 }
 
+# new_home: another person on this machine; the scenario's subshell keeps it local.
+new_home() {
+    HOME="$(mktemp -d)"
+    PATH="$HOME/.local/bin:$PATH"
+}
+
+in_7() {
+    new_home
+    local out skill
+    out="$(installer 2>&1)" || die "the installer failed: $out"
+    has "$out" "ai-specs setup"
+    [ ! -e "$HOME/.ai-specs/setup.json" ] || die "the installer chose agents without a terminal"
+    out="$(ai-specs setup --agents claude,pi </dev/null)"
+    has "$out" "/skill:ai-specs init"
+    skill="$HOME/.claude/skills/ai-specs/SKILL.md"
+    [ -f "$skill" ] && [ -f "$HOME/.pi/agent/skills/ai-specs/SKILL.md" ] || die "a chosen agent has no skill: $out"
+    out="$(installer 2>&1)" || die "the installer refuses after setup: $out"
+    [ -f "$skill" ] || die "the second run lost the skill"
+}
+
+in_8() {
+    new_home
+    local next out skill="$HOME/.claude/skills/ai-specs/SKILL.md"
+    installer
+    ai-specs setup --agents claude </dev/null
+    echo "MINE-line" >>"$skill"
+    next="$(mktemp -d)"
+    git clone -q "$RELEASE/src.git" "$next/src"
+    echo 9.9.10 >"$next/src/VERSION"
+    git -C "$next/src" -c user.name=next -c user.email=next@example.invalid commit -q -a -m next
+    git -C "$next/src" push -q origin main
+    out="$(AI_SPECS_RELEASE_BASE="$RELEASE_URL" ai-specs upgrade </dev/null 2>&1)" || die "upgrade failed: $out"
+    [ "$(ai-specs version)" = 9.9.10 ] || die "upgrade did not move: $(ai-specs version)"
+    grep -q MINE-line "$skill" || die "upgrade overwrote the edited skill"
+    has "$out" "$skill was edited by hand"
+}
+
+in_9() {
+    new_home
+    local out dir="$HOME/.claude/skills/ai-specs"
+    installer
+    mkdir -p "$dir"
+    echo MINE-skill >"$dir/SKILL.md"
+    if out="$(ai-specs setup --agents claude </dev/null 2>&1)"; then die "setup took a folder that is not ours: $out"; fi
+    has "$out" "$dir"
+    ai-specs setup --agents none </dev/null
+    [ "$(cat "$dir/SKILL.md")" = MINE-skill ] || die "the user's skill changed"
+}
+
 # From the last published version, with a project made with it. The installer of 1.0.0
 # fails on some systems (INS-1); there that version is put in place by hand.
 up_1() {
@@ -170,13 +219,19 @@ up_1() {
     git checkout -q main
     local_has release/1.0
 
-    ai-specs sync </dev/null
+    # That upgrade cannot ask for the global skill. Without a terminal nothing waits.
+    local out
+    mkdir -p "$HOME/.claude"
+    out="$(ai-specs sync </dev/null 2>&1)" || die "sync failed: $out"
+    has "$out" "ai-specs setup"
+    [ ! -e "$HOME/.ai-specs/setup.json" ] || die "sync chose agents without a terminal"
     git checkout -q tmp
     git checkout -q main
     local_has release/1.0
-    local out
+    ai-specs setup --agents claude </dev/null
     out="$(ai-specs doctor 2>&1)" || die "doctor failed: $out"
     has "$out" "0 ERROR"
+    lacks "$out" "ai-specs setup"
 }
 
 # --- sync ------------------------------------------------------------------------
@@ -515,6 +570,9 @@ scenario IN-3 in_3 "the installer does not take a directory or a change that is 
 scenario IN-4 in_4 "ai-specs upgrade works with a stored credential, and keeps it"
 scenario IN-5 in_5 "running the installer again works with a stored credential, and keeps it" \
     "medium: ~/.ai-specs/credentials counts as an uncommitted change (ai-specs upgrade works)"
+scenario IN-7 in_7 "agents are chosen without a terminal, and installing again keeps them"
+scenario IN-8 in_8 "a hand-edited skill survives ai-specs upgrade"
+scenario IN-9 in_9 "a skill folder that is not ours is not touched"
 scenario UP-1 up_1 "from the last published version, with a project made with it"
 scenario SY-1 sy_1 "init and sync on a new project; a second sync changes nothing"
 scenario SY-2 sy_2 "sync keeps the files, hooks and settings the project already had"

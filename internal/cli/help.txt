@@ -1,6 +1,7 @@
 ai-specs — declarative per-project AI agent config
 Usage: ai-specs <command> [args]
 Commands:
+  setup [--agents <list>|none] [--list]  Install the global ai-specs skill in your coding agents
   init [path] Bootstrap ai-specs/ in a project (TTY opens onboarding)
   sync [path] Refresh bundled + vendor deps + regen AGENTS.md + sync agents
                use --adopt-brief for an explicit existing-brief handoff
@@ -9,6 +10,8 @@ Commands:
                the CLI and sync refreshes them; this verb changes nothing
   add-dep <url> [path] Register a vendored skill (alias for 'skills add')
   doctor [path] Diagnose project health (no project writes)
+  guide [topic] [path] Instructions for a coding agent: init, brief, recipes... (read-only)
+  brief check [path] Show which lines only a hand-written AGENTS.md has (read-only)
   deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes need; install them after a yes
   rules-audit [path] Inventory legacy rules for migration planning (read-only)
   skills add <url> [path] [flags] Register a vendored skill ([[deps]]) and sync

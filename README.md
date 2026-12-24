@@ -21,14 +21,20 @@ curl -fsSL https://raw.githubusercontent.com/parada1104/ai-specs-cli/main/instal
 
 Requires: `bash`, `git`.
 
+In a terminal the installer then asks which coding agents get the global `ai-specs`
+skill. Change that any time with `ai-specs setup`; see
+[`docs/machine-setup.md`](docs/machine-setup.md).
+
 ## Quick start
 
 ```bash
 cd my-project
-ai-specs init                        # scaffold ai-specs/ + AGENTS.md + .gitignore
-# edit ai-specs/ai-specs.toml — set [agents].enabled, add [[deps]], add [mcp.*]
+ai-specs init                        # scaffold ai-specs/ + AGENTS.md + .gitignore (asks name and agents)
+# or, without a terminal:  ai-specs init --agents claude,codex
+# then tell your agent: run `ai-specs guide init` and follow it
 ai-specs sync                        # vendor deps + regen AGENTS.md + fan out per agent
-ai-specs sync --adopt-brief           # explicitly hand an existing AGENTS.md to ai-specs
+ai-specs brief check                  # what only a hand-written AGENTS.md says
+ai-specs sync --adopt-brief           # hand that AGENTS.md to ai-specs, once nothing would be lost
 ```
 
 Your agent configs are now generated from the manifest. Re-run `ai-specs sync`
@@ -67,6 +73,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | Command | Description |
 |---------|-------------|
 | `ai-specs` / `ai-specs hub [path]` | Interactive status + command menu (see below) |
+| `ai-specs setup [--agents <list>\|none] [--list]` | Install the global `ai-specs` skill in your coding agents |
 | `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `ai-specs.env` values |
 | `ai-specs init [path]` | Bootstrap `ai-specs/` (idempotent) |
 | `ai-specs sync [path]` | Vendor deps, regen AGENTS.md, fan out (compact output by default) |
@@ -74,6 +81,8 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs sync [path] [-v\|--verbose]` | Sync with full per-step detail instead of the compact summary |
 | `ai-specs sync-agent [path] [--all\|--<agent>] [-v\|--verbose]` | Fan out per-agent configs only; `-v` forwards through fan-out |
 | `ai-specs doctor [path]` | Read-only health check |
+| `ai-specs guide [topic]` | Instructions a coding agent follows: `init`, `brief`, `recipes`, `skills`, `mcp`... |
+| `ai-specs brief check [path]` | Who maintains `AGENTS.md`, and the lines only that file has |
 | `ai-specs credentials set` / `get` / `unset` / `list` `[NAME]` | Global encrypted secrets shared by every project (process env > `ai-specs.env` > credentials); `set` reads the value from a hidden prompt or stdin |
 | `ai-specs rules-audit [path]` | Read-only legacy rules inventory (JSON) |
 | `ai-specs refresh-bundled [path]` | Update bundled skills/commands from the CLI |
@@ -87,7 +96,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs recipe files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]` | Inspect or reset declarative `[[provides.user_files]]` |
 | `ai-specs delivery sync` / `record` | Sync PR/MR delivery metadata from VCS CLI (`gh`/`glab`) or record approved/merged SHAs |
 | `ai-specs worktree-cleanup` | Remove provably merged, clean worktrees and close matching tracker ledger rows |
-| `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (skill `harness-migrate`) |
+| `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (`ai-specs guide migrate`) |
 | `ai-specs upgrade [--dry-run] [--force] [-v]` | Upgrade global installation |
 | `ai-specs version` | Print version |
 
@@ -227,7 +236,8 @@ When a release requires a post-upgrade action, it prints that under
 **Action required** — read it, because nothing else will tell you.
 
 After upgrading, run `ai-specs sync` in each project to refresh generated
-artifacts.
+artifacts. Coming from 1.0.1 or older, the first command in a terminal asks once which
+coding agents get the global skill: see [`docs/machine-setup.md`](docs/machine-setup.md).
 
 ### Install footprint
 

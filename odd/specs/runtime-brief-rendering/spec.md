@@ -246,6 +246,9 @@ If `AGENTS.md` does not exist, init MUST write the one-line placeholder
 `# AGENTS.md - Runtime context\n` (the heading line and a single newline) and print a stderr
 message indicating render was disabled. If `AGENTS.md` already exists, init MUST leave it unchanged.
 
+`init` MUST report `render AGENTS.md` only when it wrote the file, and `keep` when it left an
+existing one in place.
+
 The bare one-line placeholder MUST NOT be the final init output when render is
 enabled and the render succeeds.
 
@@ -300,6 +303,13 @@ manifest `[brief]` supplies one. The precedence order is never written into `AGE
 - THEN `AGENTS.md` MUST NOT contain board IDs, vault paths, tracker identifiers,
   or any value that requires a project-specific binding to resolve
 - AND all `{config.KEY}` placeholders for unbound keys MUST be absent or verbatim
+
+#### Scenario: Existing hand-written AGENTS.md is reported as kept
+
+- **GIVEN** an existing hand-written `AGENTS.md`
+- **WHEN** `ai-specs init` preserves it
+- **THEN** stdout MUST contain a `keep` line for `AGENTS.md`
+- **AND** MUST NOT say it was rendered
 
 ### Requirement: init→sync idempotency
 
@@ -483,7 +493,10 @@ A target with no recorded baseline SHALL be adopted automatically **only** when
 its bytes exactly equal the bytes that would be written. In every other case it
 SHALL be preserved.
 
-Adoption SHALL otherwise require an explicit user action.
+Adoption SHALL otherwise require an explicit user action, and SHALL be refused while
+the file has a line that the generated brief lacks. A heading counts as a line, by its
+text; only a title that opens the file and just names the project or the file does not. Rules, fences and table borders do not
+count, except inside a code block, where every line counts.
 
 #### Scenario: an up-to-date brief adopts silently
 - **GIVEN** no baseline, and a brief identical to what would be written
@@ -497,20 +510,39 @@ Adoption SHALL otherwise require an explicit user action.
 - **AND** the reported remedy names both adopting it and claiming it permanently
 
 #### Scenario: explicit adoption is honored
-- **GIVEN** a brief with no baseline
+- **GIVEN** a brief with no baseline whose every line is in the generated brief
 - **WHEN** the user runs sync with the adopt option
 - **THEN** the current bytes become the baseline
 - **AND** subsequent syncs treat it as a managed brief
 
+#### Scenario: an adoption that would lose a line is refused
+- **GIVEN** a brief with a line that neither `ai-specs.toml` nor an enabled recipe contributes
+- **WHEN** the user runs sync with the adopt option
+- **THEN** sync exits non-zero before its first write and lists that line
+- **AND** the file, the lock and every later sync keep the line
+
+#### Scenario: a rule written as a heading is a line
+- **GIVEN** a brief with `## Never deploy on Fridays` that the generated brief lacks
+- **WHEN** the user runs sync with the adopt option
+- **THEN** sync refuses and lists that heading
+- **AND** a plain sync keeps the file, also when 1.0.1 had already adopted it
+
+#### Scenario: a comment inside a code block is a line
+- **GIVEN** a brief with `# never against production` inside a fenced code block
+- **WHEN** the user runs sync with the adopt option
+- **THEN** sync refuses and lists that comment
+
 ### Requirement: A skipped write is always reported
 
 A decision not to write SHALL print the detected state and the available
-remedies. It SHALL NOT be silent.
+remedies. It SHALL NOT be silent. A file claimed with the runtime-brief marker SHALL be
+reported in one line, with no remedy to choose.
 
 #### Scenario: the message names both exits
 - **WHEN** a write is skipped because the brief is not ours
 - **THEN** the output names how to hand management to ai-specs
 - **AND** names how to keep the file permanently user-owned
+- **AND** says that the user decides, and that the user runs the adoption
 
 ### Requirement: Ownership is reported by doctor
 
@@ -776,17 +808,16 @@ unchanged after this change:
 
 ### Requirement: Harness CLI literacy pointer
 
-The always-on Useful Commands bullet that points agents at harness CLI literacy skills SHALL
-name `harness-lifecycle`, `harness-recipes`, and
-`harness-skills-deps` without claiming they materialize under
-`ai-specs/skills/`. CLI-bundled skills resolve from the agent skill fan-out /
-cache, not the committed project surface.
+The always-on Useful Commands bullet for ai-specs operations SHALL read: "For
+ai-specs operations (init, sync, recipes, skills, doctor), use the `ai-specs`
+skill, or run `ai-specs guide`." A managed `AGENTS.md` SHALL receive it on the
+next `sync`.
 
-#### Scenario: Pointer omits in-project path
+#### Scenario: Pointer names the skill and the guide
 
 - **WHEN** the brief renderer emits `## Useful Commands`
-- **THEN** the harness literacy bullet mentions the three harness skill ids
-- **AND** it does NOT say the skills live under `ai-specs/skills/`
+- **THEN** the bullet names the `ai-specs` skill and `ai-specs guide`
+- **AND** it names no `harness-*` skill
 
 ### Requirement: Useful Commands render the declared test commands
 
@@ -896,3 +927,26 @@ keep their existing diagnostics and MUST NOT be repeated.
 - **THEN** the diagnostic MUST be `[brief].runtime_flow must be a list; got str (ignored)`
 - **AND** `mcp_descriptions = ["x"]` MUST yield `[brief].mcp_descriptions must be a table; got list (ignored)`
 - **AND** `intro = ["a"]` MUST yield `[brief].intro must be a string; got list`
+
+### Requirement: A hand-written brief adopted by an older version is not replaced
+
+Versions up to 1.0.1 could record a hand-written file as the managed baseline. A matching
+baseline SHALL NOT be enough to replace a file that lacks the generated title and has a
+line the generated brief lacks: it SHALL be classified as `untracked` and preserved.
+
+#### Scenario: sync after an old adoption
+- **GIVEN** a hand-written `AGENTS.md` whose bytes are the recorded baseline
+- **WHEN** sync runs
+- **THEN** the file is left unchanged and reported as `untracked`
+
+### Requirement: The brief can be checked before it is adopted
+
+`ai-specs brief check` SHALL report, for the root and each declared subrepo, who
+maintains `AGENTS.md` and every line that only that file has. It SHALL write nothing, and
+SHALL exit 1 when such lines exist.
+
+#### Scenario: lines that only AGENTS.md has
+- **GIVEN** a hand-written `AGENTS.md` with a rule that the manifest does not have
+- **WHEN** `ai-specs brief check` runs
+- **THEN** it prints that rule and exits 1
+- **AND** no file changes

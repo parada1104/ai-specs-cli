@@ -39,13 +39,13 @@
         "rc": 0
       },
       "render_stdout": "",
-      "render_stderr": "  ℹ AGENTS.md left unchanged (marker; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "render_stderr": "  ℹ AGENTS.md left unchanged: it has the \u003c!-- ai-specs:runtime-brief --\u003e marker, so it is yours\n",
       "render_rc": 0,
       "action": "preserved",
       "classify_state": "marker",
       "effective_state": "marker",
       "wrote": false,
-      "agents_sha256": "5e4097f83c970b10bac73bea75a1f9113bca3a4ccd325eee0eaed8163bc46da7",
+      "agents_sha256": "24ceebc3a523f380ff5b77d55a1b66ac6c0062ff65297c341a9a17aebc34dad0",
       "lock_sha256": null
     },
     {
@@ -55,13 +55,13 @@
         "rc": 0
       },
       "render_stdout": "",
-      "render_stderr": "  ℹ AGENTS.md left unchanged (marker; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "render_stderr": "  ℹ AGENTS.md left unchanged: it has the \u003c!-- ai-specs:runtime-brief --\u003e marker, so it is yours\n",
       "render_rc": 0,
       "action": "preserved",
       "classify_state": "marker",
       "effective_state": "marker",
       "wrote": false,
-      "agents_sha256": "5e4097f83c970b10bac73bea75a1f9113bca3a4ccd325eee0eaed8163bc46da7",
+      "agents_sha256": "24ceebc3a523f380ff5b77d55a1b66ac6c0062ff65297c341a9a17aebc34dad0",
       "lock_sha256": null
     },
     {
@@ -71,13 +71,13 @@
         "rc": 0
       },
       "render_stdout": "",
-      "render_stderr": "  ℹ AGENTS.md left unchanged (untracked; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "render_stderr": "  ℹ AGENTS.md left unchanged (untracked; preserving existing file)\n    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n    to see the lines only it has: ai-specs brief check\n    to let ai-specs manage it:  ai-specs sync --adopt-brief (only the user runs it; an agent must not)\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
       "render_rc": 0,
       "action": "preserved",
       "classify_state": "untracked",
       "effective_state": "untracked",
       "wrote": false,
-      "agents_sha256": "49cf24c707d61fd324680bc9e7c5b08ab77c7dc9b9d229397b7844085379095f",
+      "agents_sha256": "bc7f4408a2f9386558ff4bbb3e43856b516cb873c9df4c40eecd9c8e8f7c4e1b",
       "lock_sha256": null
     },
     {
@@ -93,8 +93,8 @@
       "classify_state": "untracked",
       "effective_state": "untracked",
       "wrote": false,
-      "agents_sha256": "49cf24c707d61fd324680bc9e7c5b08ab77c7dc9b9d229397b7844085379095f",
-      "lock_sha256": "fe2bbadcd35a2ef20ffda031006738310f30d6fc2771d79e3bf7677751722363"
+      "agents_sha256": "bc7f4408a2f9386558ff4bbb3e43856b516cb873c9df4c40eecd9c8e8f7c4e1b",
+      "lock_sha256": "14f0f3dd84083f6d49cf2240bbad7dc9422689e7260db0e9cbb070b34bb716cb"
     },
     {
       "policy": {
@@ -103,13 +103,13 @@
         "rc": 0
       },
       "render_stdout": "",
-      "render_stderr": "  ℹ AGENTS.md left unchanged (user_modified; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "render_stderr": "  ℹ AGENTS.md left unchanged (user_modified; preserving existing file)\n    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n    to see the lines only it has: ai-specs brief check\n    to let ai-specs manage it:  ai-specs sync --adopt-brief (only the user runs it; an agent must not)\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
       "render_rc": 0,
       "action": "preserved",
       "classify_state": "user_modified",
       "effective_state": "user_modified",
       "wrote": false,
-      "agents_sha256": "49cf24c707d61fd324680bc9e7c5b08ab77c7dc9b9d229397b7844085379095f",
+      "agents_sha256": "bc7f4408a2f9386558ff4bbb3e43856b516cb873c9df4c40eecd9c8e8f7c4e1b",
       "lock_sha256": "ed239888e07c279e1af93b62330d10d6aee65604e83db52b69e7700b2692bb04"
     },
     {
@@ -125,8 +125,8 @@
       "classify_state": "user_modified",
       "effective_state": "user_modified",
       "wrote": false,
-      "agents_sha256": "49cf24c707d61fd324680bc9e7c5b08ab77c7dc9b9d229397b7844085379095f",
-      "lock_sha256": "fe2bbadcd35a2ef20ffda031006738310f30d6fc2771d79e3bf7677751722363"
+      "agents_sha256": "bc7f4408a2f9386558ff4bbb3e43856b516cb873c9df4c40eecd9c8e8f7c4e1b",
+      "lock_sha256": "14f0f3dd84083f6d49cf2240bbad7dc9422689e7260db0e9cbb070b34bb716cb"
     },
     {
       "policy": {
@@ -135,13 +135,13 @@
         "rc": 0
       },
       "render_stdout": "",
-      "render_stderr": "  ℹ AGENTS.md left unchanged (undetermined; preserving existing file)\n    to let ai-specs manage it:  ai-specs sync --adopt-brief\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
+      "render_stderr": "  ℹ AGENTS.md left unchanged (undetermined; preserving existing file)\n    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n    to see the lines only it has: ai-specs brief check\n    to let ai-specs manage it:  ai-specs sync --adopt-brief (only the user runs it; an agent must not)\n    to keep it yours forever:   add \u003c!-- ai-specs:runtime-brief --\u003e at the top\n",
       "render_rc": 0,
       "action": "preserved",
       "classify_state": "undetermined",
       "effective_state": "undetermined",
       "wrote": false,
-      "agents_sha256": "49cf24c707d61fd324680bc9e7c5b08ab77c7dc9b9d229397b7844085379095f",
+      "agents_sha256": "bc7f4408a2f9386558ff4bbb3e43856b516cb873c9df4c40eecd9c8e8f7c4e1b",
       "lock_sha256": "0945f99b4db3da40a13c4b53b5c5a7945e121ed4cbe537c7dc7a354ead522abc"
     },
     {

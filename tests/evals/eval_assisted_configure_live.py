@@ -34,7 +34,7 @@ from tests.evals.lib.harness import (  # noqa: E402
 from tests.evals.lib.project_fixture import (  # noqa: E402
     add_initialized_submodule,
     recipe_version,
-    setup_bundled_skills,
+    setup_machine_skill,
     setup_runtime_skills,
 )
 
@@ -165,7 +165,7 @@ class AssistedConfigureLiveEvals(unittest.TestCase):
         if meta.get("fixture") == "submodule_one":
             add_initialized_submodule(root, path="libs/core", label="core", sources_dir=Path(root_tmp.name) / "remotes")
         setup_runtime_skills(root, runtime, recipe_id, catalog_root=REPO_ROOT / "catalog")
-        setup_bundled_skills(root, runtime, ["harness-recipes", "harness-lifecycle"], bundled_root=REPO_ROOT / "bundled-skills")
+        setup_machine_skill(root, runtime)
         subprocess.run(["git", "add", "-A"], cwd=root, check=True)
         subprocess.run(["git", "commit", "-qm", "baseline"], cwd=root, check=True)
         before = _hash_manifest(root)

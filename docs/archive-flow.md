@@ -36,6 +36,10 @@ hand-edits a canonical spec would pass the gate. What still catches that:
 Neither is a proof, and no local check can be one without CI. That is the
 accepted cost of not depending on CI.
 
+A change is archived once. For a fix after that (say, from review), rename its
+folder to `odd/changes/<change>-r1-fixes` (then `-r2-fixes`) and run
+`ai-specs changes finish <change>-r1-fixes --root .`.
+
 ## 2. Nothing reads the manifest
 
 `archived.md` carries the slug, the date, the domains the change promoted and the

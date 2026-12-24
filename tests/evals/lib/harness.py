@@ -294,7 +294,7 @@ def wire_runtime_hooks(project_root: Path, runtime: str) -> None:
     `Edit|Write|MultiEdit|NotebookEdit` matchers for cursor, which has no
     pre-file-write event.
     """
-    # `setup_runtime_skills` / `setup_bundled_skills` copy skills into a real
+    # `setup_runtime_skills` / `setup_machine_skill` copy skills into a real
     # `<agent>/skills` directory, but `sync` owns that path and replaces it
     # with a symlink into the resolved skills dir (refusing a non-symlink).
     # Preserve each child skill directory under `ai-specs/skills/` before

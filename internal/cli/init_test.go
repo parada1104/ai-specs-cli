@@ -7,14 +7,12 @@ package cli
 
 import (
 	"bytes"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"ai-specs.dev/ai-specs/internal/toml"
-	"ai-specs.dev/ai-specs/internal/tui"
 )
 
 func runInitArgs(t *testing.T, stdin string, args ...string) (int, string, string) {
@@ -154,7 +152,7 @@ func TestInitManifestIsNeverOverwritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errW bytes.Buffer
-	if rc := writeInitManifest("other", path, &out, &errW); rc != 0 {
+	if rc := writeInitManifest("other", initDefaultAgents, path, &out, &errW); rc != 0 {
 		t.Fatalf("exit = %d, want 0; stderr=%q", rc, errW.String())
 	}
 	body, err := os.ReadFile(path)
@@ -176,7 +174,7 @@ func TestInitManifestRendersTheNameLiterally(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "ai-specs.toml")
 	var out, errW bytes.Buffer
-	if rc := writeInitManifest("R&D/app", path, &out, &errW); rc != 0 {
+	if rc := writeInitManifest("R&D/app", initDefaultAgents, path, &out, &errW); rc != 0 {
 		t.Fatalf("exit = %d, want 0; stderr=%q", rc, errW.String())
 	}
 	body, err := os.ReadFile(path)
@@ -205,7 +203,7 @@ func TestInitManifestEscapesTheName(t *testing.T) {
 	for name, want := range cases {
 		path := filepath.Join(t.TempDir(), "ai-specs.toml")
 		var out, errW bytes.Buffer
-		if rc := writeInitManifest(name, path, &out, &errW); rc != 0 {
+		if rc := writeInitManifest(name, initDefaultAgents, path, &out, &errW); rc != 0 {
 			t.Fatalf("name %q: exit = %d; stderr=%q", name, rc, errW.String())
 		}
 		body := readFile(t, path)
@@ -225,7 +223,7 @@ func TestInitManifestDirectoryIsNotDestroyed(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, errW bytes.Buffer
-	if rc := writeInitManifest("x", path, &out, &errW); rc != 1 {
+	if rc := writeInitManifest("x", initDefaultAgents, path, &out, &errW); rc != 1 {
 		t.Fatalf("exit = %d, want 1", rc)
 	}
 	fi, err := os.Stat(path)
@@ -352,12 +350,12 @@ func TestInitRootGitignoreCreatesADanglingLinksTarget(t *testing.T) {
 	}
 }
 
-// TestInitTUIDecision pins the gate: --tui forces it, --no-tui suppresses it,
-// and auto needs both TTYs, no explicit name, no --force and no manifest.
+// TestInitTUIDecision pins the gate: --tui forces the questions, --no-tui
+// skips them, and auto needs a terminal, no manifest and something to ask.
 func TestInitTUIDecision(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	tomlPath := filepath.Join(dir, "ai-specs.toml")
+	tomlPath := filepath.Join(t.TempDir(), "ai-specs.toml")
+	agents := []string{"claude"}
 
 	cases := []struct {
 		name string
@@ -369,8 +367,9 @@ func TestInitTUIDecision(t *testing.T) {
 		{"tui off is unconditional", initOptions{tuiMode: "off"}, true, false},
 		{"auto with both TTYs", initOptions{tuiMode: "auto"}, true, true},
 		{"auto without a TTY", initOptions{tuiMode: "auto"}, false, false},
-		{"auto with an explicit name", initOptions{tuiMode: "auto", nameExplicit: true}, true, false},
-		{"auto with force", initOptions{tuiMode: "auto", force: true}, true, false},
+		{"auto with a name", initOptions{tuiMode: "auto", nameExplicit: true}, true, true},
+		{"auto with agents", initOptions{tuiMode: "auto", agents: agents}, true, true},
+		{"auto with both answered", initOptions{tuiMode: "auto", nameExplicit: true, agents: agents}, true, false},
 	}
 	for _, tc := range cases {
 		if got := shouldInitTUI(tc.opts, tc.in, tomlPath); got != tc.want {
@@ -382,40 +381,7 @@ func TestInitTUIDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	if shouldInitTUI(initOptions{tuiMode: "auto"}, true, tomlPath) {
-		t.Error("auto must not open the wizard over an existing manifest")
-	}
-}
-
-// TestInitNextStepsNamesTheTargets pins T8's two substitutions.
-func TestInitNextStepsNamesTheTargets(t *testing.T) {
-	t.Parallel()
-	var out bytes.Buffer
-	writeInitNextSteps("/p", "/p/ai-specs", &out)
-	// Full equality, not a Contains per line: the heredoc is the contract and a
-	// dropped or reordered line must fail here (JD-A-006).
-	want := `
-✓ ai-specs initialized at /p
-
-Next steps:
-  1. Edit  /p/ai-specs/ai-specs.toml
-       - set [agents].enabled       (claude, cursor, opencode, codex, copilot, gemini)
-       - add [[deps]]               (vendored skills from git)
-       - add [mcp.*] sections       (MCP servers)
-  2. Optional: add recommended policy skills via [[deps]] (see catalog/README.md in the ai-specs-cli repo)
-  3. Run   ai-specs sync             (vendor deps + regenerate AGENTS.md + fan-out per agent)
-  4. Commit:
-       - ai-specs/ai-specs.toml
-       - ai-specs/skills/ (your LOCAL skills only — CLI-bundled skills resolve from the cache)
-       - ai-specs/recipes/<id>/ (your recipe user files — hooks/, bin/, and README.md are gitignored)
-       - ai-specs/commands/<your-local-commands>.md
-       - AGENTS.md   .gitignore   ai-specs/.ai-specs.lock
-     (ai-specs/.deps/ and recipe internals are gitignored.)
-
-Generated agent files (.claude/, .cursor/, opencode.json, .mcp.json, CLAUDE.md, ...) are
-gitignored — they are regenerated by 'ai-specs sync-agent' on every clone.
-`
-	if out.String() != want {
-		t.Errorf("next steps differ from the heredoc:\n--- got ---\n%s\n--- want ---\n%s", out.String(), want)
+		t.Error("auto must not ask over an existing manifest")
 	}
 }
 
@@ -436,17 +402,8 @@ func wizardTestHome(t *testing.T) string {
 	return home
 }
 
-// stubWizardOpener hands the verb a scripted wizard input, which is the seam
-// the production opener fills with a raw-mode terminal.
-func stubWizardOpener(keys *scriptedWizardKeys) initWizardOpener {
-	return func(io.Reader, io.Writer) (tui.KeySource, func(), int) {
-		return keys, func() {}, 0
-	}
-}
-
-// TestInitForcedTUIWithoutATTYFallsBack pins the rc-3 branch of the native
-// wizard at the verb level: S15's non-TTY refusal prints NOTHING itself, and
-// init.sh's fallback line then hands the run to the classic path.
+// TestInitForcedTUIWithoutATTYFallsBack: --tui without a terminal says so and
+// runs the classic path.
 func TestInitForcedTUIWithoutATTYFallsBack(t *testing.T) {
 	home := wizardTestHome(t)
 	dir := filepath.Join(t.TempDir(), "no-tty-app")
@@ -457,15 +414,9 @@ func TestInitForcedTUIWithoutATTYFallsBack(t *testing.T) {
 	if rc := runInit([]string{"init", "--tui", dir}, home, strings.NewReader(""), &out, &errW, ""); rc != 0 {
 		t.Fatalf("exit = %d, want 0; stderr=%q", rc, errW.String())
 	}
-	// The wizard's refusal is the first thing on stderr and it printed nothing
-	// itself (S15). The classic run that follows may write more stderr, so the
-	// pin is the fallback line FIRST, not an empty tail.
 	lines := strings.Split(errW.String(), "\n")
-	if len(lines) == 0 || lines[0] != "  · TUI unavailable — falling back to classic init" {
+	if lines[0] != "  · TUI unavailable — falling back to classic init" {
 		t.Errorf("stderr = %q, want the fallback line first", errW.String())
-	}
-	if strings.Contains(out.String(), "Project name") {
-		t.Errorf("a prompt was drawn without a TTY:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), "  tui:     no") {
 		t.Errorf("banner lacks the no row:\n%s", out.String())
@@ -475,9 +426,8 @@ func TestInitForcedTUIWithoutATTYFallsBack(t *testing.T) {
 	}
 }
 
-// TestInitTUIWithExistingManifestSkipsTheWizard pins init.sh's skip branch:
-// --tui over a user-owned manifest prints the skip line BEFORE the banner and
-// runs classic with tui: no, keeping the bytes (S4).
+// TestInitTUIWithExistingManifestSkipsTheWizard: --tui over a user-owned
+// manifest says it skips the questions and keeps the bytes.
 func TestInitTUIWithExistingManifestSkipsTheWizard(t *testing.T) {
 	home := wizardTestHome(t)
 	dir := filepath.Join(t.TempDir(), "has-manifest")
@@ -494,114 +444,14 @@ func TestInitTUIWithExistingManifestSkipsTheWizard(t *testing.T) {
 		t.Fatalf("exit = %d, want 0; stderr=%q", rc, errW.String())
 	}
 	want := "  · skip TUI — ai-specs.toml already exists (never overwritten by init)\n"
-	skipAt := strings.Index(out.String(), want)
-	bannerAt := strings.Index(out.String(), "ai-specs init\n")
-	if skipAt < 0 {
-		t.Errorf("stdout lacks the skip line:\n%s", out.String())
-	}
-	if bannerAt < 0 || skipAt > bannerAt {
-		t.Errorf("the skip line must precede the banner:\n%s", out.String())
-	}
-	if !strings.Contains(out.String(), "  tui:     no") {
-		t.Errorf("banner lacks the no row:\n%s", out.String())
+	if !strings.HasPrefix(out.String(), want) {
+		t.Errorf("stdout must start with the skip line:\n%s", out.String())
 	}
 	if got := readFile(t, tomlPath); got != string(user) {
 		t.Errorf("the manifest changed:\n%s", got)
 	}
 	if errW.String() != "" {
-		t.Errorf("stderr = %q, want nothing (no wizard, no fallback)", errW.String())
-	}
-}
-
-// TestInitWizardRunThroughTheVerb pins the confirmed flow end to end: the
-// wizard's answer replaces the basename in the banner and the manifest (S14
-// name adoption), the banner reports tui: yes, the manifest step installs the
-// staged file with the (from TUI) marker, and the staging temps are gone when
-// the verb returns.
-func TestInitWizardRunThroughTheVerb(t *testing.T) {
-	home := wizardTestHome(t)
-	stagingDir := t.TempDir()
-	t.Setenv("TMPDIR", stagingDir)
-	dir := filepath.Join(t.TempDir(), "wiz-app")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	// Name prompt: clear the "wiz-app" prefill, type "brand", Enter; topology
-	// and agents take their defaults; the catalog is empty, so confirm follows.
-	text := []tui.TextKey{{Kind: tui.TextLineStart}, {Kind: tui.TextKillToEnd}}
-	for _, r := range "brand" {
-		text = append(text, tui.TextKey{Kind: tui.TextRune, Rune: r})
-	}
-	text = append(text, tui.TextKey{Kind: tui.TextEnter})
-	keys := wizardScript(text, tui.KeyEnter, tui.KeyEnter, tui.KeyEnter)
-
-	var out, errW bytes.Buffer
-	rc := runInitFlow([]string{"init", "--tui", dir}, home, strings.NewReader(""),
-		&out, &errW, "", stubWizardOpener(keys))
-	if rc != 0 {
-		t.Fatalf("exit = %d, want 0; stderr=%q stdout=%q", rc, errW.String(), out.String())
-	}
-	stdout := out.String()
-	for _, want := range []string{
-		"  name:    brand",
-		"  tui:     yes",
-		"  ✓ wrote  ai-specs/ai-specs.toml (from TUI)",
-	} {
-		if !strings.Contains(stdout, want) {
-			t.Errorf("stdout lacks %q:\n%s", want, stdout)
-		}
-	}
-	manifest := readFile(t, filepath.Join(dir, "ai-specs", "ai-specs.toml"))
-	if !strings.Contains(manifest, `name = "brand"`) {
-		t.Errorf("the wizard's name did not land in the manifest:\n%s", manifest)
-	}
-	if strings.Contains(manifest, "wiz-app") {
-		t.Errorf("the prefill name leaked into the manifest:\n%s", manifest)
-	}
-	entries, err := os.ReadDir(stagingDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "ai-specs-init-tui-") {
-			t.Errorf("staging temp survived the verb: %s", e.Name())
-		}
-	}
-}
-
-// TestInitWizardCancelThroughTheVerb pins S15 at the verb: exit 1, the shell's
-// own cancel line on stderr, the prompt already drawn on stdout but NO banner
-// (the shell exits before printing it) and nothing on disk.
-func TestInitWizardCancelThroughTheVerb(t *testing.T) {
-	home := wizardTestHome(t)
-	dir := filepath.Join(t.TempDir(), "cancel-app")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var out, errW bytes.Buffer
-	// No text events: the name prompt sees EOF, which is a cancel.
-	rc := runInitFlow([]string{"init", "--tui", dir}, home, strings.NewReader(""),
-		&out, &errW, "", stubWizardOpener(wizardScript(nil)))
-	if rc != 1 {
-		t.Fatalf("exit = %d, want 1 (cancel); stderr=%q", rc, errW.String())
-	}
-	// The wizard drew its own banner and Cancelled line on stderr first; the
-	// shell's cancel line is the last thing the verb says.
-	if !strings.Contains(errW.String(), "\nCancelled\n") {
-		t.Errorf("stderr lacks the wizard's Cancelled line:\n%s", errW.String())
-	}
-	if !strings.HasSuffix(errW.String(), "ai-specs init: cancelled\n") {
-		t.Errorf("stderr = %q, want it to end with the shell's cancel line", errW.String())
-	}
-	if !strings.Contains(out.String(), "? Project name:") {
-		t.Errorf("the prompt was not drawn before the cancel:\n%s", out.String())
-	}
-	if strings.Contains(out.String(), "  tui: ") {
-		t.Errorf("the banner was printed before the wizard cancelled:\n%s", out.String())
-	}
-	if _, err := os.Stat(filepath.Join(dir, "ai-specs")); !os.IsNotExist(err) {
-		t.Errorf("the cancelled run wrote project files (stat err=%v)", err)
+		t.Errorf("stderr = %q, want nothing", errW.String())
 	}
 }
 
@@ -702,89 +552,6 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-func firstLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
-	if len(lines) > n {
-		lines = lines[:n]
-	}
-	return strings.Join(lines, "\n")
-}
-
-// TestInitWizardEnvOfferDeclineKeepsTheVerbFlow pins the goal's cancel rule at
-// the VERB level: declining the env offer (S30's amendment — decline is a
-// cancel of the offer) leaves the wizard's staged manifest in place, never
-// writes ai-specs.env, and the classic continuation runs untouched — banner,
-// "(from TUI)" install, brief, gitignores, next steps — with exit 0.
-func TestInitWizardEnvOfferDeclineKeepsTheVerbFlow(t *testing.T) {
-	home := wizardTestHome(t)
-	// The catalog carries the env recipe the S28 gate collects.
-	writeSyncCatalogRecipeForTest(t, filepath.Join(home, "catalog", "recipes"), "env-one", envOfferRecipeBody("env-one"))
-	stagingDir := t.TempDir()
-	t.Setenv("TMPDIR", stagingDir)
-	dir := filepath.Join(t.TempDir(), "env-app")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	keys := wizardScript(enterText(),
-		tui.KeyEnter, // topology: auto
-		tui.KeyEnter, // agents: defaults
-		tui.KeySpace, // recipes: toggle env-one on
-		tui.KeyEnter, // recipes: submit
-		tui.KeyEnter, // wizard confirm
-		tui.KeyNo,    // decline the env offer (a cancel of the offer, S30)
-		tui.KeyEnter,
-	)
-	var out, errW bytes.Buffer
-	rc := runInitFlow([]string{"init", "--tui", dir}, home, strings.NewReader(""),
-		&out, &errW, "", stubWizardOpener(keys))
-	if rc != 0 {
-		t.Fatalf("exit = %d, want 0 (the offer's cancel must not fail the verb); stderr=%q stdout=%q",
-			rc, errW.String(), out.String())
-	}
-
-	stdout := out.String()
-	for _, want := range []string{
-		"Required environment variables",               // the offer ran…
-		"  tui:     yes",                               // …and the wizard was adopted
-		"  ✓ wrote  ai-specs/ai-specs.toml (from TUI)", // …and its manifest installed
-		"✓ ai-specs initialized at ",                   // …and the classic continuation reached the end
-	} {
-		if !strings.Contains(stdout, want) {
-			t.Errorf("stdout lacks %q:\n%s", want, stdout)
-		}
-	}
-	if strings.Contains(stdout, "✓ wrote "+filepath.Join(dir, "ai-specs.env")) {
-		t.Errorf("a declined offer printed the env write line:\n%s", stdout)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "ai-specs.env")); err == nil {
-		t.Error("ai-specs.env was written after a declined offer")
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".envrc")); err == nil {
-		t.Error(".envrc was written after a declined offer")
-	}
-	manifest := readFile(t, filepath.Join(dir, "ai-specs", "ai-specs.toml"))
-	if !strings.Contains(manifest, `name = "env-app"`) || !strings.Contains(manifest, "[recipes.env-one]") {
-		t.Errorf("the staged manifest did not install:\n%s", manifest)
-	}
-	for _, e := range mustReadDir(t, stagingDir) {
-		if strings.HasPrefix(e.Name(), "ai-specs-init-tui-") {
-			t.Errorf("staging temp survived the verb: %s", e.Name())
-		}
-	}
-}
-
-// writeSyncCatalogRecipeForTest seeds one catalog recipe for the verb tests.
-func writeSyncCatalogRecipeForTest(t *testing.T, catalogDir, id, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Join(catalogDir, id), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(catalogDir, id, "recipe.toml"), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // mustReadDir lists a directory the test just created.
 func mustReadDir(t *testing.T, dir string) []os.DirEntry {
 	t.Helper()
@@ -793,6 +560,14 @@ func mustReadDir(t *testing.T, dir string) []os.DirEntry {
 		t.Fatal(err)
 	}
 	return entries
+}
+
+func firstLines(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // TestInitRenderFailureWritesThePlaceholder drives the native init verb into a
@@ -806,6 +581,8 @@ func mustReadDir(t *testing.T, dir string) []os.DirEntry {
 func TestInitRenderFailureWritesThePlaceholder(t *testing.T) {
 	const warning = "  ! render skipped — fallback placeholder written\n"
 	const placeholder = "# AGENTS.md - Runtime context\n"
+
+	const kept = "  ! render skipped — AGENTS.md left as it is\n"
 
 	run := func(t *testing.T, preexisting []byte) (dir string, stdout, stderr string) {
 		t.Helper()
@@ -848,7 +625,7 @@ func TestInitRenderFailureWritesThePlaceholder(t *testing.T) {
 	t.Run("a user AGENTS.md is kept byte for byte", func(t *testing.T) {
 		user := []byte("# hand-written brief\n")
 		dir, _, stderr := run(t, user)
-		if !strings.Contains(stderr, warning) {
+		if !strings.Contains(stderr, kept) {
 			t.Errorf("stderr lacks the warning:\n%q", stderr)
 		}
 		got, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))

@@ -1,34 +1,27 @@
 package cli
 
-// The native `init` verb: the bootstrap of odd/tasks/go-20-u4-init.md. It is
-// a port of lib/init.sh — argument contract, banner, directories, manifest,
-// baseline AGENTS.md, both .gitignore files, the bundled-assets seam and the
-// next-steps text — plus, since T4b-1, the interactive wizard itself: when
-// the TUI gate fires, runInitWizard drives the prompts in process (U4b-2
-// moved the last wizard step — the per-recipe configuration — native behind
-// its documented CLI-dep gate seam). The legacy AI_SPECS_INIT_TUI_PY escape
-// hatch is retired (odd/tasks/go-20-u2b-init.md S5): init never hands the
-// verb to lib/init.sh.
+// The native `init` verb. It only prepares the ground: the manifest (project
+// name and agents), the baseline AGENTS.md, both .gitignore files and the
+// bundled assets. The setup that needs to understand the repository belongs to
+// the coding agent (`ai-specs guide init`).
 //
-// The messages, their order and the exit codes are the legacy script's
-// contract (S3): 0 success, 1 unusable target, cancel or failed step, 2 usage
-// error, and 3 for the wizard's "unavailable → classic takes over" branch.
+// Exit codes: 0 success, 1 unusable target, cancel or failed step, 2 usage
+// error.
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"ai-specs.dev/ai-specs"
 	"ai-specs.dev/ai-specs/internal/sync"
 )
 
-// initUsage is lib/init.sh's usage() heredoc, verbatim.
-const initUsage = `Usage: ai-specs init [path] [--name <project-name>] [--force] [--adopt-brief] [--tui|--no-tui]
+const initUsage = `Usage: ai-specs init [path] [--name <project-name>] [--agents <a,b>] [--force] [--adopt-brief] [--tui|--no-tui]
 
 Bootstrap the ai-specs standard in a project (idempotent by default).
 
@@ -37,25 +30,29 @@ Arguments:
 
 Flags:
   --name <name>     Project name in ai-specs.toml (default: basename of path)
+  --agents <a,b>    Agents to enable: claude, cursor, opencode, codex, copilot,
+                    gemini, pi, omp, antigravity
+                    (default without a terminal: claude, cursor, opencode)
   --force           Refresh the managed agent-block in the root .gitignore
                     (AGENTS.md handling is identical with and without it)
-  --adopt-brief     Explicitly adopt the current AGENTS.md as the managed
-                    runtime-brief baseline
-  --tui             Force interactive onboarding (Rich prompts)
-  --no-tui          Skip interactive onboarding (scriptable / CI)
+  --adopt-brief     Hand a hand-written AGENTS.md to ai-specs, unless
+                    it has lines the generated one lacks. Only the user
+                    runs it; an agent must not
+  --tui             Ask the questions even when the flags answer them
+  --no-tui          Ask nothing (scriptable / CI)
   -h, --help        Show this help
 
-Interactive onboarding (TTY):
-  When stdin/stdout are a TTY, no --name/--force/--no-tui is passed, and
-  ai-specs.toml does not yet exist, init launches a short wizard to choose
-  project name, agents, and recipes. Use --no-tui to keep the classic path.
+Questions (TTY):
+  When stdin/stdout are a TTY, --no-tui is not passed and ai-specs.toml does
+  not exist yet, init asks for the project name (unless --name is given) and
+  the agents (unless --agents is given). An existing ai-specs.toml is never
+  rewritten.
 
 Examples:
-  ai-specs init                        # TTY → wizard; else classic template
-  ai-specs init --no-tui               # classic non-interactive bootstrap
-  ai-specs init --tui --name my-app    # wizard with name prefilled
-  ai-specs init ~/code/my-app          # initialize specific path
-  ai-specs init --force                # refresh the root .gitignore agent-block
+  ai-specs init                                    # TTY: two questions
+  ai-specs init --name my-app --agents claude      # no questions
+  ai-specs init ~/code/my-app                      # initialize specific path
+  ai-specs init --force                            # refresh the root .gitignore agent-block
 `
 
 // initOptions is the legacy argument contract.
@@ -63,6 +60,7 @@ type initOptions struct {
 	target       string
 	name         string
 	nameExplicit bool
+	agents       []string // nil until --agents or the question answers
 	force        bool
 	adoptBrief   bool
 	tuiMode      string // auto | on | off
@@ -80,10 +78,8 @@ func runInit(args []string, home string, stdin io.Reader, stdout, stderr io.Writ
 	return runInitFlow(args, home, stdin, stdout, stderr, selfPath, openInitWizardKeys)
 }
 
-// runInitFlow is runInit with the wizard's input seam injected. The
-// dispatcher keeps calling runInit, which supplies the raw-mode terminal
-// opener; a test supplies scripted keys instead of a PTY (the seam mirrors
-// how internal/tui's prompts take their key source).
+// runInitFlow is runInit with the questions' input seam injected, so a test
+// supplies scripted keys instead of a PTY.
 func runInitFlow(args []string, home string, stdin io.Reader, stdout, stderr io.Writer, selfPath string, openKeys initWizardOpener) int {
 	opts, rc, done := parseInitArgs(args, stdout, stderr)
 	if done {
@@ -104,68 +100,57 @@ func runInitFlow(args []string, home string, stdin io.Reader, stdout, stderr io.
 	rootGitignore := filepath.Join(target, ".gitignore")
 	aiGitignore := filepath.Join(aiSpecsDir, ".gitignore")
 
-	// The gate is init.sh's (S6). With the gate fired an existing manifest is
-	// the shell's skip branch; otherwise the wizard runs natively (T4b-1,
-	// U4b-2). The AI_SPECS_INIT_TUI_PY hatch that used to hand the whole verb
-	// to the legacy script is retired (go-20-u2b-init S5): the variable is
-	// ignored, exactly like an unset one.
-	var wizard *initWizardResult
+	_, statErr := os.Stat(tomlPath)
+	fresh := os.IsNotExist(statErr)
+	agentsGiven := opts.agents != nil
+
+	asked := false
 	if shouldInitTUI(opts, isTTY(stdin, stdout), tomlPath) {
-		if regularInitFile(tomlPath) {
-			// init.sh's `[[ -f "$TOML_PATH" ]]` skip branch, on stdout before
-			// the banner: the wizard never opens over a user-owned manifest.
+		if !fresh {
 			fmt.Fprintln(stdout, "  · skip TUI — ai-specs.toml already exists (never overwritten by init)")
+		} else if keys, closeKeys, krc := openKeys(stdin, stdout); krc != 0 {
+			fmt.Fprintln(stderr, "  · TUI unavailable — falling back to classic init")
 		} else {
-			res, wrc := runInitWizard(initWizardRequest{
-				Target: target, Name: opts.name, Home: home,
-				Stdin: stdin, Stdout: stdout, Stderr: stderr,
-				OpenKeys: openKeys,
-			})
-			switch wrc {
-			case 0:
-				wizard = &res
-				// init.sh adopts the wizard's name from the JSON sidecar; the
-				// wizard returns the same value directly.
-				opts.name = res.Name
-			case 1:
+			answers, ok := askInit(opts, target, keys, stdout)
+			closeKeys()
+			if !ok {
 				fmt.Fprintln(stderr, "ai-specs init: cancelled")
 				return 1
-			case 3:
-				fmt.Fprintln(stderr, "  · TUI unavailable — falling back to classic init")
-			default:
-				// init.sh's non-{0,1,3} branch: name the code, keep the code.
-				fmt.Fprintf(stderr, "ERROR: interactive init failed (exit %d)\n", wrc)
-				return wrc
 			}
+			opts, asked = answers, true
 		}
 	}
-	if wizard != nil {
-		// init.sh removes the staging set right after the manifest step; the
-		// deferred removal also covers every failure exit after a confirmed wizard.
-		defer cleanupInitStaging(wizard.Staged)
-	}
 
-	tuiRow := "no"
-	if wizard != nil {
-		tuiRow = "yes"
-	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "ai-specs init")
 	fmt.Fprintf(stdout, "  target:  %s\n", target)
 	fmt.Fprintf(stdout, "  name:    %s\n", opts.name)
 	fmt.Fprintf(stdout, "  force:   %s\n", yesNo(opts.force))
-	fmt.Fprintf(stdout, "  tui:     %s\n", tuiRow)
+	fmt.Fprintf(stdout, "  tui:     %s\n", yesNo(asked))
 	fmt.Fprintln(stdout)
 
 	if rc := ensureInitDirs(aiSpecsDir, stdout, stderr); rc != 0 {
 		return rc
 	}
-	if wizard != nil {
-		if rc := installInitStagedManifest(wizard.Staged, opts.name, tomlPath, stdout, stderr); rc != 0 {
-			return rc
-		}
-	} else if rc := writeInitManifest(opts.name, tomlPath, stdout, stderr); rc != 0 {
+	agents := opts.agents
+	if agents == nil {
+		agents = initDefaultAgents
+	}
+	if rc := writeInitManifest(opts.name, agents, tomlPath, stdout, stderr); rc != 0 {
 		return rc
+	}
+	switch {
+	case !fresh:
+		if opts.nameExplicit {
+			fmt.Fprintln(stdout, "  ! --name not applied: edit [project].name in ai-specs/ai-specs.toml")
+		}
+		if agentsGiven {
+			fmt.Fprintln(stdout, "  ! --agents not applied: edit [agents].enabled in ai-specs/ai-specs.toml")
+		}
+	case opts.agents == nil:
+		fmt.Fprintf(stdout, "  · agents: %s (default; choose with --agents a,b)\n", strings.Join(agents, ", "))
+	case len(agents) == 0:
+		fmt.Fprintln(stdout, "  ! no agents: sync prepares nothing until [agents].enabled in ai-specs/ai-specs.toml has one")
 	}
 	if rc := renderInitBrief(home, target, tomlPath, agentsPath, opts.adoptBrief, stdout, stderr); rc != 0 {
 		return rc
@@ -176,52 +161,46 @@ func runInitFlow(args []string, home string, stdin io.Reader, stdout, stderr io.
 	if rc := refreshBundledAtInit(home, target, stdout, stderr); rc != 0 {
 		return rc
 	}
-	writeInitNextSteps(target, aiSpecsDir, stdout)
-	// A project that just enabled the managed gateway is offered the same verb
-	// the doctor names, so the wizard never leaves it half-configured.
-	offerGatewayUp(target, home, stdin, stdout, stderr)
-	if wizard != nil {
-		offerVaultStep(target, openRecipeWizardPrompts, stdin, stdout, true)
-	}
+	warnInitInstructionFiles(target, tomlPath, stdout)
+	writeInitNextSteps(target, home, tomlPath, stdout)
 	return 0
 }
 
-// regularInitFile is init.sh's `[[ -f <path> ]]` — a regular file, symlinks
-// followed. The wizard and its skip branch both ask this one question.
+// warnInitInstructionFiles names the instruction files `sync` would refuse to
+// replace with its link to AGENTS.md.
+func warnInitInstructionFiles(target, tomlPath string, stdout io.Writer) {
+	for _, agent := range sync.EnabledAgents(tomlPath) {
+		rel := sync.InstructionsPath(agent)
+		if rel == "" {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(target, rel)); err == nil && fi.Mode().IsRegular() {
+			fmt.Fprintf(stdout, "  ! %s is a regular file: `ai-specs sync` stops there.\n"+
+				"    The agent guide (`ai-specs guide init`) helps merge it into AGENTS.md.\n", rel)
+		}
+	}
+}
+
+// parseAgentList validates the --agents value and drops duplicates.
+func parseAgentList(value string) ([]string, error) {
+	var agents []string
+	for _, name := range strings.Split(value, ",") {
+		name = strings.TrimSpace(name)
+		if !slices.Contains(sync.SupportedAgents, name) {
+			return nil, fmt.Errorf("--agents: unknown agent %q (valid: %s)", name, strings.Join(sync.SupportedAgents, ", "))
+		}
+		if !slices.Contains(agents, name) {
+			agents = append(agents, name)
+		}
+	}
+	return agents, nil
+}
+
+// regularInitFile is the shell's `[[ -f <path> ]]`: a regular file, symlinks
+// followed.
 func regularInitFile(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && fi.Mode().IsRegular()
-}
-
-// installInitStagedManifest is init.sh's manifest step with a staged wizard
-// manifest: the staged bytes become the project's own, marked `(from TUI)`.
-// The shell reads `-f "$TOML_PATH"` first, and so does this — with one
-// refinement the shell never needed: bytes at the path that are NOT the staged
-// ones are the user's, and they win with the keep line (S4), because the
-// wizard only ever wrote this file itself.
-func installInitStagedManifest(staged, name, tomlPath string, stdout, stderr io.Writer) int {
-	stagedBytes, err := os.ReadFile(staged)
-	if err != nil {
-		// init.sh's `-f "$TUI_TOML"` fails the same way when the staging file
-		// is gone, and falls through to the template branch — with the wizard's
-		// name, which is the project name the user confirmed.
-		return writeInitManifest(name, tomlPath, stdout, stderr)
-	}
-	if regularInitFile(tomlPath) {
-		current, readErr := os.ReadFile(tomlPath)
-		if readErr == nil && bytes.Equal(current, stagedBytes) {
-			fmt.Fprintln(stdout, "  ✓ wrote  ai-specs/ai-specs.toml (from TUI)")
-			return 0
-		}
-		fmt.Fprintln(stdout, "  ✓ keep   ai-specs/ai-specs.toml")
-		return 0
-	}
-	if err := os.WriteFile(tomlPath, stagedBytes, 0o644); err != nil {
-		fmt.Fprintf(stderr, "ERROR: cannot write %s: %v\n", tomlPath, err)
-		return 1
-	}
-	fmt.Fprintln(stdout, "  ✓ wrote  ai-specs/ai-specs.toml (from TUI)")
-	return 0
 }
 
 // parseInitArgs mirrors the shell's while/case loop. done reports that the
@@ -252,6 +231,21 @@ func parseInitArgs(args []string, stdout, stderr io.Writer) (initOptions, int, b
 		case strings.HasPrefix(arg, "--name="):
 			opts.name = strings.TrimPrefix(arg, "--name=")
 			opts.nameExplicit = true
+		case arg == "--agents" || strings.HasPrefix(arg, "--agents="):
+			value, inline := strings.CutPrefix(arg, "--agents=")
+			if !inline {
+				value = ""
+				if i+1 < len(rest) {
+					i++
+					value = rest[i]
+				}
+			}
+			agents, err := parseAgentList(value)
+			if err != nil {
+				fmt.Fprintf(stderr, "ERROR: %v\n", err)
+				return opts, 2, true
+			}
+			opts.agents = agents
 		case arg == "--force":
 			opts.force = true
 		case arg == "--adopt-brief":
@@ -305,7 +299,8 @@ func resolveInitTarget(raw string, stderr io.Writer) (string, int) {
 	return abs, 0
 }
 
-// shouldInitTUI is init.sh's SHOULD_TUI decision (S6).
+// shouldInitTUI decides whether init asks its questions: --tui and --no-tui are
+// final, otherwise a terminal, no manifest yet and something left to ask.
 func shouldInitTUI(opts initOptions, terminal bool, tomlPath string) bool {
 	switch opts.tuiMode {
 	case "on":
@@ -313,10 +308,7 @@ func shouldInitTUI(opts initOptions, terminal bool, tomlPath string) bool {
 	case "off":
 		return false
 	}
-	if !terminal {
-		return false
-	}
-	if opts.nameExplicit || opts.force {
+	if !terminal || (opts.nameExplicit && opts.agents != nil) {
 		return false
 	}
 	_, err := os.Stat(tomlPath)
@@ -380,7 +372,7 @@ func tomlBasicStringBody(value string) string {
 
 // writeInitManifest renders the embedded template when the manifest is missing
 // and NEVER overwrites an existing one: the manifest is user-owned (S4).
-func writeInitManifest(name, tomlPath string, stdout, stderr io.Writer) int {
+func writeInitManifest(name string, agents []string, tomlPath string, stdout, stderr io.Writer) int {
 	if fi, err := os.Stat(tomlPath); err == nil && fi.Mode().IsRegular() {
 		fmt.Fprintln(stdout, "  ✓ keep   ai-specs/ai-specs.toml")
 		return 0
@@ -401,7 +393,12 @@ func writeInitManifest(name, tomlPath string, stdout, stderr io.Writer) int {
 	// backslash, a quote or a control character would produce a manifest that
 	// does not parse — which the never-overwrite rule would then make permanent
 	// (JD-A-003).
-	body := strings.ReplaceAll(string(tmpl), "{{PROJECT_NAME}}", tomlBasicStringBody(name))
+	quoted := make([]string, len(agents))
+	for i, agent := range agents {
+		quoted[i] = `"` + tomlBasicStringBody(agent) + `"`
+	}
+	body := strings.Replace(string(tmpl), "{{AGENTS}}", "["+strings.Join(quoted, ", ")+"]", 1)
+	body = strings.ReplaceAll(body, "{{PROJECT_NAME}}", tomlBasicStringBody(name))
 	if err := os.WriteFile(tomlPath, []byte(body), 0o644); err != nil {
 		fmt.Fprintf(stderr, "ERROR: cannot write %s: %v\n", tomlPath, err)
 		return 1
@@ -430,7 +427,7 @@ func renderInitBrief(home, target, tomlPath, agentsPath string, adoptBrief bool,
 		tmp.Close()
 		defer os.Remove(resolvedOut)
 
-		rc := sync.RenderBaselineBrief(sync.BaselineBriefRequest{
+		action, rc := sync.RenderBaselineBrief(sync.BaselineBriefRequest{
 			ProjectRoot:       target,
 			AISpecsHome:       home,
 			ResolvedConfigOut: resolvedOut,
@@ -441,7 +438,14 @@ func renderInitBrief(home, target, tomlPath, agentsPath string, adoptBrief bool,
 		if rc != 0 {
 			return briefFallback(agentsPath, stderr)
 		}
-		fmt.Fprintln(stdout, "  ✓ render AGENTS.md (baseline brief)")
+		switch action {
+		case "written":
+			fmt.Fprintln(stdout, "  ✓ render AGENTS.md (baseline brief)")
+		case "adopted":
+			fmt.Fprintln(stdout, "  ✓ adopt  AGENTS.md (now the managed baseline)")
+		default:
+			fmt.Fprintln(stdout, "  ✓ keep   AGENTS.md")
+		}
 		return 0
 	}
 	if _, err := os.Stat(agentsPath); err == nil {
@@ -456,13 +460,15 @@ func renderInitBrief(home, target, tomlPath, agentsPath string, adoptBrief bool,
 	return 0
 }
 
-// briefFallback is the render-failure branch: a one-line placeholder when
-// nothing was written, the same warning either way, and exit 0.
+// briefFallback is the render-failure branch: a one-line placeholder when there
+// is no AGENTS.md, a warning either way, and exit 0.
 func briefFallback(agentsPath string, stderr io.Writer) int {
-	if _, err := os.Stat(agentsPath); err != nil {
-		if err := os.WriteFile(agentsPath, []byte("# AGENTS.md - Runtime context\n"), 0o644); err != nil {
-			return 1
-		}
+	if _, err := os.Stat(agentsPath); err == nil {
+		fmt.Fprintln(stderr, "  ! render skipped — AGENTS.md left as it is")
+		return 0
+	}
+	if err := os.WriteFile(agentsPath, []byte("# AGENTS.md - Runtime context\n"), 0o644); err != nil {
+		return 1
 	}
 	fmt.Fprintln(stderr, "  ! render skipped — fallback placeholder written")
 	return 0
@@ -667,28 +673,4 @@ func hasExactLine(text, marker string) bool {
 func refreshBundledAtInit(home, target string, stdout, stderr io.Writer) int {
 	fmt.Fprintln(stdout, "▸ refresh-bundled --init")
 	return sync.RefreshBundled(target, home, stdout, stderr)
-}
-
-// writeInitNextSteps is init.sh's closing heredoc, byte for byte.
-func writeInitNextSteps(target, aiSpecsDir string, stdout io.Writer) {
-	fmt.Fprintf(stdout, "\n✓ ai-specs initialized at %s\n", target)
-	fmt.Fprint(stdout, `
-Next steps:
-  1. Edit  `+aiSpecsDir+`/ai-specs.toml
-       - set [agents].enabled       (claude, cursor, opencode, codex, copilot, gemini)
-       - add [[deps]]               (vendored skills from git)
-       - add [mcp.*] sections       (MCP servers)
-  2. Optional: add recommended policy skills via [[deps]] (see catalog/README.md in the ai-specs-cli repo)
-  3. Run   ai-specs sync             (vendor deps + regenerate AGENTS.md + fan-out per agent)
-  4. Commit:
-       - ai-specs/ai-specs.toml
-       - ai-specs/skills/ (your LOCAL skills only — CLI-bundled skills resolve from the cache)
-       - ai-specs/recipes/<id>/ (your recipe user files — hooks/, bin/, and README.md are gitignored)
-       - ai-specs/commands/<your-local-commands>.md
-       - AGENTS.md   .gitignore   ai-specs/.ai-specs.lock
-     (ai-specs/.deps/ and recipe internals are gitignored.)
-
-Generated agent files (.claude/, .cursor/, opencode.json, .mcp.json, CLAUDE.md, ...) are
-gitignored — they are regenerated by 'ai-specs sync-agent' on every clone.
-`)
 }

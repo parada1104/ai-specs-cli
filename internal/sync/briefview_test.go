@@ -236,6 +236,7 @@ func writeBrief(t *testing.T, root string, content []byte) {
 // and the effective state against the frozen Python chain record, over every
 // state a doctor run can report.
 func TestBuildBriefViewDifferentialAgainstFrozenOracle(t *testing.T) {
+	useFrozenPointer(t)
 	viewGolden, _ := loadBriefRefGolden(t)
 	const manifest = "[project]\nname = \"probe\"\n\n[recipes.alpha]\nenabled = true\n\n[agents]\nenabled = [\"claude\"]\n"
 

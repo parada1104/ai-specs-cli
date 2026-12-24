@@ -7,4 +7,4 @@
 
 ## Useful Commands
 
-- For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills.
+- For ai-specs operations (init, sync, recipes, skills, doctor), use the `ai-specs` skill, or run `ai-specs guide`.

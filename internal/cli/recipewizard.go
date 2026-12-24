@@ -56,6 +56,7 @@ import (
 
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/schema"
+	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/toml"
 	"ai-specs.dev/ai-specs/internal/tui"
 )
@@ -95,7 +96,7 @@ func runConfigWizard(recipeID string, cs *schema.ConfigSchema, existing map[stri
 	sort.Strings(keys) // Python's sorted(fields)
 	for _, key := range keys {
 		field := cs.Fields[key]
-		if field.NoPrompt {
+		if _, present := existing[key]; field.NoPrompt || (recipeConfigureProjectOwnedKeys[key] && !present) {
 			continue
 		}
 		if field.HelpText != "" {
@@ -439,4 +440,52 @@ func openRecipeWizardPrompts(stdin io.Reader, stdout io.Writer) (wizardPrompts, 
 		return nil, nil, 3
 	}
 	return tuiWizardPrompts{out: stdout, keys: term}, term.Close, 0
+}
+
+// wizardEnvPrompts is internal/cli's half of sync.EnvOfferPrompts: the env
+// offer's questions on internal/tui. A declined or cancelled prompt answers
+// sync.ErrEnvOfferCancelled, which OfferHarnessEnv reports as "cancelled".
+type wizardEnvPrompts struct {
+	out  io.Writer
+	keys tui.KeySource
+}
+
+var _ sync.EnvOfferPrompts = (*wizardEnvPrompts)(nil)
+
+func (p *wizardEnvPrompts) Confirm(message string, def bool) (bool, error) {
+	answer, ok := tui.Confirm(p.out, p.keys, message, def)
+	if !ok {
+		return false, sync.ErrEnvOfferCancelled
+	}
+	return answer, nil
+}
+
+func (p *wizardEnvPrompts) Select(message string, choices []string, initial string) (string, error) {
+	tuiChoices := make([]tui.Choice, len(choices))
+	for i, choice := range choices {
+		tuiChoices[i] = tui.Choice{Title: choice, Value: choice}
+	}
+	answer, ok := tui.SelectDefault(p.out, p.keys, message, tuiChoices, initial)
+	if !ok {
+		return "", sync.ErrEnvOfferCancelled
+	}
+	return answer, nil
+}
+
+func (p *wizardEnvPrompts) Password(message, instruction string) (string, error) {
+	answer, ok := tui.Password(p.out, p.keys, message, instruction)
+	if !ok {
+		return "", sync.ErrEnvOfferCancelled
+	}
+	return answer, nil
+}
+
+func (p *wizardEnvPrompts) Text(message, defaultValue string) (string, error) {
+	// TextRAW: questionary.text does not trim (S30's correction); the blank
+	// rule that protects a secret is write_env's own.
+	answer, ok := tui.TextRaw(p.out, p.keys, message, defaultValue)
+	if !ok {
+		return "", sync.ErrEnvOfferCancelled
+	}
+	return answer, nil
 }

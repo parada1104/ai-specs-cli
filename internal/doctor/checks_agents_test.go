@@ -191,8 +191,21 @@ func TestCheckAgentOutputsInstructions(t *testing.T) {
 		writeFile(t, filepath.Join(root, "CLAUDE.md"), "# nope\n")
 		d := New(root, t.TempDir())
 		d.checkAgentOutputs("claude", plat, 0)
-		if d.Checks[0] != (Check{ERROR, "CLAUDE.md", "not a symlink", "run ai-specs sync"}) {
+		if d.Checks[0] != (Check{ERROR, "CLAUDE.md", "not a symlink",
+			"move its lines to AGENTS.md, delete it, then run ai-specs sync (step 6 of ai-specs guide init)"}) {
 			t.Errorf("check = %+v", d.Checks[0])
+		}
+	})
+	t.Run("agents-md-links-to-it", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "CLAUDE.md"), "# nope\n")
+		if err := os.Symlink("CLAUDE.md", filepath.Join(root, "AGENTS.md")); err != nil {
+			t.Fatal(err)
+		}
+		d := New(root, t.TempDir())
+		d.checkAgentOutputs("claude", plat, 0)
+		if hint := d.Checks[0].Guidance; !strings.Contains(hint, "rm AGENTS.md && mv CLAUDE.md AGENTS.md") || strings.Contains(hint, "delete") {
+			t.Errorf("check = %+v, want the command that turns the link around", d.Checks[0])
 		}
 	})
 	t.Run("missing", func(t *testing.T) {
@@ -274,7 +287,7 @@ func TestCheckSkillsSymlink(t *testing.T) {
 		}
 		d := New(root, t.TempDir())
 		d.checkSkillsSymlink(".claude/skills", link)
-		if d.Checks[0] != (Check{ERROR, ".claude/skills", "not a symlink", "run ai-specs sync"}) {
+		if d.Checks[0] != (Check{ERROR, ".claude/skills", "not a symlink", "move what is yours to ai-specs/skills/, delete it, then run ai-specs sync"}) {
 			t.Errorf("check = %+v", d.Checks[0])
 		}
 	})

@@ -211,7 +211,7 @@ func TestRcpProsePortWorktreeSyncRecordsGateModeInTheSnapshot(t *testing.T) {
 func TestRcpProsePortWorktreeSyncRejectsInvalidEnumValues(t *testing.T) {
 	for _, tc := range []struct{ name, old, bad, value, enum string }{
 		{"gate_mode", `gate_mode = "always"`, `gate_mode = "bogus"`, "bogus", `always.*ask.*off|always \| ask \| off`},
-		{"repo_topology", `repo_topology = "auto"`, `repo_topology = "nested"`, "nested",
+		{"repo_topology", `[recipes.worktree-flow.config]`, "[recipes.worktree-flow.config]\nrepo_topology = \"nested\"", "nested",
 			`auto.*standalone.*monorepo-apps.*monorepo-submodules|auto \| standalone \| monorepo-apps \| monorepo-submodules`},
 		{"gate_scope", `gate_scope = "auto"`, `gate_scope = "super-repo"`, "super-repo", `auto \| superrepo \| subrepo`},
 	} {
@@ -225,6 +225,14 @@ func TestRcpProsePortWorktreeSyncRejectsInvalidEnumValues(t *testing.T) {
 			rcpProsePortWantMatch(t, tc.enum, r.Output())
 		})
 	}
+}
+
+func TestRcpProsePortWorktreeAddWritesNoDeprecatedTopologyKey(t *testing.T) {
+	e := rcpProsePortNew(t)
+	e.add(rcpProsePortWorktreeFlow)
+	rcpProsePortWantNotIn(t, ReadFile(t, e.manifestPath()), "repo_topology")
+	r := e.mustSync()
+	rcpProsePortWantNotIn(t, r.Output(), "repo_topology is deprecated")
 }
 
 func TestRcpProsePortWorktreeMaterializesSkillAndCommandsButNoScripts(t *testing.T) {
@@ -257,7 +265,7 @@ func TestRcpProsePortWorktreeSyncDefaultsRepoTopologyToAuto(t *testing.T) {
 func TestRcpProsePortWorktreeGateScopeDefaultsToAutoAndIsIndependent(t *testing.T) {
 	e := rcpProsePortNew(t)
 	e.add(rcpProsePortWorktreeFlow)
-	e.setConfig(`repo_topology = "auto"`, `repo_topology = "monorepo-submodules"`)
+	e.setConfig(`[recipes.worktree-flow.config]`, "[recipes.worktree-flow.config]\nrepo_topology = \"monorepo-submodules\"")
 	e.mustSync()
 	for key, want := range map[string]string{"gate_scope": "auto", "gate_mode": "always", "repo_topology": "monorepo-submodules"} {
 		if got := e.snapshot(key); got != want {
@@ -341,7 +349,7 @@ func TestRcpProsePortWorktreePostMergeHookCarriesNoConfigAndTheSnapshotDoes(t *t
 	e.add(rcpProsePortWorktreeFlow)
 	e.setConfig(`worktrees_dir = ".worktrees"`, `worktrees_dir = "custom-wt"`)
 	e.setConfig(`integration_branch = "main"`, `integration_branch = "trunk"`)
-	e.setConfig(`repo_topology = "auto"`, `repo_topology = "monorepo-submodules"`)
+	e.setConfig(`[recipes.worktree-flow.config]`, "[recipes.worktree-flow.config]\nrepo_topology = \"monorepo-submodules\"")
 	e.mustSync()
 	content := ReadFile(t, e.postMergeHook())
 	rcpProsePortWantNotIn(t, content, "__WORKTREE_", "custom-wt")

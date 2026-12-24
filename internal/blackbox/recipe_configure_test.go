@@ -160,7 +160,7 @@ func recipeConfigureGit(t *testing.T, dir string, args ...string) string {
 }
 
 func TestRecipeConfigureInspectJSONIsDeterministicAndContainsSchemaState(t *testing.T) {
-	e := recipeConfigureSetup(t, recipeConfigureWorktreeManifest("integration_branch = 'main'\nkeep_me = 'x'\n"))
+	e := recipeConfigureSetup(t, recipeConfigureWorktreeManifest("integration_branch = 'main'\nkeep_me = 'x'\nrepo_topology = 'auto'\n"))
 	first := e.configure(t, "worktree-flow", "--inspect", "--json")
 	second := e.configure(t, "worktree-flow", "--inspect", "--json")
 	recipeConfigureWantExit(t, first, 0)
@@ -180,6 +180,15 @@ func TestRecipeConfigureInspectJSONIsDeterministicAndContainsSchemaState(t *test
 		t.Errorf("schema.fields has no repo_topology key:\n%s", first.Stdout)
 	}
 	recipeConfigureWantAt(t, doc, []any{"keep_me"}, "unknown_keys")
+}
+
+func TestRecipeConfigureInspectNeverOffersTheDeprecatedKeyToAManifestWithoutIt(t *testing.T) {
+	e := recipeConfigureSetup(t, recipeConfigureWorktreeManifest(""))
+	r := e.configure(t, "worktree-flow", "--inspect", "--json")
+	recipeConfigureWantExit(t, r, 0)
+	if strings.Contains(r.Stdout, `"key": "repo_topology"`) || strings.Contains(r.Stdout, "is deprecated") {
+		t.Errorf("inspect offers or mentions the deprecated key:\n%s", r.Stdout)
+	}
 }
 
 func TestRecipeConfigureTopologyGroundingUsesResolutionWithoutInitContract(t *testing.T) {

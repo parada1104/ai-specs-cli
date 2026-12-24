@@ -221,7 +221,7 @@ func paritySetupDoctorDegraded(t *testing.T, project string) {
 func paritySetupAdoptBrief(t *testing.T, project string) {
 	parityManifestPut(t, project, parityManifest(parityClaude(), nil, ""))
 	parityAISpecsDirs(t, project)
-	parityPut(t, project, "AGENTS.md", "# my own brief\n\nHand-written notes.\n")
+	parityPut(t, project, "AGENTS.md", "# parity-fixture\n\n- **Project**: `parity-fixture`\n")
 }
 
 func paritySetupMCPPerAgent(t *testing.T, project string) {
@@ -538,7 +538,7 @@ var parityCorpus = []parityFixture{
 	},
 	{
 		name:        "sync-adopt-brief",
-		description: "User-owned AGENTS.md with no marker and no lock baseline: `sync --adopt-brief` adopts the bytes without overwriting them.",
+		description: "AGENTS.md with no marker and no lock baseline, whose lines are all generated: `sync --adopt-brief` adopts the bytes without overwriting them.",
 		setup:       paritySetupAdoptBrief,
 		steps:       []parityStep{parityRoot("sync", "--adopt-brief")},
 	},

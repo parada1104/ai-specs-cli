@@ -136,7 +136,7 @@ func TestBriefPortSyncAdoptBriefRecordsAnUntrackedBrief(t *testing.T) {
 	base := TempDir(t)
 	home := isolatedHomeIn(t, base, true)
 	project := filepath.Join(base, "project")
-	original := "# written before ai-specs\n"
+	original := "# AGENTS.md\n"
 	WriteFile(t, filepath.Join(project, "AGENTS.md"), original)
 	briefPortRun(t, project, home, "init")
 

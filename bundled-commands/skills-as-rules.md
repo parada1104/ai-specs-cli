@@ -64,10 +64,7 @@ agent might be about to take.
 
 ## Step 4 — Author the skill
 
-1. **Read the bundled author guide:**
-   ```
-   Read ai-specs/skills/skill-creator/SKILL.md
-   ```
+1. **Load the bundled author guide:** load the `skill-creator` skill by name.
 
 2. **Pick a name:** kebab-case, prefix with the project short name to avoid
    collisions with vendored skills. E.g. `<project>-commit`, `<project>-api`,
@@ -102,10 +99,7 @@ agent might be about to take.
 
 ## Step 5 — Sync and validate
 
-1. **Read the sync guide:**
-   ```
-   Read ai-specs/skills/skill-sync/SKILL.md
-   ```
+1. **Load the sync guide:** load the `skill-sync` skill by name.
 
 2. Run `ai-specs sync`. `AGENTS.md` is regenerated from the manifest and
    recipes; it does not list skills.

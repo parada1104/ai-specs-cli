@@ -379,7 +379,7 @@ deleted: the previous tree moves into `<git-common-dir>/ai-specs/migrate-backup/
 It refuses (exit 1) on a mode that does not match the source, uncommitted changes in the paths it
 touches, an `abort` answer, or a multi-repo topology; a migrated tree is "nothing to do" (exit 0).
 Back to OpenSpec, a missing `proposal.md`/`design.md` is a marked skeleton to complete, never invented
-content. The bundled `harness-migrate` skill drives it with the user. Canonical specs move
+content. `ai-specs guide migrate` has the steps an agent follows with the user. Canonical specs move
 byte-identical, so R-a pairs each deletion with its addition in the other tree and the migration
 branch passes it; a spec the target tree already held is a deletion with no counterpart, which the
 plan names in an `R-a:` warning (the command never fabricates a delta or an archive to silence it).

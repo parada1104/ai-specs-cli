@@ -10,7 +10,7 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | [`docs/migration-0x-to-1.0.md`](migration-0x-to-1.0.md) | **Upgrading `0.x → 1.0.0`:** command symlinks, `overrides/` → `[[provides.user_files]]`, `vcs-flow`/`tracker-flow` templates, folded `jinna`, `jira` MCP v2, `antigravity`, and `--close --base` |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Release history and version-to-version migration notes |
 | [`docs/ai-specs-toml.md`](ai-specs-toml.md) | Canonical `ai-specs/ai-specs.toml` manifest schema, `[project]`, `[agents]`, `[[deps]]`, `[mcp.<name>]`, `[recipes.<id>]`, `[[bindings]]`, `[tool]`, and env scaffolding |
-| [`docs/skills-by-agent.md`](skills-by-agent.md) | Native skill auto-invoke matrix, `AGENTS.md` consumption, and always-on harness skills across all agents (incl. `antigravity`) |
+| [`docs/skills-by-agent.md`](skills-by-agent.md) | Which agents receive project skills from `sync`, where, and how they read `AGENTS.md` |
 | [`docs/mcp-distribution.md`](mcp-distribution.md) | How `[mcp.<name>]` entries render into each agent's native config file (incl. `antigravity` and timeout unit notes) |
 | [`docs/bundled-merge-rules.md`](bundled-merge-rules.md) | SHA-256 lock-backed merge behavior for bundled and vendored skills |
 
@@ -38,6 +38,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 
 | Document | Covers |
 |----------|--------|
+| [`docs/machine-setup.md`](machine-setup.md) | `ai-specs setup`: the global `ai-specs` skill in your coding agents |
 | [`docs/runtime-hooks.md`](runtime-hooks.md) | Portable `[[provides.hooks]]` adapters, `worktree-gate`, `tracker-card-gate`, and unified ledger checkpoints (`<git-common-dir>/ai-specs/ledger/state.json`) |
 | [`docs/archive-flow.md`](archive-flow.md) | Local pre-PR archive flow (`odd/changes/archive/` and `ai-specs changes finish`) |
 | [`docs/artifact-scope.md`](artifact-scope.md) | Moving ODD artifacts into subrepos under `[project].artifact_scope = "subrepo"` |
@@ -47,7 +48,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 
 | Document | Covers |
 |----------|--------|
-| [`docs/ai/runtime-brief-ownership.md`](ai/runtime-brief-ownership.md) | Lock-backed `AGENTS.md` provenance and `--adopt-brief` |
+| [`docs/ai/runtime-brief-ownership.md`](ai/runtime-brief-ownership.md) | What `AGENTS.md` is made of, who maintains it, and what happens to a hand-written one |
 | [`docs/ai/troubleshooting.md`](ai/troubleshooting.md) | Common manifest validation and sync issues |
 | [`docs/ai/examples/minimal-manifest.toml`](ai/examples/minimal-manifest.toml) | Minimal valid `ai-specs.toml` example |
 | [`docs/troubleshooting-launcher-self-heal.md`](troubleshooting-launcher-self-heal.md) | Native binary self-healing, `bin/SHA256SUMS` trust root, and env overrides |

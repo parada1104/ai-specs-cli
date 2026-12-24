@@ -379,6 +379,21 @@ func TestRunConfigWizardBlankAnswerOmitsTheKey(t *testing.T) {
 	}
 }
 
+// A project-owned key is prompted only for a manifest that already has it.
+func TestRunConfigWizardSkipsTheDeprecatedKeyOfAManifestWithoutIt(t *testing.T) {
+	fields := map[string]*schema.ConfigField{"repo_topology": {Type: "string", Enum: []string{"auto", "standalone"}}}
+	p := &scriptedWizardPrompts{t: t}
+	values, ok, err := runConfigWizard("rec", &schema.ConfigSchema{Fields: fields}, nil, p)
+	if err != nil || !ok || len(values) != 0 {
+		t.Fatalf("values=%#v ok=%v err=%v, want no prompt", values, ok, err)
+	}
+	p.selectQ = []scriptedSelect{{answer: "standalone", ok: true}}
+	values, _, _ = runConfigWizard("rec", &schema.ConfigSchema{Fields: fields}, map[string]any{"repo_topology": "auto"}, p)
+	if values["repo_topology"] != "standalone" {
+		t.Errorf("values = %#v", values)
+	}
+}
+
 // TestRunConfigWizardCancelReturnsNothing pins cancel semantics on every
 // branch: a cancelled prompt discards the WHOLE run — no partial map, ok=false,
 // no error — exactly like Python's `return {}` (whose callers skip the write).
