@@ -18,10 +18,12 @@ import (
 // no sync may delete hand-written instructions.
 
 var (
-	briefListMarker = regexp.MustCompile(`^(?:>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+`)
-	briefBoldLabel  = regexp.MustCompile(`^\*\*[^*]+\*\*:?\s*`)
-	briefStructure  = regexp.MustCompile("^(?:#{1,6}(?:\\s.*)?|[-*_=]{3,}|(?:`{3}|~{3}).*|\\|?[\\s:|-]+\\|?)$")
-	briefTitle      = regexp.MustCompile(`^# .+ Runtime Brief$`)
+	briefListMarker   = regexp.MustCompile(`^(?:>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)+`)
+	briefBoldLabel    = regexp.MustCompile(`^\*\*[^*]+\*\*:?\s*`)
+	briefFence        = regexp.MustCompile("^(?:(`{3,})[^`]*|(~{3,}).*)$")
+	briefIndentedCode = regexp.MustCompile("^(?: {4}| {0,3}\t)")
+	briefStructure    = regexp.MustCompile("^(?:#{1,6}(?:\\s.*)?|[-*_=]{3,}|\\|?[\\s:|-]+\\|?)$")
+	briefTitle        = regexp.MustCompile(`^# .+ Runtime Brief$`)
 )
 
 // briefMinContained is the shortest line accepted as present because the generated
@@ -34,7 +36,8 @@ func briefPlainLine(line string) string {
 }
 
 // briefUnplacedLines returns the lines of disk that the generated brief does not have.
-// Headings, rules, fences and table borders carry no instruction and are left out.
+// Headings, rules, fences and table borders carry no instruction and are left out. Inside
+// a code block or an HTML comment every line counts: there a # is not a heading.
 func briefUnplacedLines(disk, generated []byte) []string {
 	known := map[string]bool{}
 	var plain []string
@@ -50,10 +53,29 @@ func briefUnplacedLines(disk, generated []byte) []string {
 	text := strings.Join(plain, " ")
 
 	var out []string
+	fence := "" // the marker that opened the current code block
+	comment := false
 	for _, line := range strings.Split(string(disk), "\n") {
 		trimmed := strings.TrimSpace(line)
 		p := briefPlainLine(line)
-		if p == "" || briefStructure.MatchString(trimmed) || known[p] {
+		if m := briefFence.FindStringSubmatch(p); m != nil && !comment {
+			marker := m[1] + m[2]
+			if fence == "" {
+				fence = marker
+				continue
+			}
+			if marker == p && strings.HasPrefix(marker, fence) {
+				fence = ""
+				continue
+			}
+		}
+		literal := fence != "" || comment || briefIndentedCode.MatchString(line)
+		if fence == "" {
+			if open, end := strings.LastIndex(line, "<!--"), strings.LastIndex(line, "-->"); open >= 0 || end >= 0 {
+				comment = open > end
+			}
+		}
+		if trimmed == "" || !literal && (p == "" || briefStructure.MatchString(trimmed)) || known[p] {
 			continue
 		}
 		if utf8.RuneCountInString(p) >= briefMinContained && containsPhrase(text, p) {
