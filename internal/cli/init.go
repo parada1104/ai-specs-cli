@@ -36,7 +36,8 @@ Flags:
   --force           Refresh the managed agent-block in the root .gitignore
                     (AGENTS.md handling is identical with and without it)
   --adopt-brief     Hand a hand-written AGENTS.md to ai-specs, unless
-                    it has lines the generated one lacks
+                    it has lines the generated one lacks. Only the user
+                    runs it; an agent must not
   --tui             Ask the questions even when the flags answer them
   --no-tui          Ask nothing (scriptable / CI)
   -h, --help        Show this help

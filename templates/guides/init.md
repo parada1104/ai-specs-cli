@@ -9,8 +9,8 @@ If the project is already configured, this is a review: propose only differences
 
 ## Rules
 
-- **Talk to the user in their language**, and write the brief in it too, unless the
-  repository's own docs use another one. Keep commands and file names as they are.
+- **Talk to the user in their language**, and write the brief in it too. Keep
+  commands and file names as they are.
 - **Write nothing before the user approves the plan.** The one exception is
   `ai-specs init` in step 1, after they tell you the project's agents.
 - **Ask with your own question tool first.** At most 3 questions per round, 2 or 3
@@ -142,6 +142,8 @@ ai-specs sync && ai-specs doctor
 - A regular `CLAUDE.md` (or `GEMINI.md`, `.github/copilot-instructions.md`) stops `sync`:
   that path must be a link to `AGENTS.md`. **Do not remove it until each of its lines can
   be read in `AGENTS.md`**, or in the skill you moved it to. Then ask, remove it and sync.
+  - `AGENTS.md` is a link to that file: there is only one copy, so turn it around first.
+    With the user's yes: `rm AGENTS.md && mv CLAUDE.md AGENTS.md`. sync makes the new link.
   - `AGENTS.md` written by hand: `[brief]` does not reach it. With the user's yes, add the
     lines to `AGENTS.md` itself. From then on they follow the same path as the rest of that
     file, and `ai-specs brief check` lists them.
@@ -152,5 +154,6 @@ ai-specs sync && ai-specs doctor
 
 Show the diff in summary. Say what only the user can do: log in to an MCP server
 (`ai-specs mcp login <name>`), fill `ai-specs.env`, restart the agent so it loads the
-new skills. Say that you did not commit, and what to commit: `ai-specs/`, `AGENTS.md`
-and `.gitignore`.
+new skills. Say that you did not commit, and what to commit: what `git status` shows and
+was not there before, usually `ai-specs/`, `AGENTS.md`, `.gitignore`, `ai-specs.env.example`
+and a `CLAUDE.md` that is now a link.

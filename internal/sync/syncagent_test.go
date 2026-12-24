@@ -791,7 +791,7 @@ func TestRunBodyBlockedInstructionsContinueOtherAgents(t *testing.T) {
 				t.Errorf("gemini later steps ran after its instructions refusal")
 			}
 		}
-		if !strings.Contains(errOut.String(), "    → move or delete the file above, then re-run sync\n") {
+		if !strings.Contains(errOut.String(), "    → move its lines to AGENTS.md, delete the file above, then re-run sync (step 6 of ai-specs guide init)\n") {
 			t.Errorf("agents %v: remediation hint missing: %q", tc.agents, errOut.String())
 		}
 		if !strings.Contains(errOut.String(), "ERROR: "+strconv.Itoa(blockedCount)+" agent instruction file(s) were left untouched ("+blockedAgents+"); the other agents were synced.\n") {

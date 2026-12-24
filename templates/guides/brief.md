@@ -66,7 +66,9 @@ To let AI Specs maintain it without losing anything:
 
 1. `ai-specs brief check` lists the lines that only that file has. Give each one a
    destination: `[brief]`, `test_command`, a local skill, or a recipe that already says it.
-   Show the list, with the lines you would leave out and why.
+   Show the list, with the lines you would leave out and why. A heading counts: if it only
+   groups other lines, propose to drop it. The line that names the `harness-*` skills is from
+   an older version: drop it too.
 2. After the yes, write them there. Delete from `AGENTS.md` only the lines the user agreed
    to drop, reword or move to a skill. Repeat the check until it lists nothing.
 3. **You never run `--adopt-brief`. The user runs it**, even if they already said yes to the

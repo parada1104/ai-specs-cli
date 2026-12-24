@@ -223,7 +223,8 @@ func (d *Doctor) checkAgentOutputs(agent string, plat platformInfo, mcpCount int
 					"run ai-specs sync")
 			}
 		case exists(instrPath):
-			d.add(ERROR, plat.instructionsPath, "not a symlink", "run ai-specs sync")
+			d.add(ERROR, plat.instructionsPath, "not a symlink",
+				"move its lines to AGENTS.md, delete it, then run ai-specs sync (step 6 of ai-specs guide init)")
 		default:
 			d.add(ERROR, plat.instructionsPath, "missing; run ai-specs sync", "ai-specs sync")
 		}

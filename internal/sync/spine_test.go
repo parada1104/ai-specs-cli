@@ -561,7 +561,7 @@ func TestSyncAgentFanoutStopsOnFirstTargetFailure(t *testing.T) {
 	if combined := out.String() + errW.String(); !strings.Contains(combined, "refuse to overwrite non-symlink") {
 		t.Errorf("failure cause missing:\n%s", combined)
 	}
-	if !strings.Contains(errW.String(), "    → move or delete the file above, then re-run sync\n") || !strings.Contains(errW.String(), "ERROR: 1 agent instruction file(s) were left untouched (claude); the other agents were synced.\n") {
+	if !strings.Contains(errW.String(), "    → move its lines to AGENTS.md, delete the file above, then re-run sync (step 6 of ai-specs guide init)\n") || !strings.Contains(errW.String(), "ERROR: 1 agent instruction file(s) were left untouched (claude); the other agents were synced.\n") {
 		t.Errorf("blocked instruction guidance/summary missing:\n%s", errW.String())
 	}
 	for _, later := range p.Targets[1:] {
@@ -796,7 +796,7 @@ func TestSyncAgentSymlinkFailurePropagates(t *testing.T) {
 	if !strings.Contains(combined, "refuse to overwrite non-symlink") {
 		t.Errorf("failure cause missing:\n%s", combined)
 	}
-	if !strings.Contains(errW.String(), "    → move or delete the file above, then re-run sync\n") || !strings.Contains(errW.String(), "ERROR: 1 agent instruction file(s) were left untouched (claude); the other agents were synced.\n") {
+	if !strings.Contains(errW.String(), "    → move its lines to AGENTS.md, delete the file above, then re-run sync (step 6 of ai-specs guide init)\n") || !strings.Contains(errW.String(), "ERROR: 1 agent instruction file(s) were left untouched (claude); the other agents were synced.\n") {
 		t.Errorf("blocked instruction guidance/summary missing:\n%s", errW.String())
 	}
 	if strings.Contains(combined, "✓ sync-agent complete") {

@@ -191,7 +191,8 @@ func TestCheckAgentOutputsInstructions(t *testing.T) {
 		writeFile(t, filepath.Join(root, "CLAUDE.md"), "# nope\n")
 		d := New(root, t.TempDir())
 		d.checkAgentOutputs("claude", plat, 0)
-		if d.Checks[0] != (Check{ERROR, "CLAUDE.md", "not a symlink", "run ai-specs sync"}) {
+		if d.Checks[0] != (Check{ERROR, "CLAUDE.md", "not a symlink",
+			"move its lines to AGENTS.md, delete it, then run ai-specs sync (step 6 of ai-specs guide init)"}) {
 			t.Errorf("check = %+v", d.Checks[0])
 		}
 	})

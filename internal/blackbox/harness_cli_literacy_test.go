@@ -103,6 +103,30 @@ func TestSyncMigratesInProjectCopyViaLockHash(t *testing.T) {
 	}
 }
 
+// A file of the user inside an old copy, or an edited copy, keeps the whole folder.
+func TestSyncKeepsWhatTheUserPutInAnOldCopy(t *testing.T) {
+	for _, name := range []string{"skill-creator", "harness-recipes"} {
+		for file, body := range map[string]string{"NOTES.md": "my notes\n", "SKILL.md": "# edited\n"} {
+			project := TempProject(t, "literacy-fixture", "claude")
+			home := IsolatedHome(t, true)
+			content := "# " + name + " (older CLI)\n"
+			dir := filepath.Join(project, "ai-specs", "skills", name)
+			WriteFile(t, filepath.Join(dir, "SKILL.md"), content)
+			WriteFile(t, filepath.Join(dir, file), body)
+			sum := sha256.Sum256([]byte(content))
+			WriteFile(t, filepath.Join(project, "ai-specs", ".ai-specs.lock"),
+				"[skills.\""+name+"\"]\n\"SKILL.md\" = \""+hex.EncodeToString(sum[:])+"\"\n")
+			out := RunWith(t, project, Options{Home: home}, "sync").Output()
+			if !literacyExists(filepath.Join(dir, "SKILL.md")) || ReadFile(t, filepath.Join(dir, file)) != body {
+				t.Errorf("%s with %s of the user was deleted", name, file)
+			}
+			if !strings.Contains(out, "ai-specs/skills/"+name+"/") {
+				t.Errorf("%s with %s of the user was kept without a word:\n%s", name, file, out)
+			}
+		}
+	}
+}
+
 func TestSyncFlattensCommandsWithoutWritingProject(t *testing.T) {
 	project := TempProject(t, "literacy-fixture", "claude")
 	home := IsolatedHome(t, true)

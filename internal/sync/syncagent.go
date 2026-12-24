@@ -69,7 +69,8 @@ Flags:
   --source-root    Root project that owns ai-specs/ai-specs.toml (default: target)
   --target         Target directory receiving derived local artifacts
   --resolved-hooks Pre-resolved runtime-hooks JSON (from recipe-materialize)
-  --adopt-brief   Hand a hand-written AGENTS.md to ai-specs; refused while it has lines the generated one lacks
+  --adopt-brief   Hand a hand-written AGENTS.md to ai-specs; refused while it has lines the generated one lacks.
+                  Only the user runs it; an agent must not
   --all            All agents listed under [agents].enabled in ai-specs.toml
   --claude         Claude Code  (CLAUDE.md, .claude/skills, .mcp.json)
   --cursor         Cursor       (.cursor/mcp.json)
@@ -981,7 +982,7 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 			instrPath := filepath.Join(a.targetPath, instr)
 			if rc, refused, created := makeRelativeSymlinkWithRefusal(a.sourceRoot, agentsPath, instrPath, out, errW); rc != 0 {
 				if refused {
-					fmt.Fprintln(errW, "    → move or delete the file above, then re-run sync")
+					fmt.Fprintln(errW, "    → move its lines to AGENTS.md, delete the file above, then re-run sync (step 6 of ai-specs guide init)")
 					a.blockedInstructions = append(a.blockedInstructions, agent)
 					return 0
 				}

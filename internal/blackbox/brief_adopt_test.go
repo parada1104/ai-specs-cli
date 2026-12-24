@@ -10,8 +10,10 @@ import (
 )
 
 const (
+	adoptHeadings = "## Never deploy on Fridays\n\n## Never edit db/prod\n"
+
 	adoptRule  = "Prices are stored in cents, never with decimals."
-	adoptBrief = "# store\n\n- " + adoptRule + "\n"
+	adoptBrief = "# project\n\n- " + adoptRule + "\n"
 )
 
 func adoptProject(t *testing.T) (project, home, agents string) {
@@ -64,14 +66,33 @@ func TestAdoptBriefNeverLosesAHandWrittenLine(t *testing.T) {
 
 // Up to 1.0.1 the lock could already say that a hand-written file is ours.
 func TestSyncKeepsAHandWrittenBriefAdoptedByAnOlderVersion(t *testing.T) {
-	project, home, agents := adoptProject(t)
-	lock := filepath.Join(project, "ai-specs", ".ai-specs.lock")
-	entry := fmt.Sprintf("\n[managed.\"AGENTS.md\"]\nsha256 = \"%x\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n", sha256.Sum256([]byte(adoptBrief)))
-	WriteFile(t, lock, ReadFile(t, lock)+entry)
+	for _, brief := range []string{adoptBrief, adoptHeadings} {
+		project, home, agents := adoptProject(t)
+		WriteFile(t, agents, brief)
+		lock := filepath.Join(project, "ai-specs", ".ai-specs.lock")
+		entry := fmt.Sprintf("\n[managed.\"AGENTS.md\"]\nsha256 = \"%x\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n", sha256.Sum256([]byte(brief)))
+		WriteFile(t, lock, ReadFile(t, lock)+entry)
 
-	briefPortRun(t, project, home, "sync")
-	if got := ReadFile(t, agents); got != adoptBrief {
-		t.Errorf("sync replaced the hand-written file:\n%s", got)
+		if result := RunWith(t, project, Options{Home: home}, "brief", "check"); result.Code != 1 || !strings.Contains(result.Output(), "hand-written") {
+			t.Errorf("brief check: exit %d, want 1 and hand-written:\n%s", result.Code, result.Output())
+		}
+		briefPortRun(t, project, home, "sync")
+		if got := ReadFile(t, agents); got != brief {
+			t.Errorf("sync replaced the hand-written file:\n%s", got)
+		}
+	}
+}
+
+// Rules written as headings are instructions too.
+func TestAdoptBriefIsRefusedForRulesWrittenAsHeadings(t *testing.T) {
+	project, home, agents := adoptProject(t)
+	WriteFile(t, agents, adoptHeadings)
+	result := RunWith(t, project, Options{Home: home}, "sync", "--adopt-brief")
+	if result.Code == 0 || !strings.Contains(result.Output(), "Never deploy on Fridays") || !strings.Contains(result.Output(), "Never edit db/prod") {
+		t.Fatalf("exit %d, want a refusal with both headings:\n%s", result.Code, result.Output())
+	}
+	if got := ReadFile(t, agents); got != adoptHeadings {
+		t.Errorf("the refused adoption changed the file:\n%s", got)
 	}
 }
 

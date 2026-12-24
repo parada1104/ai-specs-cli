@@ -54,7 +54,8 @@ Flags:
                         sync). Gate launchers are CLI-served, so this flag does
                         not refresh them; doctor reports a stale one
   --adopt-brief         Hand a hand-written AGENTS.md to ai-specs; refused while
-                        it has lines the generated one lacks
+                        it has lines the generated one lacks. Only the user runs
+                        it; an agent must not
   -v, --verbose         Print full per-step detail instead of compact summaries
 `
 

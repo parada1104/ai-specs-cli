@@ -57,7 +57,7 @@ complete — the command never invents intent, scope or design.
    - `ai-specs migrate --to <target> --root .` → must say `nothing to do`.
    - `ai-specs sync` then `ai-specs doctor .` → no new ERROR versus step 1.
    - `ai-specs changes status --root .` and `ai-specs changes next --root .`.
-   - `ai-specs gates premerge --root .` (an active change still owes its
+   - `ai-specs gates premerge <change> --root .` for each active change (it still owes its
      promote/archive steps; that is the flow working, not a migration defect).
      The moved canonical specs are byte-identical, so R-a/R1 pairs them as a
      pure move and does not block. Only a spec the target already held leaves

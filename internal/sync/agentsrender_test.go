@@ -711,9 +711,9 @@ func briefLockTOML(sha string) string {
 
 func briefGovCases() []briefGovCase {
 	const manifest = "[project]\nname = 'gov'\n\n[agents]\nenabled = ['claude']\n"
-	const stale = "# stale brief\n"
-	const mine = "# mine\n"
-	const withMarker = "# mine\n<!-- ai-specs:runtime-brief -->\n"
+	const stale = "# stale Runtime Brief\n"
+	const mine = "# AGENTS.md\n"
+	const withMarker = "# AGENTS.md\n<!-- ai-specs:runtime-brief -->\n"
 	otherBaseline := sha256Hex([]byte("# original\n"))
 	return []briefGovCase{
 		{name: "missing writes", manifest: manifest},
