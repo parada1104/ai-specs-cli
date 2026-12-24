@@ -1,4 +1,6 @@
-## ADDED Requirements
+# project-init Specification
+
+## Requirements
 
 ### Requirement: init asks only for the project name and its agents
 

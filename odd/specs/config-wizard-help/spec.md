@@ -10,7 +10,7 @@ type normalization, and `help_text` exposure for catalog config fields.
 
 ### Requirement: MCP env-var prompting uses valid questionary API
 
-MCP environment variables whose names contain `API_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, or `APIKEY` SHALL be prompted with the CLI's native hidden-input prompt (`Password`, instruction `(hidden input)`) when the harness env offer (`OfferHarnessEnv`, which calls `promptEnvVars`) prompts for the variables collected from enabled recipes during `ai-specs configure-recipes`, recipe add, or init. A variable with declared allowed values SHALL be prompted with a select, and any other variable with a text prompt. No `questionary` library is used.
+MCP environment variables whose names contain `API_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, or `APIKEY` SHALL be prompted with the CLI's native hidden-input prompt (`Password`, instruction `(hidden input)`) when the harness env offer (`OfferHarnessEnv`, which calls `promptEnvVars`) prompts for the variables collected from enabled recipes during `ai-specs configure-recipes` or recipe add. A variable with declared allowed values SHALL be prompted with a select, and any other variable with a text prompt. No `questionary` library is used.
 
 #### Scenario: Secret env var prompt is hidden
 - **GIVEN** an enabled recipe that requires `TRELLO_API_KEY` / `TRELLO_TOKEN`
