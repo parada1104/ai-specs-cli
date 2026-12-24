@@ -78,7 +78,7 @@ the temporary `ai-specs/skills/`.
 - **GIVEN** isolated `sync` has run
 - **WHEN** the temporary `ai-specs/skills/` directory is inspected
 - **THEN** it MUST NOT contain CLI-bundled skill ids such as
-  `harness-lifecycle` or `skill-creator`
+  `skill-sync` or `skill-creator`
 - **AND** those ids MUST resolve from the cache / bundled-skill tier
 
 ### Requirement: Worktree gate evidence comes from the candidate CLI

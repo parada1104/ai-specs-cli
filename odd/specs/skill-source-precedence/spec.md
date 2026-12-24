@@ -56,11 +56,11 @@ SHALL NOT be committed to the project. Fan-out targets remain unchanged.
 
 #### Scenario: Bundled skill resolves from cache, not project
 
-- **GIVEN** a CLI-bundled skill `id = "harness-lifecycle"` and no local skill of
+- **GIVEN** a CLI-bundled skill `id = "context-precedence"` and no local skill of
   that id
 - **WHEN** `sync-agent` resolves the skill path
-- **THEN** it SHALL select the copy from `{cache}/.bundled/skills/harness-lifecycle/`
-- **AND** `ai-specs/skills/harness-lifecycle/` MUST NOT exist after sync
+- **THEN** it SHALL select the copy from `{cache}/.bundled/skills/context-precedence/`
+- **AND** `ai-specs/skills/context-precedence/` MUST NOT exist after sync
 
 #### Scenario: Local skill shadows a CLI-bundled skill of the same id
 

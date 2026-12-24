@@ -801,17 +801,16 @@ unchanged after this change:
 
 ### Requirement: Harness CLI literacy pointer
 
-The always-on Useful Commands bullet that points agents at harness CLI literacy skills SHALL
-name `harness-lifecycle`, `harness-recipes`, and
-`harness-skills-deps` without claiming they materialize under
-`ai-specs/skills/`. CLI-bundled skills resolve from the agent skill fan-out /
-cache, not the committed project surface.
+The always-on Useful Commands bullet for ai-specs operations SHALL read: "For
+ai-specs operations (init, sync, recipes, skills, doctor), use the `ai-specs`
+skill, or run `ai-specs guide`." A managed `AGENTS.md` SHALL receive it on the
+next `sync`.
 
-#### Scenario: Pointer omits in-project path
+#### Scenario: Pointer names the skill and the guide
 
 - **WHEN** the brief renderer emits `## Useful Commands`
-- **THEN** the harness literacy bullet mentions the three harness skill ids
-- **AND** it does NOT say the skills live under `ai-specs/skills/`
+- **THEN** the bullet names the `ai-specs` skill and `ai-specs guide`
+- **AND** it names no `harness-*` skill
 
 ### Requirement: Useful Commands render the declared test commands
 
