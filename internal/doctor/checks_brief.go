@@ -92,11 +92,13 @@ func (d *Doctor) checkBriefProvenance() {
 	case "user_modified":
 		d.add(WARN, "brief-provenance",
 			"runtime brief ownership: user_modified; preserving existing file",
-			"ai-specs sync --adopt-brief or add the runtime-brief marker")
+			"new rules do not reach AGENTS.md; see its lines with ai-specs brief check, then the user decides: "+
+				"ai-specs sync --adopt-brief, or the runtime-brief marker to keep it")
 	case "untracked":
 		d.add(WARN, "brief-provenance",
 			"runtime brief ownership: untracked; preserving existing file",
-			"ai-specs sync --adopt-brief or add the runtime-brief marker")
+			"new rules do not reach AGENTS.md; see its lines with ai-specs brief check, then the user decides: "+
+				"ai-specs sync --adopt-brief, or the runtime-brief marker to keep it")
 	default:
 		d.add(WARN, "brief-provenance",
 			"runtime brief ownership: "+state+"; preserving existing file",
