@@ -120,6 +120,9 @@ var parityNewHelpLines = []struct{ id, line, why string }{
 	{"N26-deps-help-verb",
 		"  deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes need; install them after a yes\n",
 		"host-cli-deps: the host-needs verb the frozen goldens predate."},
+	{"N30-setup-help-verb",
+		"  setup [--agents <list>|none] [--list]  Install the global ai-specs skill in your coding agents\n",
+		"setup-skill-global: the machine-layer verb the frozen goldens predate."},
 }
 
 // parityTreeDeviations are frozen tree entries a registered deviation replaces

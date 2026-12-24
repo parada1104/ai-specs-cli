@@ -161,7 +161,7 @@ func runInitFlow(args []string, home string, stdin io.Reader, stdout, stderr io.
 		return rc
 	}
 	warnInitInstructionFiles(target, tomlPath, stdout)
-	writeInitNextSteps(target, stdout)
+	writeInitNextSteps(target, home, tomlPath, stdout)
 	return 0
 }
 

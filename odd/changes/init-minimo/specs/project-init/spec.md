@@ -37,7 +37,8 @@ be reported as not applied.
 
 `init` MUST warn about each regular (non-symlink) instruction file of an enabled agent that
 `sync` links to `AGENTS.md`, and MUST end with one instruction: open the agent in the folder and
-tell it to run `ai-specs guide init`.
+type what starts the global skill, for each project agent that has it, or tell the agent to run
+`ai-specs guide init` when none has it.
 
 #### Scenario: Regular CLAUDE.md
 
