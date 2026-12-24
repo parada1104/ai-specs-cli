@@ -296,7 +296,7 @@ func staleBrief(root string, src layout, report *Report) {
 	}
 	for _, tree := range []string{src.dir + "/changes/", src.dir + "/specs/"} {
 		if n := strings.Count(string(data), tree); n > 0 {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("AGENTS.md names %s %d time(s); after the migration run `ai-specs sync` (or `ai-specs sync --adopt-brief` when sync preserves a user-edited AGENTS.md) or update it by hand", tree, n))
+			report.Warnings = append(report.Warnings, fmt.Sprintf("AGENTS.md names %s %d time(s); after the migration run `ai-specs sync` (when sync preserves a user-edited AGENTS.md, follow `ai-specs guide brief`) or update it by hand", tree, n))
 		}
 	}
 }

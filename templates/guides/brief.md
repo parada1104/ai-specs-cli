@@ -69,7 +69,8 @@ To let AI Specs maintain it without losing anything:
    Show the list, with the lines you would leave out and why.
 2. After the yes, write them there. Delete from `AGENTS.md` only the lines the user agreed
    to drop, reword or move to a skill. Repeat the check until it lists nothing.
-3. **Give the user this command, to run themselves. Do not run it for them:**
+3. **You never run `--adopt-brief`. The user runs it**, even if they already said yes to the
+   plan or ask you to go on. Write this command in the chat, end your turn and wait:
 
    ```bash
    ai-specs sync --adopt-brief && ai-specs sync

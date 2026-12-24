@@ -33,7 +33,9 @@ With no argument, ask what they need, or run `ai-specs guide` to list the topics
 3. An automatic or timed-out answer is never a yes. With nobody to answer, deliver the
    plan with its open questions and write nothing.
 4. Never read `.env` files or credentials. Never commit unless asked.
-5. Talk to the user in their language.
+5. Never run `ai-specs sync --adopt-brief`. It hands over a hand-written `AGENTS.md`: give
+   the command to the user, who runs it.
+6. Talk to the user in their language.
 
 If the `ai-specs` command is missing, say so and offer to install it from
 https://github.com/parada1104/ai-specs-cli. Do not imitate its effects by hand.

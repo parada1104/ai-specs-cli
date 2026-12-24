@@ -271,3 +271,23 @@ func TestAMovedFolderThatIsBlockedKeepsTheOldCopy(t *testing.T) {
 		t.Errorf("the working copy was deleted (%v):\n%s", err, out)
 	}
 }
+
+func TestABlockedOwnFolderKeepsReadingTheSharedCopy(t *testing.T) {
+	e := testEnv(t, nil)
+	if _, err := apply(t, e, "codex", "pi"); err != nil {
+		t.Fatal(err)
+	}
+	put(t, skillAt(e, ".pi/agent/skills"), "somebody else's\n")
+	if out, err := apply(t, e, "pi"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("want a blocked destination, got %v:\n%s", err, out)
+	}
+	rows, err := List(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.Agent == "pi" && (row.Path != skillAt(e, ".agents/skills") || row.State != "current") {
+			t.Errorf("pi reads the shared copy, but the list says %+v", row)
+		}
+	}
+}

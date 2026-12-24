@@ -3,9 +3,8 @@
 Create an isolated git worktree for a change that will write files.
 
 > This is a generated Markdown command executed by the agent — there is NO
-> executable `/worktree-new` helper and no new routing surface. The create
-> contract below is enforced by `util.resolve_request_context` /
-> `util.resolve_subrepo` (see `lib/_internal/util.py`).
+> executable `/worktree-new` helper and no new routing surface. No CLI code
+> validates the create contract below: the agent follows it.
 
 ## When to use
 
@@ -14,8 +13,7 @@ pure exploration that writes nothing.
 
 ## Request context: owner vs planning root
 
-Resolve one request context from proven Git facts
-(`util.resolve_request_context`):
+Resolve one request context from proven Git facts:
 
 - **owner_root** — the repository that owns code and VCS work for the request
   (`git rev-parse --show-toplevel`).
@@ -27,7 +25,8 @@ Resolve one request context from proven Git facts
 
 ## Topology
 
-Resolve `repo_topology` from `[recipes.worktree-flow.config]` (default `auto`).
+Resolve `repo_topology` from `[project]` (default `auto`; the deprecated
+`[recipes.worktree-flow.config]` key counts only when `[project]` has none).
 `auto` with initialized submodules → `monorepo-submodules`; otherwise
 `standalone`. `monorepo-apps` is naming-only and uses the same create command as
 `standalone`.
@@ -106,7 +105,7 @@ any `git worktree add`**.
 
 #### `<subrepo>` resolution
 
-This command's `<subrepo>` selection is validated by `util.resolve_subrepo` (see `lib/_internal/util.py`).
+Select and validate `<subrepo>` yourself, in this order.
 
 1. **cwd inference** via `git rev-parse --show-toplevel` (do **not** use
    `--show-superproject-working-tree` — it is empty from linked worktrees):
@@ -114,7 +113,7 @@ This command's `<subrepo>` selection is validated by `util.resolve_subrepo` (see
      path.
    - Else if toplevel is `<super>/<worktrees_dir>/<name>-<slug>`, pick the
      **longest** initialized submodule path `P` such that the basename starts
-     with `P-` (disambiguates `alquimia-front` vs `alquimia-front-web`).
+     with `P-` (disambiguates `store-front` vs `store-front-web`).
 2. Reconcile with an explicit `<subrepo>` arg: mismatch → hard error naming
    both the inferred and explicit values.
 3. Validate path-first against `.gitmodules`, then unique **name**; unknown or

@@ -391,6 +391,8 @@ its subrepo production primaries protected under the enforcing scope.
 
 The canonical topology key SHALL be `[project].repo_topology`, one of `auto`, `standalone`, `monorepo-apps`, `monorepo-submodules`; default `auto` when absent or empty. `recipes.worktree-flow.config.repo_topology` is a deprecated alias: it is still read when `[project].repo_topology` is absent, `[project].repo_topology` wins when both exist, and sync warns that the recipe key is deprecated and names `[project].repo_topology`. `ai-specs sync` MUST reject invalid values with non-zero exit and a diagnostic `invalid repo_topology '<value>'; allowed: auto | standalone | monorepo-apps | monorepo-submodules`, matching `gate_mode` validation. An explicit non-`auto` value SHALL bypass auto-detection and resolve to that topology.
 
+The CLI MUST NOT add the deprecated alias to a manifest: `ai-specs recipe add worktree-flow` writes no `repo_topology` recipe key, and `ai-specs recipe configure` (`--inspect` included) and the interactive wizards offer the alias only for a manifest that already has it.
+
 An explicit topology MUST remain stable: `monorepo-apps` MUST NOT be silently reclassified to `standalone` or `monorepo-submodules` without an explicit manifest change and evidence.
 
 #### Scenario: Default when unset is auto
@@ -443,6 +445,12 @@ An explicit topology MUST remain stable: `monorepo-apps` MUST NOT be silently re
 - WHEN topology is resolved
 - THEN the resolved topology remains `monorepo-apps`
 - AND no reclassification to `standalone` or `monorepo-submodules` occurs without an explicit manifest change
+
+#### Scenario: A new project never gets the deprecated key
+- GIVEN a manifest without worktree-flow
+- WHEN `ai-specs recipe add worktree-flow` runs
+- THEN the recipe config has no `repo_topology` key
+- AND `ai-specs recipe configure worktree-flow --inspect` lists no such field
 
 ### Requirement: Auto Topology Detection
 
@@ -586,14 +594,7 @@ would-write catalog bytes), not catalog-only comparison.
 
 ### Requirement: Topology Surfacing
 
-The resolved topology (not merely the configured `repo_topology` value) MUST be shown in the init wizard as a confirmable default next to project identity, in the interactive hub status panel, in noninteractive status output, and in the agent-facing project brief Project section.
-
-#### Scenario: Wizard proposes auto-detected default and accepts override
-- GIVEN an init wizard run on a repo whose auto-detect resolves to `monorepo-submodules`
-- WHEN the topology prompt is shown after the project name
-- AND the user selects an explicit override such as `standalone`
-- THEN the default MUST have presented `auto` resolving to the detected topology
-- AND the staged manifest MUST write `repo_topology = "standalone"` under `[project]`
+The resolved topology (not merely the configured `repo_topology` value) MUST be shown in the interactive hub status panel, in noninteractive status output, and in the agent-facing project brief Project section.
 
 #### Scenario: Hub panel shows resolved topology
 - GIVEN a project with `repo_topology = "auto"` that resolves to `monorepo-submodules`

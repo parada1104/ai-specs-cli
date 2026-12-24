@@ -10,7 +10,7 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | [`docs/migration-0x-to-1.0.md`](migration-0x-to-1.0.md) | **Upgrading `0.x → 1.0.0`:** command symlinks, `overrides/` → `[[provides.user_files]]`, `vcs-flow`/`tracker-flow` templates, folded `jinna`, `jira` MCP v2, `antigravity`, and `--close --base` |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Release history and version-to-version migration notes |
 | [`docs/ai-specs-toml.md`](ai-specs-toml.md) | Canonical `ai-specs/ai-specs.toml` manifest schema, `[project]`, `[agents]`, `[[deps]]`, `[mcp.<name>]`, `[recipes.<id>]`, `[[bindings]]`, `[tool]`, and env scaffolding |
-| [`docs/skills-by-agent.md`](skills-by-agent.md) | Native skill auto-invoke matrix, `AGENTS.md` consumption, and the `ai-specs` operations pointer across all agents (incl. `antigravity`) |
+| [`docs/skills-by-agent.md`](skills-by-agent.md) | Which agents receive project skills from `sync`, where, and how they read `AGENTS.md` |
 | [`docs/mcp-distribution.md`](mcp-distribution.md) | How `[mcp.<name>]` entries render into each agent's native config file (incl. `antigravity` and timeout unit notes) |
 | [`docs/bundled-merge-rules.md`](bundled-merge-rules.md) | SHA-256 lock-backed merge behavior for bundled and vendored skills |
 

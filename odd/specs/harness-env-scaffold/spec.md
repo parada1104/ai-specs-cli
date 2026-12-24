@@ -11,7 +11,7 @@ merge-safe project-root `.envrc` managed block, legacy migration, and
 
 ### Requirement: Harness secrets live in ai-specs.env
 
-When interactive configure/init/recipe-add collects MCP environment values for
+When interactive configure/recipe-add collects MCP environment values for
 enabled recipes, the system SHALL write those values to project-root
 `ai-specs.env` as dotenv `KEY=value` lines. The system SHALL NOT write secret
 values into project-root `.envrc`. The system SHALL NOT modify the application's

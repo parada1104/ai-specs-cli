@@ -1,6 +1,6 @@
-# Delta: agent-guide
+# agent-guide Specification
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The CLI serves the instructions an agent follows
 
@@ -41,3 +41,28 @@ instead of running it.
 - **WHEN** the agent follows the guide
 - **THEN** it shows where each line would go and asks
 - **AND** the user runs `ai-specs sync --adopt-brief`
+
+### Requirement: No instruction is out of reach while it moves
+
+For a regular `CLAUDE.md`, or another file at a path sync links to `AGENTS.md`, the guide
+SHALL tell the agent not to remove it until each of its lines can be read in `AGENTS.md` or
+in the skill it was moved to, and to ask first. While `AGENTS.md` is hand-written, the lines
+SHALL go to `AGENTS.md` itself, because `[brief]` does not reach it.
+
+#### Scenario: CLAUDE.md and AGENTS.md are both hand-written
+- **GIVEN** a rule that only `CLAUDE.md` has
+- **WHEN** the agent follows the guide
+- **THEN** the rule is in `AGENTS.md` before `CLAUDE.md` is removed
+- **AND** `ai-specs brief check` lists it until it has a place in the manifest
+
+### Requirement: Only the user runs the adoption
+
+Every text an agent reads about adopting `AGENTS.md` SHALL say that the agent does not run
+`ai-specs sync --adopt-brief`, not even after a yes: it gives the command to the user and
+waits. This covers the guides, the global skill, the notice of a preserved file, a refused
+adoption and `ai-specs doctor`.
+
+#### Scenario: the user agrees to the adoption
+- **GIVEN** a hand-written `AGENTS.md` and a user who accepts that ai-specs maintains it
+- **WHEN** the agent follows the guide
+- **THEN** it shows the command, ends its turn and does not run it
