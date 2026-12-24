@@ -29,12 +29,13 @@ CLI-bundled skills (recipe-independent skills shipped under
 `$AI_SPECS_HOME/bundled-skills/`) SHALL be flattened into the cache at
 `{cache}/.bundled/skills/{id}/` and MUST NOT be written into `ai-specs/skills/`
 or committed to the project. Sync SHALL delete a leftover in-project copy
-(`RemoveBundledSkillLeftovers`) only when the copy's `SKILL.md` equals the bundled
-source's `SKILL.md` or matches the hash recorded for that skill in the lock (both
-compared with CRLF normalized to LF). A copy equal to neither is customized: sync
-SHALL keep it and print a warning to stderr. An `ai-specs/skills/{id}/` with no
+(`RemoveBundledSkillLeftovers`) only when every file in the copy equals the bundled
+source's file or matches the hash recorded for it in the lock (both compared with CRLF
+normalized to LF). A copy with an edited `SKILL.md`, or with any other file, is
+customized: sync SHALL keep all of it and print a warning to stderr. An `ai-specs/skills/{id}/` with no
 bundled counterpart is never touched, except a retired skill (`harness-lifecycle`,
-`harness-migrate`, `harness-recipes`, `harness-skills-deps`) that matches its lock hash.
+`harness-migrate`, `harness-recipes`, `harness-skills-deps`) that matches its lock hashes. A
+retired copy that the lock records and the user changed is kept with a warning too.
 
 #### Scenario: Leftover bundled skills removed on sync
 
@@ -56,6 +57,13 @@ bundled counterpart is never touched, except a retired skill (`harness-lifecycle
 - **GIVEN** `ai-specs/skills/harness-recipes/SKILL.md` matches the hash the lock records
 - **WHEN** sync runs with a CLI that no longer ships it
 - **THEN** that directory is deleted; without a matching hash it is kept
+
+#### Scenario: A file the user added keeps the copy
+
+- **GIVEN** an untouched `SKILL.md` and a `NOTES.md` of the user in
+  `ai-specs/skills/harness-recipes/`
+- **WHEN** sync runs
+- **THEN** both files stay, and stderr names `NOTES.md`
 
 #### Scenario: Customized copy is preserved with a warning
 
