@@ -594,6 +594,9 @@ func parityHelpSnapshot(stdout string) string {
 	const depsLine = "  deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes " +
 		"need; install them after a yes\n"
 	stdout = strings.ReplaceAll(stdout, depsLine, "")
+	// N30: `setup` installs the global skill, newer than the frozen legacy goldens.
+	const setupLine = "  setup [--agents <list>|none] [--list]  Install the global ai-specs skill in your coding agents\n"
+	stdout = strings.ReplaceAll(stdout, setupLine, "")
 	const hubPrefix = "  hub [path] Interactive status + command menu (also bare "
 	const helpAnchor = "\n  help Show this help"
 	if start := strings.Index(stdout, hubPrefix); start >= 0 {

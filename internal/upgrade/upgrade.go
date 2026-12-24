@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/changelog"
+	"ai-specs.dev/ai-specs/internal/machine"
 )
 
 // Exit codes (FROZEN, parity contract section 2).
@@ -663,6 +664,28 @@ func Run(args []string, env Env, stdout, stderr io.Writer) int {
 	if !ok {
 		return code
 	}
+	code = upgradeInstall(inst, o, env, stdout, stderr)
+	if code == ExitOK && !o.DryRun {
+		refreshSetup(inst, stdout, stderr)
+	}
+	return code
+}
+
+// refreshSetup has the NEW binary renew the global skill: this process is the
+// old one and only carries the old text. A failure never fails the upgrade.
+func refreshSetup(inst Install, stdout, stderr io.Writer) {
+	if _, err := os.Stat(machine.StatePath(inst.Home)); err != nil {
+		return
+	}
+	cmd := exec.Command(inst.LocalBin, "setup", "--refresh")
+	cmd.Env = append(os.Environ(), "AI_SPECS_HOME="+inst.Home)
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintf(stderr, "Warning: could not refresh the ai-specs skill (%v). Run 'ai-specs setup --refresh'.\n", err)
+	}
+}
+
+func upgradeInstall(inst Install, o Options, env Env, stdout, stderr io.Writer) int {
 	if inst.Kind == KindBinary {
 		code := binaryUpgrade(inst, o, env, stdout, stderr)
 		// GO-20 U2e: a real (non-dry-run) upgrade that reached this point has
