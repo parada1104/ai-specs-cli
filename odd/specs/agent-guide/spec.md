@@ -1,6 +1,6 @@
-# Delta: agent-guide
+# agent-guide Specification
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The CLI serves the instructions an agent follows
 
