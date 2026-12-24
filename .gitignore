@@ -51,6 +51,7 @@ catalog/recipes/worktree-flow/gate/worktree-gate
 
 # The choice of `ai-specs setup`: the installed checkout must stay clean.
 /setup.json
+/memory-backup/
 /setup.json.tmp-*
 
 # Legacy Python runtime left behind by a 0.24.x -> 0.25.x migration (the old

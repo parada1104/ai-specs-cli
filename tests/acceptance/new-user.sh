@@ -384,6 +384,13 @@ pb_1() { recipe_defaults plan-build-flow; }
 tr_1() { recipe_defaults tracker-flow --set board_id=7WKHD7dO; }
 va_1() { recipe_defaults vault-canonical-store --set vault_scope=team/app; }
 pw_1() { recipe_defaults playwright-ui-flow; }
+en_1() {
+    recipe_defaults engram-memory
+    local out
+    out="$(ai-specs sync </dev/null 2>&1)"
+    has "$out" "engram missing"
+    has "$out" "Run: ai-specs setup"
+}
 
 # --- worktree-flow -----------------------------------------------------------------
 
@@ -584,6 +591,7 @@ scenario PB-1 pb_1 "plan-build-flow with its defaults"
 scenario TR-1 tr_1 "tracker-flow with its defaults and a board"
 scenario VA-1 va_1 "vault-canonical-store with its defaults and a folder"
 scenario PW-1 pw_1 "playwright-ui-flow with its defaults"
+scenario EN-1 en_1 "engram-memory with its defaults; names ai-specs setup"
 scenario WT-0 wt_0 "a merged branch goes, with its worktree and its copy on origin"
 scenario WT-1 wt_1 "a colleague's commits on origin survive changing branches"
 scenario WT-2 wt_2 "branches that never had a worktree survive"

@@ -1,0 +1,32 @@
+[recipe]
+id = "engram-memory"
+name = "Engram Memory"
+description = "Engram as the agents' memory, through its own integration in Claude Code, Pi, Codex and OpenCode"
+version = "1.0.0"
+author = "ai-specs"
+license = "MIT"
+tags = ["memory"]
+
+[[capabilities]]
+id = "memory"
+
+# Nothing is rendered in the project. `ai-specs setup` runs `engram setup` once per
+# user; an MCP server here would be a second Engram beside it (internal/engram).
+[[deps.cli]]
+binary = "engram"
+purpose = "Local memory for the coding agents"
+required = true
+install_url = "https://github.com/Gentleman-Programming/engram/releases"
+version_check = "engram version"
+min_version = "3.9.0"
+
+[[deps.cli]]
+binary = "jq"
+purpose = "Engram's hooks for Claude Code and Codex"
+required = false
+install_url = "https://jqlang.org/download/"
+version_check = "jq --version"
+
+[[provides.docs]]
+source = "README.md"
+target = "ai-specs/recipes/engram-memory/README.md"

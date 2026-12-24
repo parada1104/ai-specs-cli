@@ -195,6 +195,8 @@ var (
 	parityTrackerUserFiles   = regexp.MustCompile(`(  OK     user-files       )[67]( active user file\(s\) \(0 current, 0 modified)(?:, \d+ missing)?(\))`)
 )
 
+var parityEngramRow = regexp.MustCompile(`(?m)^\[available   \]  engram-memory +\d+\.\d+\.\d+ +Engram Memory\n`)
+
 // The check-playwright-env warnings (ROB-8 S4) depend on the machine: node on PATH,
 // the browser cache, and whether the fixture's playwright_config exists. Only those
 // three warning lines are stripped; the hook's behaviour is pinned by internal/sync.
@@ -449,6 +451,14 @@ func parityBuildNorms() []parityNorm {
 				})
 			}
 			return text
+		}})
+	norms = append(norms, parityNorm{"N32-engram-memory-recipe", []string{"stdout"},
+		"engram-memory: a catalog recipe the frozen `recipe list` predates",
+		func(text string, c parityCtx) string {
+			if !c.verb("recipe", "list") {
+				return text
+			}
+			return parityEngramRow.ReplaceAllString(text, "")
 		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",

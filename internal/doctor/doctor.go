@@ -106,6 +106,7 @@ func (d *Doctor) Run() int {
 	d.checkEnabledAgents()
 	d.checkRecipeCLIDeps()
 	d.checkVault()
+	d.checkEngramMemory()
 	d.checkRegisteredDeps()
 	d.checkTrackerLedger()
 	d.checkHarnessEnvLayout()

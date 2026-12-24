@@ -66,6 +66,8 @@ var packageMap = map[string][2]string{
 	"gh":   {"gh", "gh"},
 	"glab": {"glab", "glab"},
 	"jq":   {"jq", "jq"},
+	// Engram's own tap; it has no apt package.
+	"engram": {"gentleman-programming/tap/engram", ""},
 }
 
 // hostSystem is platform.system()'s answer in Go's own vocabulary
@@ -107,6 +109,13 @@ func ResolvePlan(req PlanRequest, home string) (Plan, error) {
 	if packages, mapped := packageMap[req.Binary]; mapped {
 		formula, aptPackage := packages[0], packages[1]
 		system := hostSystem()
+		// The agents' configuration names one engram by its path, so a second copy
+		// would not replace the one the user has.
+		if found := foreignCopy(req.Binary, home); found != "" && req.Binary == "engram" {
+			plan := guidancePlan(req)
+			plan.Display = found + " is your own copy: update it, or remove it and run ai-specs deps install " + req.Binary
+			return plan, nil
+		}
 		if _, err := lookPath("brew"); err == nil && formula != "" && (system == "darwin" || system == "linux") {
 			return packagePlan(req, KindBrew, []string{"brew", "install", formula}), nil
 		}
@@ -124,6 +133,21 @@ func ResolvePlan(req PlanRequest, home string) (Plan, error) {
 	}
 
 	return guidancePlan(req), nil
+}
+
+// foreignCopy is the binary PATH finds when neither ai-specs nor Homebrew put it there.
+func foreignCopy(binary, home string) string {
+	found, err := lookPath(binary)
+	if err != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(found); err == nil && strings.Contains(real, "/Cellar/") {
+		return ""
+	}
+	if exists, ok := ownedOrAbsent(binary, found, home); exists && ok {
+		return ""
+	}
+	return found
 }
 
 // ownCopyFirst is the binary PATH finds in the user's bin directory. The official

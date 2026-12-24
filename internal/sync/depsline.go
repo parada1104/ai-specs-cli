@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/deps"
+	"ai-specs.dev/ai-specs/internal/engram"
 	"ai-specs.dev/ai-specs/internal/obsidian"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
@@ -116,6 +118,38 @@ func hostNeedsLine(needs []deps.Need, home string) string {
 		return ""
 	}
 	return "  ! host needs: " + strings.Join(parts, "; ") + ". Run: " + command
+}
+
+// memoryLine names the project's agents that lack Engram's integration, "" when the
+// recipe is off or nothing is missing. Setup is per user, so sync only says it.
+func memoryLine(projectRoot string) string {
+	path := filepath.Join(projectRoot, "ai-specs", "ai-specs.toml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	manifest, err := toml.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if _, enabled, _ := config.RecipeConfigState(manifest, engram.RecipeID); !enabled {
+		return ""
+	}
+	host, err := engram.NewHost()
+	if err != nil {
+		return ""
+	}
+	ids, _ := config.EnabledAgents(path)
+	var lacking []string
+	for _, id := range ids {
+		if agent, ok := engram.Find(id); ok && !host.Inspect(agent).Ready() {
+			lacking = append(lacking, id)
+		}
+	}
+	if len(lacking) == 0 {
+		return ""
+	}
+	return "  ! Engram memory is not set up for you in: " + strings.Join(lacking, ", ") + ". Run: ai-specs setup"
 }
 
 func installableNeed(need deps.Need, home string) bool {

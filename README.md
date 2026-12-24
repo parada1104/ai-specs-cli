@@ -73,7 +73,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | Command | Description |
 |---------|-------------|
 | `ai-specs` / `ai-specs hub [path]` | Interactive status + command menu (see below) |
-| `ai-specs setup [--agents <list>\|none] [--list]` | Install the global `ai-specs` skill in your coding agents |
+| `ai-specs setup [--agents <list>\|none] [--memory <list>] [--list]` | Install the global `ai-specs` skill in your coding agents, and Engram memory in the ones you choose |
 | `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `ai-specs.env` values |
 | `ai-specs init [path]` | Bootstrap `ai-specs/` (idempotent) |
 | `ai-specs sync [path]` | Vendor deps, regen AGENTS.md, fan out (compact output by default) |
@@ -168,7 +168,7 @@ Classification buckets (suggestions only):
 ### Recipes
 
 Named bundles of skills, commands, user-editable files (`[[provides.user_files]]`),
-and MCP presets from the installed CLI catalog (7 recipes). Declared in
+and MCP presets from the installed CLI catalog (8 recipes). Declared in
 `[recipes.<id>]` with `enabled = true` (no version pin) and materialized by
 `ai-specs sync`. Customize declared files under `ai-specs/recipes/<id>/` and inspect
 or reset them with `ai-specs recipe files [--reset]`. See the
