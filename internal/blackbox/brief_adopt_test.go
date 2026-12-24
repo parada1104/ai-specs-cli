@@ -1,0 +1,106 @@
+package blackbox
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	adoptRule  = "Prices are stored in cents, never with decimals."
+	adoptBrief = "# store\n\n- " + adoptRule + "\n"
+)
+
+func adoptProject(t *testing.T) (project, home, agents string) {
+	t.Helper()
+	base := TempDir(t)
+	home = isolatedHomeIn(t, base, true)
+	project = filepath.Join(base, "project")
+	agents = filepath.Join(project, "AGENTS.md")
+	WriteFile(t, agents, adoptBrief)
+	briefPortRun(t, project, home, "init")
+	return project, home, agents
+}
+
+// `sync --adopt-brief` used to keep the file and the sync after it replaced it with the
+// generated brief, deleting every hand-written line.
+func TestAdoptBriefNeverLosesAHandWrittenLine(t *testing.T) {
+	project, home, agents := adoptProject(t)
+
+	refused := RunWith(t, project, Options{Home: home}, "sync", "--adopt-brief")
+	if refused.Code == 0 || !strings.Contains(refused.Output(), adoptRule) {
+		t.Fatalf("the adoption must stop and show the line it would lose (exit %d):\n%s", refused.Code, refused.Output())
+	}
+	for i := 1; i <= 2; i++ {
+		result := briefPortRun(t, project, home, "sync")
+		if got := ReadFile(t, agents); got != adoptBrief {
+			t.Fatalf("sync %d changed a hand-written AGENTS.md:\n%s", i, got)
+		}
+		if !strings.Contains(result.Output(), "the user runs ai-specs sync --adopt-brief") {
+			t.Errorf("sync %d must say how to decide:\n%s", i, result.Output())
+		}
+	}
+
+	// With the line in ai-specs.toml, the file goes back to growing from there.
+	manifest := filepath.Join(project, "ai-specs", "ai-specs.toml")
+	toml := ReadFile(t, manifest)
+	WriteFile(t, manifest, toml+"\n[brief]\nworkflow_rules = [\""+adoptRule+"\"]\n")
+	briefPortRun(t, project, home, "sync", "--adopt-brief")
+	WriteFile(t, manifest, toml+"\n[brief]\nworkflow_rules = [\""+adoptRule+"\", \"Added later.\"]\n")
+	briefPortRun(t, project, home, "sync")
+	for _, want := range []string{adoptRule, "Added later.", "## Project"} {
+		if got := ReadFile(t, agents); !strings.Contains(got, want) {
+			t.Errorf("the managed brief lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+// Up to 1.0.1 the lock could already say that a hand-written file is ours.
+func TestSyncKeepsAHandWrittenBriefAdoptedByAnOlderVersion(t *testing.T) {
+	project, home, agents := adoptProject(t)
+	lock := filepath.Join(project, "ai-specs", ".ai-specs.lock")
+	entry := fmt.Sprintf("\n[managed.\"AGENTS.md\"]\nsha256 = \"%x\"\nkind = \"runtime-brief\"\npolicy = \"never-force\"\n", sha256.Sum256([]byte(adoptBrief)))
+	WriteFile(t, lock, ReadFile(t, lock)+entry)
+
+	briefPortRun(t, project, home, "sync")
+	if got := ReadFile(t, agents); got != adoptBrief {
+		t.Errorf("sync replaced the hand-written file:\n%s", got)
+	}
+}
+
+// One subrepo that would lose a line stops the adoption of all of them.
+func TestAdoptBriefChecksEverySubrepoBeforeWriting(t *testing.T) {
+	base := TempDir(t)
+	home := isolatedHomeIn(t, base, true)
+	project := filepath.Join(base, "project")
+	WriteFile(t, filepath.Join(project, "ai-specs", "ai-specs.toml"), "[project]\nname = \"store\"\nsubrepos = [\"api\"]\n\n[agents]\nenabled = [\"claude\"]\n")
+	WriteFile(t, filepath.Join(project, "AGENTS.md"), "# store\n")
+	WriteFile(t, filepath.Join(project, "api", "AGENTS.md"), adoptBrief)
+
+	result := RunWith(t, project, Options{Home: home}, "sync", "--adopt-brief")
+	if result.Code == 0 || !strings.Contains(result.Output(), filepath.Join("api", "AGENTS.md")) || !strings.Contains(result.Output(), adoptRule) {
+		t.Fatalf("exit %d, want a refusal that names the subrepo and its line:\n%s", result.Code, result.Output())
+	}
+	if _, err := os.Stat(filepath.Join(project, "ai-specs", ".ai-specs.lock")); err == nil {
+		t.Error("the refused adoption wrote the lock")
+	}
+	if got := ReadFile(t, filepath.Join(project, "api", "AGENTS.md")); got != adoptBrief {
+		t.Errorf("the subrepo file changed:\n%s", got)
+	}
+}
+
+func TestBriefCheckListsTheLinesOnlyAGENTSHas(t *testing.T) {
+	project, home, _ := adoptProject(t)
+	before := ReadFile(t, filepath.Join(project, "ai-specs", ".ai-specs.lock"))
+
+	result := RunWith(t, project, Options{Home: home}, "brief", "check")
+	if result.Code != 1 || !strings.Contains(result.Output(), "- "+adoptRule) || !strings.Contains(result.Output(), "untracked") {
+		t.Errorf("exit %d, want 1 with the line and the state:\n%s", result.Code, result.Output())
+	}
+	if after := ReadFile(t, filepath.Join(project, "ai-specs", ".ai-specs.lock")); after != before {
+		t.Error("brief check wrote to the lock")
+	}
+}

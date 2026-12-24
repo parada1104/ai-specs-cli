@@ -47,7 +47,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 
 | Document | Covers |
 |----------|--------|
-| [`docs/ai/runtime-brief-ownership.md`](ai/runtime-brief-ownership.md) | Lock-backed `AGENTS.md` provenance and `--adopt-brief` |
+| [`docs/ai/runtime-brief-ownership.md`](ai/runtime-brief-ownership.md) | What `AGENTS.md` is made of, who maintains it, and what happens to a hand-written one |
 | [`docs/ai/troubleshooting.md`](ai/troubleshooting.md) | Common manifest validation and sync issues |
 | [`docs/ai/examples/minimal-manifest.toml`](ai/examples/minimal-manifest.toml) | Minimal valid `ai-specs.toml` example |
 | [`docs/troubleshooting-launcher-self-heal.md`](troubleshooting-launcher-self-heal.md) | Native binary self-healing, `bin/SHA256SUMS` trust root, and env overrides |

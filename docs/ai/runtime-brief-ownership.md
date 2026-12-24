@@ -1,52 +1,74 @@
-# Runtime brief ownership
+# The runtime brief: `AGENTS.md`
 
-`AGENTS.md` is a generated runtime brief, but existing repositories may already
-contain hand-written agent instructions. ai-specs uses lock-backed provenance to
-avoid replacing those bytes by inference.
+`AGENTS.md` is the file every agent reads. ai-specs generates it so that it can grow from
+two places, without anyone editing it:
 
-## Existing `AGENTS.md`
+- `[brief]` in `ai-specs/ai-specs.toml`: what this project adds;
+- the enabled recipes: the rules each one contributes (`[provides.brief]`).
 
-On the first sync after this policy is installed:
+Whatever is added in either one reaches `AGENTS.md` on the next `ai-specs sync`. The keys
+are in [ai-specs-toml.md](../ai-specs-toml.md#brief).
 
-- an absent file is rendered and recorded in `ai-specs/.ai-specs.lock`;
-- a file whose bytes exactly match the bytes ai-specs would render is adopted
-  silently and recorded;
-- every other file with no baseline is preserved as `untracked`.
+**No sync deletes hand-written instructions.** A file that ai-specs did not write, or that
+somebody edited afterwards, is left as it is.
 
-The renderer does not infer ownership from headings, an introductory blockquote,
-or any other recognizable shape. A stale existing brief is intentionally a
-one-time visible interruption rather than a guessed adoption that could overwrite
-hand-written context on the next sync.
+## Who maintains the file
 
-A preserved brief reports both available exits:
+`ai-specs brief check` says it, and lists every line that only `AGENTS.md` has. It writes
+nothing. `ai-specs doctor` reports the same state as `brief-provenance`.
 
-```text
-ai-specs sync --adopt-brief
-```
+| State | When | What sync does |
+| --- | --- | --- |
+| `missing` | there is no `AGENTS.md` | creates it |
+| `managed_current` | generated, up to date | nothing |
+| `managed_stale` | generated, and the manifest or a recipe changed | regenerates it |
+| `untracked` | it was there before ai-specs | leaves it and says how to decide |
+| `user_modified` | generated, and edited by hand afterwards | leaves it and says how to decide |
+| `marker` | it has `<!-- ai-specs:runtime-brief -->` | leaves it: it is yours |
 
-records the current bytes as the managed baseline. Add this marker at the top:
+The state comes from the hash that `ai-specs/.ai-specs.lock` records for each file it
+writes. It is never guessed from the headings or the look of the file. If the state cannot
+be worked out, for example because the lock is damaged, sync does not write.
+
+## A hand-written `AGENTS.md`
+
+While sync leaves the file alone, what you add in `ai-specs.toml` or in a recipe does not
+reach it. So every sync says so, and the choice is the user's. An agent asks and hands over
+the command; it does not run the adoption.
+
+**To let ai-specs maintain it**
+
+1. Run `ai-specs brief check` to see the lines that only this file has.
+2. Move each one to its place: `[brief]`, `[project].test_command` or a
+   local skill (`ai-specs/skills/<name>/`). Delete from `AGENTS.md` the ones you do not want.
+3. Run `ai-specs sync --adopt-brief`. If a line is still only in `AGENTS.md`, it stops
+   before writing anything and shows it.
+4. Run `ai-specs sync`. From here on the file grows from the manifest and the recipes.
+
+The comparison ignores headings, spacing and list markers. A line you reworded counts as
+missing until you delete the old one: better to ask twice than to lose it.
+
+**To keep it yours**, add this at the top; sync never writes the file again:
 
 ```html
 <!-- ai-specs:runtime-brief -->
 ```
 
-to keep the file permanently user-owned. `ai-specs doctor` reports the same
-ownership state and guidance.
+`[brief].render = false` does the same from the manifest, for the root and every subrepo.
 
-## After adoption
+## An `AGENTS.md` adopted with 1.0.1 or older
 
-A baseline-matching brief is `managed_current` and produces no extra output. If
-the manifest changes while the user has not edited `AGENTS.md`, it becomes
-`managed_stale`; sync regenerates it and records the new baseline. If the user
-edits the file, it becomes `user_modified`; sync preserves it and does not offer
-a force refresh because runtime briefs may contain irreplaceable context.
+Those versions accepted any file, and the next sync replaced it. If the file was adopted
+and not replaced yet, sync now recognizes that ai-specs did not write it and keeps it. The
+exception is a generated file that was edited by hand and then adopted: it looks generated,
+so check it with `git diff` after the first sync.
 
-## Entry points and opt-outs
+## `CLAUDE.md`
 
-The ownership decision is inside `agents-render.py`, so `init`, `sync`, and
-`sync-agent` use the same classifier. `[brief].render = false` still skips
-rendering before classification. The marker remains an unconditional opt-out.
+It is a relative link to `AGENTS.md`. Sync does not replace a regular `CLAUDE.md`: it stops
+and names it. Move its content the same way, then remove the file.
 
-`CLAUDE.md` is not the exposed surface: it is a relative symlink to `AGENTS.md`,
-and `make_relative_symlink` refuses to replace a pre-existing regular file. A
-regular `CLAUDE.md` therefore causes sync to fail rather than being clobbered.
+## In the code
+
+`internal/sync/agentsrender.go` classifies the file and decides; `briefadopt.go` compares
+the lines. `init`, `sync`, `sync-agent`, `doctor` and `brief check` share that decision.

@@ -10,6 +10,7 @@ Commands:
   add-dep <url> [path] Register a vendored skill (alias for 'skills add')
   doctor [path] Diagnose project health (no project writes)
   guide [topic] [path] Instructions for a coding agent: init, brief, recipes... (read-only)
+  brief check [path] Show which lines only a hand-written AGENTS.md has (read-only)
   deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes need; install them after a yes
   rules-audit [path] Inventory legacy rules for migration planning (read-only)
   skills add <url> [path] [flags] Register a vendored skill ([[deps]]) and sync
