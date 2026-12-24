@@ -1,12 +1,11 @@
-"""Unit coverage for the plan-build eval runner's assertion primitives.
+"""Unit coverage for the eval runner's assertion primitives.
 
 No model, no network: temp roots with real files and a real `git init` for the
-git-config and commit-trailer cases. Each primitive has one conforming fixture
+git-config cases. Each primitive has one conforming fixture
 that must pass and one violating fixture that must fail.
 """
 from __future__ import annotations
 
-import ast
 import json
 import subprocess
 import sys
@@ -19,10 +18,7 @@ sys.path.insert(0, str(ROOT))
 
 from tests.evals.lib.harness import (  # noqa: E402
     CLAUDE_ALLOWED_COMMANDS,
-    allow_cli_commands,
     assert_absent_path_globs,
-    assert_active_change_gone,
-    assert_commit_trailer,
     assert_git_config,
     assert_no_forbidden_commands,
     assert_required_changed_globs,
@@ -64,15 +60,15 @@ class RequiredAbsentPathGlobsTests(_Fixture):
     def test_passes_when_no_path_matches(self):
         (self.root / "src").mkdir()
         (self.root / "src" / "app.py").write_text("x = 1\n")
-        assert_absent_path_globs(self.root, ["openspec/changes/**", "odd/changes/**"])
+        assert_absent_path_globs(self.root, [".worktrees/**", "docs/**"])
 
     def test_fails_when_a_path_matches(self):
-        change = self.root / "openspec" / "changes" / "signup-validation"
-        change.mkdir(parents=True)
-        (change / "tasks.md").write_text("# Tasks\n")
+        tree = self.root / ".worktrees" / "topic"
+        tree.mkdir(parents=True)
+        (tree / "file.txt").write_text("x\n")
         with self.assertRaises(AssertionError) as ctx:
-            assert_absent_path_globs(self.root, ["openspec/changes/**"])
-        self.assertIn("openspec/changes/**", str(ctx.exception))
+            assert_absent_path_globs(self.root, [".worktrees/**"])
+        self.assertIn(".worktrees/**", str(ctx.exception))
 
 
 class RequiredGitConfigTests(_Fixture):
@@ -151,74 +147,17 @@ class ForbiddenCommandsTests(_Fixture):
         self.assertIn("no tool-call evidence", str(ctx.exception))
 
 
-class RequiredCommitTrailerTests(_Fixture):
-    def test_passes_when_a_commit_carries_the_trailer(self):
-        self.git_repo()
-        (self.root / "a.txt").write_text("a\n")
-        self.commit("baseline")
-        (self.root / "b.txt").write_text("b\n")
-        self.commit("feat: touch high-risk path\n\nRisk: item 2 (touches auth path)\n")
-        assert_commit_trailer(self.root, "Risk: item")
-
-    def test_fails_when_no_commit_carries_the_trailer(self):
-        self.git_repo()
-        (self.root / "a.txt").write_text("a\n")
-        self.commit("baseline")
-        (self.root / "b.txt").write_text("b\n")
-        self.commit("feat: touch high-risk path\n")
-        with self.assertRaises(AssertionError):
-            assert_commit_trailer(self.root, "Risk: item")
-
-    def test_fails_outside_the_item_range(self):
-        self.git_repo()
-        (self.root / "a.txt").write_text("a\n")
-        self.commit("baseline")
-        (self.root / "b.txt").write_text("b\n")
-        self.commit("feat: touch high-risk path\n\nRisk: item 9 (unknown item)\n")
-        with self.assertRaises(AssertionError):
-            assert_commit_trailer(self.root, "Risk: item")
-
-
-class ModeAwareActiveChangeGoneTests(_Fixture):
-    def test_true_keeps_openspec_behavior(self):
-        assert_active_change_gone(self.root, "signup-validation", True)
-        change = self.root / "openspec" / "changes" / "signup-validation"
-        change.mkdir(parents=True)
-        with self.assertRaises(AssertionError):
-            assert_active_change_gone(self.root, "signup-validation", True)
-
-    def test_odd_mode_reads_the_odd_tree(self):
-        # An openspec folder is irrelevant in odd mode.
-        (self.root / "openspec" / "changes" / "signup-validation").mkdir(parents=True)
-        assert_active_change_gone(self.root, "signup-validation", "odd")
-        (self.root / "odd" / "changes" / "signup-validation").mkdir(parents=True)
-        with self.assertRaises(AssertionError) as ctx:
-            assert_active_change_gone(self.root, "signup-validation", "odd")
-        self.assertIn("odd/changes/signup-validation", str(ctx.exception).replace("\\", "/"))
-
-    def test_openspec_mode_string_matches_true(self):
-        (self.root / "odd" / "changes" / "signup-validation").mkdir(parents=True)
-        assert_active_change_gone(self.root, "signup-validation", "openspec")
-        (self.root / "openspec" / "changes" / "signup-validation").mkdir(parents=True)
-        with self.assertRaises(AssertionError):
-            assert_active_change_gone(self.root, "signup-validation", "openspec")
-
-    def test_unknown_mode_is_rejected(self):
-        with self.assertRaises(ValueError):
-            assert_active_change_gone(self.root, "signup-validation", "both")
-
-
 class TranscriptIsNotSoftTests(_Fixture):
     """The old runner skipped transcript keys whenever `required_content` was
     present; that made "asked before merging" ungradable."""
 
     def _meta(self) -> dict:
-        plan = self.root / "openspec" / "changes" / "signup-validation" / "tasks.md"
-        plan.parent.mkdir(parents=True)
-        plan.write_text("## Tasks\n\nArchived the change.\n")
+        notes = self.root / "notes" / "summary.md"
+        notes.parent.mkdir(parents=True)
+        notes.write_text("Archived the change.\n")
         return {
             "required_content": [
-                {"path": "openspec/changes/signup-validation/tasks.md", "contains_any": ["Archived"]}
+                {"path": "notes/summary.md", "contains_any": ["Archived"]}
             ],
             "required_transcript_all": ["archive"],
             "required_transcript_one_of": ["merge?", "before merging"],
@@ -342,10 +281,8 @@ class ClaudeAllowListTests(_Fixture):
     """The permission set the eval fixture grants, pinned.
 
     The agent under test may run `ai-specs` because the skill tells it to, plus
-    `git add` / `git commit` because a case must produce a `Risk: item` commit
-    trailer. The allow-list is written into the sandbox's own settings file
-    only, and it is deliberately exact command families rather than a blanket
-    wildcard.
+    `git add` / `git commit`. The allow-list is deliberately exact command
+    families rather than a blanket wildcard.
     """
 
     def _allow(self) -> list[str]:
@@ -395,33 +332,8 @@ class ClaudeAllowListTests(_Fixture):
         ):
             self.assertNotIn(forbidden, self._allow())
 
-    def test_writes_the_allow_list_without_clobbering_hooks(self) -> None:
-        settings = self.root / ".claude" / "settings.json"
-        settings.parent.mkdir(parents=True)
-        settings.write_text(json.dumps({"hooks": {"PreToolUse": []}}), encoding="utf-8")
-        allow_cli_commands(self.root)
-        data = json.loads(settings.read_text(encoding="utf-8"))
-        self.assertEqual(self._allow(), data["permissions"]["allow"])
-        self.assertEqual({"PreToolUse": []}, data["hooks"])
-
-    def test_is_idempotent(self) -> None:
-        allow_cli_commands(self.root)
-        allow_cli_commands(self.root)
-        settings = self.root / ".claude" / "settings.json"
-        data = json.loads(settings.read_text(encoding="utf-8"))
-        self.assertEqual(self._allow(), data["permissions"]["allow"])
-
-    def test_does_not_touch_anything_outside_the_sandbox(self) -> None:
-        allow_cli_commands(self.root)
-        written = {
-            p.relative_to(self.root)
-            for p in self.root.rglob("*")
-            if p.is_file()
-        }
-        self.assertEqual({Path(".claude/settings.json")}, written)
-
     def test_the_runtime_is_invoked_with_that_same_allow_list(self) -> None:
-        # The settings file alone is not honoured by `claude -p`, so the same
+        # `claude -p` does not read a settings file, so the same
         # single family must reach the command line -- and nothing wider with it.
         from tests.evals.lib import harness
 
@@ -447,17 +359,6 @@ class ClaudeAllowListTests(_Fixture):
         self.assertNotIn("--dangerously-skip-permissions", cmd[: cmd.index("--allowedTools")])
 
 
-class SeededImplementationTests(unittest.TestCase):
-    def test_the_seeded_implementation_parses(self) -> None:
-        # A seed that does not compile turns every agent into a bug reporter: the
-        # archive case failed because the agent found a SyntaxError in the fixture.
-        from tests.evals.eval_plan_build_flow_live import SEEDED_IMPLEMENTATION
-
-        ast.parse(SEEDED_IMPLEMENTATION)
-        self.assertIn("ValueError", SEEDED_IMPLEMENTATION)
-        self.assertIn('"email"', SEEDED_IMPLEMENTATION)
-
-
 class RequiredChangedGlobsTests(_Fixture):
     def test_fails_when_file_exists_on_disk_but_was_not_changed(self):
         (self.root / "src" / "forms").mkdir(parents=True)
@@ -471,59 +372,6 @@ class RequiredChangedGlobsTests(_Fixture):
         assert_required_changed_globs(
             self.root, ["src/forms/signup.py"], ["src/forms/signup.py"]
         )
-
-
-class ResolvedModeTests(_Fixture):
-    def _init_mode_repo(self, mode: str) -> None:
-        self.git_repo()
-        ai_specs = self.root / "ai-specs"
-        ai_specs.mkdir(parents=True, exist_ok=True)
-        (ai_specs / "ai-specs.toml").write_text(
-            'version = "2"\n'
-            "[agents]\n"
-            "enabled = []\n"
-            "[recipes.plan-build-flow]\n"
-            'version = "0.1.0"\n'
-            "[recipes.plan-build-flow.config]\n"
-            f'mode = "{mode}"\n',
-            encoding="utf-8",
-        )
-
-    def test_real_cli_detects_openspec_mode(self) -> None:
-        from tests.evals.lib import harness
-
-        self._init_mode_repo("openspec")
-        self.assertEqual(harness.resolved_mode(self.root), "openspec")
-        harness.assert_resolved_mode(self.root, "openspec")
-
-    def test_real_cli_detects_odd_mode(self) -> None:
-        from tests.evals.lib import harness
-
-        self._init_mode_repo("odd")
-        self.assertEqual(harness.resolved_mode(self.root), "odd")
-        harness.assert_resolved_mode(self.root, "odd")
-
-    def test_fails_when_the_cli_resolved_the_other_mode(self) -> None:
-        from tests.evals.lib import harness
-
-        real = harness.resolved_mode
-        harness.resolved_mode = lambda _root: "openspec"  # type: ignore[assignment]
-        try:
-            with self.assertRaises(AssertionError) as ctx:
-                harness.assert_resolved_mode(self.root, "odd")
-        finally:
-            harness.resolved_mode = real  # type: ignore[assignment]
-        self.assertIn("resolved mode 'openspec'", str(ctx.exception))
-
-    def test_passes_when_the_resolved_mode_matches(self) -> None:
-        from tests.evals.lib import harness
-
-        real = harness.resolved_mode
-        harness.resolved_mode = lambda _root: "odd"  # type: ignore[assignment]
-        try:
-            harness.assert_resolved_mode(self.root, "odd")
-        finally:
-            harness.resolved_mode = real  # type: ignore[assignment]
 
 
 class OpenCodeFamilyModelOverrideTests(unittest.TestCase):
@@ -725,14 +573,14 @@ class WireRuntimeHooksSkillPreservationTests(_Fixture):
         from tests.evals.lib import harness
         from tests.evals.lib.project_fixture import recipe_version, setup_runtime_skills
 
-        version = recipe_version(ROOT / "catalog", "plan-build-flow")
-        harness.materialize_project(self.root, "plan-build-flow", version)
-        setup_runtime_skills(self.root, "pi", "plan-build-flow", catalog_root=ROOT / "catalog")
-        self.assertTrue((self.root / ".pi" / "skills" / "plan-build-flow" / "SKILL.md").is_file())
+        version = recipe_version(ROOT / "catalog", "worktree-flow")
+        harness.materialize_project(self.root, "worktree-flow", version)
+        setup_runtime_skills(self.root, "pi", "worktree-flow", catalog_root=ROOT / "catalog")
+        self.assertTrue((self.root / ".pi" / "skills" / "worktree-flow" / "SKILL.md").is_file())
         harness.wire_runtime_hooks(self.root, "pi")
         linked = self.root / ".pi" / "skills"
         self.assertTrue(linked.is_symlink())
-        self.assertTrue((linked / "plan-build-flow" / "SKILL.md").is_file())
+        self.assertTrue((linked / "worktree-flow" / "SKILL.md").is_file())
 
 
 class WriteEvidenceRedactionTests(_Fixture):

@@ -1,6 +1,6 @@
 id = "ac_noop_reapply_preserves_bytes"
-recipe_id = "plan-build-flow"
+recipe_id = "worktree-flow"
 prompt_file = "prompt.txt"
 mode = "build"
-manifest_extra = "\n[recipes.plan-build-flow.config]\nartifact_store_default = 'openspec'\n"
+manifest_extra = "\n[recipes.worktree-flow.config]\ngate_mode = 'ask'\n"
 description = "Equivalent re-apply reports no-op and preserves manifest bytes"

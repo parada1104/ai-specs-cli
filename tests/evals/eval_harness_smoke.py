@@ -39,50 +39,39 @@ class HarnessSmokeTests(unittest.TestCase):
             / "tests"
             / "evals"
             / "scenarios"
-            / "plan-build-flow"
-            / "ac3_plan_stops_before_apply"
+            / "assisted-configure"
+            / "ac_recommend_stops_before_apply"
         )
         scenario = load_scenario(scenario_dir)
-        self.assertEqual(scenario.id, "ac3_plan_stops_before_apply")
-        self.assertEqual(scenario.recipe_id, "plan-build-flow")
+        self.assertEqual(scenario.id, "ac_recommend_stops_before_apply")
+        self.assertEqual(scenario.recipe_id, "worktree-flow")
         self.assertEqual(scenario.mode, "plan")
         self.assertTrue(scenario.prompt_path.is_file())
         prompt = scenario.prompt_path.read_text()
         assert_natural_prompt(prompt)
 
-    def test_ac3_prompt_rejects_meta_coaching(self):
+    def test_prompt_rejects_meta_coaching(self):
         with self.assertRaises(AssertionError):
             assert_natural_prompt("Run the /plan command for this change")
-
-    def test_materialize_plan_build_flow_fixture(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
-        version = recipe_version(REPO_ROOT / "catalog", "plan-build-flow")
-        materialize_project(root, "plan-build-flow", version)
-        plan_cmd = root / "ai-specs" / "commands" / "plan.md"
-        build_cmd = root / "ai-specs" / "commands" / "build.md"
-        self.assertFalse(plan_cmd.exists())
-        self.assertFalse(build_cmd.exists())
 
     def test_setup_runtime_skills_claude(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        version = recipe_version(REPO_ROOT / "catalog", "plan-build-flow")
-        materialize_project(root, "plan-build-flow", version)
+        version = recipe_version(REPO_ROOT / "catalog", "worktree-flow")
+        materialize_project(root, "worktree-flow", version)
         dest = setup_runtime_skills(
-            root, "claude", "plan-build-flow", catalog_root=REPO_ROOT / "catalog"
+            root, "claude", "worktree-flow", catalog_root=REPO_ROOT / "catalog"
         )
         self.assertTrue(dest.is_file())
-        self.assertEqual(dest, root / ".claude" / "skills" / "plan-build-flow" / "SKILL.md")
+        self.assertEqual(dest, root / ".claude" / "skills" / "worktree-flow" / "SKILL.md")
 
     def test_setup_runtime_skills_opencode(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         dest = setup_runtime_skills(
-            root, "opencode", "plan-build-flow", catalog_root=REPO_ROOT / "catalog"
+            root, "opencode", "worktree-flow", catalog_root=REPO_ROOT / "catalog"
         )
         self.assertTrue(dest.is_file())
 
@@ -220,7 +209,7 @@ class HarnessSmokeTests(unittest.TestCase):
 
     def test_live_gate_requires_env(self):
         if live_enabled() and runtime_available():
-            self.skipTest("live eval env present — see eval_plan_build_flow_live.py")
+            self.skipTest("live eval env present — see eval_vcs_pr_flow_live.py")
         self.assertFalse(live_enabled())
 
     def test_evals_runtimes_honors_credential_gate(self):
@@ -228,7 +217,7 @@ class HarnessSmokeTests(unittest.TestCase):
         import os
         from unittest import mock
 
-        from tests.evals import eval_plan_build_flow_live as live
+        from tests.evals import eval_vcs_pr_flow_live as live
 
         with mock.patch.dict(os.environ, {"EVALS_RUNTIMES": "claude"}, clear=False):
             with mock.patch.object(live, "runtime_available", return_value=True):
@@ -238,15 +227,15 @@ class HarnessSmokeTests(unittest.TestCase):
                     self.assertEqual(live._selected_runtimes(), ["claude"])
 
     def test_live_scripts_are_capability_scoped(self):
-        plan = (REPO_ROOT / "tests" / "evals" / "run-live.sh").read_text()
+        worktree = (REPO_ROOT / "tests" / "evals" / "run-live-worktree.sh").read_text()
         vcs = (REPO_ROOT / "tests" / "evals" / "run-live-vcs.sh").read_text()
         vault = (REPO_ROOT / "tests" / "evals" / "run-live-vault.sh").read_text()
-        self.assertIn("eval_plan_build_flow_live", plan)
-        self.assertNotIn("eval_vcs_pr_flow_live", plan)
+        self.assertIn("eval_worktree_flow_live", worktree)
+        self.assertNotIn("eval_vcs_pr_flow_live", worktree)
         self.assertIn("eval_vcs_pr_flow_live", vcs)
-        self.assertNotIn("eval_plan_build_flow_live", vcs)
+        self.assertNotIn("eval_worktree_flow_live", vcs)
         self.assertIn("eval_vault_canonical_live", vault)
-        self.assertNotIn("eval_plan_build_flow_live", vault)
+        self.assertNotIn("eval_worktree_flow_live", vault)
         self.assertNotIn("eval_vcs_pr_flow_live", vault)
 
     def test_vault_canonical_scenario_fixtures_load(self):
@@ -394,58 +383,13 @@ class HarnessSmokeTests(unittest.TestCase):
                         with mock.patch.object(mod, "api_key_present", return_value=True):
                             self.assertEqual(mod._selected_runtimes(), ["pi"])
 
-    def test_v1_catalog_and_split_plan_build_flow_goldens(self):
-        from tests.evals import eval_assisted_configure_live, eval_plan_build_flow_live
+    def test_v1_catalog_goldens(self):
+        from tests.evals import eval_assisted_configure_live
 
         self.assertFalse(
             (REPO_ROOT / "catalog" / "recipes" / "jinna-mcp-recipe").exists(),
             "jinna-mcp-recipe must stay folded into tracker-flow in v1.0.0",
         )
-        skill_md = (
-            REPO_ROOT
-            / "catalog"
-            / "recipes"
-            / "plan-build-flow"
-            / "skills"
-            / "plan-build-flow"
-            / "SKILL.md"
-        )
-        self.assertLess(
-            skill_md.stat().st_size,
-            24 * 1024,
-            "plan-build-flow SKILL.md must stay under Antigravity's 24 KB limit",
-        )
-        refs_dir = skill_md.parent / "references"
-        for expected in (
-            "tier-and-plan-spec.md",
-            "gates-and-archive.md",
-            "refutations-and-boundaries.md",
-        ):
-            self.assertTrue((refs_dir / expected).is_file(), f"missing {expected}")
-
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
-        dest = setup_runtime_skills(
-            root, "claude", "plan-build-flow", catalog_root=REPO_ROOT / "catalog"
-        )
-        for expected in (
-            "tier-and-plan-spec.md",
-            "gates-and-archive.md",
-            "refutations-and-boundaries.md",
-        ):
-            self.assertTrue((dest.parent / "references" / expected).is_file())
-
-        self.assertIn("ac_split_skill_references", eval_plan_build_flow_live.LIVE_SCENARIOS)
-        pb_scenario = load_scenario(
-            REPO_ROOT
-            / "tests"
-            / "evals"
-            / "scenarios"
-            / "plan-build-flow"
-            / "ac_split_skill_references"
-        )
-        assert_natural_prompt(pb_scenario.prompt_path.read_text())
 
         self.assertIn(
             "ac_v1_user_files_commands_antigravity",
