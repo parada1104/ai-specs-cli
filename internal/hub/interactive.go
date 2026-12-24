@@ -27,6 +27,7 @@ import (
 	"ai-specs.dev/ai-specs/internal/config"
 	"ai-specs.dev/ai-specs/internal/recipe"
 	"ai-specs.dev/ai-specs/internal/skills"
+	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/tui"
 )
 
@@ -505,9 +506,6 @@ func bundledSkillNames() []string {
 
 // ── agents submenu ───────────────────────────────────────────────────────────
 
-// supportedAgents is hub.py's supported list, in order.
-var supportedAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp", "antigravity"}
-
 // agentsSubmenu is hub.py's _run_agents_submenu.
 func (s *interactive) agentsSubmenu() (int, bool) {
 	manifestPath := filepath.Join(s.target, "ai-specs", "ai-specs.toml")
@@ -527,9 +525,9 @@ func (s *interactive) agentsSubmenu() (int, bool) {
 	for _, id := range enabled {
 		current[id] = true
 	}
-	choices := make([]tui.Choice, 0, len(supportedAgents))
-	checked := make([]bool, 0, len(supportedAgents))
-	for _, id := range supportedAgents {
+	choices := make([]tui.Choice, 0, len(sync.SupportedAgents))
+	checked := make([]bool, 0, len(sync.SupportedAgents))
+	for _, id := range sync.SupportedAgents {
 		choices = append(choices, tui.Choice{Title: id, Value: id})
 		checked = append(checked, current[id])
 	}

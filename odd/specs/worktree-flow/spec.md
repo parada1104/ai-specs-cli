@@ -586,14 +586,7 @@ would-write catalog bytes), not catalog-only comparison.
 
 ### Requirement: Topology Surfacing
 
-The resolved topology (not merely the configured `repo_topology` value) MUST be shown in the init wizard as a confirmable default next to project identity, in the interactive hub status panel, in noninteractive status output, and in the agent-facing project brief Project section.
-
-#### Scenario: Wizard proposes auto-detected default and accepts override
-- GIVEN an init wizard run on a repo whose auto-detect resolves to `monorepo-submodules`
-- WHEN the topology prompt is shown after the project name
-- AND the user selects an explicit override such as `standalone`
-- THEN the default MUST have presented `auto` resolving to the detected topology
-- AND the staged manifest MUST write `repo_topology = "standalone"` under `[project]`
+The resolved topology (not merely the configured `repo_topology` value) MUST be shown in the interactive hub status panel, in noninteractive status output, and in the agent-facing project brief Project section.
 
 #### Scenario: Hub panel shows resolved topology
 - GIVEN a project with `repo_topology = "auto"` that resolves to `monorepo-submodules`

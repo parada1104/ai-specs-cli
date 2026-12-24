@@ -246,6 +246,9 @@ If `AGENTS.md` does not exist, init MUST write the one-line placeholder
 `# AGENTS.md - Runtime context\n` (the heading line and a single newline) and print a stderr
 message indicating render was disabled. If `AGENTS.md` already exists, init MUST leave it unchanged.
 
+`init` MUST report `render AGENTS.md` only when it wrote the file, and `keep` when it left an
+existing one in place.
+
 The bare one-line placeholder MUST NOT be the final init output when render is
 enabled and the render succeeds.
 
@@ -300,6 +303,13 @@ manifest `[brief]` supplies one. The precedence order is never written into `AGE
 - THEN `AGENTS.md` MUST NOT contain board IDs, vault paths, tracker identifiers,
   or any value that requires a project-specific binding to resolve
 - AND all `{config.KEY}` placeholders for unbound keys MUST be absent or verbatim
+
+#### Scenario: Existing hand-written AGENTS.md is reported as kept
+
+- **GIVEN** an existing hand-written `AGENTS.md`
+- **WHEN** `ai-specs init` preserves it
+- **THEN** stdout MUST contain a `keep` line for `AGENTS.md`
+- **AND** MUST NOT say it was rendered
 
 ### Requirement: init→sync idempotency
 

@@ -79,7 +79,7 @@ func runBaselineBrief(args []string, home string, stdout, stderr io.Writer) int 
 		fmt.Fprintln(stderr, "Usage: ai-specs baseline-brief <project-root> --resolved-config-out <path> [--adopt-brief]")
 		return 2
 	}
-	return sync.RenderBaselineBrief(sync.BaselineBriefRequest{
+	_, rc := sync.RenderBaselineBrief(sync.BaselineBriefRequest{
 		ProjectRoot:       projectRoot,
 		AISpecsHome:       home,
 		ResolvedConfigOut: resolvedOut,
@@ -87,4 +87,5 @@ func runBaselineBrief(args []string, home string, stdout, stderr io.Writer) int 
 		Stdout:            stdout,
 		Stderr:            stderr,
 	})
+	return rc
 }

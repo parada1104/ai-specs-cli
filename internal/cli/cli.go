@@ -144,8 +144,8 @@ var native = map[string]route{
 	"worktree-cleanup":  {kind: routeWorktreeCleanup},
 	"verify":            {kind: routeVerify},
 	"deps":              {kind: routeDeps},
-	"setup":             {kind: routeSetup},
 	"brief":             {kind: routeBrief},
+	"setup":             {kind: routeSetup},
 }
 
 // Route resolves the dispatcher decision for args. Bare invocation (no args)

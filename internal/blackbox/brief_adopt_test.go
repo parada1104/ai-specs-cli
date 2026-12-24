@@ -30,6 +30,10 @@ func adoptProject(t *testing.T) (project, home, agents string) {
 func TestAdoptBriefNeverLosesAHandWrittenLine(t *testing.T) {
 	project, home, agents := adoptProject(t)
 
+	again := briefPortRun(t, project, home, "init", "--adopt-brief")
+	if out := again.Output(); !strings.Contains(out, "keep   AGENTS.md") || strings.Contains(out, "render AGENTS.md") || !strings.Contains(out, adoptRule) {
+		t.Errorf("init must show the refusal and say that it kept the file:\n%s", out)
+	}
 	refused := RunWith(t, project, Options{Home: home}, "sync", "--adopt-brief")
 	if refused.Code == 0 || !strings.Contains(refused.Output(), adoptRule) {
 		t.Fatalf("the adoption must stop and show the line it would lose (exit %d):\n%s", refused.Code, refused.Output())
