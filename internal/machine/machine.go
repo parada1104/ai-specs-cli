@@ -133,12 +133,18 @@ func (e Env) destination(a Agent, chosen []string) string {
 	return filepath.Join(e.Folder(a), "ai-specs", "SKILL.md")
 }
 
-// location is where agent a has its copy: its destination, or its own folder when setup
-// could not write there and kept the copy it had.
+// location is where agent a has its copy: its destination, or the copy it had, its own or
+// the shared one, when setup could not write there and kept it.
 func (e Env) location(a Agent, state State) string {
 	path := e.destination(a, state.Agents)
-	if own := filepath.Join(e.Folder(a), "ai-specs", "SKILL.md"); !state.has(path) && state.has(own) {
+	if state.has(path) {
+		return path
+	}
+	if own := filepath.Join(e.Folder(a), "ai-specs", "SKILL.md"); state.has(own) {
 		return own
+	}
+	if served := e.destination(a, []string{a.ID, shared}); state.has(served) {
+		return served
 	}
 	return path
 }

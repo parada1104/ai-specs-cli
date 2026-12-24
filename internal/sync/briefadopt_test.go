@@ -24,6 +24,7 @@ func TestBriefUnplacedLines(t *testing.T) {
 		{"indented code", "    # with the VPN on\n\t# and staging\n", []string{"# with the VPN on", "# and staging"}},
 		{"three backticks inside a line are not a block", "```make seed``` never against production\n# Heading\n", []string{"```make seed``` never against production"}},
 		{"a comment of several lines", "<!--\n# keep the VPN on\n-->\n# Heading\n", []string{"<!--", "# keep the VPN on", "-->"}},
+		{"a code block right after a byte order mark", "\ufeff```sh\n# with the VPN on\n```\n", []string{"# with the VPN on"}},
 		{"a comment is content", "<!-- keep the VPN on -->\n", []string{"<!-- keep the VPN on -->"}},
 	}
 	for _, tc := range tests {

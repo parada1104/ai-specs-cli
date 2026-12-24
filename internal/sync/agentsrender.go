@@ -1106,7 +1106,7 @@ const runtimeBriefMarker = "<!-- ai-specs:runtime-brief -->"
 const briefPreserveMessage = "  \u2139 AGENTS.md left unchanged (%s; preserving existing file)\n" +
 	"    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n" +
 	"    to see the lines only it has: ai-specs brief check\n" +
-	"    to let ai-specs manage it:  the user runs ai-specs sync --adopt-brief\n" +
+	"    to let ai-specs manage it:  ai-specs sync --adopt-brief (only the user runs it; an agent must not)\n" +
 	"    to keep it yours forever:   add <!-- ai-specs:runtime-brief --> at the top\n"
 
 // RenderAgentsOptions configures RenderAgentsFile.

@@ -43,7 +43,7 @@ func TestAdoptBriefNeverLosesAHandWrittenLine(t *testing.T) {
 		if got := ReadFile(t, agents); got != adoptBrief {
 			t.Fatalf("sync %d changed a hand-written AGENTS.md:\n%s", i, got)
 		}
-		if !strings.Contains(result.Output(), "the user runs ai-specs sync --adopt-brief") {
+		if !strings.Contains(result.Output(), "only the user runs it") {
 			t.Errorf("sync %d must say how to decide:\n%s", i, result.Output())
 		}
 	}

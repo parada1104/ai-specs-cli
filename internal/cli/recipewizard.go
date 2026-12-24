@@ -96,7 +96,7 @@ func runConfigWizard(recipeID string, cs *schema.ConfigSchema, existing map[stri
 	sort.Strings(keys) // Python's sorted(fields)
 	for _, key := range keys {
 		field := cs.Fields[key]
-		if field.NoPrompt {
+		if _, present := existing[key]; field.NoPrompt || (recipeConfigureProjectOwnedKeys[key] && !present) {
 			continue
 		}
 		if field.HelpText != "" {
