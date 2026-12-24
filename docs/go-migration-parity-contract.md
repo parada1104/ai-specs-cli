@@ -8,6 +8,9 @@
 > §6's `doctor` row, §8's pinning paragraph and §11's Python-era rows still
 > describe the pre-port tree; they are inventory history and are queued for
 > their own pass, not silently fixed here.
+> **Cited plans**: the `odd/tasks/` and `odd/changes/` files named here and in code
+> comments were deleted. Those that were committed can be read with
+> `git show fe1d05dd:odd/tasks/<name>.md`.
 > **Card**: [Go 01] Spike — parity contract + CLI surface matrix.
 > **Consumers**: [Go 02] black-box test conversion, [Go 03] differential parity harness.
 
