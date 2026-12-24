@@ -66,7 +66,10 @@ so check it with `git diff` after the first sync.
 ## `CLAUDE.md`
 
 It is a relative link to `AGENTS.md`. Sync does not replace a regular `CLAUDE.md`: it stops
-and names it. Move its content the same way, then remove the file.
+and names it. Do not remove it until each of its lines is in `AGENTS.md`: if that file is
+hand-written, add them there, because `[brief]` does not reach it yet; if ai-specs
+maintains it, add them to `[brief]` and sync, which regenerates `AGENTS.md` before it
+stops at `CLAUDE.md`. Then remove the file and sync again.
 
 ## In the code
 
