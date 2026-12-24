@@ -4,9 +4,6 @@
   "../../catalog/recipes/mcp-gateway/recipe.toml": {
    "rejected": false
   },
-  "../../catalog/recipes/plan-build-flow/recipe.toml": {
-   "rejected": false
-  },
   "../../catalog/recipes/playwright-ui-flow/recipe.toml": {
    "rejected": false
   },

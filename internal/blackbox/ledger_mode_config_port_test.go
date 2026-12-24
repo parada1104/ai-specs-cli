@@ -24,7 +24,6 @@ package blackbox
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -48,23 +47,6 @@ func ledModePortRecipe(t *testing.T) *toml.Table {
 		t.Fatal("recipe.toml has no [config] table")
 	}
 	return config
-}
-
-// Planning gate is CLI-served: the catalog ships no script, and docs no longer claim the residue.
-func TestLedModePortPlanBuildGateShipsNoCatalogScript(t *testing.T) {
-	script := filepath.Join(repoRoot, "catalog", "recipes", "plan-build-flow", "hooks", "plan-build-gate.sh")
-	if _, err := os.Stat(script); !os.IsNotExist(err) {
-		t.Fatalf("the CLI-served planning gate must ship no catalog script (stat err = %v)", err)
-	}
-	docs := ReadFile(t, filepath.Join(repoRoot, "docs", "capabilities.md"))
-	for _, want := range []string{"plan-build", "work-start"} {
-		if !strings.Contains(docs, want) {
-			t.Errorf("docs/capabilities.md lacks %q", want)
-		}
-	}
-	if stale := "resolves its config through the legacy literal"; strings.Contains(docs, stale) {
-		t.Errorf("docs/capabilities.md still claims the closed residue %q", stale)
-	}
 }
 
 // The doctor ledger check reads the witness-bound recipe_id via the single
@@ -154,16 +136,6 @@ func TestLedModePortAdapterBoundaryIsDocumented(t *testing.T) {
 	} {
 		if !strings.Contains(c.text, c.want) {
 			t.Errorf("%s lacks %q", c.name, c.want)
-		}
-	}
-}
-
-// The guardian adds no Tracker predicate (acquisition/JSON bridge only).
-func TestLedModePortGatesAddNoTrackerPredicate(t *testing.T) {
-	text := ReadFile(t, filepath.Join(repoRoot, "internal", "gates", "gates.go"))
-	for _, token := range []string{"is_valid_link", "RECOGNIZED", "card_id", "## Tracker"} {
-		if strings.Contains(text, token) {
-			t.Errorf("internal/gates/gates.go re-introduced a predicate token %q", token)
 		}
 	}
 }

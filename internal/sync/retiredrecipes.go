@@ -16,6 +16,7 @@ import (
 // plan treats a listed one as removed and deletes its cache without any write;
 // sync then drops its stale manifest segments once the prune preflight passed.
 var retiredRecipes = map[string]string{
+	"plan-build-flow": "ai-specs no longer grades plans or specs; your odd/ and openspec/ files are left as they are",
 	"session-context": "now core: session-bootstrap, context-precedence",
 	"tdd-flow":        "use [project].test_command and ai-specs verify",
 }

@@ -155,7 +155,7 @@ func TestSyncPruneRefusalKeepsWiringAndLock(t *testing.T) {
 				}
 			}
 			const base = "[project]\nname = 'prune-refusal'\n[brief]\nrender = false\n[agents]\nenabled = ['claude', 'pi']\n"
-			project := spineProject(t, base+"[recipes.plan-build-flow]\nenabled = true\n")
+			project := spineProject(t, base+"[recipes.worktree-flow]\nenabled = true\n")
 			sync := func() (int, string, string) {
 				var out, stderr bytes.Buffer
 				rc := Run([]string{"sync", project}, home, strings.NewReader(""), &out, &stderr)
@@ -165,11 +165,11 @@ func TestSyncPruneRefusalKeepsWiringAndLock(t *testing.T) {
 				t.Fatalf("seed sync rc=%d: %s", rc, stderr)
 			}
 
-			const recipe = "ai-specs/recipes/plan-build-flow/"
-			const launcher = recipe + "hooks/plan-build-gate.sh"
+			const recipe = "ai-specs/recipes/worktree-flow/"
+			const launcher = recipe + "hooks/worktree-gate.sh"
 			const lockRel = "ai-specs/.ai-specs.lock"
 			lockPath := filepath.Join(project, lockRel)
-			// T7 retired the plan-build launcher, so sync no longer writes it: seed
+			// The launcher is retired, so sync no longer writes it: seed
 			// the copy an older sync materialized and the record that owns it.
 			launcherBody := "#!/bin/sh\nexit 0\n"
 			spineWrite(t, filepath.Join(project, launcher), launcherBody, 0o755)
@@ -178,7 +178,7 @@ func TestSyncPruneRefusalKeepsWiringAndLock(t *testing.T) {
 				t.Fatal(err)
 			}
 			lock.SetGateBaseline(seed, launcher, lock.Sha256Bytes([]byte(launcherBody)),
-				strPtr("plan-build-flow"), strPtr("hooks/plan-build-gate.sh"))
+				strPtr("worktree-flow"), strPtr("hooks/worktree-gate.sh"))
 			if err := lock.WriteLock(lockPath, seed); err != nil {
 				t.Fatal(err)
 			}

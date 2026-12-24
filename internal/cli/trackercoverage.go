@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"ai-specs.dev/ai-specs/internal/gates"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
 )
@@ -108,8 +108,8 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 	if !ok {
 		return trackerCoverageReport{}, fmt.Errorf("cannot list the local branches at '%s'", root)
 	}
-	integration := gates.IntegrationBranch(root)
-	scope := gates.LoadProductScope(root)
+	integration := project.IntegrationBranch(root)
+	scope := project.LoadProductScope(root)
 	present := map[string]bool{}
 	for _, branch := range strings.Split(out, "\n") {
 		branch = strings.TrimSpace(branch)
@@ -177,7 +177,7 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 // coverageState classifies one branch: a linked row proves link, a lifecycle
 // opt-out proves skip, no product divergence means nothing was owed, and product
 // work with neither record is missing.
-func coverageState(view ledger.View, root, integration, branch, common string, scope gates.ProductScope) trackerCoverageUnit {
+func coverageState(view ledger.View, root, integration, branch, common string, scope project.ProductScope) trackerCoverageUnit {
 	open := view.OpenItemsForBranch(common, branch)
 	if len(open) > 1 {
 		return trackerCoverageUnit{Branch: branch, State: coverageUnknown, Action: "resolve multiple open tracker rows"}
@@ -230,7 +230,7 @@ func coverageState(view ledger.View, root, integration, branch, common string, s
 // branchProductDiverges reports whether the branch carries product-path changes
 // since its merge base with integration. A branch with no merge base or no
 // readable diff proves nothing, so its coverage remains unknown.
-func branchProductDiverges(root, integration, branch string, scope gates.ProductScope) (bool, bool) {
+func branchProductDiverges(root, integration, branch string, scope project.ProductScope) (bool, bool) {
 	if integration == "" {
 		return false, false
 	}
@@ -256,16 +256,10 @@ func branchProductDiverges(root, integration, branch string, scope gates.Product
 	if !ok {
 		return false, false
 	}
-	slug := branch[strings.LastIndex(branch, "/")+1:]
 	for _, rel := range strings.Split(out, "\n") {
 		rel = strings.TrimSpace(rel)
 		if scope.Path(rel) {
 			return true, true
-		}
-		if rel == "odd/tasks/"+slug+".md" || strings.HasPrefix(rel, "odd/changes/"+slug+"/") || strings.HasPrefix(rel, "openspec/changes/"+slug+"/") {
-			if _, exists := coverageGit(root, "cat-file", "-e", branchRef+":"+rel); exists {
-				return true, true
-			}
 		}
 	}
 	return false, true

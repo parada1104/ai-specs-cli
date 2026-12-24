@@ -185,7 +185,7 @@ a policy key, and an unbound mapping is an explicit `unconfigured`, never a defa
 ## Write surface
 
 Items are opened, linked, closed, and exempted only by explicit writes. `bind` combines open
-and link, and it is the generic binding command for SDD, ODD, and no-flow work alike:
+and link, and it is the generic binding command whatever planning flow the work follows:
 
 ```bash
 ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
@@ -218,15 +218,21 @@ The ledger is the only grader. Its checkpoints (`work-start`, `apply-start`, `pr
 `pre-merge`, `archive-close`) are provider-neutral and reach the same verified Go predicate.
 
 **Every Tracker verdict is advisory.** A `block`, `ask` or `needs-item` verdict is reported
-on stderr and exits `0`. It never blocks a source change or a lifecycle boundary. Only the
-Plan Build `work-start` checkpoint keeps its own blocking authorization.
+on stderr and exits `0`. It never blocks a source change or a lifecycle boundary.
+
+The `tracker-card-gate` hook hosts three of them. `work-start` speaks on the first product
+write of a branch that has no recorded item or decline, **once per branch**: the hook then
+stays silent about the missing item until `pr-review`, so the notice does not repeat on
+every edit. `apply-start` keeps reporting conflicts on later writes. The marker is the
+branch's own `ai-specs-work-start` key in the local Git config, which Git removes with the
+branch. The declared integration branch and a worktree declared a workstream get no notice.
 
 | Mode | Behavior |
 |------|----------|
 | `off` | Tracker checkpoints skip (doctor still reports the witness). |
 | `ask` (default) | Prompt at each checkpoint; an explicit opt-out is lifecycle-scoped. |
 | `warn` (deprecated) | stderr verdict, never blocks. |
-| `always` | Strictest verdict; the Plan Build `work-start` checkpoint may still block on it. |
+| `always` | Strictest verdict: `block`, still reported and never enforced by the hook. |
 
 The lifecycle host is `ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>`.
 **Tracker item closure is not a host checkpoint.** `--checkpoint archive-close` is a usage error: `ai-specs worktree-cleanup` records tracker item closure
@@ -248,8 +254,3 @@ EVALS_LIVE=1 ./tests/evals/run-live-tracker.sh
 ```
 
 Not wired into `./tests/validate.sh`. See `tests/evals/scenarios/tracker-flow/`.
-
-## Ceremony vocabulary note
-
-Ceremony and depth classification live in `plan-build-flow`, in `openspec` mode only.
-`odd` mode has no tier.

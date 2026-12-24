@@ -94,38 +94,7 @@ func MigrateTDDFlowTestCommand(manifestPath string) (string, error) {
 
 	if action == "migrated" {
 		value := "test_command = " + tomlBasicString(command) + "\n"
-		inserted := false
-		for i := range segments {
-			seg := &segments[i]
-			if !seg.hasHeader || !projectHeaderRe.MatchString(seg.header) {
-				continue
-			}
-			at := 0
-			for j, line := range seg.lines {
-				if j > 0 && hasTOMLContent([]string{line}) {
-					at = j + 1
-				}
-			}
-			if at == 0 {
-				at = 1
-			}
-			if !strings.HasSuffix(seg.lines[at-1], "\n") {
-				seg.lines[at-1] += "\n"
-			}
-			seg.lines = append(seg.lines[:at:at], append([]string{value}, seg.lines[at:]...)...)
-			inserted = true
-			break
-		}
-		if !inserted {
-			text := joinSegments(segments)
-			if !strings.HasSuffix(text, "\n") {
-				text += "\n"
-			}
-			if !strings.HasSuffix(text, "\n\n") {
-				text += "\n"
-			}
-			segments = splitSegments(text + "[project]\n" + value)
-		}
+		segments = insertProjectKey(segments, value)
 	}
 	newContent := joinSegments(segments)
 
@@ -161,6 +130,39 @@ func MigrateTDDFlowTestCommand(manifestPath string) (string, error) {
 		return "", err
 	}
 	return action, nil
+}
+
+// insertProjectKey adds one key line at the end of the [project] table, creating the
+// table when the manifest has none.
+func insertProjectKey(segments []segment, line string) []segment {
+	for i := range segments {
+		seg := &segments[i]
+		if !seg.hasHeader || !projectHeaderRe.MatchString(seg.header) {
+			continue
+		}
+		at := 0
+		for j, line := range seg.lines {
+			if j > 0 && hasTOMLContent([]string{line}) {
+				at = j + 1
+			}
+		}
+		if at == 0 {
+			at = 1
+		}
+		if !strings.HasSuffix(seg.lines[at-1], "\n") {
+			seg.lines[at-1] += "\n"
+		}
+		seg.lines = append(seg.lines[:at:at], append([]string{line}, seg.lines[at:]...)...)
+		return segments
+	}
+	text := joinSegments(segments)
+	if !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	if !strings.HasSuffix(text, "\n\n") {
+		text += "\n"
+	}
+	return splitSegments(text + "[project]\n" + line)
 }
 
 // hasTOMLContent reports whether any line is more than a blank or a comment.

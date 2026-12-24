@@ -1,6 +1,6 @@
 package cli
 
-// The three gate verbs against OpenCode's payloads: edit and write name their
+// The gate verbs against OpenCode's payloads: edit and write name their
 // target tool_input.filePath; apply_patch and patch name theirs inside
 // tool_input.patchText.
 
@@ -95,25 +95,13 @@ func TestWorktreeGateHookReadsOpenCodeFilePath(t *testing.T) {
 	}
 }
 
-func TestPlanBuildGateReadsOpenCodeFilePath(t *testing.T) {
-	repo, _ := oddRepo(t)
-	target := "odd/specs/cap/spec.md"
-	for _, tool := range []string{"edit", "write"} {
-		want := planBuildOddSpecsRefusal(tool, target, "odd-change")
-		code, stdout, stderr := runPlanBuildGateCLI(t, repo, openCodeEvent(repo, tool, target))
-		if code != 2 || stdout != "" || stderr != want {
-			t.Errorf("%s = (%d, %q, %q), want (2, \"\", %q)", tool, code, stdout, stderr, want)
-		}
-	}
-}
-
 func TestTrackerCardGateReadsOpenCodeFilePath(t *testing.T) {
-	repo, common, branch := trackerGateFixtureRepo(t)
-	bindTrackerLedger(t, common, branch, false)
-	home := t.TempDir()
-	writeTrackerSnapshot(t, repo, home, "always")
-	want := trackerBlockedMessage("apply-start", "needs-item")
 	for _, tool := range []string{"edit", "write"} {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		home := t.TempDir()
+		writeTrackerSnapshot(t, repo, home, "always")
+		want := trackerWorkStartMessage(repo, branch)
 		code, stdout, stderr := runTrackerGate(t, home, repo, repo, openCodeEvent(repo, tool, "lib/app.go"))
 		if code != 0 || stdout != "" || stderr != want {
 			t.Errorf("%s = (%d, %q, %q), want (0, \"\", %q)", tool, code, stdout, stderr, want)
@@ -121,39 +109,21 @@ func TestTrackerCardGateReadsOpenCodeFilePath(t *testing.T) {
 	}
 }
 
-func TestPlanBuildGateReadsEveryOpenCodePatchTarget(t *testing.T) {
-	repo, _ := oddRepo(t)
-	target := "odd/specs/cap/spec.md"
-	for _, tool := range []string{"apply_patch", "patch"} {
-		// The first file is never graded; the refusal has to come from the second.
-		event := openCodePatchEvent(t, repo, tool,
-			"*** Add File: odd/tasks/plan.md", "+plan", "*** Update File: "+target, "@@", "-a", "+b")
-		want := planBuildOddSpecsRefusal(tool, target, "odd-change")
-		code, stdout, stderr := runPlanBuildGateCLI(t, repo, event)
-		if code != 2 || stdout != "" || stderr != want {
-			t.Errorf("%s = (%d, %q, %q), want (2, \"\", %q)", tool, code, stdout, stderr, want)
-		}
-		code, stdout, stderr = runPlanBuildGateCLI(t, repo, openCodePatchEvent(t, repo, tool, "*** Add File: odd/tasks/plan.md", "+plan"))
-		if code != 0 || stdout != "" || stderr != "" {
-			t.Errorf("%s of a plan = (%d, %q, %q), want silence", tool, code, stdout, stderr)
-		}
-	}
-}
-
+// A conflict is reported at every grade, so one line proves the patch was graded once.
 func TestTrackerCardGateGradesAnOpenCodePatchOnce(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
-	bindTrackerLedger(t, common, branch, false)
+	bindTrackerLedger(t, common, branch, true)
+	trackerAddOpenRow(t, common, branch, "card-2", "2026-09-13T13:00:00Z")
 	home := t.TempDir()
 	writeTrackerSnapshot(t, repo, home, "always")
-	want := trackerBlockedMessage("apply-start", "needs-item")
 	for _, tool := range []string{"apply_patch", "patch"} {
 		// A planning file first, then two product files: one advisory, not two.
 		event := openCodePatchEvent(t, repo, tool,
 			"*** Add File: odd/tasks/plan.md", "+plan",
 			"*** Update File: lib/app.go", "@@", "-a", "+b", "*** Add File: lib/new.go", "+a")
 		code, stdout, stderr := runTrackerGate(t, home, repo, repo, event)
-		if code != 0 || stdout != "" || stderr != want {
-			t.Errorf("%s = (%d, %q, %q), want (0, \"\", %q)", tool, code, stdout, stderr, want)
+		if code != 0 || stdout != "" || strings.Count(stderr, "apply-start — conflict") != 1 {
+			t.Errorf("%s = (%d, %q, %q), want one conflict advisory", tool, code, stdout, stderr)
 		}
 	}
 }

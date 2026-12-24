@@ -718,8 +718,8 @@ func TestNativeMergeConfigPlanMatrix(t *testing.T) {
 
 // TestNativeMergeConfigRealCatalogSchema pins the shipped catalog schemas through
 // the native authority: the retired Python bridge test asserted that the real
-// worktree-flow and plan-build recipes merge to their declared defaults, accept
-// overrides, and reject an out-of-enum value.
+// worktree-flow recipe merges to its declared defaults, accepts
+// overrides, and rejects an out-of-enum value.
 func TestNativeMergeConfigRealCatalogSchema(t *testing.T) {
 	realRecipe := func(id string) string {
 		return filepath.Join("..", "..", "catalog", "recipes", id, "recipe.toml")
@@ -831,42 +831,6 @@ func TestNativeMergeConfigRealCatalogSchema(t *testing.T) {
 
 		got = plan(t, "tracker-flow", "board_id = \"b\"\nledger_mode = \"bogus\"\n")
 		want := "recipe 'Tracker Flow': config field 'ledger_mode' value 'bogus' is invalid; allowed: always | ask | off | warn"
-		if got.Error != want {
-			t.Fatalf("error = %q, want %q", got.Error, want)
-		}
-	})
-
-	t.Run("plan-build-flow carries its enum default and rejects a stranger", func(t *testing.T) {
-		got := plan(t, "plan-build-flow", "")
-		if want := `{"artifact_store_default":"openspec"}`; mergeConfigRaw(t, got) != want {
-			t.Fatalf("config = %s, want %s", mergeConfigRaw(t, got), want)
-		}
-		got = plan(t, "plan-build-flow", "artifact_store_default = \"both\"\n")
-		if want := `{"artifact_store_default":"both"}`; mergeConfigRaw(t, got) != want {
-			t.Fatalf("config = %s, want %s", mergeConfigRaw(t, got), want)
-		}
-		got = plan(t, "plan-build-flow", "artifact_store_default = \"vault\"\n")
-		if !strings.Contains(got.Error, "allowed:") {
-			t.Fatalf("error = %q, want the allowed-values message", got.Error)
-		}
-	})
-
-	t.Run("plan-build-flow declares the artifact mode the gates honour", func(t *testing.T) {
-		// S13 / R3-001: the mode the gates resolve must be declared config, or
-		// the manifest merge can only report the honoured value as an unknown
-		// key the project is told was ignored.
-		got := plan(t, "plan-build-flow", "mode = \"odd\"\n")
-		if got.Error != "" {
-			t.Fatalf("error = %q, want none", got.Error)
-		}
-		if len(got.Warnings) != 0 {
-			t.Fatalf("warnings = %#v, want none", got.Warnings)
-		}
-		if want := `{"artifact_store_default":"openspec","mode":"odd"}`; mergeConfigRaw(t, got) != want {
-			t.Fatalf("config = %s, want %s", mergeConfigRaw(t, got), want)
-		}
-		got = plan(t, "plan-build-flow", "mode = \"turbo\"\n")
-		want := "recipe 'Plan / Build Flow': config field 'mode' value 'turbo' is invalid; allowed: auto | odd | openspec"
 		if got.Error != want {
 			t.Fatalf("error = %q, want %q", got.Error, want)
 		}

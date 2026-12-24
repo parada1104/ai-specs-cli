@@ -68,7 +68,7 @@ func TestTrackerFlowBriefMcpDescriptionFollowsProvider(t *testing.T) {
 // reads "move the tracker item" for every provider. The {config.provider} noun must not
 // render the provider name (or the raw placeholder) into a sentence about an item.
 func TestTrackerFlowBriefWorkflowRuleNamesTheTrackerItem(t *testing.T) {
-	const want = "On SDD phase transitions, move the tracker item and update its phase label"
+	const want = "When the work changes phase, move the tracker item and update its phase label"
 	for _, provider := range []string{"trello", "linear", "jinna", "jira"} {
 		t.Run(provider, func(t *testing.T) {
 			e := trkEnv(t, trkProviderManifest(provider))

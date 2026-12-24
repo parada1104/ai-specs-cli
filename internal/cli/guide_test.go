@@ -52,7 +52,7 @@ func TestGuideNamesOnlyCommandsThatExist(t *testing.T) {
 	families := map[string][]string{
 		"guide": nil, "brief": {"check"}, "recipe": {"list", "init", "add", "configure", "remove"},
 		"skills": {"add", "list", "remove", "validate"}, "mcp": {"login", "logout", "run"},
-		"changes": {"status", "next", "target", "tracker", "finish"}, "gates": {"premerge"},
+		"changes":     {"status", "next", "target", "tracker", "prepush"},
 		"credentials": {"set"}, "deps": {"install"},
 	}
 	for _, topic := range guideTopics {
@@ -68,7 +68,7 @@ func TestGuideNamesOnlyCommandsThatExist(t *testing.T) {
 				continue
 			}
 			for _, m := range command.FindAllStringSubmatch(line, -1) {
-				if Route([]string{m[1], m[2]}).kind == routeUnknown {
+				if kind := Route([]string{m[1], m[2]}).kind; kind == routeUnknown || kind == routeRetiredPlanning {
 					t.Errorf("%s.md: unknown command %q", topic.name, m[0])
 				}
 				if subs, ok := families[m[1]]; ok && m[2] != "" && !strings.Contains(" "+strings.Join(subs, " ")+" ", " "+m[2]+" ") {

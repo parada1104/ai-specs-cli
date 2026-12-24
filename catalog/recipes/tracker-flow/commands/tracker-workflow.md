@@ -88,7 +88,7 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
 ```
 
 A retried `bind` reports `unchanged`, and a closed row is never reopened (D17). The write
-needs no `openspec/`, SDD or ODD artifact and makes no provider call. State lives in
+needs no planning artifact and makes no provider call. State lives in
 `<git-common-dir>/ai-specs/ledger/state.json` (v2 unified store; `ledgers/tracker.json` is a read-only legacy predecessor only).
 
 **Ask path (`ledger_mode = ask`).** At cycle start the gate can return a `needs-item` verdict

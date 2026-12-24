@@ -17,8 +17,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"ai-specs.dev/ai-specs/internal/planbuild"
 )
 
 var (
@@ -206,7 +204,7 @@ func jsonString(s string) string {
 }
 
 // ChangeDocument is the planning document a change resolves its ## Tracker
-// section from: the OpenSpec proposal.md/tasks.md pair or the ODD plan, and
+// section from, the OpenSpec proposal.md/tasks.md pair, and
 // whether that document carries a ## Tracker section at all. Path is empty when
 // no document exists, which keeps "nobody wrote the change" distinct from
 // "nobody wrote the card into the plan" (S13).
@@ -217,40 +215,29 @@ type ChangeDocument struct {
 	HasTracker bool
 }
 
-// ResolveChangeDocument resolves the ## Tracker section of a change: the
-// OpenSpec change (active, archived or fallback folder) first, then the ODD plan
-// of the current branch's feature (S4). Slug is the OpenSpec slug that supplied
-// the fields, or "" when the ODD plan did, so a caller can keep an ODD bind
-// branch-level.
+// ResolveChangeDocument resolves the ## Tracker section of an OpenSpec change: the
+// active, archived or fallback folder. An empty slug is discovery: the single active
+// change. Slug is the change that supplied the fields.
 func ResolveChangeDocument(root, slug string) (ChangeDocument, error) {
 	doc := ChangeDocument{Fields: map[string]string{}}
-	// An explicit slug scopes the lookup to that change. Only an empty slug is
-	// discovery, and only discovery may fall through to the branch's ODD plan, so
-	// an unknown slug never returns another change's card.
-	explicit := slug != ""
-	if !explicit {
+	if slug == "" {
 		slug = ChangeSlug(root)
 	}
-	if slug != "" {
-		if !validSlug(slug) {
-			return doc, fmt.Errorf("invalid change slug %q", slug)
-		}
-		if folder, ok := changeDir(root, slug); ok && isDir(folder) {
-			doc.Slug = slug
-			return resolveDocuments(doc, []string{
-				filepath.Join(folder, "proposal.md"),
-				filepath.Join(folder, "tasks.md"),
-			})
-		}
-	}
-	if explicit {
+	if slug == "" {
 		return doc, nil
 	}
-	feature, ok := planbuild.ChangeFromBranch(planbuild.Branch(root))
-	if !ok {
+	if !validSlug(slug) {
+		return doc, fmt.Errorf("invalid change slug %q", slug)
+	}
+	folder, ok := changeDir(root, slug)
+	if !ok || !isDir(folder) {
 		return doc, nil
 	}
-	return resolveDocuments(doc, []string{planbuild.TasksPath(root, planbuild.ModeOdd, feature)})
+	doc.Slug = slug
+	return resolveDocuments(doc, []string{
+		filepath.Join(folder, "proposal.md"),
+		filepath.Join(folder, "tasks.md"),
+	})
 }
 
 // resolveDocuments fills doc from the first candidate that carries a ## Tracker
@@ -312,9 +299,9 @@ func trackerFields(root, slug string) (map[string]string, string, error) {
 // the change-to-item link is the ledger row `ai-specs changes tracker --link`
 // records, so no host grades a markdown section (T10).
 //
-// An explicitly empty slug means NO scope and yields empty evidence, exactly as
-// before the ODD port (R1-003): discovery belongs to ResolveChangeDocument, so an
-// unscoped caller never inherits an inferred change's item.
+// An explicitly empty slug means NO scope and yields empty evidence: discovery
+// belongs to ResolveChangeDocument, so an unscoped caller never inherits an inferred
+// change's item.
 func EvidencePayload(root, slug string) (Evidence, error) {
 	empty := Evidence{}
 	if slug == "" {

@@ -39,7 +39,7 @@ const (
 	tlwTracker         = "[recipes.test-tracker-ledger]\nenabled = true\nversion = \"1.0.0\"\n"
 	tlwTrackerConflict = "[recipes.test-tracker-ledger-conflict]\nenabled = true\nversion = \"1.0.0\"\n"
 	tlwNonTracker      = "[recipes.test-fixture]\nenabled = true\nversion = \"1.0.0\"\n"
-	tlwDeclaration     = "schema: spec-driven\n\ntracking:\n  tracker: trello\n  board_id: \"69ec097f13e2d38ecd89a557\"\n"
+	tlwDeclaration     = "\n[tracking]\ntracker = \"trello\"\n"
 )
 
 // tlwWitness is the witness document; every key is decoded so a stray provider
@@ -119,15 +119,12 @@ func (r *tlwRig) sync(project string) {
 
 const tlwManifestHead = "[project]\nname = 'witness'\n\n[agents]\nenabled = ['claude']\n"
 
-// tlwProject builds <base>/repo with the manifest, an optional openspec
+// tlwProject builds <base>/repo with the manifest, an optional [tracking]
 // declaration, and a git repository unless noGit is set.
 func tlwProject(t *testing.T, base, recipes, declaration string, noGit bool) string {
 	t.Helper()
 	root := filepath.Join(base, "repo")
-	WriteFile(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), tlwManifestHead+"\n"+recipes)
-	if declaration != "" {
-		WriteFile(t, filepath.Join(root, "openspec", "config.yaml"), declaration)
-	}
+	WriteFile(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), tlwManifestHead+"\n"+recipes+declaration)
 	if !noGit {
 		tlwGit(t, root, "init", "-q")
 	}

@@ -124,8 +124,8 @@ func TestTrackerLedgerEnclosingChangesTrackerRefusesBeforeAnyWrite(t *testing.T)
 	}
 }
 
-// The other ledger write verbs share the refusal: the gate's machine write and the
-// plan ledger's workstream record refuse before any IO, and the outer ledger is intact.
+// The gate's machine write shares the refusal: it stops before any IO, and the outer
+// ledger is intact.
 func TestTrackerLedgerEnclosingLedgerWriteVerbsRefuseBeforeAnyWrite(t *testing.T) {
 	rig := tlwNewRig(t)
 	outer := tleOuter(t, rig)
@@ -140,7 +140,6 @@ func TestTrackerLedgerEnclosingLedgerWriteVerbsRefuseBeforeAnyWrite(t *testing.T
 	}{
 		{[]string{"worktree-gate", "--ledger", "--checkpoint", "pr-review", "--project-root", nested,
 			"--write", `{"kind":"close"}`}, 2, "worktree-gate: refusing to write the ledger: "},
-		{[]string{"changes", "workstream", "--root", nested, "--reason", "probe"}, 1, "refusing to write the ledger: "},
 	} {
 		res := RunWith(t, nested, Options{
 			Home: rig.home, TmpDir: rig.tmp, NoProjectPath: true,

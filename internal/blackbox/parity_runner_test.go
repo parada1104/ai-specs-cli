@@ -103,14 +103,11 @@ var parityNewHelpLines = []struct{ id, line, why string }{
 	{"N14-gate-help-verb",
 		"  worktree-gate [gate args...]  Run the worktree gate (arguments passed through unchanged)\n",
 		"gate-into-cli: the gate is a CLI verb the frozen help never listed."},
-	{"N17-changes-workstream-help-verb",
-		"  changes workstream --root <repo-root>  Report a change or a workstream, or declare the workstream (--reason, --end)\n",
-		"change-ledger-v2 T3: a verb the frozen goldens predate."},
 	{"N18-changes-status-help-verb",
-		"  changes status --root <repo-root>  Report the phase and what the worktree owes, composed read-only\n",
+		"  changes status --root <repo-root>  Report the phase of this branch and what comes next (read-only)\n",
 		"change-ledger-v2 T7: a verb the frozen goldens predate."},
 	{"N19-changes-next-help-verb",
-		"  changes next --root <repo-root>  Print the one next step, its checkpoint and its posture\n",
+		"  changes next --root <repo-root>  Print the one next step\n",
 		"change-ledger-v2 T8: a verb the frozen goldens predate."},
 	{"N20-changes-target-help-verb",
 		"  changes target --root <repo-root>  Record the branch this worktree integrates into (--set overrides)\n",
@@ -153,13 +150,16 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 	{"N28-launcher", "mcp-per-agent", "opencode.json", parityLauncher},
 	{"N29-opencode-patch", "cache-layout", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
 	{"N29-opencode-patch", "hooks-five-runtimes", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
+	{"N32-worktree-new-lock", "orphan-cleanup", "ai-specs/.ai-specs.lock", parityPlanningTexts},
+	{"N32-worktree-new-lock", "doctor-healthy", "ai-specs/.ai-specs.lock", parityPlanningTexts},
 }
 
 const (
-	parityEnvTexts     = "env-sin-direnv: the shipped text no longer mentions direnv or .envrc"
-	parityCleanupProof = "fix-worktree-flow-borrado: /worktree-clean explains the kept branches and the new skip reason"
-	parityPatchTools   = "gate-opencode-file-path: file-write matchers also name apply_patch and patch in the OpenCode plugin, pinned by internal/sync/hooksrender_opencode_test.go"
-	parityLauncher     = "env-sin-direnv: entries with variables are rendered as `ai-specs mcp run`, pinned by internal/sync/mcplaunch_test.go"
+	parityPlanningTexts = "retirar-plan-build-flow: /worktree-new no longer names the planning gate, so its recorded sha moves"
+	parityEnvTexts      = "env-sin-direnv: the shipped text no longer mentions direnv or .envrc"
+	parityCleanupProof  = "fix-worktree-flow-borrado: /worktree-clean explains the kept branches and the new skip reason"
+	parityPatchTools    = "gate-opencode-file-path: file-write matchers also name apply_patch and patch in the OpenCode plugin, pinned by internal/sync/hooksrender_opencode_test.go"
+	parityLauncher      = "env-sin-direnv: entries with variables are rendered as `ai-specs mcp run`, pinned by internal/sync/mcplaunch_test.go"
 )
 
 // The retired VCS recipes' lines in the frozen sync output of the all-recipes
@@ -193,6 +193,15 @@ var (
 	parityRetiredJinnaEnv    = regexp.MustCompile(`(?m)^! OPENPROJECT_(?:BASE_URL|OAUTH_CLIENT_ID|OAUTH_CLIENT_SECRET) has no value in ai-specs\.env[^\n]*\n`)
 	parityDoctorOKCount      = regexp.MustCompile(`Summary: (\d+) OK`)
 	parityTrackerUserFiles   = regexp.MustCompile(`(  OK     user-files       )[67]( active user file\(s\) \(0 current, 0 modified)(?:, \d+ missing)?(\))`)
+)
+
+// The retired plan-build-flow recipe in the frozen output: its row in `recipe list`, its
+// block and name in `sync`, and the help lines of the verbs that left with it. The
+// no-op's help line replaces the gate's.
+var (
+	parityRetiredPBFRow   = regexp.MustCompile(`(?m)^\[(?:available|installed|disabled)\s*\]\s+plan-build-flow\s+[^\n]*\n`)
+	parityRetiredPBFBlock = regexp.MustCompile(`(?m)^  ▸ recipe plan-build-flow\n(?:    .*\n)*`)
+	parityRetiredPBFHelp  = regexp.MustCompile(`(?m)^  (?:migrate --to|specs promote|gates premerge|changes archive|plan-build-gate) .*\n`)
 )
 
 // The check-playwright-env warnings (ROB-8 S4) depend on the machine: node on PATH,
@@ -418,6 +427,21 @@ func parityBuildNorms() []parityNorm {
 					n, _ := strconv.Atoi(g[2])
 					return g[1] + strconv.Itoa(n-1) + g[3]
 				})
+			}
+			return text
+		}})
+	norms = append(norms, parityNorm{"N32-plan-build-flow-retired", []string{"stdout"},
+		"retirar-plan-build-flow: the recipe and its verbs are gone; the frozen output lists them",
+		func(text string, c parityCtx) string {
+			switch {
+			case c.verb("recipe"):
+				return parityRetiredPBFRow.ReplaceAllString(text, "")
+			case c.verb("help"):
+				text = strings.ReplaceAll(text, "record the HEAD receipt the gates read", "record a receipt for HEAD")
+				return parityRetiredPBFHelp.ReplaceAllString(text, "")
+			case c.verb("sync"):
+				text = parityRetiredPBFBlock.ReplaceAllString(text, "")
+				return strings.ReplaceAll(text, "syncing recipes → plan-build-flow, ", "syncing recipes → ")
 			}
 			return text
 		}})

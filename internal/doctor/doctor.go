@@ -116,13 +116,11 @@ func (d *Doctor) Run() int {
 	d.checkWorktreeGate()
 	d.checkRepoTopology()
 	d.checkArtifactScope()
-	d.checkOpenspecResidual()
 	d.checkStaleTemplateOverrides()
 	d.checkUserFiles()
 	d.checkVCSPrTemplate()
 	d.checkTrackerItemTemplate()
 	d.checkGateProvenance()
-	d.checkPendingArchive()
 
 	return d.exitCode()
 }

@@ -330,7 +330,7 @@ sy_3() {
     project one worktree-flow
     local before
     before="$(fingerprint)"
-    project two plan-build-flow
+    project two vcs-flow
     [ "$before" = "$(fingerprint)" ] || die "syncing two/demo changed one/demo: $(diff <(echo "$before") <(fingerprint))"
     [ -e "$dir/one/demo/.claude/skills/worktree-flow" ] || die "one/demo lost its recipe's skill"
     [ ! -e "$dir/two/demo/.claude/skills/worktree-flow" ] || die "two/demo got the recipe of one/demo"
@@ -380,10 +380,43 @@ vc_1() {
     has "$out" "gh missing"
     has "$out" "ai-specs deps install"
 }
-pb_1() { recipe_defaults plan-build-flow; }
 tr_1() { recipe_defaults tracker-flow --set board_id=7WKHD7dO; }
 va_1() { recipe_defaults vault-canonical-store --set vault_scope=team/app; }
 pw_1() { recipe_defaults playwright-ui-flow; }
+
+# A project that used plan-build-flow. Until it syncs, its hook calls plan-build-gate.
+ch_2() {
+    new_repo "$(mktemp -d)/app"
+    ai-specs init </dev/null
+    cat >>ai-specs/ai-specs.toml <<'EOF'
+
+[recipes.plan-build-flow]
+enabled = true
+[recipes.plan-build-flow.config]
+mode = "openspec"
+require = ["specs"]
+product_exclude = ["docs/**"]
+EOF
+    mkdir -p odd/specs/a openspec/changes/b
+    echo "MINE-spec" >odd/specs/a/spec.md
+    echo "MINE-plan" >openspec/changes/b/tasks.md
+    commit_all "a project with plan-build-flow"
+    local out rc=0
+    out="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s/app.py"},"cwd":"%s"}' "$PWD" "$PWD" |
+        ai-specs plan-build-gate 2>&1)" || rc=$?
+    [ "$rc" = 0 ] && [ -z "$out" ] || die "plan-build-gate: exit $rc: $out"
+
+    out="$(ai-specs sync </dev/null 2>&1)"
+    has "$out" "plan-build-flow"
+    lacks "$(cat ai-specs/ai-specs.toml)" "[recipes.plan-build-flow"
+    has "$(cat ai-specs/ai-specs.toml)" 'product_exclude = ["docs/**"]'
+    printf '%s\n' "odd/specs/a/spec.md MINE-spec" "openspec/changes/b/tasks.md MINE-plan" | keeps
+    commit_all harness
+    out="$(ai-specs sync </dev/null 2>&1)"
+    lacks "$out" "plan-build-flow"
+    out="$(ai-specs doctor 2>&1)" || die "doctor failed: $out"
+    has "$out" "0 ERROR"
+}
 
 # --- worktree-flow -----------------------------------------------------------------
 
@@ -580,7 +613,7 @@ scenario SY-3 sy_3 "two projects with the same folder name do not touch each oth
 scenario SY-4 sy_4 "turning a recipe off removes only what it installed"
 scenario SY-5 sy_5 "a project's own CLAUDE.md, skills and commands are never taken"
 scenario VC-1 vc_1 "vcs-flow with its defaults; names the missing gh and how to install it"
-scenario PB-1 pb_1 "plan-build-flow with its defaults"
+scenario CH-2 ch_2 "the retired plan-build-flow blocks nothing and leaves with the next sync"
 scenario TR-1 tr_1 "tracker-flow with its defaults and a board"
 scenario VA-1 va_1 "vault-canonical-store with its defaults and a folder"
 scenario PW-1 pw_1 "playwright-ui-flow with its defaults"

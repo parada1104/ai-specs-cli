@@ -37,9 +37,6 @@ func TestTrackerLedgerBoundWitnessStaysInPlay(t *testing.T) {
 	d := New(gitRootWithWitness(t, "bound"), t.TempDir())
 	d.checkTrackerLedger()
 	assertChecks(t, d, []Check{
-		{INFO, "tracker-ledger",
-			"work-start is unhosted: enable plan-build-flow to grade that checkpoint",
-			"enable the plan-build-flow recipe, or grade work-start with an explicit --write"},
 		{ERROR, "tracker-ledger",
 			"ai-specs CLI is missing or not executable; the tracker ledger is failing open",
 			"reinstall ai-specs via install.sh"},
@@ -77,7 +74,7 @@ func TestTrackerLedgerWarnsWhenManifestDeclaresTrackerButWitnessIsUnbound(t *tes
 	}{
 		{"recipe enabled", trelloEnabledManifest,
 			[]Check{{WARN, "tracker-ledger", unboundWarn, "run ai-specs sync"}}},
-		{"odd tracking declared", residualOddManifest + "\n[tracking]\ntracker = \"trello\"\n",
+		{"tracking declared", "[tracking]\ntracker = \"trello\"\n",
 			[]Check{{WARN, "tracker-ledger", declaredUnboundWarn, "run ai-specs sync"}}},
 		{"recipe disabled, nothing declared", trelloDisabledManifest, []Check{}},
 		{"no manifest", "", []Check{}},

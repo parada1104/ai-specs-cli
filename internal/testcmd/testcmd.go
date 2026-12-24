@@ -9,9 +9,12 @@ import (
 	"strings"
 
 	"ai-specs.dev/ai-specs/internal/config"
-	"ai-specs.dev/ai-specs/internal/planbuild"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/ai-specs/internal/toml"
 )
+
+// projectSection is the manifest table that declares the commands.
+const projectSection = "project"
 
 // RootScope is the Scope of a command that runs at the repository root.
 const RootScope = "."
@@ -26,7 +29,7 @@ type Command struct {
 // Declared reports whether the manifest declares any test command key, valid
 // or not, so callers can tell "nothing declared" from "declared but invalid".
 func Declared(manifest *toml.Table) bool {
-	project, ok := manifest.Table(planbuild.ProjectSection)
+	project, ok := manifest.Table(projectSection)
 	if !ok {
 		return false
 	}
@@ -39,7 +42,7 @@ func Declared(manifest *toml.Table) bool {
 // [project].subrepos order. An empty result with a nil error means nothing is
 // declared.
 func Resolve(manifest *toml.Table) ([]Command, error) {
-	project, ok := manifest.Table(planbuild.ProjectSection)
+	project, ok := manifest.Table(projectSection)
 	if !ok {
 		return nil, nil
 	}
@@ -94,7 +97,7 @@ func Resolve(manifest *toml.Table) ([]Command, error) {
 
 // ResolveAt resolves the commands of the manifest that governs root.
 func ResolveAt(root string) ([]Command, error) {
-	manifest, err := config.LoadManifest(planbuild.ManifestPathFor(root))
+	manifest, err := config.LoadManifest(project.ManifestPathFor(root))
 	if err != nil {
 		return nil, err
 	}

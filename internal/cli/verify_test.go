@@ -29,7 +29,7 @@ func verifyRepo(t *testing.T, projectLines string) string {
 		return strings.TrimSpace(string(out))
 	}
 	git("init", "-q")
-	gatesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\n"+projectLines)
+	changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\n"+projectLines)
 	git("add", "-A")
 	git("commit", "-q", "-m", "init")
 	return root
@@ -100,7 +100,7 @@ func TestVerifyRefusesAnInvalidDeclaration(t *testing.T) {
 // uncommitted tracked changes.
 func TestVerifyRefusesADirtyTrackedTree(t *testing.T) {
 	root := verifyRepo(t, "test_command = \"true\"\n")
-	gatesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\ntest_command = \"true\"\n# dirty\n")
+	changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\ntest_command = \"true\"\n# dirty\n")
 	code, _, stderr := verifyCLI(t, "--root", root)
 	if code != 2 || !strings.Contains(stderr, "tracked changes") {
 		t.Fatalf("exit = %d, stderr = %q; want 2 and a tracked-changes refusal", code, stderr)
@@ -114,7 +114,7 @@ func TestVerifyRefusesADirtyTrackedTree(t *testing.T) {
 // to bind a receipt to.
 func TestVerifyRefusesOutsideAGitRepository(t *testing.T) {
 	root := t.TempDir()
-	gatesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\ntest_command = \"true\"\n")
+	changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"), "[project]\ntest_command = \"true\"\n")
 	code, _, stderr := verifyCLI(t, "--root", root)
 	if code != 2 || !strings.HasPrefix(stderr, "ERROR: cannot certify HEAD: ") {
 		t.Fatalf("exit = %d, stderr = %q; want 2 and a HEAD refusal", code, stderr)

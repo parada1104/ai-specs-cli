@@ -2,7 +2,6 @@ package schema
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -40,13 +39,5 @@ func TestCatalogSkillsUnderAntigravityLimit(t *testing.T) {
 	}
 	if found == 0 {
 		t.Fatal("expected at least one SKILL.md under catalog/recipes")
-	}
-	pbfPath := filepath.Join(catalogRoot, "plan-build-flow", "skills", "plan-build-flow", "SKILL.md")
-	info, err := os.Stat(pbfPath)
-	if err != nil {
-		t.Fatalf("stat plan-build-flow SKILL.md: %v", err)
-	}
-	if info.Size() >= 20000 {
-		t.Errorf("plan-build-flow SKILL.md is %d bytes (target strictly < 20000 bytes)", info.Size())
 	}
 }

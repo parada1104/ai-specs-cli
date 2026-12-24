@@ -123,11 +123,9 @@ Select and validate `<subrepo>` yourself, in this order.
 
 ## Planning root
 
-Artifact phases (`plan-build-flow`), the pre-merge guardian, and renderers
-resolve the change tree of the declared mode (`[recipes.plan-build-flow.config]
-mode`; `ai-specs changes status` names it) against the request **planning
-root**, never the process cwd or a subrepo primary checkout. A subrepo request
-writes its plans only under the superproject's change tree.
+When the project keeps planning artifacts, resolve them against the request
+**planning root**, never the process cwd or a subrepo primary checkout. A subrepo
+request writes its plans only under the superproject.
 
 ## Notes
 

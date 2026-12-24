@@ -54,7 +54,7 @@
 # Prerequisites: git and go.
 #
 # Checks per strategy: (1) cleanup verb, (2) scratch repo, (3) sync snapshot +
-# witness, (4) linked worktree with an ODD plan, (5) apply-start report + the
+# witness, (4) linked worktree, (5) work-start report + the
 # recorded link, (6) merge
 # strategy, (7) dry-run + cleanup + ledger close, (8) second run is a no-op.
 # Check (9) runs ONCE after them, in its own scratch repository, with the
@@ -213,7 +213,7 @@ prep_case() {
 }
 
 # setup_flow: checks (2)-(5) — scratch repo, sync snapshot + witness, linked
-# worktree with an ODD plan, and the apply-start bind. Sets $P, $W and $LEDGER;
+# worktree, and the work-start notice and bind. Sets $P, $W and $LEDGER;
 # each caller adds its own merge and its own outcome assertions.
 setup_flow() {
     say "== (2) scratch repository with worktree-flow and the tracker recipe"
@@ -265,24 +265,16 @@ EOF
     (cd "$P" && git add -A && git commit -q -m "sync") ||
         fail "(3) could not commit the sync output" "$S/sync.log"
 
-    say "== (4) linked worktree with a production write and an ODD plan"
+    say "== (4) linked worktree with a production write"
     (cd "$P" && git worktree add -q .worktrees/feat -b change/feat) ||
         fail "(4) git worktree add failed"
     W="$P/.worktrees/feat"
-    mkdir -p "$W/odd/tasks" || fail "(4) could not create $W/odd/tasks"
-    cat >"$W/odd/tasks/feat.md" <<EOF
-# feat (ODD)
-
-## Specs
-
-- S1 — the scratch plan declares nothing about the tracker.
-EOF
     printf 'package main\n\nfunc feat() {}\n' >"$W/src/app.go"
     (cd "$W" && git add -A && git commit -q -m "feat") ||
         fail "(4) could not commit the feature worktree"
     pass "(4) linked worktree .worktrees/feat created on change/feat"
 
-    say "== (5) apply-start: the gate reports the missing item and the CLI records the link"
+    say "== (5) work-start: the gate reports the missing item once and the CLI records the link"
     printf '%s' "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$W/src/app.go\"}}" |
         "$BIN" tracker-card-gate >"$S/apply.out" 2>"$S/apply.err"
     rc=$?
@@ -292,11 +284,16 @@ EOF
     # The link is the ledger row the CLI records, never a markdown section (T10):
     # the gate can only report the gap, and names the verb that records the answer.
     [ "$(grep -c . "$S/apply.err")" = 1 ] ||
-        fail "(5) apply-start did not report exactly one actionable line" "$S/apply.err"
-    grep -q "needs-item at apply-start" "$S/apply.err" ||
-        fail "(5) apply-start did not report the missing item" "$S/apply.err"
+        fail "(5) work-start did not report exactly one actionable line" "$S/apply.err"
+    grep -q "needs-item at work-start" "$S/apply.err" ||
+        fail "(5) work-start did not report the missing item" "$S/apply.err"
     grep -q "ai-specs changes tracker" "$S/apply.err" ||
-        fail "(5) apply-start did not name the verb that records the link" "$S/apply.err"
+        fail "(5) work-start did not name the verb that records the link" "$S/apply.err"
+    printf '%s' "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$W/src/app.go\"}}" |
+        "$BIN" tracker-card-gate >"$S/again.out" 2>"$S/again.err" ||
+        fail "(5) the second edit was refused" "$S/again.err"
+    [ ! -s "$S/again.err" ] ||
+        fail "(5) the notice was repeated on the next edit" "$S/again.err"
     "$BIN" changes tracker --root "$W" --checkpoint apply-start \
         --link "$CARD_ID" --url https://trello.com/c/47ab3c9e \
         >"$S/link.out" 2>"$S/link.err" ||
@@ -313,8 +310,6 @@ EOF
     [ -f "$LEDGER" ] ||
         fail "(5) the recorded link wrote no ledger, so the change was never registered" \
             "$S/link.err" "$S/link.out"
-    [ "$(grep -c . "$S/apply.err")" = 1 ] ||
-        fail "(5) apply-start did not report exactly one actionable line" "$S/apply.err"
     ledger_section "$LEDGER" tracker | grep -q "\"item_id\": \"$CARD_ID\"" ||
         fail "(5) the tracker section is not bound to card $CARD_ID" "$LEDGER"
     ledger_section "$LEDGER" worktree | grep -q '"branch": "change/feat"' ||
@@ -322,9 +317,9 @@ EOF
     ledger_section "$LEDGER" worktree | grep -q '"status": "open"' ||
         fail "(5) the worktree row is not open" "$LEDGER"
     [ "$(ledger_section "$LEDGER" tracker | grep -c '"kind": "open"')" = 1 ] ||
-        fail "(5) apply-start did not open exactly one ledger item" "$LEDGER"
+        fail "(5) the link did not open exactly one ledger item" "$LEDGER"
     assert_no_close_anywhere "(5)"
-    pass "(5) apply-start reported the gap and changes tracker bound the row to $CARD_ID"
+    pass "(5) work-start reported the gap once and changes tracker bound the row to $CARD_ID"
 }
 
 # run_strategy <name>: checks (2)-(8) for one merge strategy.

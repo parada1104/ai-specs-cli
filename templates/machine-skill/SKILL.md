@@ -18,8 +18,7 @@ guide for the topic and follow it:
 | Add, configure or remove a recipe | `ai-specs guide recipes` |
 | Add a project skill or an external one | `ai-specs guide skills` |
 | Configure an MCP server | `ai-specs guide mcp` |
-| Follow a change from plan to merge | `ai-specs guide changes` |
-| Move between OpenSpec and ODD | `ai-specs guide migrate` |
+| Follow a branch from its first edit to its merge | `ai-specs guide changes` |
 | Find out why something does not work | `ai-specs guide doctor` |
 | Update the CLI, or choose which agents have this skill | `ai-specs guide upgrade` |
 

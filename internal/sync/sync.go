@@ -376,6 +376,17 @@ func (r *runner) run(opts options) int {
 		fmt.Fprintln(r.stdout, "  ✓ dropped [recipes.tdd-flow.config].test_command (equal to [project].test_command)")
 	}
 
+	// [recipes.plan-build-flow.config].product_exclude moves to [project]: the tracker
+	// still reads it after dropRetiredRecipes removes the recipe's section below.
+	if action, err := config.MigrateProductExclude(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate [recipes.plan-build-flow.config].product_exclude: %v\n", err)
+		return 1
+	} else if action == "migrated" {
+		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.plan-build-flow.config].product_exclude to [project].product_exclude")
+	} else if action == "invalid" {
+		fmt.Fprintln(r.stderr, "  ! [recipes.plan-build-flow.config].product_exclude is not a list of path globs, so it never applied; it goes away with the recipe")
+	}
+
 	// ROB-8 L3a: a retired [recipes.playwright-mcp] section becomes
 	// [recipes.playwright-ui-flow] with mcp = true, or is removed when ui-flow already
 	// exists and the old section was disabled; a refusal leaves the manifest untouched.

@@ -97,6 +97,18 @@ func tcgPortWantUngraded(t *testing.T, label string, r Result) {
 	}
 }
 
+// wantWorkStartOnce writes twice on a branch with no item: the first production write
+// gets the work-start advisory, the next one nothing.
+func tcgPortWantWorkStartOnce(t *testing.T, label string, e *tcgPortEnv, file string) {
+	t.Helper()
+	r := e.run(t, e.pathEvent(file))
+	if r.Code != 0 || r.Stdout != "" || !strings.HasPrefix(r.Stderr, "tracker-card-gate: needs-item at work-start for ") ||
+		!strings.HasSuffix(r.Stderr, "(Tracker advisory).\n") {
+		t.Fatalf("%s: got (%d, %q, %q), want the work-start advisory", label, r.Code, r.Stdout, r.Stderr)
+	}
+	tcgPortWantUngraded(t, label+", second write", e.run(t, e.pathEvent(file)))
+}
+
 // test_symlink_into_outside_never_grades
 func TestTrackerCardGatePortSymlinkIntoOutsideNeverGrades(t *testing.T) {
 	e := tcgPortNewEnv(t)
@@ -106,9 +118,9 @@ func TestTrackerCardGatePortSymlinkIntoOutsideNeverGrades(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(e.repo, "lib", "link.py")); err != nil {
 		t.Fatal(err)
 	}
-	// The control proves the fixture grades a product path in this repository.
-	tcgPortWantGraded(t, "control lib/real.py", e.run(t, e.pathEvent(filepath.Join(e.repo, "lib", "real.py"))), "apply-start")
 	tcgPortWantUngraded(t, "symlink to outside", e.run(t, e.pathEvent(filepath.Join(e.repo, "lib", "link.py"))))
+	// The control proves the fixture grades a product path in this repository.
+	tcgPortWantWorkStartOnce(t, "control lib/real.py", e, filepath.Join(e.repo, "lib", "real.py"))
 }
 
 // test_cursor_native_shell_pr_create_grades
@@ -291,8 +303,7 @@ func TestTrackerCardGatePortTrackerNoneNeverBecomesAHostWrite(t *testing.T) {
 	e := tcgPortNewEnv(t)
 	none := tcgPortTrackerNone(t, e)
 	before := tcgPortLedgerFiles(t, e)
-	r := e.run(t, e.pathEvent(filepath.Join(e.repo, "lib", "foo.py")))
-	tcgPortWantGraded(t, "tracker.none present", r, "apply-start")
+	tcgPortWantWorkStartOnce(t, "tracker.none present", e, filepath.Join(e.repo, "lib", "foo.py"))
 	tcgPortSameFiles(t, "tracker.none present", before, tcgPortLedgerFiles(t, e))
 	if got, err := os.ReadFile(none); err != nil || string(got) != "\nno tracker card for this spike\n" {
 		t.Fatalf("the host touched the human-authored tracker.none: %q, %v", got, err)
@@ -304,19 +315,11 @@ func TestTrackerCardGatePortTrackerNoneCannotUnlockACheckpoint(t *testing.T) {
 	e := tcgPortNewEnv(t)
 	tcgPortTrackerNone(t, e)
 	before := tcgPortLedgerFiles(t, e)
-	for _, event := range []map[string]any{
-		e.pathEvent(filepath.Join(e.repo, "lib", "foo.py")),
-		e.shellEvent("gh pr create --fill"),
-	} {
-		r := e.run(t, event)
-		checkpoint := "apply-start"
-		if _, isShell := event["tool_input"].(map[string]any)["command"]; isShell {
-			checkpoint = "pr-review"
-		}
-		tcgPortWantGraded(t, checkpoint, r, checkpoint)
-		if !strings.Contains(strings.ToLower(r.Stderr), "advisory") {
-			t.Fatalf("the block is not reported as advisory: %q", r.Stderr)
-		}
+	tcgPortWantWorkStartOnce(t, "tracker.none", e, filepath.Join(e.repo, "lib", "foo.py"))
+	r := e.run(t, e.shellEvent("gh pr create --fill"))
+	tcgPortWantGraded(t, "pr-review", r, "pr-review")
+	if !strings.Contains(strings.ToLower(r.Stderr), "advisory") {
+		t.Fatalf("the block is not reported as advisory: %q", r.Stderr)
 	}
 	tcgPortSameFiles(t, "tracker.none block", before, tcgPortLedgerFiles(t, e))
 }

@@ -80,7 +80,6 @@ Tell the user what you found, in a few lines, with the source of each fact.
 - **Tracker**: none / Trello / Linear / Jira / Jinna (OpenProject).
 - **What an agent must not touch**, offering what you found.
 - Only if in doubt: the main branch, or the provider of a self-hosted remote.
-- Only if they want planned changes: `plan-build-flow` and its mode.
 
 Do not ask what the repository already answers.
 
@@ -104,7 +103,6 @@ recipe adds permanent lines to `AGENTS.md`.
 | `vcs-flow` | pull or merge requests on GitHub, GitLab or Bitbucket |
 | `worktree-flow` | the user wants worktrees (ask or always) |
 | `tracker-flow` | they use Trello, Linear, Jira or Jinna |
-| `plan-build-flow` | they want specs and planned changes |
 | `vault-canonical-store` | they keep decisions in Obsidian |
 | `playwright-ui-flow` | there is a web interface to test |
 

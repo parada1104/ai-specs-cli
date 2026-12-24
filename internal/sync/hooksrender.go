@@ -1200,8 +1200,6 @@ func hooksAntigravityCommand(h *mcpObj) (string, error) {
 		switch {
 		case strings.Contains(cmd, "worktree-gate"):
 			return "ai-specs worktree-gate --format antigravity", nil
-		case strings.Contains(cmd, "plan-build-gate"):
-			return "ai-specs plan-build-gate --format antigravity", nil
 		case strings.Contains(cmd, "tracker-card-gate"):
 			return "ai-specs tracker-card-gate --format antigravity", nil
 		default:
