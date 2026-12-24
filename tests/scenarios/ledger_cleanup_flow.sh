@@ -276,7 +276,7 @@ EOF
 
     say "== (5) work-start: the gate reports the missing item once and the CLI records the link"
     printf '%s' "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$W/src/app.go\"}}" |
-        "$BIN" tracker-card-gate >"$S/apply.out" 2>"$S/apply.err"
+        AI_SPECS_HOOK_AGENT=claude "$BIN" tracker-card-gate >"$S/apply.out" 2>"$S/apply.err"
     rc=$?
     [ "$rc" -eq 0 ] ||
         fail "(5) tracker-card-gate exited $rc; the Tracker gate is advisory and must exit 0" \
@@ -289,11 +289,13 @@ EOF
         fail "(5) work-start did not report the missing item" "$S/apply.err"
     grep -q "ai-specs changes tracker" "$S/apply.err" ||
         fail "(5) work-start did not name the verb that records the link" "$S/apply.err"
+    grep -q '"additionalContext":"tracker-card-gate: needs-item at work-start' "$S/apply.out" ||
+        fail "(5) work-start did not reach Claude Code as context" "$S/apply.out"
     printf '%s' "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$W/src/app.go\"}}" |
-        "$BIN" tracker-card-gate >"$S/again.out" 2>"$S/again.err" ||
+        AI_SPECS_HOOK_AGENT=claude "$BIN" tracker-card-gate >"$S/again.out" 2>"$S/again.err" ||
         fail "(5) the second edit was refused" "$S/again.err"
-    [ ! -s "$S/again.err" ] ||
-        fail "(5) the notice was repeated on the next edit" "$S/again.err"
+    [ ! -s "$S/again.err" ] && [ ! -s "$S/again.out" ] ||
+        fail "(5) the notice was repeated on the next edit" "$S/again.err" "$S/again.out"
     "$BIN" changes tracker --root "$W" --checkpoint apply-start \
         --link "$CARD_ID" --url https://trello.com/c/47ab3c9e \
         >"$S/link.out" 2>"$S/link.err" ||
