@@ -55,7 +55,7 @@ func briefUnplacedLines(disk, generated []byte) []string {
 	var out []string
 	fence := "" // the marker that opened the current code block
 	comment := false
-	for _, line := range strings.Split(string(disk), "\n") {
+	for _, line := range strings.Split(strings.TrimPrefix(string(disk), "\ufeff"), "\n") {
 		trimmed := strings.TrimSpace(line)
 		p := briefPlainLine(line)
 		if m := briefFence.FindStringSubmatch(p); m != nil && !comment {
@@ -133,7 +133,7 @@ func writeAdoptRefusal(w io.Writer, path string, lines []string) {
 	fmt.Fprintf(w, "  ✗ %s was not adopted: the next sync would delete %s that only it has\n", path, countLines(len(lines)))
 	writeBriefLines(w, lines, briefListLimit)
 	fmt.Fprint(w, "    move each one to [brief] in ai-specs/ai-specs.toml or to a skill, or delete it from the file;\n"+
-		"    then run ai-specs sync --adopt-brief again\n")
+		"    then the user runs ai-specs sync --adopt-brief again (an agent must not)\n")
 }
 
 func countLines(n int) string {

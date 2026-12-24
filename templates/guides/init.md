@@ -137,8 +137,8 @@ ai-specs sync && ai-specs doctor
 - `sync` does not undo what it wrote if it fails halfway: fix the cause it names and
   run it again.
 - If `AGENTS.md` was written by hand, `sync` leaves it as it is. Follow "An AGENTS.md that
-  already exists" in `ai-specs guide brief`: the user decides, and the user runs the
-  command that hands the file over.
+  already exists" in `ai-specs guide brief`. The yes to the plan does not cover
+  `--adopt-brief`: **you never run it**. Give the user the command and wait.
 - A regular `CLAUDE.md` (or `GEMINI.md`, `.github/copilot-instructions.md`) stops `sync`:
   that path must be a link to `AGENTS.md`. **Do not remove it until each of its lines can
   be read in `AGENTS.md`**, or in the skill you moved it to. Then ask, remove it and sync.

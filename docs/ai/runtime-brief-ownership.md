@@ -33,8 +33,8 @@ be worked out, for example because the lock is damaged, sync does not write.
 ## A hand-written `AGENTS.md`
 
 While sync leaves the file alone, what you add in `ai-specs.toml` or in a recipe does not
-reach it. So every sync says so, and the choice is the user's. An agent asks and hands over
-the command; it does not run the adoption.
+reach it. So every sync says so, and the choice is the user's. An agent asks and gives the
+command to the user; it never runs the adoption itself.
 
 **To let ai-specs maintain it**
 
