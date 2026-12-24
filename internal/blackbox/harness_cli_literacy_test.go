@@ -1,20 +1,17 @@
-// Ported from tests/test_harness_cli_literacy.py: the always-on harness CLI-literacy skills and AGENTS.md pointer.
+// Ported from tests/test_harness_cli_literacy.py: bundled flatten and cleanup, the retired harness skills and the AGENTS.md pointer.
 package blackbox
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strings"
 	"testing"
 )
 
-var literacySkills = []string{"harness-lifecycle", "harness-recipes", "harness-skills-deps"}
+var retiredSkills = []string{"harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps"}
 
 func literacySkill(t *testing.T, name string) string {
 	t.Helper()
@@ -44,72 +41,65 @@ func literacyExists(path string) bool {
 	return err == nil
 }
 
-func TestBundledHarnessSkillsExist(t *testing.T) {
-	for _, name := range literacySkills {
-		if _, err := os.Stat(filepath.Join(repoRoot, "bundled-skills", name, "SKILL.md")); err != nil {
-			t.Errorf("missing bundled-skills/%s/SKILL.md: %v", name, err)
-		}
-	}
-}
-
-func TestHarnessSkillsFrontmatterValid(t *testing.T) {
-	for _, name := range literacySkills {
-		path := filepath.Join(repoRoot, "bundled-skills", name, "SKILL.md")
-		res := RunWith(t, "", Options{NoProjectPath: true}, "skills", "validate", path)
-		if res.Code != 0 {
-			t.Errorf("%s: skills validate exit %d:\n%s", name, res.Code, res.Output())
-			continue
-		}
-		var meta struct {
-			Enabled    bool     `json:"enabled"`
-			Scope      []string `json:"scope"`
-			AutoInvoke []string `json:"auto_invoke"`
-		}
-		if err := json.Unmarshal([]byte(res.Stdout), &meta); err != nil {
-			t.Errorf("%s: decoding %q: %v", name, res.Stdout, err)
-			continue
-		}
-		if !meta.Enabled {
-			t.Errorf("%s: not enabled", name)
-		}
-		if !slices.Contains(meta.Scope, "root") {
-			t.Errorf("%s: scope %v lacks root", name, meta.Scope)
-		}
-		if len(meta.AutoInvoke) == 0 {
-			t.Errorf("%s: empty auto_invoke", name)
-		}
-	}
-}
-
-func TestSyncFlattensHarnessSkillsToCache(t *testing.T) {
+func TestSyncDropsRetiredSkillsFromCache(t *testing.T) {
 	project, home, res := literacySync(t)
 	if res.Code != 0 {
 		t.Fatalf("sync exit %d:\n%s", res.Code, res.Output())
 	}
-	cache := filepath.Join(CacheProjectDir(t, project, home), ".bundled", "skills")
-	for _, name := range literacySkills {
-		if !literacyExists(filepath.Join(cache, name, "SKILL.md")) {
-			t.Errorf("not flattened to cache: %s", name)
+	cache := CacheProjectDir(t, project, home)
+	dirs := []string{filepath.Join(cache, ".bundled", "skills"), filepath.Join(cache, "resolved-skills")}
+	// What an older CLI left in the cache.
+	for _, dir := range dirs {
+		for _, name := range retiredSkills {
+			WriteFile(t, filepath.Join(dir, name, "SKILL.md"), "# "+name+"\n")
 		}
-		if literacyExists(filepath.Join(project, "ai-specs", "skills", name)) {
-			t.Errorf("leaked into project surface: %s", name)
+	}
+	literacySyncIn(t, project, home)
+	for _, dir := range dirs {
+		for _, name := range retiredSkills {
+			if literacyExists(filepath.Join(dir, name)) {
+				t.Errorf("retired skill still in %s: %s", dir, name)
+			}
+		}
+	}
+}
+
+func TestSyncKeepsLocalSkillNamedLikeARetiredOne(t *testing.T) {
+	project := TempProject(t, "literacy-fixture", "claude")
+	home := IsolatedHome(t, true)
+	content := literacySkill(t, "skill-creator") + "\nMine.\n"
+	for _, name := range retiredSkills {
+		WriteFile(t, filepath.Join(project, "ai-specs", "skills", name, "SKILL.md"), content)
+	}
+	literacySyncIn(t, project, home)
+	for _, name := range retiredSkills {
+		for _, path := range []string{
+			filepath.Join(project, "ai-specs", "skills", name, "SKILL.md"),
+			filepath.Join(CacheProjectDir(t, project, home), "resolved-skills", name, "SKILL.md"),
+		} {
+			if got := ReadFile(t, path); got != content {
+				t.Errorf("%s = %q, want the local skill", path, got)
+			}
 		}
 	}
 }
 
 func TestSyncMigratesInProjectCopyViaLockHash(t *testing.T) {
-	project := TempProject(t, "literacy-fixture", "claude")
-	home := IsolatedHome(t, true)
-	// An untouched copy from an older CLI differs from the source but is recorded in the legacy lock.
-	content := "# harness-lifecycle (older CLI, untouched)\n"
-	oldDir := filepath.Join(project, "ai-specs", "skills", "harness-lifecycle")
-	WriteFile(t, filepath.Join(oldDir, "SKILL.md"), content)
-	sum := sha256.Sum256([]byte(content))
-	WriteFile(t, filepath.Join(project, "ai-specs", ".ai-specs.lock"),
-		"[skills.\"harness-lifecycle\"]\n\"SKILL.md\" = \""+hex.EncodeToString(sum[:])+"\"\n")
-	literacySyncIn(t, project, home)
-	if literacyExists(oldDir) {
-		t.Error("untouched in-project copy should be migrated out via lock hash")
+	// harness-recipes is retired: only its recorded hash proves the copy is not the user's.
+	for _, name := range []string{"skill-creator", "harness-recipes"} {
+		project := TempProject(t, "literacy-fixture", "claude")
+		home := IsolatedHome(t, true)
+		// An untouched copy from an older CLI differs from the source but is recorded in the legacy lock.
+		content := "# " + name + " (older CLI, untouched)\n"
+		oldDir := filepath.Join(project, "ai-specs", "skills", name)
+		WriteFile(t, filepath.Join(oldDir, "SKILL.md"), content)
+		sum := sha256.Sum256([]byte(content))
+		WriteFile(t, filepath.Join(project, "ai-specs", ".ai-specs.lock"),
+			"[skills.\""+name+"\"]\n\"SKILL.md\" = \""+hex.EncodeToString(sum[:])+"\"\n")
+		literacySyncIn(t, project, home)
+		if literacyExists(oldDir) {
+			t.Errorf("untouched in-project copy of %s should be migrated out via lock hash", name)
+		}
 	}
 }
 
@@ -163,26 +153,32 @@ func TestSyncKeepsCustomizedCommandWithNotice(t *testing.T) {
 	}
 }
 
-func TestSyncRendersHarnessLiteracyPointerInAgents(t *testing.T) {
-	project, _, res := literacySync(t)
+func TestSyncRendersOperationsPointerInAgents(t *testing.T) {
+	project, home, res := literacySync(t)
 	if res.Code != 0 {
 		t.Fatalf("sync exit %d:\n%s", res.Code, res.Output())
 	}
-	text := ReadFile(t, filepath.Join(project, "AGENTS.md"))
-	manifestDocsContainsAll(t, text, append([]string{"## Useful Commands"}, literacySkills...))
-	if !regexp.MustCompile(`[Hh]arness|ai-specs harness|harness operations`).MatchString(text) {
-		t.Error("AGENTS.md names no harness operations")
-	}
-	// Bundled skills resolve via agent fan-out or the cache, never the committed project surface.
-	manifestDocsRequireAbsent(t, text, "AGENTS.md", "under `ai-specs/skills/`", "under ai-specs/skills/")
-}
+	const pointer = "For ai-specs operations (init, sync, recipes, skills, doctor), use the `ai-specs` skill, or run `ai-specs guide`."
+	agents := filepath.Join(project, "AGENTS.md")
+	text := ReadFile(t, agents)
+	manifestDocsContainsAll(t, text, []string{"## Useful Commands", pointer})
+	manifestDocsRequireAbsent(t, text, "AGENTS.md", "harness-")
 
-func TestHarnessLifecycleDocumentsCacheFlatten(t *testing.T) {
-	text := literacySkill(t, "harness-lifecycle")
-	if !regexp.MustCompile(`(?is)\.bundled|cache.*bundled|flatten`).MatchString(text) {
-		t.Error("harness-lifecycle does not document the cache flatten")
+	// A managed brief from an older CLI gets the new line on the next sync.
+	old := strings.Replace(text, pointer, "For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), "+
+		"load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills.", 1)
+	lockPath := filepath.Join(project, "ai-specs", ".ai-specs.lock")
+	oldSum, newSum := sha256.Sum256([]byte(old)), sha256.Sum256([]byte(text))
+	lockText := ReadFile(t, lockPath)
+	if !strings.Contains(lockText, hex.EncodeToString(newSum[:])) {
+		t.Fatalf("lock holds no AGENTS.md baseline:\n%s", lockText)
 	}
-	manifestDocsRequireAbsent(t, text, "harness-lifecycle", "SKILL.md.new", "First install copies into `ai-specs/skills/")
+	WriteFile(t, lockPath, strings.ReplaceAll(lockText, hex.EncodeToString(newSum[:]), hex.EncodeToString(oldSum[:])))
+	WriteFile(t, agents, old)
+	literacySyncIn(t, project, home)
+	if got := ReadFile(t, agents); got != text {
+		t.Errorf("managed AGENTS.md was not updated:\n%s", got)
+	}
 }
 
 func TestSyncPrintsTrackedLeftoverRemediation(t *testing.T) {
@@ -209,38 +205,7 @@ func TestSyncPrintsTrackedLeftoverRemediation(t *testing.T) {
 	}
 }
 
-func TestHarnessSkillCommandsMatchCLIHelp(t *testing.T) {
-	help := RunWith(t, "", Options{NoProjectPath: true}, "help")
-	if help.Code != 0 {
-		t.Fatalf("help exit %d:\n%s", help.Code, help.Output())
-	}
-	known := map[string]bool{"hub": true} // the bare hub is routed without a subcommand
-	entry := regexp.MustCompile(`^\s{2}([a-z][a-z0-9-]*)\b`)
-	for _, line := range strings.Split(help.Stdout, "\n") {
-		if m := entry.FindStringSubmatch(line); m != nil {
-			known[m[1]] = true
-		}
-	}
-	if !known["sync"] || !known["recipe"] {
-		t.Fatalf("help parse lost sync/recipe: %v", known)
-	}
-	// Only real invocations: `ai-specs <cmd>` or a line starting with ai-specs.
-	pattern := regexp.MustCompile("(?m)(?:`ai-specs\\s+([a-z][a-z0-9-]*)|^ai-specs\\s+([a-z][a-z0-9-]*))")
-	for _, name := range literacySkills {
-		for _, m := range pattern.FindAllStringSubmatch(literacySkill(t, name), -1) {
-			cmd := m[1] + m[2]
-			if !known[cmd] {
-				t.Errorf("unknown CLI command in %s: %s", name, cmd)
-			}
-		}
-	}
-}
-
-func TestHarnessRecipesDocumentsAssistedConfigureContract(t *testing.T) {
-	text := strings.ToLower(literacySkill(t, "harness-recipes"))
-	manifestDocsContainsAll(t, text, []string{"recipe configure", "inspect", "recommend", "approval", "--sync", "preserve", "report", "no-secret"})
-}
-
-func TestLifecycleCrossLinksNoninteractiveHelper(t *testing.T) {
-	manifestDocsContainsAll(t, strings.ToLower(literacySkill(t, "harness-lifecycle")), []string{"recipe configure"})
+func TestRecipesGuideDocumentsAssistedConfigureContract(t *testing.T) {
+	text := strings.ToLower(manifestDocsRead(t, "templates", "guides", "recipes.md"))
+	manifestDocsContainsAll(t, text, []string{"recipe configure", "--inspect", "propose", "wait for a yes", "stay", "report", "never write a secret"})
 }

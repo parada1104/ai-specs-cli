@@ -15,7 +15,7 @@ ai-specs init
   ✓ append .gitignore (agent block)
   ✓ wrote <TARGET>/ai-specs/.gitignore (0 dep(s))
 ▸ refresh-bundled --init
-  ⇢ flattened 8 bundled skill(s) → cache/.bundled/skills
+  ⇢ flattened 4 bundled skill(s) → cache/.bundled/skills
   ⇢ flattened 2 bundled command(s) → cache/.bundled/commands
 
 ✓ ai-specs initialized at <TARGET>

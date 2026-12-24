@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`delivery sync` and `worktree-cleanup` say why the host could not be asked** (CLI missing, no login, or Bitbucket, which has no CLI) and the next command.
 
 ### Removed
+- **The `harness-lifecycle`, `harness-recipes`, `harness-skills-deps` and `harness-migrate` skills**: use the global `ai-specs` skill (`ai-specs setup`) or `ai-specs guide <topic>`. The next `ai-specs sync` removes them from each project; your own skill with one of those names stays.
 - **`bb` (Bitbucket CLI)**: no longer required, probed or suggested. Bitbucket works through its remote MCP; record its merges with `ai-specs delivery record`.
 - **`tdd-flow` recipe**: removed from the catalog, the wizard and `rules-audit` suggestions. Declare the test command in `[project].test_command` and run it with `ai-specs verify`, whose behavior does not change. On a project that still enables the recipe, `ai-specs sync` removes its entry (and any `[[bindings]]` naming it) with a notice, keeps comments and `[project].test_command`, and cleans up what older versions materialized: a README you edited stays, and an edited `/tdd` command is backed up first. The migration of `[recipes.tdd-flow.config].test_command` from versions before `0.50.0` still runs, including the refusal when `[project].test_command` holds a different value.
 

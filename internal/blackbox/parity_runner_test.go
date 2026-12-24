@@ -137,18 +137,12 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 		"ROB-14 T1a: the generated env example says required by trello (tracker-flow, ...) where the frozen one says (trello-mcp-workflow, ...); HEAD and live builds differ only by that rename"},
 	{"N25-tracker-flow-doctor-manifest", "doctor-degraded", "ai-specs/ai-specs.toml",
 		"ROB-14 T1c: the fixture manifest enables [recipes.tracker-flow] where the frozen one enabled trello-mcp-workflow, so doctor's recipe-dep check runs against the shipped recipe; the only changed ids are the recipe id"},
-	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-a/ai-specs/skills/harness-recipes/SKILL.md",
-		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
-	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-recipes/SKILL.md",
-		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
 	{"N28-launcher-lock", "cache-layout", "ai-specs/.ai-specs.lock", parityEnvTexts},
 	{"N28-worktree-texts", "cache-layout", ".opencode/commands/worktree-new.md", parityEnvTexts},
 	{"N29-cleanup-proof-texts", "cache-layout", ".opencode/commands/worktree-clean.md", parityCleanupProof},
 	{"N28-launcher-lock", "hooks-five-runtimes", "ai-specs/.ai-specs.lock", parityEnvTexts},
 	{"N29-cleanup-proof-texts", "hooks-five-runtimes", ".opencode/commands/worktree-clean.md", parityCleanupProof},
 	{"N28-worktree-texts", "hooks-five-runtimes", ".opencode/commands/worktree-new.md", parityEnvTexts},
-	{"N28-harness-skill", "nested-fanout-suppression", "sub-a/ai-specs/skills/harness-lifecycle/SKILL.md", parityEnvTexts},
-	{"N28-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-lifecycle/SKILL.md", parityEnvTexts},
 	{"N28-launcher-lock", "mcp-per-agent", "ai-specs/.ai-specs.lock", parityLauncher},
 	{"N28-launcher", "mcp-per-agent", ".codex/config.toml", parityLauncher},
 	{"N28-launcher", "mcp-per-agent", ".cursor/mcp.json", parityLauncher},
@@ -219,6 +213,34 @@ var (
 	parityEnvrcInfo  = regexp.MustCompile(`(?m)^  INFO   envrc  .*\n`)
 	parityInfoCount  = regexp.MustCompile(`(Summary: \d+ OK, )(\d+)( INFO)`)
 )
+
+// The four harness skills are no longer bundled, and the AGENTS.md bullet names
+// the ai-specs skill and guide instead.
+const (
+	parityPointer       = "For ai-specs operations (init, sync, recipes, skills, doctor), use the `ai-specs` skill, or run `ai-specs guide`."
+	parityFrozenPointer = "For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills."
+)
+
+var (
+	parityRetiredSkillRow   = regexp.MustCompile(`(?m)^  (OK|ERROR) +bundled-skill +cache \.bundled/skills/harness-(?:lifecycle|migrate|recipes|skills-deps) .*\n`)
+	parityRetiredSkillEntry = regexp.MustCompile(`(?:^|/)ai-specs/skills/harness-(?:lifecycle|migrate|recipes|skills-deps)(?:/|$)`)
+)
+
+// parityFrozenBaseline rewrites each AGENTS.md hash in the lock (root and
+// subrepos) to the one the frozen wording of that file has.
+func parityFrozenBaseline(lockPath, text string) string {
+	root := filepath.Dir(filepath.Dir(lockPath))
+	subs, _ := filepath.Glob(filepath.Join(root, "*", "AGENTS.md"))
+	for _, path := range append(subs, filepath.Join(root, "AGENTS.md")) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		live, frozen := sha256.Sum256(raw), sha256.Sum256([]byte(strings.ReplaceAll(string(raw), parityPointer, parityFrozenPointer)))
+		text = strings.ReplaceAll(text, hex.EncodeToString(live[:]), hex.EncodeToString(frozen[:]))
+	}
+	return text
+}
 
 var parityNorms = parityBuildNorms()
 
@@ -399,6 +421,35 @@ func parityBuildNorms() []parityNorm {
 			}
 			return text
 		}})
+	norms = append(norms, parityNorm{"N31-retired-harness-skills", []string{"stdout", "tree"},
+		"retirar-harness: four bundled skills and their doctor rows are gone, and the AGENTS.md bullet was reworded",
+		func(text string, c parityCtx) string {
+			text = strings.ReplaceAll(text, parityPointer, parityFrozenPointer)
+			text = strings.ReplaceAll(text, "flattened 4 bundled skill(s)", "flattened 8 bundled skill(s)")
+			if c.verb("sync") {
+				text = strings.ReplaceAll(text, "✓ flattened 6 skill(s)", "✓ flattened 10 skill(s)")
+			}
+			if c.verb("hub") {
+				text = strings.ReplaceAll(strings.ReplaceAll(text, "10 error(s)", "14 error(s)"), "10 ERROR", "14 ERROR")
+			}
+			if !c.verb("doctor") {
+				return text
+			}
+			removed := map[string]int{}
+			for _, row := range parityRetiredSkillRow.FindAllStringSubmatch(text, -1) {
+				removed[row[1]]++
+			}
+			text = parityRetiredSkillRow.ReplaceAllString(text, "")
+			for severity, n := range removed {
+				count := regexp.MustCompile(`(Summary: .*?)(\d+) ` + severity)
+				text = count.ReplaceAllStringFunc(text, func(found string) string {
+					g := count.FindStringSubmatch(found)
+					total, _ := strconv.Atoi(g[2])
+					return fmt.Sprintf("%s%d %s", g[1], total-n, severity)
+				})
+			}
+			return text
+		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",
 		func(text string, c parityCtx) string {
@@ -474,7 +525,11 @@ func paritySnapshot(t *testing.T, root string, ctx parityCtx) map[string]parityE
 				t.Fatalf("reading %s: %v", path, err)
 			}
 			if utf8.Valid(raw) {
-				raw = []byte(parityApply("tree", string(raw), ctx))
+				text := string(raw)
+				if d.Name() == ".ai-specs.lock" {
+					text = parityFrozenBaseline(path, text)
+				}
+				raw = []byte(parityApply("tree", text, ctx))
 			}
 			sum := sha256.Sum256(raw)
 			out[rel] = parityEntry{"file", mode, hex.EncodeToString(sum[:])}
@@ -849,6 +904,14 @@ func parityCompare(t *testing.T, goldens, cli string, fx parityFixture, mode, ga
 				if l, ok := live.steps[i].tree[d.rel]; ok {
 					golden.steps[i].tree[d.rel] = l
 				}
+			}
+		}
+	}
+	// N31: the frozen subrepo mirrors hold the retired skills.
+	for i := range golden.steps {
+		for rel := range golden.steps[i].tree {
+			if parityRetiredSkillEntry.MatchString(rel) {
+				delete(golden.steps[i].tree, rel)
 			}
 		}
 	}

@@ -223,6 +223,15 @@ func loadAgentsStepGolden(t *testing.T) map[string]agentsStepGoldenCase {
 	return byName
 }
 
+// useFrozenPointer puts back the operations bullet the frozen records hold;
+// harness_cli_literacy_test.go pins the current wording.
+func useFrozenPointer(t *testing.T) {
+	current := harnessCLILiteracyPointer
+	harnessCLILiteracyPointer = "For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), " +
+		"load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills."
+	t.Cleanup(func() { harnessCLILiteracyPointer = current })
+}
+
 // agentsRenderCase is one differential scenario. resolved builds a fresh
 // resolved-config map for a leg's own project root (so the two legs never
 // share mutable state and topology detection sees a real, non-git dir).
@@ -252,6 +261,7 @@ func emptyResolved(projectRoot string) map[string]any {
 // (PR2-B S4: the live python3 leg is replaced by
 // testdata/agentsrender_golden.json).
 func TestAgentsRenderDifferential(t *testing.T) {
+	useFrozenPointer(t)
 	golden := loadAgentsRenderGolden(t)
 
 	for _, tc := range agentsRenderCases() {
@@ -846,6 +856,7 @@ func govPtrEqual(a, b *string) bool {
 // testdata/briefgov_golden.json): the policy surface, the render surface, the
 // raw state decision, and the written AGENTS.md / lock bytes.
 func TestAgentsRenderGovernanceDifferential(t *testing.T) {
+	useFrozenPointer(t)
 	golden := loadBriefGovGolden(t)
 
 	for _, tc := range briefGovCases() {
@@ -919,6 +930,7 @@ func TestAgentsRenderGovernanceDifferential(t *testing.T) {
 // preserve-if-runtime-brief case. It compares the exit code, both streams and
 // the exact AGENTS.md / lock bytes.
 func TestAgentsRenderStepDifferential(t *testing.T) {
+	useFrozenPointer(t)
 	golden := loadAgentsStepGolden(t)
 
 	for _, tc := range briefGovCases() {

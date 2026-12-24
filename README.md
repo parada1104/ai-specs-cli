@@ -96,7 +96,7 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs recipe files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]` | Inspect or reset declarative `[[provides.user_files]]` |
 | `ai-specs delivery sync` / `record` | Sync PR/MR delivery metadata from VCS CLI (`gh`/`glab`) or record approved/merged SHAs |
 | `ai-specs worktree-cleanup` | Remove provably merged, clean worktrees and close matching tracker ledger rows |
-| `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (skill `harness-migrate`) |
+| `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (`ai-specs guide migrate`) |
 | `ai-specs upgrade [--dry-run] [--force] [-v]` | Upgrade global installation |
 | `ai-specs version` | Print version |
 

@@ -47,9 +47,10 @@ const (
 	agentsBriefModeReplace = "replace"
 )
 
-// HARNESS_CLI_LITERACY_POINTER — the always-on Useful Commands pointer.
-const harnessCLILiteracyPointer = "For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), " +
-	"load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills."
+// HARNESS_CLI_LITERACY_POINTER — the always-on Useful Commands pointer. A
+// var only so the frozen render tests can put the wording they recorded back.
+var harnessCLILiteracyPointer = "For ai-specs operations (init, sync, recipes, skills, doctor), " +
+	"use the `ai-specs` skill, or run `ai-specs guide`."
 
 // vcsLabel is one _VCS_RECIPE_LABELS entry: (display name, CLI slug or MCP label).
 type vcsLabel struct {

@@ -41,7 +41,7 @@ func docGTProject(t *testing.T, home, manifest string) string {
 		"[project]\nname = 'fixture'\n\n[agents]\nenabled = []\n\n"+manifest)
 	WriteFile(t, filepath.Join(root, "AGENTS.md"), "# agents\n")
 	bundled := filepath.Join(CacheProjectDir(t, root, home), ".bundled")
-	for _, skill := range []string{"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync"} {
+	for _, skill := range []string{"context-precedence", "session-bootstrap", "skill-creator", "skill-sync"} {
 		mustMkdir(t, filepath.Join(bundled, "skills", skill))
 	}
 	for _, command := range []string{"rules-audit", "skills-as-rules"} {

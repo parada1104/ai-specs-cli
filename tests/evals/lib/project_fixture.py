@@ -164,33 +164,21 @@ def setup_runtime_skills(
         )
     return dest
 
-def setup_bundled_skills(
-    root: Path,
-    runtime: str,
-    names: list[str] | tuple[str, ...],
-    *,
-    bundled_root: Path | None = None,
-) -> list[Path]:
-    """Copy CLI-bundled literacy skills into a runtime discovery directory.
+def setup_machine_skill(root: Path, runtime: str) -> Path:
+    """Copy the global ``ai-specs`` skill into a runtime discovery directory.
 
-    This is additive to ``setup_runtime_skills``: catalog recipe skills and
-    always-on bundled skills have different source trees.
+    This is additive to ``setup_runtime_skills``, which copies catalog recipe
+    skills from another source tree.
     """
-    source_root = bundled_root or (Path(__file__).resolve().parents[3] / "bundled-skills")
+    source = Path(__file__).resolve().parents[3] / "templates" / "machine-skill" / "SKILL.md"
     rel = RUNTIME_SKILL_DIRS.get(runtime)
     if not rel:
         raise ValueError(f"no skill dir mapping for runtime {runtime}")
-    copied: list[Path] = []
-    for name in sorted(names):
-        source = source_root / name / "SKILL.md"
-        if not source.is_file():
-            raise FileNotFoundError(f"bundled skill not found: {source}")
-        dest_dir = root / rel / name
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = dest_dir / "SKILL.md"
-        shutil.copy2(source, dest)
-        copied.append(dest)
-    return copied
+    dest_dir = root / rel / "ai-specs"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / "SKILL.md"
+    shutil.copy2(source, dest)
+    return dest
 
 
 def setup_runtime_commands(

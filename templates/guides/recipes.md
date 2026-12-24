@@ -13,6 +13,9 @@ ai-specs sync && ai-specs doctor
 ai-specs recipe remove <id>
 ```
 
+`recipe configure --set` writes only `[recipes.<id>.config]`: comments, other keys and the
+user's files stay. When you finish, report what changed and what is still missing.
+
 ## Steps
 
 1. Take the id from `recipe list`; never invent one.

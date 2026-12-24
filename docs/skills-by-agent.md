@@ -16,15 +16,10 @@ lives in each `SKILL.md` frontmatter (`metadata.scope`, `metadata.auto_invoke`).
 | Oh My Pi | Yes                       | Yes (`.omp/skills/<name>/SKILL.md`)    | `.omp/AGENTS.md` symlink + `.omp/skills` symlink + `.omp/commands` + `.omp/mcp.json` + `.omp/extensions` runtime hooks |
 | Antigravity | Yes                    | Yes (`.agents/plugins/ai-specs/skills/<name>/SKILL.md`) | `.agents/plugins/ai-specs/` bundle (`plugin.json` + `skills` symlink + `mcp_config.json` + `hooks.json`) |
 
-## Harness CLI literacy (always-on)
+## AI Specs operations
 
-Bundled skills `harness-lifecycle`, `harness-recipes`, `harness-skills-deps`, and
-`harness-migrate` ship via `refresh-bundled` into every project. They teach agents
-how to operate the public `ai-specs` CLI (init/sync, recipes, skills/deps, doctor,
-and `migrate` between the OpenSpec and ODD layouts).
+The CLI ships no skills about itself. `ai-specs setup` installs one global `ai-specs`
+skill in the agents you choose ([machine-setup.md](machine-setup.md)), and
+`ai-specs guide <topic>` serves the instructions, matching the installed version.
 
-On agents with native skill auto-invoke (Claude, Cursor, Gemini, Antigravity), intent-matched
-triggers load those skills. On agents without auto-invoke (OpenCode, Codex,
-Copilot, and typically pi/omp), the generated `AGENTS.md` `## Useful Commands`
-section includes a fixed pointer to the same harness skill ids (resolved via
-agent fan-out from the CLI cache, not from `ai-specs/skills/`).
+The generated `AGENTS.md` `## Useful Commands` section points every agent at both.

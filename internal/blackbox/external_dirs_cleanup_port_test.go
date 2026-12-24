@@ -185,8 +185,8 @@ func extCleanPortWantLacks(t *testing.T, label, got, sub string) {
 // BundledLeftoverCleanupTests.test_removes_bundled_leftover_keeps_local_and_customized.
 func TestExtCleanPortBundledSkillLeftoverRemovedLocalAndCustomizedKept(t *testing.T) {
 	f := extCleanPortInit(t)
-	leftover := f.path("ai-specs/skills/harness-lifecycle")
-	WriteFile(t, filepath.Join(leftover, "SKILL.md"), f.bundledSkill("harness-lifecycle"))
+	leftover := f.path("ai-specs/skills/context-precedence")
+	WriteFile(t, filepath.Join(leftover, "SKILL.md"), f.bundledSkill("context-precedence"))
 	local := f.path("ai-specs/skills/my-local-skill")
 	WriteFile(t, filepath.Join(local, "SKILL.md"), "# my-local-skill\n")
 	customized := f.path("ai-specs/skills/skill-creator")
@@ -415,20 +415,20 @@ func TestExtCleanPortDoctorQuietOutsideGitWorkTree(t *testing.T) {
 func TestExtCleanPortResolutionBundledFallbackWhenNoOtherSource(t *testing.T) {
 	f := extCleanPortInit(t)
 	f.ok("sync")
-	extCleanPortWantContent(t, f.resolved("harness-lifecycle"), f.bundledSkill("harness-lifecycle"))
+	extCleanPortWantContent(t, f.resolved("skill-creator"), f.bundledSkill("skill-creator"))
 }
 
 // SkillResolutionTests.test_dep_precedence_over_bundled.
 func TestExtCleanPortResolutionDepBeatsBundled(t *testing.T) {
 	f := extCleanPortInit(t)
-	f.manifest(f.depSection("harness-lifecycle", "# dep harness\n"))
+	f.manifest(f.depSection("skill-creator", "# dep harness\n"))
 	f.ok("sync")
-	vendored := ReadFile(t, f.path("ai-specs/.deps/harness-lifecycle/skills/harness-lifecycle/SKILL.md"))
-	got := ReadFile(t, f.resolved("harness-lifecycle"))
+	vendored := ReadFile(t, f.path("ai-specs/.deps/skill-creator/skills/skill-creator/SKILL.md"))
+	got := ReadFile(t, f.resolved("skill-creator"))
 	if got != vendored {
 		t.Errorf("resolved = %q, want the vendored dep %q", got, vendored)
 	}
-	if got == f.bundledSkill("harness-lifecycle") {
+	if got == f.bundledSkill("skill-creator") {
 		t.Error("dep tier must beat the bundled tier")
 	}
 }
