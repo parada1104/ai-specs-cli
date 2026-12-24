@@ -137,7 +137,7 @@ use the real MetaMCP.
 
 | Workflow | When | Jobs | Minutes |
 | --- | --- | --- | --- |
-| `pull-request.yml` | every PR | `validate.sh`, the digests of `bin/SHA256SUMS`, and `new-user` on Ubuntu 22.04 | about 6 |
+| `pull-request.yml` | every PR | `validate.sh`, and `new-user` on Ubuntu 22.04 | about 6 |
 | `acceptance-systems.yml` | the PR touches the installer or worktree-flow, or by hand | `new-user` on every system, amd64 and arm64, and the `scenario` ones | about 9 more |
 | `acceptance-gateway.yml` | the PR touches the gateway, or by hand | `gateway`, amd64 and arm64 | about 9 more |
 

@@ -194,8 +194,8 @@ the code.
   nothing.
 - **Only an ERROR makes `doctor` exit non-zero.**
 - **`bin/SHA256SUMS` is regenerated in the pull request** that changes the Go code or an
-  embedded tree (`catalog/`, `templates/`, `bundled-skills/`, `bundled-commands/`). The
-  `Pull request` workflow builds the binaries and compares.
+  embedded tree (`catalog/`, `templates/`, `bundled-skills/`, `bundled-commands/`). Only
+  the release workflow builds the binaries and compares.
 
 ## Rules audit and evals
 
