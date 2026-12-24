@@ -38,6 +38,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 
 | Document | Covers |
 |----------|--------|
+| [`docs/machine-setup.md`](machine-setup.md) | `ai-specs setup`: the global `ai-specs` skill in your coding agents |
 | [`docs/runtime-hooks.md`](runtime-hooks.md) | Portable `[[provides.hooks]]` adapters, `worktree-gate`, `tracker-card-gate`, and unified ledger checkpoints (`<git-common-dir>/ai-specs/ledger/state.json`) |
 | [`docs/archive-flow.md`](archive-flow.md) | Local pre-PR archive flow (`odd/changes/archive/` and `ai-specs changes finish`) |
 | [`docs/artifact-scope.md`](artifact-scope.md) | Moving ODD artifacts into subrepos under `[project].artifact_scope = "subrepo"` |

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`ai-specs setup`**: installs one global `ai-specs` skill in the coding agents you choose (claude, codex, pi, omp, opencode, cursor, gemini, copilot, antigravity). `install.sh` offers it in a terminal, `ai-specs upgrade` renews the copies, and files you edited or did not get from it are never touched. See `docs/machine-setup.md`.
 - **`ai-specs brief check`**: shows who maintains `AGENTS.md`, in the root and in each subrepo, and every line that only that file has. It writes nothing.
 - **`vault-canonical-store` 2.0.0 works through the Obsidian CLI**: agents search, read and create notes with `ai-specs vault search|list|read|create`, which runs the official `obsidian` command. Setup asks only for the project folder and the vault, with no environment variables or direnv; the vault name stays on each machine, outside git. `ai-specs vault status` and `ai-specs doctor` tell apart a missing app, a version without the CLI, the CLI turned off, the app closed and an unknown vault.
 - **Pinned recipe skills**: `[[provides]].skills` accepts `ref`, a full commit SHA. The source is downloaded once per machine and later syncs work offline. The five `kepano/obsidian-skills` skills are pinned.

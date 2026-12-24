@@ -356,6 +356,23 @@ if ! echo ":$PATH:" | grep -q ":$INSTALL_BIN:"; then
     echo ""
 fi
 
+# 3. The global ai-specs skill (`ai-specs setup`). Nothing here may fail the
+#    install, and a binary from before the verb is left alone.
+_machine_setup() {
+    [ "${AI_SPECS_NO_SETUP:-}" != 1 ] || return 0
+    "$INSTALL_BIN/ai-specs" setup --help 2>/dev/null | grep -q 'ai-specs setup' || return 0
+    if [ -f "$AI_SPECS_HOME/setup.json" ]; then
+        AI_SPECS_HOME="$AI_SPECS_HOME" "$INSTALL_BIN/ai-specs" setup --refresh
+    # `curl | bash` has the script on stdin, so the answers come from /dev/tty.
+    elif [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+        AI_SPECS_HOME="$AI_SPECS_HOME" "$INSTALL_BIN/ai-specs" setup </dev/tty
+    else
+        echo -e "Add the ai-specs skill to your coding agents: ${BOLD}ai-specs setup${NC}"
+    fi
+}
+_machine_setup || echo -e "${YELLOW}warning:${NC} the ai-specs skill was not set up; run: ai-specs setup" >&2
+echo ""
+
 echo -e "Test it:             ${BOLD}ai-specs version${NC}"
 echo -e "Bootstrap a project: ${BOLD}cd <your-project> && ai-specs init${NC}"
 echo -e "Then:                ${BOLD}ai-specs sync${NC}"

@@ -89,6 +89,7 @@ const (
 	routeDeliverySync                       // native: `delivery sync`, read-only VCS probe into delivery record
 	routeBrief                              // native: `brief check`, what adopting AGENTS.md would lose
 	routeDeps                               // native: `deps`, the host needs of the enabled recipes and their opt-in install
+	routeSetup                              // native: `setup`, the global "ai-specs" skill in the chosen agents
 	routeUnknown                            // unknown command: usage error, exit 2
 )
 
@@ -143,6 +144,7 @@ var native = map[string]route{
 	"worktree-cleanup":  {kind: routeWorktreeCleanup},
 	"verify":            {kind: routeVerify},
 	"deps":              {kind: routeDeps},
+	"setup":             {kind: routeSetup},
 	"brief":             {kind: routeBrief},
 }
 
@@ -352,6 +354,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runBrief(args[1:], home, stdout, stderr)
 	case routeDeps:
 		return runDeps(args[1:], home, stdin, stdout, stderr)
+	case routeSetup:
+		return runSetup(args[1:], home, stdin, stdout, stderr)
 	case routeTrackerCardGate:
 		// Hook mode takes no arguments; the direct host mode takes its own
 		// (--root/--checkpoint/--stage) and is selected from the same verb.
