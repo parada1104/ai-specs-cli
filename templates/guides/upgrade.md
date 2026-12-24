@@ -12,7 +12,9 @@ new version and `ai-specs doctor` checks it. A project can pin its version in `[
 
 ## The global skill
 
-`upgrade` also renews the copies of the `ai-specs` skill that nobody edited.
+`upgrade` also renews the copies of the `ai-specs` skill that nobody edited. After an upgrade
+from 1.0.1 or older there is no skill yet: the next command the user runs in a terminal asks
+once which agents get it. Do not answer that list for the user. `AI_SPECS_NO_SETUP=1` skips it.
 
 ```bash
 ai-specs setup                       # choose, change or remove agents, in a terminal

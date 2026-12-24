@@ -12,3 +12,5 @@ import (
 var errRawUnsupported = errors.New("tui: interactive prompts need a terminal on darwin or linux")
 
 func enterRawMode(*os.File) (func(), error) { return nil, errRawUnsupported }
+
+func enterRaw(*os.File, uint8, uint8) (func(), error) { return nil, errRawUnsupported }

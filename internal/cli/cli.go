@@ -332,6 +332,7 @@ func Route(args []string) route {
 // Run executes the CLI and returns the process exit code.
 func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) int {
 	r := Route(args)
+	offerSetup(r.kind, args, home, stdin, stdout, stderr)
 	switch r.kind {
 	case routeWorktreeGate:
 		version := "unknown"

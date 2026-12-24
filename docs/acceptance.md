@@ -69,7 +69,8 @@ the ones with an old git.
 | IN-7 | Install without a terminal, then `setup --agents` and run the installer again | The installer only names `ai-specs setup`; the chosen agents have the skill and keep it | `new-user` |
 | IN-8 | Edit a copy of the skill, then `ai-specs upgrade` | The edit stays and its path is named | `new-user` |
 | IN-9 | An `ai-specs` skill folder of yours, then `setup` | It is left as it is and setup says so | `new-user` |
-| UP-1 | Upgrade from the last published version, with a project made with it | New version; no branch is deleted before or after `sync` | `new-user` |
+| UP-1 | Upgrade from the last published version, with a project made with it | New version; no branch is deleted before or after `sync`; without a terminal, `sync` names `ai-specs setup` and waits for nobody | `new-user` |
+| UP-3 | The same upgrade, then `ai-specs sync` in a terminal with an agent installed | The list opens once with nothing checked, says what to type in each chosen agent, and the sync goes on | manual |
 | UP-2 | Upgrade from 0.24 | The first command after it works | `scenario` `upgrade_from_0_24` |
 
 ## Init and sync

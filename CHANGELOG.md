@@ -7,10 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrade notes
+1. Commit your work in each project, so that `git diff` shows what changes.
+2. If you edited a generated `AGENTS.md` and ran `ai-specs sync --adopt-brief` with 1.0.1 or
+   older, copy your lines to `[brief]` in `ai-specs/ai-specs.toml` now. The next `ai-specs init`
+   or `ai-specs sync` replaces that file without a notice.
+3. Run `ai-specs setup` and choose which coding agents get the global `ai-specs` skill. If you
+   skip this, your next `ai-specs` command in a terminal asks once.
+4. Run `ai-specs sync` in each project and review `git diff`. It removes the `harness-*` skills
+   and keeps a hand-written `AGENTS.md`.
+
+To reconfigure a project, start the skill in your agent: in Claude Code, `/ai-specs init`.
+`ai-specs setup` says what to type in each agent.
+
 ### Added
 - **`ai-specs guide [topic]`**: the instructions a coding agent follows to set up a repository, change `AGENTS.md`, add recipes, skills and MCP servers, or diagnose a problem. They come from the binary, so they match its version. `guide init` starts with the state of the repository. It writes nothing.
 - **`ai-specs brief check`**: shows who maintains `AGENTS.md`, in the root and in each subrepo, and every line that only that file has. It writes nothing.
-- **`ai-specs setup`**: installs one global `ai-specs` skill in the coding agents you choose (claude, codex, pi, omp, opencode, cursor, gemini, copilot, antigravity). `install.sh` offers it in a terminal, `ai-specs upgrade` renews the copies, and files you edited or did not get from it are never touched. See `docs/machine-setup.md`.
+- **`ai-specs setup`**: installs one global `ai-specs` skill in the coding agents you choose (claude, codex, pi, omp, opencode, cursor, gemini, copilot, antigravity). `install.sh` offers it in a terminal, `ai-specs upgrade` renews the copies, and files you edited or did not get from it are never touched. Coming from 1.0.1 or older, the first command in a terminal asks once. See `docs/machine-setup.md`.
 - **`vault-canonical-store` 2.0.0 works through the Obsidian CLI**: agents search, read and create notes with `ai-specs vault search|list|read|create`, which runs the official `obsidian` command. Setup asks only for the project folder and the vault, with no environment variables or direnv; the vault name stays on each machine, outside git. `ai-specs vault status` and `ai-specs doctor` tell apart a missing app, a version without the CLI, the CLI turned off, the app closed and an unknown vault.
 - **Pinned recipe skills**: `[[provides]].skills` accepts `ref`, a full commit SHA. The source is downloaded once per machine and later syncs work offline. The five `kepano/obsidian-skills` skills are pinned.
 - **`prompt = false` in recipe `[config]` fields** keeps a field out of the interactive wizards.
@@ -48,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ai-specs specs promote --allow-removed` no longer crashes when a delta removes neighbouring requirements**, for example all the ones of a spec.
 - **`ai-specs recipe add worktree-flow` no longer writes the deprecated `repo_topology` key**, so a new project gets no deprecation warning from `sync` or `doctor`.
 - **A second archive of a change says the way out**: rename the folder to `<change>-r1-fixes` and run `ai-specs changes finish <change>-r1-fixes --root .`.
-- **A sync never deletes a hand-written `AGENTS.md`**: `ai-specs sync --adopt-brief` accepted any file, and the next sync replaced it with the generated brief. Now it stops, before writing anything, while the file has a line that `ai-specs.toml` and the recipes do not generate, and shows those lines. A heading counts as a line, because it can be a rule. A hand-written file that 1.0.1 or older adopted and has not replaced yet is kept too; a generated one that was edited and then adopted cannot be told apart, so check it with `git diff` after the first sync.
+- **A sync never deletes a hand-written `AGENTS.md`**: `ai-specs sync --adopt-brief` accepted any file, and the next sync replaced it with the generated brief. Now it stops, before writing anything, while the file has a line that `ai-specs.toml` and the recipes do not generate, and shows those lines. A heading counts as a line, because it can be a rule. A hand-written file that 1.0.1 or older adopted and has not replaced yet is kept too; a generated one that was edited and then adopted cannot be told apart, so check it with `git diff` after the first `init` or `sync`.
 - **`ai-specs sync` no longer overwrites your own `post-merge` hook**: with `worktree-flow` enabled it replaced `.git/hooks/post-merge`, or a versioned `.husky/post-merge` under `core.hooksPath`, without a word. It now preserves it, as it already did for `post-checkout`, and prints the line to add to opt in and where; with husky 9 that is `.husky/post-merge`, not the wrapper in `.husky/_`. Hooks generated by earlier versions are still refreshed and removed on disable. A symlinked hook is left alone instead of written through.
 - **`install.sh` no longer breaks the install on git older than 2.35** (Ubuntu 22.04 and 20.04): narrowing the checkout removed every root file, so the release download failed and the installer asked for Go. Re-run the installer to repair an affected install. A checkout without a readable `VERSION` now fails with that reason.
 - **git older than 2.31** (Ubuntu 20.04): `ai-specs sync` wrote the git hooks to a directory named `--path-format=relative…` in the project root, so git never ran them, and the worktree gate let writes on a protected branch through. Paths are now read correctly. Run `ai-specs sync` again and delete the leftover `--path-format=…` directories. git 2.31 is still the recommended minimum.

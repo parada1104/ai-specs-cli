@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"ai-specs.dev/ai-specs/internal/machine"
 	"ai-specs.dev/ai-specs/internal/tui"
@@ -99,41 +100,63 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 		}
 		return 0
 	case interactive:
-		file, ok := stdin.(*os.File)
-		if !ok {
-			return fail(fmt.Errorf("cannot read the terminal"))
-		}
-		terminal, err := tui.NewTerminal(file)
-		if err != nil {
+		if err := askSetup(env, stdin, stdout, stderr); err != nil {
 			return fail(err)
 		}
-		var picked bool
-		chosen, picked, err = pickSetupAgents(env, terminal, stdout)
-		terminal.Close()
-		if err != nil {
-			return fail(err)
-		}
-		if !picked {
-			fmt.Fprintln(stdout, "Nothing changed.")
-			return 0
-		}
+		return 0
 	}
+	if err := applySetup(env, chosen, stdout, stderr); err != nil {
+		return fail(err)
+	}
+	return 0
+}
 
-	err = machine.Apply(env, chosen, stdout, stderr)
+// setupWait is how long the list waits for a key. An agent can run a command in a
+// simulated terminal with nobody behind it, and that must not hang.
+var setupWait = time.Minute
+
+// askSetup opens the list and applies the answer.
+func askSetup(env machine.Env, stdin io.Reader, stdout, stderr io.Writer) error {
+	file, ok := stdin.(*os.File)
+	if !ok {
+		return fmt.Errorf("cannot read the terminal")
+	}
+	terminal, err := tui.NewTerminalFor(file, setupWait)
+	if err != nil {
+		return err
+	}
+	chosen, picked, err := pickSetupAgents(env, terminal, stdout)
+	terminal.Close()
+	switch {
+	case err != nil:
+		return err
+	case picked:
+		return applySetup(env, chosen, stdout, stderr)
+	case terminal.TimedOut():
+		fmt.Fprintln(stdout, "No answer, so nothing changed. Choose the agents any time with: ai-specs setup")
+		return nil
+	}
+	fmt.Fprintln(stdout, "Nothing changed. Choose the agents any time with: ai-specs setup")
+	if !env.AnyDetected() {
+		return nil // there was nothing to answer
+	}
+	return machine.Decline(env)
+}
+
+// applySetup installs the skill in exactly the chosen agents and says how to use it.
+func applySetup(env machine.Env, chosen []string, stdout, stderr io.Writer) error {
+	err := machine.Apply(env, chosen, stdout, stderr)
 	uses, usesErr := machine.Installed(env)
 	if usesErr == nil && len(uses) > 0 {
-		fmt.Fprintln(stdout, "\nType this in your agent:")
+		fmt.Fprintln(stdout, "\nTo set up or reconfigure a project, open your agent in its folder and type\n(restart the agent if it was open):")
 		for _, use := range uses {
 			fmt.Fprintf(stdout, "  %-12s %s\n", use.Agent, use.Text)
 		}
 	}
-	if err != nil {
-		return fail(err)
-	}
-	if len(chosen) == 0 {
+	if err == nil && len(chosen) == 0 {
 		fmt.Fprintln(stdout, "No agent has the ai-specs skill. Choose them any time with: ai-specs setup")
 	}
-	return 0
+	return err
 }
 
 // pickSetupAgents offers the detected agents and the ones already chosen.
