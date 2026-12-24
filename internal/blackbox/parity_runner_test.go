@@ -150,8 +150,8 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 	{"N28-launcher", "mcp-per-agent", "opencode.json", parityLauncher},
 	{"N29-opencode-patch", "cache-layout", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
 	{"N29-opencode-patch", "hooks-five-runtimes", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
-	{"N32-worktree-new-lock", "orphan-cleanup", "ai-specs/.ai-specs.lock", parityPlanningTexts},
-	{"N32-worktree-new-lock", "doctor-healthy", "ai-specs/.ai-specs.lock", parityPlanningTexts},
+	{"N33-worktree-new-lock", "orphan-cleanup", "ai-specs/.ai-specs.lock", parityPlanningTexts},
+	{"N33-worktree-new-lock", "doctor-healthy", "ai-specs/.ai-specs.lock", parityPlanningTexts},
 }
 
 const (
@@ -203,6 +203,8 @@ var (
 	parityRetiredPBFBlock = regexp.MustCompile(`(?m)^  ▸ recipe plan-build-flow\n(?:    .*\n)*`)
 	parityRetiredPBFHelp  = regexp.MustCompile(`(?m)^  (?:migrate --to|specs promote|gates premerge|changes archive|plan-build-gate) .*\n`)
 )
+
+var parityEngramRow = regexp.MustCompile(`(?m)^\[available   \]  engram-memory +\d+\.\d+\.\d+ +Engram Memory\n`)
 
 // The check-playwright-env warnings (ROB-8 S4) depend on the machine: node on PATH,
 // the browser cache, and whether the fixture's playwright_config exists. Only those
@@ -430,7 +432,7 @@ func parityBuildNorms() []parityNorm {
 			}
 			return text
 		}})
-	norms = append(norms, parityNorm{"N32-plan-build-flow-retired", []string{"stdout"},
+	norms = append(norms, parityNorm{"N33-plan-build-flow-retired", []string{"stdout"},
 		"retirar-plan-build-flow: the recipe and its verbs are gone; the frozen output lists them",
 		func(text string, c parityCtx) string {
 			switch {
@@ -473,6 +475,14 @@ func parityBuildNorms() []parityNorm {
 				})
 			}
 			return text
+		}})
+	norms = append(norms, parityNorm{"N32-engram-memory-recipe", []string{"stdout"},
+		"engram-memory: a catalog recipe the frozen `recipe list` predates",
+		func(text string, c parityCtx) string {
+			if !c.verb("recipe", "list") {
+				return text
+			}
+			return parityEngramRow.ReplaceAllString(text, "")
 		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",

@@ -74,6 +74,11 @@ func TestResolvePlanPackageKinds(t *testing.T) {
 			want: "brew install gh", kind: KindBrew, command: []string{"brew", "install", "gh"},
 		},
 		{
+			name: "engram comes from its own tap", binary: "engram", which: []string{"brew"}, system: "darwin",
+			want: "brew install gentleman-programming/tap/engram", kind: KindBrew,
+			command: []string{"brew", "install", "gentleman-programming/tap/engram"},
+		},
+		{
 			// apt only ever answers on Linux.
 			name: "apt is never offered on Darwin", binary: "jq", which: []string{"apt-get"}, system: "darwin",
 			want: "https://example.com/jq", kind: KindGuidance,

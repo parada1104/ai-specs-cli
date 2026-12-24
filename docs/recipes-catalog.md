@@ -70,6 +70,7 @@ never touches the foundational layer.
 | [`vcs-flow`](#vcs-flow) | Specific | Branch → PR/MR → approval-gated merge (GitHub, GitLab or Bitbucket via `provider`) | `vcs-pr-flow` | — | `provider`, `base_branch`, `expected_owner`, `auto_switch_account`, `pr_template` |
 | [`tracker-flow`](#tracker-flow) | Specific | Provider-neutral tracker integration (Trello, Linear, jinna/OpenProject or Jira via `provider`) + item-per-change gate | `tracker` | `trello`, `linear`, `jinna`, `jira` (per provider) | **`provider`**, `board_id` (trello), `team_key` (linear), `project` (jinna), `project_key` (jira), `item_template`, `default_list`, `epic_list`, `gate_mode` |
 | [`vault-canonical-store`](#vault-canonical-store) | Specific | Durable decisions/handoffs in your Obsidian vault through the Obsidian CLI; optional filesystem MCP (`mcp = true`) | `canonical-store` | `vault-canonical` (off by default) | `vault_scope`, `mcp`, `decisions_folder`, `sessions_folder` |
+| [`engram-memory`](#engram-memory) | Specific | Engram memory through its own integration in Claude Code, Pi, Codex and OpenCode, installed once per user by `ai-specs setup` | `memory` | — | — |
 
 ---
 
@@ -92,12 +93,13 @@ without a yes; the table says which tools ai-specs can install and which you bri
 | `playwright-ui-flow` | Chromium | running UI tests or the Playwright MCP | ai-specs, after a yes |
 | `vault-canonical-store` | `obsidian`, the command line interface of the Obsidian desktop app | `mcp = false` (default) | you |
 | `vault-canonical-store` | `npx` | `mcp = true` | you |
+| `engram-memory` | `engram` >= 3.9.0; `jq` for the hooks of Claude Code and Codex | always | ai-specs, after a yes |
 
 `tracker-flow` needs no CLI for its providers: all four use a remote HTTP OAuth MCP
 (`https://mcp.trello.com/v1`, `https://mcp.linear.app/mcp`,
 `${OPENPROJECT_BASE_URL}/mcp`, `https://mcp.atlassian.com/v2/mcp`).
 
-Run `ai-specs deps install` to install `gh`, `glab`, `jq` and Chromium; it asks
+Run `ai-specs deps install` to install `gh`, `glab`, `jq`, `engram` and Chromium; it asks
 before installing anything.
 
 
@@ -175,6 +177,27 @@ enabled = true
 ui_test_command = "npx playwright test"
 ui_smoke_command = "npx playwright test --grep @smoke"
 mcp = true
+```
+
+## engram-memory
+
+**Engram as the agents' memory.** The project only declares that it wants it; each person
+runs `ai-specs setup` once, chooses the agents, and Engram installs its own integration for
+their user. ai-specs adds no text, skill, hook or MCP server of its own.
+
+- **Provides:** capability `memory`. Nothing is rendered in the project besides its README.
+- **Agents:** `claude`, `pi`, `codex` (approve its hooks with `/hooks`) and `opencode`.
+  Engram's hooks do not run unchanged in `cursor`, `gemini`, `copilot`, `omp` or
+  `antigravity`, so they are left out.
+- **Checks:** `ai-specs sync` prints one line while an agent of the project lacks it.
+  `ai-specs doctor` shows each agent and warns about a second Engram with the command that
+  removes it.
+- **Config:** none.
+- **Full README:** [`catalog/recipes/engram-memory/README.md`](../catalog/recipes/engram-memory/README.md)
+
+```toml
+[recipes.engram-memory]
+enabled = true
 ```
 
 ## mcp-gateway

@@ -105,6 +105,7 @@ recipe adds permanent lines to `AGENTS.md`.
 | `tracker-flow` | they use Trello, Linear, Jira or Jinna |
 | `vault-canonical-store` | they keep decisions in Obsidian |
 | `playwright-ui-flow` | there is a web interface to test |
+| `engram-memory` | they want agents to remember between sessions; each person then runs `ai-specs setup` themselves |
 
 If the provider or the tracker is not supported, say it, skip the recipe and offer to
 write the convention in the brief.

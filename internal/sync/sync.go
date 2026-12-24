@@ -748,6 +748,9 @@ func (r *runner) run(opts options) int {
 	if line := hostNeedsLine(HostNeeds(root, r.home), r.home); line != "" {
 		fmt.Fprintln(r.stderr, line)
 	}
+	if line := memoryLine(root); line != "" {
+		fmt.Fprintln(r.stderr, line)
+	}
 
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "✓ ai-specs sync complete")

@@ -15,6 +15,7 @@ import (
 	"text/tabwriter"
 
 	"ai-specs.dev/ai-specs/internal/deps"
+	"ai-specs.dev/ai-specs/internal/engram"
 	"ai-specs.dev/ai-specs/internal/schema"
 	"ai-specs.dev/ai-specs/internal/sync"
 	"ai-specs.dev/ai-specs/internal/tui"
@@ -24,7 +25,7 @@ const depsUsage = `Usage: ai-specs deps [--root <dir>]
        ai-specs deps install [name...] [--root <dir>] [--yes]
 
 List the host tools the enabled recipes need, or install the ones ai-specs can
-provide (gh, glab, jq, chromium). Nothing is installed without a yes.
+provide (gh, glab, jq, engram, chromium). Nothing is installed without a yes.
 Exit status is 1 while something is missing.
 
 Flags:
@@ -34,7 +35,7 @@ Flags:
 `
 
 // installableTools are the names `deps install` accepts besides "chromium".
-var installableTools = []string{"gh", "glab", "jq"}
+var installableTools = []string{"gh", "glab", "jq", "engram"}
 
 type depsOptions struct {
 	install, yes bool
@@ -178,10 +179,15 @@ func installDeps(opts depsOptions, needs []deps.Need, home string, stdin io.Read
 		case !slices.Contains(installableTools, name):
 			fmt.Fprintf(stderr, "  ! %s: ai-specs does not install it and no enabled recipe needs it\n", name)
 			code = 1
-		case deps.Which(name):
-			fmt.Fprintf(stdout, "  ✓ %s is already installed\n", name)
 		default:
 			dep := &schema.CliDep{Binary: name, VersionCheck: name + " --version"}
+			if name == engram.Binary.Binary { // setup needs a minimum version
+				dep = &engram.Binary
+			}
+			if deps.CheckOne(dep, "", home).OK {
+				fmt.Fprintf(stdout, "  ✓ %s is already installed\n", name)
+				continue
+			}
 			tools = append(tools, deps.Need{Binary: name, State: deps.StateMissing, Dep: dep})
 		}
 	}

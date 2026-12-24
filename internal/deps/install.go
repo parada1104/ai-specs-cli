@@ -1,6 +1,6 @@
 package deps
 
-// The official-release installer for gh, glab and jq on Linux without brew: a
+// The official-release installer for gh, glab, jq and engram on Linux without brew: a
 // pinned version and SHA-256 per architecture, downloaded over HTTPS into the
 // user's ~/.local/bin, never with sudo and never over a file ai-specs did not
 // put there.
@@ -71,6 +71,18 @@ var officialTools = map[string]officialTool{
 		"arm64": {
 			URL:    "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-arm64",
 			SHA256: "8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309",
+		},
+	}},
+	"engram": {Version: "3.9.0", Assets: map[string]officialAsset{
+		"amd64": {
+			URL:    "https://github.com/Gentleman-Programming/engram/releases/download/v3.9.0/engram_3.9.0_linux_amd64.tar.gz",
+			SHA256: "aaea383d0c99e7c134718c79326c748891672d1387b6e42c1e429ed00aa3eb98",
+			Member: "engram",
+		},
+		"arm64": {
+			URL:    "https://github.com/Gentleman-Programming/engram/releases/download/v3.9.0/engram_3.9.0_linux_arm64.tar.gz",
+			SHA256: "dd22b881e94f06285081b69ee9ea4d9f3a4655d23353b3879de614cbf1b2c68a",
+			Member: "engram",
 		},
 	}},
 }

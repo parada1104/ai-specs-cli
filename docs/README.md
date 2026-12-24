@@ -14,7 +14,7 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | [`docs/mcp-distribution.md`](mcp-distribution.md) | How `[mcp.<name>]` entries render into each agent's native config file (incl. `antigravity` and timeout unit notes) |
 | [`docs/bundled-merge-rules.md`](bundled-merge-rules.md) | SHA-256 lock-backed merge behavior for bundled and vendored skills |
 
-## Capabilities & shipped catalog (6 recipes)
+## Capabilities & shipped catalog (7 recipes)
 
 | Document | Covers |
 |----------|--------|
@@ -30,6 +30,7 @@ Single navigable map of reference documentation, catalog recipes, workflow contr
 | `tracker-flow` | Specific | `tracker` | HTTP OAuth (`trello`, `linear`, `jinna`, `jira`) + unified ledger | [`catalog/recipes/tracker-flow/README.md`](../catalog/recipes/tracker-flow/README.md) |
 | `vault-canonical-store` | Specific | `canonical-store` | Obsidian CLI (`ai-specs vault`) + optional `vault-canonical` MCP (`mcp = true`) | [`catalog/recipes/vault-canonical-store/README.md`](../catalog/recipes/vault-canonical-store/README.md) |
 | `playwright-ui-flow` | Specific | `ui-browser-testing` | `npx` Playwright CLI + optional `playwright` MCP (`mcp = true`) | [`catalog/recipes/playwright-ui-flow/README.md`](../catalog/recipes/playwright-ui-flow/README.md) |
+| `engram-memory` | Specific | `memory` | Engram's own integration, installed by `ai-specs setup` | [`catalog/recipes/engram-memory/README.md`](../catalog/recipes/engram-memory/README.md) |
 | `mcp-gateway` | Specific | — | Opt-in managed MetaMCP gateway | [`catalog/recipes/mcp-gateway/README.md`](../catalog/recipes/mcp-gateway/README.md) |
 
 Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes-catalog.md`](recipes-catalog.md) and each replacement README): `plan-build-flow` (no replacement: ai-specs no longer grades plans or specs), `session-context` (now core bundled skills), `tdd-flow` (use `[project].test_command` and `ai-specs verify`), `git-pr-flow` / `gitlab-mr-flow` / `bitbucket-pr-flow` (unified in `vcs-flow`), `trello-mcp-workflow` (replaced by `tracker-flow`), `jinna-mcp-recipe` (folded into `tracker-flow` under `provider = "jinna"`), and `playwright-mcp` (merged into `playwright-ui-flow` with `mcp = true`).
@@ -38,7 +39,7 @@ Retired recipes (no longer in the catalog; see migration notes in [`docs/recipes
 
 | Document | Covers |
 |----------|--------|
-| [`docs/machine-setup.md`](machine-setup.md) | `ai-specs setup`: the global `ai-specs` skill in your coding agents |
+| [`docs/machine-setup.md`](machine-setup.md) | `ai-specs setup`: the global `ai-specs` skill and Engram memory in your coding agents |
 | [`docs/runtime-hooks.md`](runtime-hooks.md) | Portable `[[provides.hooks]]` adapters, `worktree-gate`, `tracker-card-gate`, and unified ledger checkpoints (`<git-common-dir>/ai-specs/ledger/state.json`) |
 | [`docs/verify-receipt.md`](verify-receipt.md) | `ai-specs verify` commit-bound test receipts |
 

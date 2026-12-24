@@ -1,4 +1,4 @@
-# Machine setup: the global `ai-specs` skill
+# Machine setup: the global `ai-specs` skill and Engram memory
 
 `ai-specs setup` installs one skill, `ai-specs`, in the coding agents you choose, so you
 can ask any of them to start or change AI Specs in a project. It is about your machine:
@@ -8,7 +8,8 @@ it does not read or change the `[agents].enabled` of any project.
 ai-specs setup                      # choose in a list; run it again to change or remove
 ai-specs setup --agents claude,pi   # set the exact choice without a terminal
 ai-specs setup --agents none        # remove all
-ai-specs setup --list               # every agent, its path and the state of its copy
+ai-specs setup --memory claude,pi   # add Engram memory without a terminal
+ai-specs setup --list               # every agent, its path, the state of its copy and its memory
 ```
 
 | Agent | Skills folder | Type this in the agent |
@@ -31,6 +32,16 @@ agents, and agents you did not choose may see the skill too. Setup says which.
 claude and antigravity always get their own copy: claude does not read
 `~/.agents/skills`, and the Antigravity IDE does not document that it does. Which copy
 wins when an agent finds two varies by agent, so all copies are kept identical.
+
+## Engram memory
+
+After the skill, the list asks which agents get Engram memory. It offers claude, pi, codex
+and opencode when they are on this machine and lack it, with nothing checked, and says
+first what a yes covers. Then it runs Engram's own installer in each one, with a copy of
+the files it edits in `~/.ai-specs/memory-backup/`, and puts back what was yours. Unlike the
+skill, unchecking an agent removes nothing. The details, and how to remove it, are in the
+[`engram-memory` recipe](../catalog/recipes/engram-memory/README.md); the memory works in
+every repository, also without that recipe.
 
 ## Your files stay yours
 

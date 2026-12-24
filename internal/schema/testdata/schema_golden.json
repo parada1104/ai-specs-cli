@@ -1,5 +1,63 @@
 {
  "clean": {
+  "catalog/recipes/engram-memory/recipe.toml": {
+   "author": "ai-specs",
+   "brief": null,
+   "capabilities": [
+    "memory"
+   ],
+   "cli_deps": [
+    {
+     "binary": "engram",
+     "install_url": "https://github.com/Gentleman-Programming/engram/releases",
+     "installer": "",
+     "min_version": "3.9.0",
+     "purpose": "Local memory for the coding agents",
+     "release_policy": "",
+     "repository": "",
+     "required": true,
+     "version_check": "engram version"
+    },
+    {
+     "binary": "jq",
+     "install_url": "https://jqlang.org/download/",
+     "installer": "",
+     "min_version": "",
+     "purpose": "Engram's hooks for Claude Code and Codex",
+     "release_policy": "",
+     "repository": "",
+     "required": false,
+     "version_check": "jq --version"
+    }
+   ],
+   "commands": [],
+   "config": {
+    "extra": {},
+    "fields": {},
+    "tables": {}
+   },
+   "conflicts_with": [],
+   "description": "Engram as the agents' memory, through its own integration in Claude Code, Pi, Codex and OpenCode",
+   "docs": [
+    {
+     "source": "README.md",
+     "target": "ai-specs/recipes/engram-memory/README.md"
+    }
+   ],
+   "hooks": [],
+   "id": "engram-memory",
+   "init": null,
+   "license": "MIT",
+   "mcp": [],
+   "name": "Engram Memory",
+   "runtime_hooks": [],
+   "skills": [],
+   "tags": [
+    "memory"
+   ],
+   "templates": [],
+   "version": "1.0.0"
+  },
   "catalog/recipes/mcp-gateway/recipe.toml": {
    "author": "ai-specs",
    "brief": null,

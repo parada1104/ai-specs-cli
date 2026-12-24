@@ -71,7 +71,7 @@ Hub UX notes:
 | Command | Description |
 |---------|-------------|
 | `ai-specs` / `ai-specs hub [path]` | Interactive status + command menu (see below) |
-| `ai-specs setup [--agents <list>\|none] [--list]` | Install the global `ai-specs` skill in your coding agents |
+| `ai-specs setup [--agents <list>\|none] [--memory <list>] [--list]` | Install the global `ai-specs` skill in your coding agents, and Engram memory in the ones you choose |
 | `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `ai-specs.env` values |
 | `ai-specs init [path]` | Bootstrap `ai-specs/` (idempotent) |
 | `ai-specs sync [path]` | Vendor deps, regen AGENTS.md, fan out (compact output by default) |
