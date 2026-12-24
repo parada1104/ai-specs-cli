@@ -1,6 +1,6 @@
-# Delta for machine-setup
+# machine-setup Specification
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The user chooses which agents get the skill
 
