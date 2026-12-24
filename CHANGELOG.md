@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`ai-specs sync` no longer deletes your files next to an old copy of a bundled skill**: an `ai-specs/skills/<name>/` from an old version is removed only when ai-specs wrote every file in it. Otherwise it stays, and sync names the file.
-- **`sync` and `doctor` no longer suggest deleting a regular `CLAUDE.md`** without moving its lines to `AGENTS.md` first.
+- **`sync` and `doctor` no longer suggest deleting a regular `CLAUDE.md`** without moving its lines to `AGENTS.md` first, and give the command to turn the link around when `AGENTS.md` is the link. The same for a real `.claude/skills` folder. The notices about old agent files said to delete what ai-specs did **not** write; now they say the opposite.
 - **`ai-specs specs promote --allow-removed` no longer crashes when a delta removes neighbouring requirements**, for example all the ones of a spec.
 - **`ai-specs recipe add worktree-flow` no longer writes the deprecated `repo_topology` key**, so a new project gets no deprecation warning from `sync` or `doctor`.
 - **A second archive of a change says the way out**: rename the folder to `<change>-r1-fixes` and run `ai-specs changes finish <change>-r1-fixes --root .`.

@@ -579,6 +579,9 @@ func firstUserFile(dir, src string, lockFiles map[string]string) string {
 		if err != nil {
 			return err
 		}
+		if entry.Name() == ".DS_Store" { // macOS leaves one in every folder it opens
+			return nil
+		}
 		if entry.Type().IsRegular() {
 			data, err := normalizedBytes(path)
 			if err != nil {

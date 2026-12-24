@@ -38,8 +38,8 @@ to a skill and run `ai-specs sync --adopt-brief`, or add
 See [`runtime-brief-ownership.md`](runtime-brief-ownership.md).
 
 A regular `CLAUDE.md` is not overwritten: it is a relative symlink target and
-`make_relative_symlink` refuses to replace a pre-existing regular file. The
-runtime-brief ownership decision applies to `AGENTS.md`.
+sync refuses to replace a pre-existing regular file. Move its lines before you delete
+it: see [`runtime-brief-ownership.md`](runtime-brief-ownership.md#claudemd).
 
 ## Sync warnings
 

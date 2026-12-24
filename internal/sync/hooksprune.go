@@ -162,7 +162,7 @@ func planRuntimeHookPrune(projectRoot, root string, hooks []any, retired map[str
 	}
 	return func(stderr io.Writer) error {
 		if len(legacy) > 0 {
-			fmt.Fprintf(stderr, "  ! %s: generated hook shims not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)\n", strings.Join(legacy, ", "))
+			fmt.Fprintf(stderr, "  ! %s: generated hook shims not recorded as ai-specs-managed (kept; delete them only if ai-specs wrote them)\n", strings.Join(legacy, ", "))
 		}
 		for _, op := range apply {
 			if err := op(stderr); err != nil {

@@ -93,6 +93,7 @@ func TestSyncMigratesInProjectCopyViaLockHash(t *testing.T) {
 		content := "# " + name + " (older CLI, untouched)\n"
 		oldDir := filepath.Join(project, "ai-specs", "skills", name)
 		WriteFile(t, filepath.Join(oldDir, "SKILL.md"), content)
+		WriteFile(t, filepath.Join(oldDir, ".DS_Store"), "macOS")
 		sum := sha256.Sum256([]byte(content))
 		WriteFile(t, filepath.Join(project, "ai-specs", ".ai-specs.lock"),
 			"[skills.\""+name+"\"]\n\"SKILL.md\" = \""+hex.EncodeToString(sum[:])+"\"\n")

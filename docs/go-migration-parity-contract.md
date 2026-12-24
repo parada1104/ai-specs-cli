@@ -279,7 +279,7 @@ accompanies a stale launcher.
   `rm -rf` of a real skills dir is gone: `sync`/`sync-agent` refuses it in
   preflight, before any target write of that run, with one line naming the path
   and its resolution —
-  `    ✗ refuse to overwrite non-symlink: <path> — move or delete it so ai-specs can create the symlink`
+  `    ✗ refuse to overwrite non-symlink: <path> — move what is yours to ai-specs/skills/, then delete it so ai-specs can create the symlink`
   — and exit 1; the directory and its contents are untouched. A symlink there
   (correct, stale or dangling) keeps the relink behavior.
 - An agent destination reached through a **symlinked ancestor** directory
@@ -434,7 +434,7 @@ accompanies a stale launcher.
     `settings.json`/`hooks.json` survive; an unrecorded generated-looking shim
     is kept with the existing one-line notice, and an unrecorded command copy
     is kept with `  ! <dir>: N command copy(ies) not recorded as
-    ai-specs-managed (kept; delete them if ai-specs did not write them)` — a
+    ai-specs-managed (kept; delete them only if ai-specs wrote them)` — a
     notice that prints only while that retired agent still has an
     ai-specs-owned artifact to prune.
   Apply order, so a refusal leaves everything byte-identical: re-validate every
@@ -1059,7 +1059,7 @@ A retired agent's instruction and skills links (`CLAUDE.md`, `.claude/skills`,
 already existed is never recorded, and no record holds an absolute path. A
 retired link without a record (pre-0.26 links, user links) is kept and reported
 once per run as
-`  ! <rel>, <rel>: retired agent link(s) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)`.
+`  ! <rel>, <rel>: retired agent link(s) not recorded as ai-specs-managed (kept; delete them only if ai-specs wrote them)`.
 
 ### worktree-cleanup is gated on the recipe — BEHAVIOUR CHANGE (Robert, v0.26.0, JD-A-004)
 
@@ -1194,7 +1194,7 @@ and prunes three things legacy could not:
   still live (or that a template claimed during materialization) is never
   deleted, and a shim that merely looks generated but has no record is **kept**
   and reported once with `  ! <paths>: generated hook shims not recorded as
-  ai-specs-managed (kept; delete them if ai-specs did not write them)`. Records
+  ai-specs-managed (kept; delete them only if ai-specs wrote them)`. Records
   whose shim is already gone are dropped.
 - Records are project-relative for every fan-out target, so a declared
   subrepo's shim is `sub-a/.pi/extensions/<recipe>-<hook>.ts`, and deletion

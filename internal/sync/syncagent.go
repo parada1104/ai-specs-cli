@@ -901,7 +901,7 @@ func preflightAgentPaths(root, targetPath, home string, targets []string, errW i
 			path := filepath.Join(targetPath, rel)
 			if field == "skills_dir" {
 				if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink == 0 {
-					fmt.Fprintf(errW, "    ✗ refuse to overwrite non-symlink: %s — move or delete it so ai-specs can create the symlink\n", path)
+					fmt.Fprintf(errW, "    ✗ refuse to overwrite non-symlink: %s — move what is yours to ai-specs/skills/, then delete it so ai-specs can create the symlink\n", path)
 					return 1
 				}
 			}
@@ -982,7 +982,7 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 			instrPath := filepath.Join(a.targetPath, instr)
 			if rc, refused, created := makeRelativeSymlinkWithRefusal(a.sourceRoot, agentsPath, instrPath, out, errW); rc != 0 {
 				if refused {
-					fmt.Fprintln(errW, "    → move its lines to AGENTS.md, delete the file above, then re-run sync (step 6 of ai-specs guide init)")
+					fmt.Fprintf(errW, "    → %s\n", InstructionFileRemedy(a.targetPath, instr))
 					a.blockedInstructions = append(a.blockedInstructions, agent)
 					return 0
 				}
@@ -1655,6 +1655,21 @@ func makeSkillsSymlink(projectRoot, targetAbs, linkPath string, out, errW io.Wri
 	abs := projectcache.ResolvePath(targetAbs) // os.path.realpath
 	rc, _, created := writeSymlinkWithRefusal(linkPath, abs, out, errW)
 	return rc, created
+}
+
+// InstructionFileRemedy says how to free the path rel, a regular file where the link to
+// AGENTS.md goes, without losing its text. When AGENTS.md is itself a link to that file
+// there is only one copy, so "move the lines and delete it" would delete the text.
+func InstructionFileRemedy(dir, rel string) string {
+	agents := filepath.Join(dir, "AGENTS.md")
+	if link, err := os.Lstat(agents); err == nil && link.Mode()&os.ModeSymlink != 0 {
+		target, terr := os.Stat(agents)
+		file, ferr := os.Stat(filepath.Join(dir, rel))
+		if terr == nil && ferr == nil && os.SameFile(target, file) {
+			return fmt.Sprintf("AGENTS.md is a link to it, so this is the only copy: in %s run rm AGENTS.md && mv %s AGENTS.md, then ai-specs sync", dir, rel)
+		}
+	}
+	return "move its lines to AGENTS.md, delete it, then run ai-specs sync (step 6 of ai-specs guide init)"
 }
 
 // makeRelativeSymlinkWithRefusal links relative to the link's directory and reports hard refusal on non-symlink occupancy.

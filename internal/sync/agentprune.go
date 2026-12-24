@@ -425,7 +425,7 @@ func (p *agentLeftoverPlan) addCommands(lk *lock.Lock, target, agent string) err
 			p.pruneCommandDirs = append(p.pruneCommandDirs, dir)
 		}
 		if unrecorded > 0 {
-			p.unrecorded[agent] = append(p.unrecorded[agent], fmt.Sprintf("%s: %d command copy(ies) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)", p.rel(dir), unrecorded))
+			p.unrecorded[agent] = append(p.unrecorded[agent], fmt.Sprintf("%s: %d command copy(ies) not recorded as ai-specs-managed (kept; delete them only if ai-specs wrote them)", p.rel(dir), unrecorded))
 		}
 	}
 	// A record whose copy is already gone loses its deletion authority now: it
@@ -541,7 +541,7 @@ func (p *agentLeftoverPlan) apply(out, errW io.Writer) error {
 	// Links without a record predate 0.26: sync never owned them, so they stay
 	// and one notice names them.
 	for _, agent := range slices.Sorted(maps.Keys(p.legacyLinks)) {
-		fmt.Fprintf(errW, "  ! %s: retired agent link(s) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)\n", strings.Join(p.legacyLinks[agent], ", "))
+		fmt.Fprintf(errW, "  ! %s: retired agent link(s) not recorded as ai-specs-managed (kept; delete them only if ai-specs wrote them)\n", strings.Join(p.legacyLinks[agent], ", "))
 	}
 	// Every MCP target is re-validated first: its render may still refuse (a
 	// target edited since the plan) and a refusal must precede every delete.

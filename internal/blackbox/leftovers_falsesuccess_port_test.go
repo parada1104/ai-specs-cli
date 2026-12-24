@@ -46,7 +46,7 @@ command = 'demo'
 enabled = true
 `
 
-const leftPortRefusalNotice = "(kept; delete them if ai-specs did not write them)"
+const leftPortRefusalNotice = "(kept; delete them only if ai-specs wrote them)"
 
 type leftPortEnv struct {
 	t       *testing.T
