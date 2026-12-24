@@ -1291,6 +1291,16 @@ exit code, or fail when the tree is absent or empty, and it is omitted when empt
 - WHEN `ai-specs changes status` runs
 - THEN the JSON report carries no `promoted_specs` key and the text report no `specs:` line
 
+### Requirement: A refused second archive names the way out
+
+When `ai-specs changes archive` or `changes finish` refuses an active change folder because an archive for that change already exists, the refusal MUST say to rename the folder to the first `<change>-rN-fixes` without an archive and to run `ai-specs changes finish <change>-rN-fixes --root .`.
+
+#### Scenario: A review fix after the archive
+- GIVEN an archived change `thing` and a new delta under `odd/changes/thing/specs/`
+- WHEN `ai-specs changes finish thing --root .` runs
+- THEN it refuses and names `odd/changes/thing-r1-fixes`
+- AND after the rename, `ai-specs changes finish thing-r1-fixes --root .` archives it
+
 ## Acceptance Criteria (test map)
 
 | AC | Test | Req |
