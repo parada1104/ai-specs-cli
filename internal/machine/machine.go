@@ -133,10 +133,24 @@ func (e Env) destination(a Agent, chosen []string) string {
 	return filepath.Join(e.Folder(a), "ai-specs", "SKILL.md")
 }
 
+// location is where agent a has its copy: its destination, or its own folder when setup
+// could not write there and kept the copy it had.
+func (e Env) location(a Agent, state State) string {
+	path := e.destination(a, state.Agents)
+	if own := filepath.Join(e.Folder(a), "ai-specs", "SKILL.md"); !state.has(path) && state.has(own) {
+		return own
+	}
+	return path
+}
+
 // State is <AI_SPECS_HOME>/setup.json.
 type State struct {
 	Agents []string `json:"agents"`
 	Copies []Copy   `json:"copies"`
+}
+
+func (s State) has(path string) bool {
+	return slices.ContainsFunc(s.Copies, func(c Copy) bool { return c.Path == path })
 }
 
 // Copy is one file setup wrote.
@@ -336,7 +350,13 @@ func Apply(e Env, chosen []string, stdout, stderr io.Writer) error {
 		}
 	}
 	for _, c := range state.Copies {
-		if !slices.Contains(wanted, c.Path) {
+		switch {
+		case slices.Contains(wanted, c.Path):
+		case slices.ContainsFunc(wanted, func(path string) bool { return sameFile(path, c.Path) }):
+			// A link joins both folders: the file is still in use under the other path.
+		case r.stillNeeded(c, state, next):
+			next.Copies = append(next.Copies, c)
+		default:
 			r.drop(c)
 		}
 	}
@@ -345,6 +365,31 @@ func Apply(e Env, chosen []string, stdout, stderr io.Writer) error {
 	}
 	r.noteOtherReaders(next)
 	return r.failed
+}
+
+// stillNeeded reports whether c may be all that a chosen agent has, because some new
+// destination did not get the skill.
+func (r *run) stillNeeded(c Copy, before, next State) bool {
+	if r.failed == nil {
+		return false
+	}
+	known := false
+	for _, a := range agents {
+		if !slices.Contains(before.Agents, a.ID) || r.env.location(a, before) != c.Path {
+			continue
+		}
+		known = true
+		if slices.Contains(next.Agents, a.ID) && !next.has(r.env.destination(a, next.Agents)) {
+			return true
+		}
+	}
+	return !known // a variable moved the folders, so nobody can tell whose it was
+}
+
+func sameFile(a, b string) bool {
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(fa, fb)
 }
 
 // Refresh renews the recorded copies that nobody edited. It does nothing when
@@ -403,8 +448,8 @@ func Installed(e Env) ([]Use, error) {
 		if !slices.Contains(state.Agents, a.ID) {
 			continue
 		}
-		path := e.destination(a, state.Agents)
-		if disk, _ := inspect(path); disk == regular && slices.ContainsFunc(state.Copies, func(c Copy) bool { return c.Path == path }) {
+		path := e.location(a, state)
+		if disk, _ := inspect(path); disk == regular && state.has(path) {
 			uses = append(uses, Use{a.ID, a.Invoke})
 		}
 	}
@@ -429,7 +474,7 @@ func List(e Env) ([]Status, error) {
 	var rows []Status
 	for _, a := range agents {
 		row := Status{Agent: a.ID, Selected: slices.Contains(state.Agents, a.ID), Detected: e.Detected(a),
-			Path: e.destination(a, state.Agents), State: "not ours"}
+			Path: e.location(a, state), State: "not ours"}
 		i := slices.IndexFunc(state.Copies, func(c Copy) bool { return c.Path == row.Path })
 		switch disk, sum := inspect(row.Path); {
 		case disk == noFolder || disk == noFile:

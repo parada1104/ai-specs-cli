@@ -204,3 +204,70 @@ func TestStateFileIsIgnoredByTheInstalledCheckout(t *testing.T) {
 		t.Errorf("checkout is dirty:\n%s", got)
 	}
 }
+
+func TestLinkedFoldersKeepTheSkillOfTheAgentThatStays(t *testing.T) {
+	for _, stays := range []string{"codex", "claude"} {
+		t.Run(stays, func(t *testing.T) {
+			e := testEnv(t, nil)
+			if err := os.MkdirAll(filepath.Join(e.UserHome, ".agents", "skills"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(e.UserHome, ".claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../.agents/skills", filepath.Join(e.UserHome, ".claude", "skills")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := apply(t, e, "claude", "codex"); err != nil {
+				t.Fatal(err)
+			}
+			out, err := apply(t, e, stays)
+			if err != nil || content(skillAt(e, ".agents/skills")) != "skill v1\n" {
+				t.Fatalf("%s lost the skill (%v):\n%s", stays, err, out)
+			}
+			if _, err := apply(t, e); err != nil || content(skillAt(e, ".agents/skills")) != "" {
+				t.Errorf("removing the last agent must remove the copy (%v)", err)
+			}
+		})
+	}
+}
+
+func TestABlockedDestinationKeepsTheCopyTheAgentHad(t *testing.T) {
+	e := testEnv(t, nil)
+	if _, err := apply(t, e, "claude", "pi"); err != nil {
+		t.Fatal(err)
+	}
+	put(t, skillAt(e, ".agents/skills"), "somebody else's\n")
+	out, err := apply(t, e, "codex", "pi")
+	if !errors.Is(err, ErrBlocked) || content(skillAt(e, ".pi/agent/skills")) != "skill v1\n" {
+		t.Fatalf("pi lost its copy (%v):\n%s", err, out)
+	}
+	if content(skillAt(e, ".claude/skills")) != "" {
+		t.Error("claude is no longer chosen and kept its copy")
+	}
+	uses, err := Installed(e)
+	if err != nil || len(uses) != 1 || uses[0].Agent != "pi" {
+		t.Errorf("Installed = %v (%v), want pi only", uses, err)
+	}
+
+	// Once the folder is free, the shared copy replaces the one of pi.
+	if err := os.RemoveAll(filepath.Dir(skillAt(e, ".agents/skills"))); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := apply(t, e, "codex", "pi"); err != nil || content(skillAt(e, ".agents/skills")) != "skill v1\n" || content(skillAt(e, ".pi/agent/skills")) != "" {
+		t.Errorf("the choice did not settle (%v):\n%s", err, out)
+	}
+}
+
+func TestAMovedFolderThatIsBlockedKeepsTheOldCopy(t *testing.T) {
+	vars := map[string]string{}
+	e := testEnv(t, vars)
+	if _, err := apply(t, e, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	vars["CLAUDE_CONFIG_DIR"] = filepath.Join(e.UserHome, "other")
+	put(t, skillAt(e, "other/skills"), "somebody else's\n")
+	if out, err := apply(t, e, "claude"); !errors.Is(err, ErrBlocked) || content(skillAt(e, ".claude/skills")) != "skill v1\n" {
+		t.Errorf("the working copy was deleted (%v):\n%s", err, out)
+	}
+}
