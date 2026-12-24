@@ -10,7 +10,7 @@ ai-specs changes target --root .     # where this branch integrates
 ai-specs changes tracker --root . --link <item-id>
 ai-specs verify --root .             # runs [project].test_command and records it
 ai-specs changes finish --root .     # promotes and archives the specs, before the PR
-ai-specs gates premerge --root .     # last check before merging
+ai-specs gates premerge <change> --root .   # last check before merging
 ```
 
 Start with `changes next`: it names the step and whether it blocks. Report what a gate
