@@ -52,7 +52,7 @@ func RenderBaselineBrief(req BaselineBriefRequest) int {
 		return 1
 	}
 
-	_, _, rc := RenderAgentsFile(
+	action, _, rc := RenderAgentsFile(
 		filepath.Join(req.ProjectRoot, "ai-specs", "ai-specs.toml"),
 		filepath.Join(req.ProjectRoot, "AGENTS.md"),
 		RenderAgentsOptions{
@@ -65,5 +65,9 @@ func RenderBaselineBrief(req BaselineBriefRequest) int {
 		stdout,
 		stderr,
 	)
+	if action == "refused" {
+		// Already explained on stderr, and the file is intact: init goes on.
+		return 0
+	}
 	return rc
 }

@@ -39,8 +39,8 @@ Flags:
   --name <name>     Project name in ai-specs.toml (default: basename of path)
   --force           Refresh the managed agent-block in the root .gitignore
                     (AGENTS.md handling is identical with and without it)
-  --adopt-brief     Explicitly adopt the current AGENTS.md as the managed
-                    runtime-brief baseline
+  --adopt-brief     Hand a hand-written AGENTS.md to ai-specs, unless
+                    it has lines the generated one lacks
   --tui             Force interactive onboarding (Rich prompts)
   --no-tui          Skip interactive onboarding (scriptable / CI)
   -h, --help        Show this help

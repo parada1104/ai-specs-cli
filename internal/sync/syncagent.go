@@ -69,7 +69,7 @@ Flags:
   --source-root    Root project that owns ai-specs/ai-specs.toml (default: target)
   --target         Target directory receiving derived local artifacts
   --resolved-hooks Pre-resolved runtime-hooks JSON (from recipe-materialize)
-  --adopt-brief   Explicitly adopt the current AGENTS.md as the managed runtime-brief baseline
+  --adopt-brief   Hand a hand-written AGENTS.md to ai-specs; refused while it has lines the generated one lacks
   --all            All agents listed under [agents].enabled in ai-specs.toml
   --claude         Claude Code  (CLAUDE.md, .claude/skills, .mcp.json)
   --cursor         Cursor       (.cursor/mcp.json)
