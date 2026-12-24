@@ -1101,10 +1101,12 @@ func pySplitLines(s string) []string {
 // preserved (design D5 makes the marker unconditional).
 const runtimeBriefMarker = "<!-- ai-specs:runtime-brief -->"
 
-// briefPreserveMessage is BRIEF_PRESERVE_MESSAGE: the three-line stderr notice
-// _brief_preserve prints, with the final newline print() adds.
+// briefPreserveMessage is the notice of a skipped write. An agent usually reads it, so
+// it says who decides and who runs the adoption.
 const briefPreserveMessage = "  \u2139 AGENTS.md left unchanged (%s; preserving existing file)\n" +
-	"    to let ai-specs manage it:  ai-specs sync --adopt-brief\n" +
+	"    what ai-specs.toml or a recipe adds will not reach it; ask the user what to do:\n" +
+	"    to see the lines only it has: ai-specs brief check\n" +
+	"    to let ai-specs manage it:  the user runs ai-specs sync --adopt-brief\n" +
 	"    to keep it yours forever:   add <!-- ai-specs:runtime-brief --> at the top\n"
 
 // RenderAgentsOptions configures RenderAgentsFile.
@@ -1114,7 +1116,8 @@ type RenderAgentsOptions struct {
 	// so the flag can never turn preservation off.
 	PreserveIfRuntimeBrief bool
 	// AdoptBrief is --adopt-brief: a one-time handoff that records an existing
-	// user file as the managed baseline without overwriting its bytes.
+	// user file as the managed baseline without overwriting its bytes. Refused
+	// while the file has lines the generated brief lacks.
 	AdoptBrief bool
 	// ResolvedConfigPath is --resolved-config; "" renders without structured
 	// fields, exactly like render() with resolved_config_path=None.
@@ -1214,7 +1217,13 @@ func classifyBriefState(tomlPath, outputPath string, wouldWrite []byte, lockPath
 	if err != nil {
 		return "undetermined"
 	}
-	return classifyManagedOverride(outputPath, lk.Managed[key], wouldWrite)
+	state := classifyManagedOverride(outputPath, lk.Managed[key], wouldWrite)
+	if state == "managed_stale" {
+		if disk, err := os.ReadFile(outputPath); err == nil && briefHandWritten(disk, wouldWrite) {
+			return "untracked"
+		}
+	}
+	return state
 }
 
 // briefIsOurOutput is _brief_is_our_output: disk bytes byte-identical to what
@@ -1355,15 +1364,20 @@ func warnUnknownVCS(resolved map[string]any, stderr io.Writer) {
 	fmt.Fprintf(stderr, "\u26a0 ai-specs: VCS recipe '%s' is not in the known label set; using generic label 'VCS PR (custom)'\n", id)
 }
 
-// writeBriefPreserve is _brief_preserve: print the state notice to stderr.
+// writeBriefPreserve prints the notice of a skipped write to stderr. A marked file is
+// already a decision, so there is nothing to ask about it.
 func writeBriefPreserve(stderr io.Writer, state string) {
+	if state == "marker" {
+		fmt.Fprintf(stderr, "  \u2139 AGENTS.md left unchanged: it has the %s marker, so it is yours\n", runtimeBriefMarker)
+		return
+	}
 	fmt.Fprintf(stderr, briefPreserveMessage, state)
 }
 
 // RenderAgentsFile is render(): classify the AGENTS.md target and act on it.
 // It returns the action render() returned ("written"/"adopted"/"preserved"/
-// "current"), whether write_bytes ran, and the process exit status main()
-// would produce. stdout carries nothing (main() prints no stdout), so the only
+// "current", or "refused" for an adoption that would lose lines), whether
+// write_bytes ran, and the process exit status main() would produce. stdout carries nothing (main() prints no stdout), so the only
 // writer side effects are the preserve notice and the unknown-VCS warning on
 // stderr plus the AGENTS.md and lock bytes.
 func RenderAgentsFile(tomlPath, outputPath string, opts RenderAgentsOptions, stdout, stderr io.Writer) (action string, wrote bool, rc int) {
@@ -1385,6 +1399,12 @@ func RenderAgentsFile(tomlPath, outputPath string, opts RenderAgentsOptions, std
 
 	lockPath := briefLockPath(tomlPath)
 	decision, lk := briefDecision(tomlPath, outputPath, lockPath, content, opts.AdoptBrief)
+	if decision == "adopt" {
+		if lines := adoptionLoses(tomlPath, outputPath, content, lk); len(lines) > 0 {
+			writeAdoptRefusal(stderr, outputPath, lines)
+			return "refused", false, 1
+		}
+	}
 	switch {
 	case decision == "preserved":
 		writeBriefPreserve(stderr, "marker")

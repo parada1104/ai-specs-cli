@@ -53,8 +53,8 @@ Flags:
                         immutable backup, then replace (never set by an ordinary
                         sync). Gate launchers are CLI-served, so this flag does
                         not refresh them; doctor reports a stale one
-  --adopt-brief         Explicitly adopt the current AGENTS.md as the managed
-                        runtime-brief baseline
+  --adopt-brief         Hand a hand-written AGENTS.md to ai-specs; refused while
+                        it has lines the generated one lacks
   -v, --verbose         Print full per-step detail instead of compact summaries
 `
 
@@ -206,6 +206,23 @@ type plan struct {
 	} `json:"targets"`
 }
 
+// targetPaths resolves the paths sync writes to: the root and each declared subrepo.
+func (r *runner) targetPaths(root string) ([]string, bool) {
+	planJSON, ok := r.resolvePlan(root)
+	if !ok {
+		return nil, false
+	}
+	var p plan
+	if err := json.Unmarshal(planJSON, &p); err != nil {
+		return nil, false
+	}
+	paths := make([]string, len(p.Targets))
+	for i, t := range p.Targets {
+		paths[i] = t.Path
+	}
+	return paths, true
+}
+
 // run executes the pipeline after flags were parsed.
 func (r *runner) run(opts options) int {
 	target := opts.target
@@ -277,6 +294,12 @@ func (r *runner) run(opts options) int {
 	// the first step writes anything, so a refusal is write-free.
 	if rc := projectTreePreflight(root, r.home, paths, r.stderr); rc != 0 {
 		return rc
+	}
+
+	if opts.adoptBrief {
+		if rc := adoptPreflight(root, r.home, paths, r.stderr); rc != 0 {
+			return rc
+		}
 	}
 
 	unlock, lockErr := acquireSyncLock(root, r.home)

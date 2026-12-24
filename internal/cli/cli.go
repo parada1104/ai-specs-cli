@@ -87,6 +87,7 @@ const (
 	routeDeliveryRecord                     // native: `delivery record`, upsert a branch's delivery/PR record
 	routeDeliveryShow                       // native: `delivery show`, print a branch's delivery/PR record
 	routeDeliverySync                       // native: `delivery sync`, read-only VCS probe into delivery record
+	routeBrief                              // native: `brief check`, what adopting AGENTS.md would lose
 	routeDeps                               // native: `deps`, the host needs of the enabled recipes and their opt-in install
 	routeSetup                              // native: `setup`, the global "ai-specs" skill in the chosen agents
 	routeUnknown                            // unknown command: usage error, exit 2
@@ -144,6 +145,7 @@ var native = map[string]route{
 	"verify":            {kind: routeVerify},
 	"deps":              {kind: routeDeps},
 	"setup":             {kind: routeSetup},
+	"brief":             {kind: routeBrief},
 }
 
 // Route resolves the dispatcher decision for args. Bare invocation (no args)
@@ -348,6 +350,8 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		return runner.Run(rest, stdin, stdout, stderr, version)
 	case routeWorktreeCleanup:
 		return runWorktreeCleanup(home, args[1:], stdout, stderr)
+	case routeBrief:
+		return runBrief(args[1:], home, stdout, stderr)
 	case routeDeps:
 		return runDeps(args[1:], home, stdin, stdout, stderr)
 	case routeSetup:

@@ -30,11 +30,12 @@ A path listed in `project.subrepos` does not exist relative to the project root.
 ## Runtime brief ownership
 
 If sync reports that `AGENTS.md` was left unchanged as `untracked` or
-`user_modified`, ai-specs preserved the existing bytes because it cannot prove
-that it owns them. To hand the current file to ai-specs explicitly, run
-`ai-specs sync --adopt-brief`; to keep it permanently user-owned, add
-`<!-- ai-specs:runtime-brief -->` at the top. `ai-specs doctor` reports the
-same state and remedies. See [`runtime-brief-ownership.md`](runtime-brief-ownership.md).
+`user_modified`, the file has text that ai-specs did not write, so sync keeps it. Until
+you decide, what you add in `ai-specs.toml` or in a recipe does not reach it.
+`ai-specs brief check` lists the lines that only that file has. Move them to `[brief]` or
+to a skill and run `ai-specs sync --adopt-brief`, or add
+`<!-- ai-specs:runtime-brief -->` at the top to keep the file yours.
+See [`runtime-brief-ownership.md`](runtime-brief-ownership.md).
 
 A regular `CLAUDE.md` is not overwritten: it is a relative symlink target and
 `make_relative_symlink` refuses to replace a pre-existing regular file. The

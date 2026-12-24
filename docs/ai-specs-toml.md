@@ -59,7 +59,7 @@ Conservative compatibility rules in V1:
 | `[recipes.<id>.config]` | `<key> = <value>` | optional per-recipe overrides; unknown keys warn and are ignored |
 | `[[bindings]]` | `capability`, `recipe` | optional explicit capability binding |
 | `[brief]` | `render` | optional; boolean; default `true` — when `false`, `ai-specs sync`/`init` do not write `AGENTS.md` (manual brief; recipe fragments not merged) |
-| CLI | `--adopt-brief` | explicit one-time handoff; records the existing `AGENTS.md` bytes as the managed baseline |
+| CLI | `--adopt-brief` | explicit one-time handoff of an existing `AGENTS.md`; refused while the file has a line the generated brief lacks |
 | `[brief]` | `intro` | optional; multi-line string; rendered as a `>` blockquote after H1 |
 | `[brief]` | `purpose` | optional; string; one-line project description in `## Project` |
 | `[brief]` | `runtime_flow` | optional; array of strings; bullets **appended after** recipe-contributed fragments in `## Runtime Flow` |
@@ -318,7 +318,9 @@ recipe = "tracker-flow"
 
 ### `[brief]`
 
-Supplies prose content for the generated `AGENTS.md` runtime brief. Structured
+`[brief]` is where this project extends the generated `AGENTS.md`; the enabled recipes
+extend it with their own rules. An entry added in either place reaches the file on the
+next `ai-specs sync`, so nobody needs to edit `AGENTS.md`. Structured
 values — board ID, integration branch, test command, vault scope — come from
 recipe configs; only prose with no structured home goes here.
 
@@ -485,8 +487,10 @@ match, but near-identical entries may both appear.
    in version control and does not want recipe fragments merged on each sync.
 
 4. **Use `ai-specs sync --adopt-brief`** — explicit one-time handoff when an existing
-   `AGENTS.md` should become managed. This records the current bytes as the provenance
-   baseline; future syncs refresh only when those bytes are unchanged.
+   `AGENTS.md` should become managed. It stops, and shows them, while the file has lines
+   that are not in `[brief]` or in a recipe (`ai-specs brief check` lists them too), because
+   the next sync regenerates the file. See
+   [runtime-brief-ownership.md](ai/runtime-brief-ownership.md).
 
 5. **Use the `<!-- ai-specs:runtime-brief -->` marker** — permanent file-level opt-out when
    `render` is not `false`. If the marker is present, `ai-specs sync`, `init`, and

@@ -59,9 +59,9 @@ Then inspect the result (next section) and verify before removing `$bin_dir`.
 ## Reading the result
 
 - **`AGENTS.md` left unchanged (user_modified …)** — the brief has local edits.
-  `ai-specs sync --adopt-brief` only records the current file as baseline; a
-  second plain `sync` then renders it. Do that only when the intent is to
-  accept the local brief as the new baseline.
+  `ai-specs brief check` lists them. Ask the user what to do with each one; once
+  they are in `[brief]` or dropped, the user runs `ai-specs sync --adopt-brief`
+  and a second plain `sync` regenerates the file.
 - **`ai-specs/recipes/worktree-flow/overrides/bin/worktree-cleanup.sh`
   refreshed** — expected: the lock records it as `kind = "template"`,
   `policy = "auto"`, so sync replaces an unedited copy with the current recipe
