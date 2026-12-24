@@ -66,8 +66,6 @@ Hub UX notes:
 - **Skills** opens an interactive categorized submenu (Bundled / Local·vendored / Recipes·catalog / Registered deps) with list + inspect.
 - **`ai-specs skills list`** labels CLI-shipped skills under **Bundled skills**, not Local.
 
-Missing interactive deps (`rich` + `questionary`) yield exit **3** with install guidance. Non-interactive status needs **no** third-party packages (CI-safe).
-
 ## CLI
 
 | Command | Description |
@@ -96,7 +94,6 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs recipe files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]` | Inspect or reset declarative `[[provides.user_files]]` |
 | `ai-specs delivery sync` / `record` | Sync PR/MR delivery metadata from VCS CLI (`gh`/`glab`) or record approved/merged SHAs |
 | `ai-specs worktree-cleanup` | Remove provably merged, clean worktrees and close matching tracker ledger rows |
-| `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (`ai-specs guide migrate`) |
 | `ai-specs upgrade [--dry-run] [--force] [-v]` | Upgrade global installation |
 | `ai-specs version` | Print version |
 
@@ -122,9 +119,7 @@ MCP servers, skill dependencies, recipes, and optionally a CLI version pin
 (`[tool]`). See [`docs/ai-specs-toml.md`](docs/ai-specs-toml.md) for the full
 reference. See [`CHANGELOG.md`](CHANGELOG.md) for migration notes between CLI
 versions. In a `monorepo-submodules` project, `[project].artifact_scope =
-"subrepo"` keeps the manifest central while each subrepo holds its own ODD
-artifacts; [`docs/artifact-scope.md`](docs/artifact-scope.md) is the migration
-runbook.
+"subrepo"` lets a session inside a subrepo read the superproject's manifest.
 
 ### Agents
 
@@ -143,13 +138,14 @@ See [`docs/mcp-distribution.md`](docs/mcp-distribution.md).
 
 ### Skills
 
-Three tiers with automatic precedence (local > recipe > dependency):
+Four tiers with automatic precedence (local > recipe > dependency > bundled):
 
 | Source | Location | Committed |
 |--------|----------|-----------|
 | Local | `ai-specs/skills/<name>/` | Yes |
-| Recipe | `.recipe/<recipe-id>/skills/<name>/` | No (gitignored) |
-| Dependency | `.deps/<dep-id>/skills/<name>/` | No (gitignored) |
+| Recipe | the CLI's project cache | No |
+| Dependency | `ai-specs/.deps/<dep-id>/skills/<name>/` | No (gitignored) |
+| Bundled | the CLI install | No |
 
 Use the `/skills-as-rules` slash command inside your agent to create local skills
 interactively. For batch migration from legacy Cursor rules, run `/rules-audit`.
@@ -241,7 +237,7 @@ coding agents get the global skill: see [`docs/machine-setup.md`](docs/machine-s
 
 ### Install footprint
 
-`~/.ai-specs` is a partial clone with a sparse checkout: `openspec/`, `tests/`,
+`~/.ai-specs` is a partial clone with a sparse checkout: `odd/`, `tests/`,
 `.github/` and `tmp/` are not materialized, since nothing reads them at runtime.
 The full commit history is kept — `ai-specs upgrade` needs it to verify your
 install has not diverged, which a shallow clone would break.

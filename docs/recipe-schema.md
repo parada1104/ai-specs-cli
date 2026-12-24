@@ -46,7 +46,7 @@ conflicts_with = ["another-vcs-recipe"]
 During `ai-specs sync`, enabled recipes are checked for tag conflicts:
 
 - **Warning** — two enabled recipes share a tag (same capability category, e.g. two `vcs` flows) but neither lists the other in `conflicts_with`.
-- **Fatal** — two enabled recipes share a tag *and* one lists the other in `conflicts_with`. The relationship is symmetric: only one side needs to declare it. Sync fails until one is disabled.
+- **Explicit conflict** — two enabled recipes share a tag *and* one lists the other in `conflicts_with`. The relationship is symmetric: only one side needs to declare it. Sync warns that both should be reviewed; it does not fail.
 
 ## `[provides]` table
 
@@ -132,12 +132,8 @@ Array of tables:
 |-------|------|----------|-------------|
 | `source` | string | yes | Relative path inside recipe directory |
 | `target` | string | yes | Relative path inside project root |
-| `condition` | string | no | `"not_exists"` (default) — skip if target already exists |
-
-> **#104 note:** Managed templates with `condition = "not_exists"` are written once
-> and are **not** refreshed on later syncs. After a CLI upgrade, existing on-disk
-> template targets keep their current content. Expect a WARN/docs note only —
-> full managed-template refresh is a separate follow-up.
+| `condition` | string | no | `"not_exists"` (default) — never replace a file the user has or edited |
+| `update_policy` | string | no | `auto` (default) renews an unedited copy after a CLI upgrade; `confirm` and `never-force` keep it with a warning |
 
 
 ### `docs`
@@ -149,9 +145,9 @@ Array of tables:
 | `source` | string | yes | Relative path inside recipe directory |
 | `target` | string | yes | Relative path inside project root |
 
-Only `source` and `target` are part of the supported docs contract. Extra keys
-may be tolerated by parsing, but doc materialization currently copies declared
-files unconditionally and does not apply template-style conditions.
+Only `source` and `target` are part of the supported docs contract. A doc the user
+edited is kept, an unedited one is renewed, and a recipe README is never written to the
+project.
 
 ### `[provides.brief]`
 
@@ -456,7 +452,7 @@ default = "always"
 enum = ["always", "ask", "off"]
 ```
 
-Missing `required` causes a validation error. The current validator treats
+A table without `required` is not a field: it is kept as a section of its own. The current validator treats
 `type` as descriptive metadata, but `enum` is enforced as a closed set at sync
 time.
 
@@ -595,13 +591,6 @@ example in this repo. It replaces `trello-mcp-workflow` and demonstrates the
 
 Use it as a reference recipe for V2 structure, but treat this document as the
 canonical contract when example details and implementation ergonomics diverge.
-
-## Managed templates (#104)
-
-Templates with `condition = "not_exists"` are copied once when the target is absent.
-Sync does **not** refresh those targets after a CLI upgrade. If you need the newer
-catalog template, update the project file manually (or remove it and re-sync).
-This is WARN/docs-only — there is no automatic template refresh path.
 
 ## Declarative user files (`[[provides.user_files]]`, v1.0.0)
 

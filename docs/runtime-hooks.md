@@ -20,7 +20,7 @@ decision through its **exit code**:
   "tool_input": { "file_path": "..." }, "cwd": "..." }
 ```
 
-The worktree, plan-build and tracker gates read the write target from
+The worktree and tracker gates read the write target from
 `file_path`, `notebook_path` or `filePath` (OpenCode's `edit` and `write`), in
 that order. They also grade every file named in `patchText` (OpenCode's
 `apply_patch` and `patch`), and one refused file refuses the whole patch.
@@ -82,7 +82,7 @@ stdin and translates `exit 2` into that harness's native decision.
   the parent's extension handlers do not see the child's `write`/`edit` calls.
   Child enforcement only happens if that child also loads the same project
   extensions — not part of the ai-specs distribution contract. Do not treat
-  worktree/plan-build gates as the sole guard for delegation-heavy workflows.
+  worktree gate as the sole guard for delegation-heavy workflows.
 - **OpenCode** `session-start`/`stop` are observe-only; there is no blocking
   session hook.
 
@@ -91,8 +91,7 @@ stdin and translates `exit 2` into that harness's native decision.
 Two layouts, decided by the recipe:
 
 - **CLI-served** (every recipe that ships a gate today: `worktree-flow`'s
-  `worktree-gate`, `tracker-flow`'s `tracker-card-gate` and
-  `plan-build-flow`'s `plan-build-gate`). Nothing is materialized. Every
+  `worktree-gate` and `tracker-flow`'s `tracker-card-gate`). Nothing is materialized. Every
   harness's wiring carries a shell **command** that resolves the CLI — the
   install that ran sync at `dist/ai-specs` first, then `ai-specs` on `PATH` —
   and `exec`s the verb. A missing CLI exits `0` (fail open) with one stderr
@@ -139,8 +138,10 @@ everything in place.
   is not stamped: the checkpoint hosts read it from `ai-specs/ai-specs.toml` at
   runtime (falling back to `gate_mode`), and `TRACKER_LEDGER_MODE` is the one-shot
   override.
-- `plan-build-flow`: reads no policy from the snapshot; its rule is the change
-  folder itself.
+
+`plan-build-flow` was retired. A project that has not synced since still carries its
+`ai-specs plan-build-gate` wiring, so the verb stays as a no-op that exits `0`; the
+next `ai-specs sync` removes the wiring.
 
 ## Gate implementation (worktree-flow)
 
@@ -246,41 +247,46 @@ intercepts MCP tool calls.
 
 ## Ledger checkpoints (tracker lifecycle)
 
-The `ai-specs plan-build-gate` and `ai-specs tracker-card-gate` verbs, plus the
-Tracker gate's direct host mode, are the hosts of one Go predicate: each calls
-`worktree-gate --ledger --checkpoint <name>` in process inside the installed
-CLI, not through the project-local pin or the cache. Both
-rendered hook commands pin the sync-time install
+The `ai-specs tracker-card-gate` hook verb and its direct host mode are the hosts of
+one Go predicate: each calls `worktree-gate --ledger --checkpoint <name>` in process
+inside the installed CLI, not through the project-local pin or the cache. The
+rendered hook command pins the sync-time install
 (`<sync-home>/dist/ai-specs <verb>`) instead of re-reading the agent's
-environment, and Go resolves the effective ledger mode. Neither host compiles or
+environment, and Go resolves the effective ledger mode. The host never compiles or
 downloads a binary. Tracker verdicts are advisory and exit `0`: a rendered
 tracker hook whose CLI is missing exits `0` without grading, and the verb itself
-only exits `2` for a direct-mode usage error. Plan Build blocks: it exits `2` for
-a work-start block verdict and for its own missing-plan refusal.
+only exits `2` for a direct-mode usage error.
 
 The domain is Tracker, not a provider. One pure Go grader compares neutral
 expectations against neutral observations; a provider recipe extends that domain
 by declaring a `[config.reconcile]` **adapter** mapping in the project manifest,
 while `ledger_mode` / `gate_mode` stay Tracker-domain policy. The pre-merge
 lifecycle host is `ai-specs tracker-card-gate` invoked directly
-(`--root <root> --checkpoint pre-merge`); `ai-specs gates premerge`
-is Plan Build's artifact-only guardian and never invokes the ledger. The answer a
+(`--root <root> --checkpoint pre-merge`). The answer a
 checkpoint asks for is recorded by `ai-specs changes tracker` (`--link <item-id>`,
 `--skip`, or `--decide <choice>`), so the change-to-card link is a ledger fact and
 never a markdown requirement.
 
 | Checkpoint | Host |
 |---|---|
-| `work-start` | `plan-build-flow` `ai-specs plan-build-gate` hook, path kind (before the SDD/proposal phase and before the first production write; no change folder required; resolves the witness-bound recipe id in process) |
+| `work-start` | `tracker-flow` `tracker-card-gate` hook, path kind: one notice at the first production write of a branch with no recorded item or decline |
 | `apply-start` | `tracker-flow` `tracker-card-gate` hook, path kind |
 | `pr-review` | `tracker-flow` `tracker-card-gate` hook, shell `gh pr create` |
 | `pre-merge` | `ai-specs tracker-card-gate --root <root> --checkpoint pre-merge` |
 | `archive-close` | the verified worktree cleanup (`ai-specs worktree-cleanup`) at the merge boundary |
 
-The `pre-merge` and `archive-close` lifecycle is Plan Build-independent: the host
-needs **no `openspec/` tree**, and `--stage pre-merge` remains a
+**`work-start` advises once and never blocks.** When `apply-start` would ask for the
+missing item, the hook prints a single `needs-item at work-start` notice instead and
+records it as `branch.<name>.ai-specs-work-start` in the local Git config, so it stays
+silent about that until `pr-review`. This holds in every mode, `always` included, and
+the notice opens no prompt. Conflicts still speak at `apply-start`. A detached HEAD and
+a worktree declared a workstream get no notice, and a config that cannot be written
+only means the notice repeats.
+
+The `pre-merge` and `archive-close` lifecycle needs **no planning artifact**, and
+`--stage pre-merge` remains a
 compatibility alias for `--checkpoint pre-merge`. `archive-close` is
-**tracker item closure**, not an OpenSpec archive — no host reads archive
+**tracker item closure** — no host reads any archive
 state to infer a close, the tracker gate's direct mode refuses `--checkpoint
 archive-close` and `--stage pre-archive` with a usage error naming
 `ai-specs worktree-cleanup`, and cleanup is acquisition-only (JSON bridge, no
@@ -384,11 +390,9 @@ Dormancy is visible through `doctor` only — a `tracker-ledger` check (unbound 
 or WARN `run ai-specs sync` when the manifest enables a tracker recipe or declares
 tracking, since the ledger then records nothing;
 ambiguous / declared-not-bound / missing witness / recorded conflict WARN,
-infrastructure failure ERROR), plus one INFO when a bound witness has no
-`plan-build-flow` recipe enabled: `work-start is unhosted`, with the other four
-checkpoints still grading. The runtime brief and generated agent files gain no
-dormancy line. No host performs a provider MCP/API create or update; `always`
-blocks until a human supplies the item. Path hosts never block `openspec/**`.
+infrastructure failure ERROR). The runtime brief and generated agent files gain no
+dormancy line. No host performs a provider MCP/API create or update, and no
+tracker host blocks a write.
 
 **VCS-boundary close (`post-merge` and `post-checkout`).** Independent of the
 tracker gate hook, `worktree-flow` installs a managed `.git/hooks/post-merge`
@@ -416,8 +420,7 @@ on a match it runs the pass, otherwise it prints one line
 (`worktree-cleanup: current branch is X, not the integration branch Y; skipping
 the cleanup pass.`) and exits `0`. The comparison lives in Go, so the hook still
 carries no policy. `ai-specs sync` deliberately runs no cleanup: it runs
-unattended in every project and must never delete worktrees. The trigger is workflow-agnostic (no SDD/ODD/OpenSpec and no provider
-call), and the tracker gate's direct mode records only `pre-merge`: `archive-close`
+unattended in every project and must never delete worktrees. The trigger depends on no planning workflow and makes no provider call, and the tracker gate's direct mode records only `pre-merge`: `archive-close`
 is recorded by the verified worktree cleanup, and asking the gate for it is a usage
 error that names `ai-specs worktree-cleanup`. The hook carries **no** config: the verb
 reads `worktrees_dir`, `integration_branch` and `repo_topology` from the

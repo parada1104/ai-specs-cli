@@ -58,7 +58,7 @@ Conservative compatibility rules in V1:
 | `[recipes.<id>]` | `version` | optional legacy; ignored with WARN — sync uses CLI catalog |
 | `[recipes.<id>.config]` | `<key> = <value>` | optional per-recipe overrides; unknown keys warn and are ignored |
 | `[[bindings]]` | `capability`, `recipe` | optional explicit capability binding |
-| `[brief]` | `render` | optional; boolean; default `true` — when `false`, `ai-specs sync`/`init` do not write `AGENTS.md` (manual brief; recipe fragments not merged) |
+| `[brief]` | `render` | optional; boolean; default `true` — when `false`, `ai-specs sync` does not write `AGENTS.md` (manual brief; recipe fragments not merged) and `init` only leaves a one-line placeholder if the file is missing |
 | CLI | `--adopt-brief` | explicit one-time handoff of an existing `AGENTS.md`; refused while the file has a line the generated brief lacks |
 | `[brief]` | `intro` | optional; multi-line string; rendered as a `>` blockquote after H1 |
 | `[brief]` | `purpose` | optional; string; one-line project description in `## Project` |
@@ -125,36 +125,29 @@ compatibility alias for one migration window — the project field wins when bot
 are present, and a recipe-only value is reported with a deprecation marker
 (`doctor` WARN). New flows write the project field only.
 
-`artifact_scope` decides which repository holds the ODD artifacts (`odd/specs`,
-`odd/tasks/<change>.md`, `odd/changes/<change>/`). It is optional and
-retrocompatible: the default `"root"` keeps the artifact root at the repository
-root a command was given, exactly as before.
+`artifact_scope` decides which manifest a session inside a subrepo reads. It is
+optional: the default `"root"` reads the manifest of the repository the command was
+given.
 
-- `"subrepo"` makes the artifact root the repository the session runs in. Only a
-  session inside a subrepo of a `monorepo-submodules` project (declared in
-  `[project].subrepos`, registered as a Git submodule, or both) splits the roots;
-  a standalone repository, a `monorepo-apps` project and the superproject itself
-  keep manifest and artifacts together.
-- The manifest stays central. A session inside a submodule discovers
-  `ai-specs/ai-specs.toml` from the superproject, so mode, posture, tracker and
-  recipes keep one source; discovering it never moves the artifacts back to the
-  superproject.
-- With the key active the superproject owes no ODD artifact: a transversal docs or
-  config session there needs no plan and no change, and no artifact is synthesized
-  for it. Its own planning tree, if it holds one, is still graded when you run the
-  gates against it.
-- `ai-specs sync` keeps fanning derived configuration out of the superproject and
-  also scaffolds an empty `odd/{specs,tasks,changes}` in each subrepo target that
-  lacks one. It never copies the superproject's specs and never rewrites an existing
-  `odd/` tree.
+- `"subrepo"` applies to a session inside a subrepo of a `monorepo-submodules`
+  project (declared in `[project].subrepos`, registered as a Git submodule, or both):
+  it discovers `ai-specs/ai-specs.toml` in the superproject, so the tracker, the
+  integration branch and `product_exclude` keep one source. A standalone repository, a
+  `monorepo-apps` project and the superproject itself are unchanged.
 - An unknown value (for example `"workspace"`) resolves to `root` and is reported as
   an `ERROR` by `ai-specs doctor` (`artifact-scope`), never silently applied.
-- A change spanning two repositories is two changes with the same name, one per
-  repository. `ai-specs changes status` reports the same name found in a sibling
-  subrepo as a note (and in its JSON report) without changing the exit code.
 
-To move a project whose artifacts still live in the superproject root, follow
-[`artifact-scope.md`](artifact-scope.md).
+`product_exclude` lists repo-relative globs that are not product work. A branch that
+changes only those paths is a workstream for `ai-specs changes status` and owes no
+tracker item. Agent configuration, `odd/` and `openspec/` are always excluded.
+
+```toml
+[project]
+product_exclude = ["docs/**", "examples/**"]
+```
+
+`ai-specs sync` moves the value here from `[recipes.plan-build-flow.config]` before it
+removes that retired recipe.
 
 ### `[tool]`
 
@@ -238,7 +231,7 @@ board_id = "abc123"
 default_list = "In Progress"
 ```
 
-`provider` selects the tracker: `trello` (default), `linear` or `jinna`. `board_id`
+`provider` selects the tracker: `trello` (default), `linear`, `jinna` or `jira`. `board_id`
 is required when `provider = "trello"`, and `team_key` when `provider = "linear"`.
 `ai-specs sync` migrates an existing `[recipes.trello-mcp-workflow]` table to
 `[recipes.tracker-flow]` with `provider = "trello"`, keeping every other key. It
@@ -257,7 +250,7 @@ which proven repository owners the worktree gate protects:
 
 | `gate_scope` | Protected owner | Superrepo behavior |
 |---|---|---|
-| `auto` | Superrepo and initialized subrepos | Protects both; canonical superrepo `openspec/changes/**` is allowed |
+| `auto` | Superrepo and initialized subrepos | Protects both; the superrepo planning trees (`openspec/changes/**`, `odd/changes/**`, `odd/tasks/**`) are allowed |
 | `superrepo` | Proven superrepo | Protects superrepo; allows subrepo writes |
 | `subrepo` | Proven initialized subrepos | Protects subrepos; allows superrepo writes for the central workflow |
 
