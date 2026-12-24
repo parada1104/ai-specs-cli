@@ -750,8 +750,12 @@ func repoRelative(root, path string) string {
 // time.Parse then rejects an impossible calendar date such as 2026-02-30.
 var archiveDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
-// nextFixName is the first <change>-rN-fixes that has no archive yet.
+var fixSuffixRe = regexp.MustCompile(`-r\d+-fixes$`)
+
+// nextFixName is the first <change>-rN-fixes that has no archive yet; a fix of a fix
+// counts on from the original change.
 func nextFixName(archiveBase, change string) string {
+	change = fixSuffixRe.ReplaceAllString(change, "")
 	for n := 1; ; n++ {
 		name := fmt.Sprintf("%s-r%d-fixes", change, n)
 		if _, found := datedArchiveFor(archiveBase, name); !found {

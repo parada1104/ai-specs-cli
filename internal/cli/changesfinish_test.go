@@ -117,6 +117,9 @@ func TestChangesFinishRefusalNamesTheWayToAddAFix(t *testing.T) {
 	if code, _, stderr := runChangesCLI(t, "changes", "finish", "thing-r1-fixes", "--root", root, "--date", "2026-01-03"); code != 0 {
 		t.Fatalf("finish after the rename: exit = %d, stderr = %q", code, stderr)
 	}
+	if got := nextFixName(planbuild.ArchiveBase(root, planbuild.ModeOdd), "thing-r1-fixes"); got != "thing-r2-fixes" {
+		t.Errorf("a fix of the fix is named %q, want thing-r2-fixes", got)
+	}
 }
 
 // Positional <change> wins over --change, matching the documented precedence.
