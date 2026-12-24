@@ -225,7 +225,8 @@ write of a branch that has no recorded item or decline, **once per branch**: the
 stays silent about the missing item until `pr-review`, so the notice does not repeat on
 every edit. `apply-start` keeps reporting conflicts on later writes. The marker is the
 branch's own `ai-specs-work-start` key in the local Git config, which Git removes with the
-branch. The declared integration branch and a worktree declared a workstream get no notice.
+branch. It is set only when the agent gets the notice: Claude Code, pi and omp do. OpenCode
+drops it, Antigravity may not show it, and Cursor has no hook before a file edit. The declared integration branch and a worktree declared a workstream get no notice.
 
 | Mode | Behavior |
 |------|----------|

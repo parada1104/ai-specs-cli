@@ -62,7 +62,7 @@ func (e *tcgPortEnv) run(t *testing.T, event any) Result {
 	}
 	return RunWith(t, "", Options{
 		Home: e.home, TmpDir: e.tmp, NoProjectPath: true, Stdin: string(payload),
-		Env: map[string]string{"TRACKER_LEDGER_MODE": "always"},
+		Env: map[string]string{"TRACKER_LEDGER_MODE": "always", "AI_SPECS_HOOK_AGENT": "pi"},
 	}, "tracker-card-gate")
 }
 

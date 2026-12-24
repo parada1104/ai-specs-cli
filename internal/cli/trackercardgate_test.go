@@ -131,12 +131,13 @@ func writeTrackerSnapshot(t *testing.T, repo, home, mode string) {
 	}
 }
 
-// runTrackerGate drives the verb as the renderers wire it: no arguments, one
-// event on stdin, the installing project's root exported.
+// runTrackerGate drives the verb as the pi renderer wires it: no arguments, one
+// event on stdin, the installing project's root exported. pi relays the hook's stderr,
+// so that stream is the whole answer; TestWorkStartReachesTheAgent has the other agents.
 func runTrackerGate(t *testing.T, home, projectRoot, cwd, input string) (int, string, string) {
 	t.Helper()
 	t.Setenv("AI_SPECS_PROJECT_ROOT", projectRoot)
-	t.Setenv("AI_SPECS_HOOK_AGENT", "claude")
+	t.Setenv("AI_SPECS_HOOK_AGENT", "pi")
 	t.Chdir(cwd)
 	var stdout, stderr strings.Builder
 	code := Run([]string{"tracker-card-gate"}, home, strings.NewReader(input), &stdout, &stderr)

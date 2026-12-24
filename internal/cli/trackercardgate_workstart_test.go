@@ -5,6 +5,7 @@ package cli
 // binary, one process per hook event as a host runs it.
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -28,10 +29,11 @@ func workStartRepo(t *testing.T) (repo, common string) {
 	return repo, common
 }
 
-// hookRun runs one pre-tool-use event, asserting what no mode may do: fail or
-// answer on stdout.
+// hookRun runs one pre-tool-use event in pi, whose extension relays stderr, asserting
+// what no mode may do there: fail or answer on stdout.
 func hookRun(t *testing.T, bin, repo, event string) string {
 	t.Helper()
+	t.Setenv("AI_SPECS_HOOK_AGENT", "pi")
 	stdout, stderr, code := flowRun(t, bin, repo, event, "tracker-card-gate")
 	if code != 0 || stdout != "" {
 		t.Fatalf("hook = (%d, %q, %q), want exit 0 and an empty stdout", code, stdout, stderr)
@@ -57,6 +59,78 @@ func TestWorkStartNeverBlocksInAnyMode(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The notice counts as given only in a runtime that shows it to its agent. Everywhere
+// else the next write says it again, so the first agent that can read it still does.
+func TestWorkStartReachesTheAgent(t *testing.T) {
+	bin, _ := smokeSetup(t)
+	for _, tc := range []struct {
+		name, agent string
+		args        []string
+		delivered   bool
+	}{
+		{name: "claude", agent: "claude", delivered: true},
+		{name: "pi", agent: "pi", delivered: true},
+		{name: "omp", agent: "omp", delivered: true},
+		// The OpenCode plugin names no agent and drops the output of an allowed call.
+		{name: "opencode"},
+		{name: "antigravity", args: []string{"--format", "antigravity"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, _ := workStartRepo(t)
+			notice := trackerWorkStartMessage(repo, "feat/a")
+			write := func(agent string, args ...string) (string, string) {
+				t.Setenv("AI_SPECS_HOOK_AGENT", agent)
+				stdout, stderr, code := flowRun(t, bin, repo, writeEvent(repo), append([]string{"tracker-card-gate"}, args...)...)
+				if code != 0 {
+					t.Fatalf("hook = (%d, %q, %q), want exit 0", code, stdout, stderr)
+				}
+				return stdout, stderr
+			}
+			stdout, stderr := write(tc.agent, tc.args...)
+			switch tc.name {
+			case "claude":
+				if stderr != notice || claudeContext(t, stdout) != strings.TrimSpace(notice) {
+					t.Fatalf("write = (%q, %q), want the notice as context", stdout, stderr)
+				}
+			case "antigravity":
+				if !strings.HasPrefix(stdout, `{"decision":"allow","reason":"tracker-card-gate: needs-item at work-start`) {
+					t.Fatalf("write = (%q, %q), want an allow with the notice", stdout, stderr)
+				}
+			default:
+				if stdout != "" || stderr != notice {
+					t.Fatalf("write = (%q, %q), want the notice on stderr", stdout, stderr)
+				}
+			}
+			marked := strings.Contains(gitOutput(t, repo, "config", "--local", "--list"), "ai-specs-work-start")
+			if marked != tc.delivered {
+				t.Fatalf("marked = %v, want %v", marked, tc.delivered)
+			}
+			stdout, _ = write("claude")
+			if tc.delivered && stdout != "" {
+				t.Fatalf("second write = %q, want silence", stdout)
+			}
+			if !tc.delivered && claudeContext(t, stdout) != strings.TrimSpace(notice) {
+				t.Fatalf("second write = %q, want the notice for the agent that reads it", stdout)
+			}
+		})
+	}
+}
+
+// claudeContext decodes the one JSON object Claude Code accepts from a PreToolUse hook,
+// which may add context but not decide.
+func claudeContext(t *testing.T, stdout string) string {
+	t.Helper()
+	var answer map[string]map[string]string
+	if err := json.Unmarshal([]byte(stdout), &answer); err != nil {
+		t.Fatalf("stdout = %q: %v", stdout, err)
+	}
+	output := answer["hookSpecificOutput"]
+	if len(answer) != 1 || len(output) != 2 || output["hookEventName"] != "PreToolUse" {
+		t.Fatalf("stdout = %q, want only PreToolUse context", stdout)
+	}
+	return output["additionalContext"]
 }
 
 func TestWorkStartIsOncePerBranch(t *testing.T) {

@@ -283,6 +283,19 @@ the notice opens no prompt. Conflicts still speak at `apply-start`. A detached H
 a worktree declared a workstream get no notice, and a config that cannot be written
 only means the notice repeats.
 
+The branch is marked only when the agent gets the notice:
+
+| Agent | How the notice arrives | Marks the branch |
+|---|---|---|
+| Claude Code | `hookSpecificOutput.additionalContext` on stdout; it ignores the stderr of a hook that exits `0` | yes |
+| pi, omp | the generated extension sends the hook's stderr as a message | yes |
+| OpenCode | it does not: the generated plugin drops the output of an allowed call | no |
+| Antigravity | `reason` beside `"decision":"allow"`; Google documents `reason` only for a denial | no |
+| Cursor | it does not: there is no hook before a file edit | no |
+
+Only `work-start` uses Claude Code's context. The other Tracker advisories still go to
+stderr, which Claude Code does not show to the agent.
+
 The `pre-merge` and `archive-close` lifecycle needs **no planning artifact**, and
 `--stage pre-merge` remains a
 compatibility alias for `--checkpoint pre-merge`. `archive-close` is

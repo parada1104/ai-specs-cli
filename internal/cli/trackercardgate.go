@@ -92,7 +92,8 @@ write at apply-start and ` + "`gh pr create`" + ` at pr-review. The first produc
 write of a branch with no tracker item is reported once, as work-start. Grading
 never opens a ledger row, creates a provider item, or records an opt-out. Every
 verdict is advisory — a block or ask is reported on
-stderr and the exit code stays 0.
+stderr and the exit code stays 0. In Claude Code, work-start is also returned as
+context for the agent.
 
 Options:
   --root <path>       Repository to grade. Required for the direct host mode.
@@ -435,7 +436,7 @@ func trackerGateGradeMode(home, checkpoint, root, slug string, stdin io.Reader, 
 		return
 	}
 	if checkpoint == ledger.CheckpointApplyStart && verdict.Active && verdict.Reason == ledger.ReasonNeedsItem {
-		trackerGateWorkStart(root, stderr)
+		trackerGateWorkStart(root, stdout, stderr)
 		return
 	}
 	if trackerGateWouldAnswer(verdict) && trackerGateWorkstream(root) {
@@ -477,16 +478,18 @@ func trackerGateGradeMode(home, checkpoint, root, slug string, stdin io.Reader, 
 }
 
 // trackerGateNoticeKey marks, in the branch's own config section, that the work-start
-// notice was printed. Git drops the section with the branch but carries it along on a
+// notice reached the agent. Git drops the section with the branch but carries it along on a
 // rename or a copy, so the value names the branch too.
 const trackerGateNoticeKey = "ai-specs-work-start"
 
 // trackerGateWorkStart reports a branch whose product work starts with no tracker item.
 // It speaks on the first write, before anything diverges, and stays silent until
 // pr-review: apply-start would repeat the same line on every edit. It never blocks and
-// never prompts, whatever the ledger mode. A marker git cannot write only means the
-// notice is repeated.
-func trackerGateWorkStart(root string, stderr io.Writer) {
+// never prompts, whatever the ledger mode. The branch is marked only when the runtime
+// hands the notice to its agent: a notice nobody read must not use up the only one, also
+// because another agent may work on the same branch. A marker git cannot write only means
+// the notice is repeated.
+func trackerGateWorkStart(root string, stdout, stderr io.Writer) {
 	branch := project.Branch(root)
 	if branch == "" {
 		return
@@ -498,10 +501,29 @@ func trackerGateWorkStart(root string, stderr io.Writer) {
 	if worktreeGateGit(root, "config", "--local", "--get", key) == value {
 		return
 	}
-	fmt.Fprintf(stderr, trackerGateNeedsItem, trackerGateName, ledger.CheckpointWorkStart,
+	notice := fmt.Sprintf(trackerGateNeedsItem, trackerGateName, ledger.CheckpointWorkStart,
 		branch, trackerItemNoun(root, trackerGateProvider(root)),
 		trackerGateLinkCommand(root, ledger.CheckpointWorkStart), trackerGateSkipCommand(root, ledger.CheckpointWorkStart))
-	_ = worktreeGateGit(root, "config", "--local", "--replace-all", key, value)
+	fmt.Fprint(stderr, notice)
+	if trackerGateDeliver(stdout, os.Getenv(worktreeGateAgentEnv), notice) {
+		_ = worktreeGateGit(root, "config", "--local", "--replace-all", key, value)
+	}
+}
+
+// trackerGateDeliver hands a notice already written on stderr to the agent, and reports
+// whether the named runtime does show it. Claude Code ignores the stderr of a hook that
+// exits 0, so it gets the notice as context. The generated pi and omp extensions relay
+// that stderr themselves. OpenCode's plugin drops it, and Antigravity documents only the
+// reason of a denial, so neither counts as delivered.
+func trackerGateDeliver(stdout io.Writer, agent, notice string) bool {
+	switch agent {
+	case "claude":
+		worktreeGateAgentMessage(stdout, agent, strings.TrimSpace(notice))
+		return true
+	case "pi", "omp":
+		return true
+	}
+	return false
 }
 
 // trackerGateLedger runs `worktree-gate --ledger` in process and returns its
