@@ -154,14 +154,16 @@ func Compose(canonical *string, deltaText, domain, canonicalTree string, allowRe
 		return Composition{Content: canonicalText, Applied: applied}
 	}
 
-	// Descending offsets: every edit keeps the earlier offsets valid.
+	// Descending offsets: every edit keeps the earlier offsets valid. A block ends at its
+	// last character: the blank lines after it may be gone once the next one is removed.
 	sort.SliceStable(replacements, func(i, j int) bool {
 		return replacements[i].target.Start > replacements[j].target.Start
 	})
 	result := canonicalText
 	for _, repl := range replacements {
 		prefix := rstrip(result[:repl.target.Start])
-		suffix := strings.TrimLeft(result[repl.target.End:], "\n")
+		end := repl.target.Start + len(rstrip(canonicalText[repl.target.Start:repl.target.End]))
+		suffix := strings.TrimLeft(result[end:], " \t\n")
 		if repl.content != "" {
 			result = rstrip(prefix+"\n\n"+repl.content+"\n\n"+suffix) + "\n"
 			continue
