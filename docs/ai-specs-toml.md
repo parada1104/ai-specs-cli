@@ -518,11 +518,11 @@ Out of scope for this V1 contract (explicitly deferred to future changes):
 
 Enabled recipes (`[[provides.mcp]]`) and your own `[mcp.*]` entries may reference
 variables (e.g. `OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID"`).
-Interactive configure / init / `recipe add` collect the values recipes need:
+Interactive configure / `recipe add` collect the values recipes need:
 
 ```bash
 ai-specs configure-recipes
-# or accept the offer after `ai-specs init` / hub "Configure recipes"
+# or hub "Configure recipes"
 ```
 
 On a terminal, `ai-specs recipe add <id>` walks a recipe whose config has a

@@ -28,10 +28,11 @@ type BaselineBriefRequest struct {
 	Stderr            io.Writer
 }
 
-// RenderBaselineBrief runs the chain and returns the status the shell's
-// `materialize && render` produces: a failing materialize short-circuits the
-// render, and the first failure's status is the one reported.
-func RenderBaselineBrief(req BaselineBriefRequest) int {
+// RenderBaselineBrief runs the chain and returns what RenderAgentsFile did and
+// the status the shell's `materialize && render` produces: a failing
+// materialize short-circuits the render, and the first failure's status is the
+// one reported.
+func RenderBaselineBrief(req BaselineBriefRequest) (action string, rc int) {
 	stdout := req.Stdout
 	if stdout == nil {
 		stdout = io.Discard
@@ -49,10 +50,10 @@ func RenderBaselineBrief(req BaselineBriefRequest) int {
 		Stdout:            stdout,
 		Stderr:            stderr,
 	}); err != nil {
-		return 1
+		return "", 1
 	}
 
-	_, _, rc := RenderAgentsFile(
+	action, _, rc = RenderAgentsFile(
 		filepath.Join(req.ProjectRoot, "ai-specs", "ai-specs.toml"),
 		filepath.Join(req.ProjectRoot, "AGENTS.md"),
 		RenderAgentsOptions{
@@ -65,5 +66,5 @@ func RenderBaselineBrief(req BaselineBriefRequest) int {
 		stdout,
 		stderr,
 	)
-	return rc
+	return action, rc
 }

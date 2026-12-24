@@ -1506,6 +1506,20 @@ var agentPlatformMatrix = map[string]platformInfo{
 	},
 }
 
+// SupportedAgents lists the agent names [agents].enabled accepts, in the order
+// pickers show them.
+var SupportedAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp", "antigravity"}
+
+// InstructionsPath is the project-relative instruction file sync links to
+// AGENTS.md for agent, empty when the agent reads AGENTS.md itself.
+func InstructionsPath(agent string) string { return agentPlatformMatrix[agent].instructionsPath }
+
+// EnabledAgents reads [agents].enabled; nil when the manifest cannot be read.
+func EnabledAgents(tomlPath string) []string {
+	agents, _ := readEnabledAgents(tomlPath, io.Discard)
+	return agents
+}
+
 // platformGet mirrors platform_get: the field value for a known agent, false
 // for an unknown agent or field.
 func platformGet(agent, field string) (string, bool) {
