@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -41,6 +40,10 @@ type Agent struct {
 	gentleAI string
 	parts    func(Host) []part
 	prompt   func(Host) string
+	// files are the ones the installer writes; keep joins the user's version of one of
+	// them with the installer's, and names what it put back.
+	files func(Host) []string
+	keep  func(h Host, path string, before, after []byte) (final []byte, kept []string, err error)
 }
 
 type part struct {
@@ -50,12 +53,20 @@ type part struct {
 
 var agents = []Agent{
 	{ID: "claude", Setup: []string{"setup", "claude-code", "--allow-memory-writes"}, NeedsJQ: true, gentleAI: "claude-code",
-		parts: claudeParts, prompt: func(h Host) string { return filepath.Join(h.claude(), "CLAUDE.md") }},
-	{ID: "pi", Setup: []string{"setup", "pi"}, parts: piParts},
+		parts: claudeParts, prompt: func(h Host) string { return filepath.Join(h.claude(), "CLAUDE.md") },
+		files: func(h Host) []string { return []string{h.claudeSettings(), h.claudeUser()} }, keep: keepAll},
+	{ID: "pi", Setup: []string{"setup", "pi"}, parts: piParts,
+		files: func(h Host) []string { return under(h.pi(), "settings.json") }, keep: keepAll},
 	{ID: "codex", Setup: []string{"setup", "codex"}, NeedsJQ: true, gentleAI: "codex",
-		parts: codexParts, prompt: func(h Host) string { return filepath.Join(h.codex(), "AGENTS.md") }},
+		parts: codexParts, prompt: func(h Host) string { return filepath.Join(h.codex(), "AGENTS.md") },
+		files: func(h Host) []string {
+			return under(h.codex(), "config.toml", "engram-instructions.md", "engram-compact-prompt.md")
+		}, keep: keepCodex},
 	{ID: "opencode", Setup: []string{"setup", "opencode"}, gentleAI: "opencode",
-		parts: openCodeParts, prompt: func(h Host) string { return filepath.Join(h.openCode(), "AGENTS.md") }},
+		parts: openCodeParts, prompt: func(h Host) string { return filepath.Join(h.openCode(), "AGENTS.md") },
+		files: func(h Host) []string {
+			return under(h.openCode(), "opencode.jsonc", "opencode.json", "tui.jsonc", "tui.json", "plugins/engram.ts")
+		}, keep: keepOpenCode},
 }
 
 // Find returns the agent with that ai-specs name.
@@ -100,6 +111,23 @@ func (h Host) codex() string  { return h.dir("CODEX_HOME", ".codex") }
 func (h Host) pi() string     { return h.dir("PI_CODING_AGENT_DIR", ".pi", "agent") }
 func (h Host) openCode() string {
 	return filepath.Join(h.dir("XDG_CONFIG_HOME", ".config"), "opencode")
+}
+
+func (h Host) claudeSettings() string { return filepath.Join(h.claude(), "settings.json") }
+
+func (h Host) claudeUser() string {
+	if strings.TrimSpace(h.Getenv("CLAUDE_CONFIG_DIR")) != "" {
+		return filepath.Join(h.claude(), ".claude.json")
+	}
+	return filepath.Join(h.Home, ".claude.json")
+}
+
+func under(dir string, names ...string) []string {
+	paths := make([]string, len(names))
+	for i, name := range names {
+		paths[i] = filepath.Join(dir, name)
+	}
+	return paths
 }
 
 // Duplicate is a second copy of Engram in one agent, and how the user removes it.
@@ -148,23 +176,20 @@ func (h Host) Inspect(a Agent) Status {
 }
 
 const (
-	plugin    = "the plugin"
-	mcpServer = "the MCP server"
+	plugin = "the plugin"
+	// MCPServer is the part named in Status.Missing when the agent has no engram server.
+	MCPServer = "the MCP server"
 )
 
 func claudeParts(h Host) []part {
-	settings := filepath.Join(h.claude(), "settings.json")
-	user := filepath.Join(h.Home, ".claude.json")
-	if strings.TrimSpace(h.Getenv("CLAUDE_CONFIG_DIR")) != "" {
-		user = filepath.Join(h.claude(), ".claude.json")
-	}
+	settings := h.claudeSettings()
 	allow, _ := jsonAt(settings, "permissions", "allow").([]any)
 	saves := slices.ContainsFunc(allow, func(rule any) bool {
 		return rule == "mcp__engram__mem_save" || rule == "mcp__engram__*" || rule == "mcp__engram"
 	})
 	return []part{
 		{plugin, jsonAt(settings, "enabledPlugins", "engram@engram") == true},
-		{mcpServer, jsonAt(user, "mcpServers", "engram") != nil},
+		{MCPServer, jsonAt(h.claudeUser(), "mcpServers", "engram") != nil},
 		{"the permission to save without asking", saves},
 	}
 }
@@ -195,27 +220,24 @@ func codexParts(h Host) []part {
 			}
 		}
 	}
-	return []part{{plugin, enabled}, {mcpServer, server}}
+	return []part{{plugin, enabled}, {MCPServer, server}}
 }
-
-var engramKey = regexp.MustCompile(`"engram"\s*:`)
 
 func openCodeParts(h Host) []part {
 	_, err := os.Stat(filepath.Join(h.openCode(), "plugins", "engram.ts"))
 	server := false
 	for _, name := range []string{"opencode.jsonc", "opencode.json"} {
-		path := filepath.Join(h.openCode(), name)
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		if json.Valid(raw) {
-			server = server || jsonAt(path, "mcp", "engram") != nil || jsonAt(path, "mcp", "servers", "engram") != nil
-		} else { // comments: the key is enough
-			server = server || engramKey.Match(raw)
-		}
+		raw, _ := os.ReadFile(filepath.Join(h.openCode(), name))
+		server = server || openCodeServer(raw)
 	}
-	return []part{{plugin, err == nil}, {mcpServer, server}}
+	return []part{{plugin, err == nil}, {MCPServer, server}}
+}
+
+// openCodeServer reports whether that configuration, with or without comments, has an
+// engram server, in the place of OpenCode 1 or 2.
+func openCodeServer(raw []byte) bool {
+	raw = jsonc(raw)
+	return jsonIn(raw, "mcp", "engram") != nil || jsonIn(raw, "mcp", "servers", "engram") != nil
 }
 
 // jsonAt returns the value under keys in a JSON file, nil when it is not there.
@@ -224,6 +246,10 @@ func jsonAt(path string, keys ...string) any {
 	if err != nil {
 		return nil
 	}
+	return jsonIn(raw, keys...)
+}
+
+func jsonIn(raw []byte, keys ...string) any {
 	var value any
 	if json.Unmarshal(raw, &value) != nil {
 		return nil

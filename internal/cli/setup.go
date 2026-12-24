@@ -32,7 +32,8 @@ project.
   --agents     Set the exact choice without a terminal; "none" removes all
   --memory     Run Engram's own installer for these agents without a terminal.
                It works in every repository, saves your prompts on this machine
-               and lets Claude Code save without asking. It removes nothing
+               and lets Claude Code save without asking. Your settings stay,
+               and the files it edits are copied first
   --list       Show every agent, its path, the state of its copy and its memory
   --refresh    Renew the copies nobody edited (upgrade and install.sh use it)
   --help       Show this help

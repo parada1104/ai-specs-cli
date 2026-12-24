@@ -37,7 +37,8 @@ wins when an agent finds two varies by agent, so all copies are kept identical.
 
 After the skill, the list asks which agents get Engram memory. It offers claude, pi, codex
 and opencode when they are on this machine and lack it, with nothing checked, and says
-first what a yes covers. Then it runs Engram's own installer in each one. Unlike the
+first what a yes covers. Then it runs Engram's own installer in each one, with a copy of
+the files it edits in `~/.ai-specs/memory-backup/`, and puts back what was yours. Unlike the
 skill, unchecking an agent removes nothing. The details, and how to remove it, are in the
 [`engram-memory` recipe](../catalog/recipes/engram-memory/README.md); the memory works in
 every repository, also without that recipe.

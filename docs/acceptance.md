@@ -136,6 +136,7 @@ use the real MetaMCP.
 | PW-2 | With `mcp = true`: `deps install chromium` and open a local page from an agent | The browser opens, or the missing system libraries are named | manual |
 | EN-1 | `engram-memory` with its defaults and no Engram | Syncs, 0 errors, and names `ai-specs setup` | `new-user` |
 | EN-2 | In a container with the four real agents: `ai-specs setup --memory claude,pi,codex,opencode`, twice | Engram is installed, `doctor` shows the four set up, and the second run changes nothing | manual |
+| EN-4 | In a container, with your own `model_instructions_file`, `[mcp_servers.engram]`, `tui.jsonc` and `engram` server in OpenCode: `ai-specs setup --memory codex,opencode` | They stay as they were, and the copies are in `~/.ai-specs/memory-backup/` | manual |
 | EN-3 | With your account, in each agent: take a decision, close, and ask about it in a new session | It was saved without asking, and it is remembered | manual |
 
 ## What CI runs

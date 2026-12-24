@@ -9,9 +9,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"ai-specs.dev/ai-specs/internal/deps"
 	"ai-specs.dev/ai-specs/internal/engram"
@@ -28,6 +30,8 @@ Engram memory (optional). In the agents you choose:
     machine (~/.engram). ai-specs does not share it through git.
   - Claude Code saves memories without asking each time. It still asks before
     it deletes memories or merges projects.
+  - Engram edits the configuration of those agents, and adds a sub-agent status
+    line to OpenCode. ai-specs copies the files first and keeps what was yours.
   - Engram is installed if it is missing, and jq if the agent's hooks need it.
 `
 
@@ -89,15 +93,42 @@ func setupMemory(env machine.Env, chosen []string, stdout, stderr io.Writer) err
 		if err != nil {
 			return err
 		}
+		// Ctrl-C reaches the installer too; this process stays to put the files back.
+		interrupt := make(chan os.Signal, 1)
+		signal.Notify(interrupt, os.Interrupt)
+		defer signal.Stop(interrupt)
+		backup := filepath.Join(env.AIHome, "memory-backup", time.Now().Format("20060102-150405"))
 		var done []string
 		for _, agent := range pending {
+			if len(interrupt) > 0 {
+				failed = append(failed, errors.New("interrupted, so "+agent.ID+" and any agent after it were not set up"))
+				break
+			}
+			guard, err := host.Guard(agent, filepath.Join(backup, agent.ID))
+			if err != nil {
+				failed = append(failed, fmt.Errorf("%s: Engram was not run: %w", agent.ID, err))
+				continue
+			}
+			before := host.Inspect(agent)
+			hadServer := before.Installed && !slices.Contains(before.Missing, engram.MCPServer)
 			fmt.Fprintf(stdout, "\nRunning: engram %s\n", strings.Join(agent.Setup, " "))
-			err := runEngram(binary, agent.Setup, stdout, stderr)
+			err = runEngram(binary, agent.Setup, stdout, stderr)
+			kept, restoreErr := guard.Restore()
+			for _, what := range kept {
+				fmt.Fprintf(stdout, "Kept as you had it: %s\n", what)
+			}
+			if guard.Backup != "" {
+				fmt.Fprintf(stdout, "Your files from before are in %s\n", guard.Backup)
+			}
+			err = errors.Join(err, restoreErr)
 			if missing := host.Inspect(agent).Missing; err == nil && len(missing) > 0 {
 				err = fmt.Errorf("it finished without %s", strings.Join(missing, ", "))
 			}
 			if err != nil {
 				failed = append(failed, fmt.Errorf("engram %s: %w", strings.Join(agent.Setup, " "), err))
+				if agent.ID == "claude" && hadServer {
+					fmt.Fprintln(stderr, "Engram does not replace an engram server that is not the one it expects. To let it add its own: claude mcp remove engram --scope user, then ai-specs setup")
+				}
 				continue
 			}
 			done = append(done, agent.ID)
@@ -148,8 +179,16 @@ func memoryTools(env machine.Env, pending []engram.Agent, stdout, stderr io.Writ
 		switch state := deps.StateOf(result); state {
 		case deps.StateOK:
 		case deps.StateTooOld:
-			return "", fmt.Errorf("your %s is %s and %s or newer is needed. Update it (ai-specs deps install %s says how) and run: ai-specs setup",
-				dep.Binary, result.Version, dep.MinVersion, dep.Binary)
+			plan, err := deps.ResolvePlan(deps.RequestFor(dep), env.AIHome)
+			if err != nil {
+				return "", err
+			}
+			how := plan.Display
+			if plan.Installable() {
+				how = "run ai-specs deps install " + dep.Binary
+			}
+			return "", fmt.Errorf("your %s is %s and %s or newer is needed: %s. Then run: ai-specs setup",
+				dep.Binary, result.Version, dep.MinVersion, how)
 		default:
 			return "", fmt.Errorf("%s is %s; Engram memory was not set up", dep.Binary, state)
 		}

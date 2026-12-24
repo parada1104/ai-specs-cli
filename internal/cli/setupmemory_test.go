@@ -28,6 +28,7 @@ pi)
     echo '{"packages":["npm:gentle-engram@0.10.0"]}' >"$HOME/.pi/agent/settings.json" ;;
 codex)
     mkdir -p "$HOME/.codex"
+    [ -z "$ENGRAM_FAKE_INTERRUPT" ] || { kill -INT $PPID; sleep 0.2; }
     printf '[mcp_servers.engram]\ncommand = "x"\n[plugins."engram@engram"]\nenabled = true\n' >"$HOME/.codex/config.toml" ;;
 esac
 `
@@ -35,7 +36,7 @@ esac
 func memoryMachine(t *testing.T, version string) (aiHome, userHome string) {
 	t.Helper()
 	aiHome, userHome = isolateSetup(t)
-	for _, name := range []string{"CODEX_HOME", "PI_CODING_AGENT_DIR", "ENGRAM_FAKE_FAILS"} {
+	for _, name := range []string{"CODEX_HOME", "PI_CODING_AGENT_DIR", "ENGRAM_FAKE_FAILS", "ENGRAM_FAKE_INTERRUPT"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("ENGRAM_FAKE_VERSION", version)
@@ -85,7 +86,7 @@ func TestSetupMemoryRefusesAndReports(t *testing.T) {
 		calls                        bool
 	}{
 		{"no hooks for it", "3.9.0", "", "claude,cursor", 2, "Engram has no hooks for 'cursor'", false},
-		{"an old engram stays", "3.7.2", "", "claude", 1, "ai-specs deps install engram", false},
+		{"an old engram stays", "3.7.2", "", "claude", 1, "engram is your own copy: update it, or remove it", false},
 		{"one agent fails, the next goes on", "3.9.0", "claude-code", "claude,pi", 1, "set up in pi", true},
 		{"finished without doing it", "3.9.0", "", "opencode", 1, "finished without the plugin, the MCP server", true},
 	} {
@@ -100,6 +101,54 @@ func TestSetupMemoryRefusesAndReports(t *testing.T) {
 				t.Errorf("installer called = %v, want %v", err == nil, tc.calls)
 			}
 		})
+	}
+}
+
+func TestSetupMemoryKeepsWhatTheInstallerDrops(t *testing.T) {
+	const mine = "model_instructions_file = \"/h/mine.md\"\n"
+	for _, interrupt := range []string{"", "1"} {
+		aiHome, userHome := memoryMachine(t, "3.9.0")
+		t.Setenv("ENGRAM_FAKE_INTERRUPT", interrupt)
+		path := filepath.Join(userHome, ".codex", "config.toml")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(mine), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		code, out := memorySetup(aiHome, "--memory", "codex,pi")
+		if !strings.Contains(out, "Kept as you had it: model_instructions_file") || !strings.Contains(out, "Your files from before are in") {
+			t.Errorf("%s", out)
+		}
+		if text, _ := os.ReadFile(path); !strings.HasPrefix(string(text), mine) || !strings.Contains(string(text), "engram@engram") {
+			t.Errorf("config.toml = %s", text)
+		}
+		copies, _ := filepath.Glob(filepath.Join(aiHome, "memory-backup", "*", "codex", "config.toml"))
+		if len(copies) != 1 {
+			t.Errorf("copies = %v", copies)
+		}
+		calls, _ := os.ReadFile(filepath.Join(userHome, "calls"))
+		if (interrupt != "") != strings.Contains(out, "interrupted, so pi") {
+			t.Errorf("interrupt %q: %s", interrupt, out)
+		}
+		if stopped := !strings.Contains(string(calls), "setup pi"); stopped != (interrupt != "") || (code != 0) != stopped {
+			t.Errorf("interrupt %q: code %d, calls %s", interrupt, code, calls)
+		}
+	}
+}
+
+func TestSetupMemorySaysHowToSolveAClaudeServerOfYourOwn(t *testing.T) {
+	aiHome, userHome := memoryMachine(t, "3.9.0")
+	t.Setenv("ENGRAM_FAKE_FAILS", "claude-code")
+	const fix = "claude mcp remove engram --scope user"
+	if _, out := memorySetup(aiHome, "--memory", "claude"); strings.Contains(out, fix) {
+		t.Errorf("without a server: %s", out)
+	}
+	if err := os.WriteFile(filepath.Join(userHome, ".claude.json"), []byte(`{"mcpServers":{"engram":{"command":"/opt/w"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := memorySetup(aiHome, "--memory", "claude"); code != 1 || !strings.Contains(out, fix) {
+		t.Errorf("%d %s", code, out)
 	}
 }
 
@@ -133,7 +182,7 @@ func TestSetupMemoryOutsideThePATH(t *testing.T) {
 func TestDepsInstallKnowsTheEngramSetupNeeds(t *testing.T) {
 	aiHome, _ := memoryMachine(t, "3.7.2")
 	var out strings.Builder
-	if code := Run([]string{"deps", "install", "engram"}, aiHome, strings.NewReader(""), &out, &out); code != 1 || strings.Contains(out.String(), "already installed") {
+	if code := Run([]string{"deps", "install", "engram", "--yes"}, aiHome, strings.NewReader(""), &out, &out); code != 1 || !strings.Contains(out.String(), "is your own copy") || strings.Contains(out.String(), "installed at") {
 		t.Errorf("%d %s", code, out.String())
 	}
 }
@@ -176,7 +225,7 @@ func TestMemoryQuestionStartsUncheckedAndSaysWhatAYesMeans(t *testing.T) {
 	if len(chosen) != 0 || strings.Contains(out, "cursor") {
 		t.Errorf("enter chose %v\n%s", chosen, out)
 	}
-	for _, said := range []string{"every\n    repository", "Your prompts", "without asking each time", "installed if it is missing"} {
+	for _, said := range []string{"every\n    repository", "Your prompts", "without asking each time", "edits the configuration", "installed if it is missing"} {
 		if !strings.Contains(out, said) {
 			t.Errorf("the question does not say %q:\n%s", said, out)
 		}

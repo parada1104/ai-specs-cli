@@ -36,7 +36,7 @@ anything here; it prints one line when an agent of the project still lacks it.
 | claude | `engram setup claude-code --allow-memory-writes` |
 | pi | `engram setup pi` |
 | codex | `engram setup codex`, and then **you approve its hooks**: open Codex and type `/hooks` |
-| opencode | `engram setup opencode`; Engram also adds `opencode-subagent-statusline` to the interface |
+| opencode | `engram setup opencode`; Engram also adds `opencode-subagent-statusline`, a status line for sub-agents, if you have no `tui.json` |
 
 The other agents are left out. Engram ships no hooks for them, and the ones it wrote for
 Claude Code and Codex do not work there without changes:
@@ -52,11 +52,29 @@ Claude Code and Codex do not work there without changes:
 Engram does offer a lighter setup for some of them, an MCP server plus instructions and no
 hooks: `engram setup cursor`, `gemini-cli` or `antigravity-cli`. ai-specs does not run it.
 
+## Your configuration
+
+Engram's installer edits the configuration files of the agent, and drops or rewrites parts
+that may be yours. Setup copies those files first, and says where the copies are when
+something changed (`~/.ai-specs/memory-backup/`, readable only by you). Afterwards it puts
+back:
+
+| Agent | What stays as you had it |
+| --- | --- |
+| codex | `model_instructions_file` and `experimental_compact_prompt_file`, unless they point to files of an old Engram, and an `[mcp_servers.engram]` you already had |
+| opencode | an `engram` server you already had, and a `tui.json` or `tui.jsonc` that exists: Engram adds its sub-agent status line only when there is none |
+
+If it cannot put a Codex setting back, it returns `config.toml` whole to what it was and
+tells you what to do. In claude and pi, Engram only adds: the values stay, although the keys
+of `settings.json` can change order. If claude has an `engram` server that is not the one
+Engram expects, its installer stops there: `claude mcp remove engram --scope user` lets it
+add its own. In pi, with mise installed, it also sets `npmCommand` if you had none.
+
 ## If you already had Engram
 
 It stays. Setup skips an agent that already has the whole integration and offers to finish
-an incomplete one. An Engram older than 3.9.0 is yours to update; `ai-specs deps install
-engram` says how.
+an incomplete one. If your Engram is older than 3.9.0, setup stops and says which copy to
+update or remove; it does not install a second one.
 
 `ai-specs doctor` shows the state of each agent and warns about a second copy, with the
 command that removes it:
@@ -78,4 +96,4 @@ integration out of an agent:
 | claude | `claude plugin uninstall engram@engram` and `claude mcp remove engram --scope user`; the `mcp__engram__` and `mcp__plugin_engram_engram__` permissions stay in `~/.claude/settings.json` |
 | pi | `pi remove npm:gentle-engram` |
 | codex | `codex plugin remove engram@engram` and `codex mcp remove engram` |
-| opencode | delete `~/.config/opencode/plugins/engram.ts` and the `engram` entry under `mcp` in `opencode.json` or `opencode.jsonc` |
+| opencode | delete `~/.config/opencode/plugins/engram.ts` and the `engram` entry under `mcp` in `opencode.json` or `opencode.jsonc`, and `opencode-subagent-statusline` in `tui.json` |

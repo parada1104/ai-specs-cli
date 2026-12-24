@@ -71,7 +71,9 @@ func TestInspect(t *testing.T) {
 			".claude/settings.json": `{"enabledPlugins":{"engram@engram":false},"permissions":{"allow":["mcp__engram__*"]}}`,
 			".claude.json":          official["claude"][".claude.json"]}, plugin},
 		{"only the server", "codex", map[string]string{".codex/config.toml": "[mcp_servers.engram]\ncommand = \"engram\"\n"}, plugin},
-		{"only the plugin", "opencode", map[string]string{".config/opencode/plugins/engram.ts": "x"}, mcpServer},
+		{"only the plugin", "opencode", map[string]string{".config/opencode/plugins/engram.ts": "x"}, MCPServer},
+		{"a server in a comment", "opencode", map[string]string{".config/opencode/plugins/engram.ts": "x",
+			".config/opencode/opencode.jsonc": "{\n// \"mcp\": {\"engram\": {}},\n\"url\": \"http://x\", /* \"engram\": */ }"}, MCPServer},
 		{"broken file", "pi", map[string]string{".pi/agent/settings.json": "{"}, "the gentle-engram package"},
 		{"someone else's package", "pi", map[string]string{".pi/agent/settings.json": `{"packages":["npm:pi-engram"]}`}, "the gentle-engram package"},
 	} {
