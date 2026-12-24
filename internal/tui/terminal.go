@@ -20,7 +20,16 @@ type Terminal struct {
 	enter   func(*os.File) (func(), error)
 	restore func()
 	idle    *idleReader // nil without a time limit
+
+	interrupted bool
 }
+
+// Interrupted reports whether the user pressed Ctrl-C. Prompts end the same way with
+// Esc, which only cancels the question.
+func (t *Terminal) Interrupted() bool { return t.interrupted }
+
+// escapeWait separates a lone Esc from the start of an arrow key.
+const escapeWait = 200 * time.Millisecond
 
 // idleReader ends the input when no key arrives in limit. It reads a terminal whose
 // reads come back empty every tick, which os.File reports as io.EOF.
@@ -52,11 +61,11 @@ func (r *idleReader) Read(p []byte) (int, error) {
 // NewTerminalFor is NewTerminal for a question nobody may be there to answer: the
 // input ends when no key arrives in limit, and TimedOut tells that from a cancel.
 func NewTerminalFor(in *os.File, limit time.Duration) (*Terminal, error) {
-	t, err := newTerminal(in, func(f *os.File) (func(), error) { return enterRaw(f, 0, 10) })
+	t, err := newTerminal(in, func(f *os.File) (func(), error) { return enterRaw(f, 0, 1) })
 	if err != nil {
 		return nil, err
 	}
-	t.idle = &idleReader{in: in, tick: time.Second, limit: limit}
+	t.idle = &idleReader{in: in, tick: 100 * time.Millisecond, limit: limit}
 	t.reader = bufio.NewReader(t.idle)
 	return t, nil
 }
@@ -120,6 +129,7 @@ func (t *Terminal) NextKey() (Key, error) {
 	}
 	switch b {
 	case 3:
+		t.interrupted = true
 		return KeyCtrlC, nil
 	case 4:
 		// Ctrl-D. A canonical terminal turns it into end-of-file; raw mode hands
@@ -148,8 +158,14 @@ func (t *Terminal) NextKey() (Key, error) {
 
 // escapeSequence recognises the arrow forms and treats everything else as an abort,
 // which is what ESC means to every prompt in this package. A bare ESC followed by a
-// newline therefore aborts on the newline, which is the behaviour a user expects.
+// newline therefore aborts on the newline, which is the behaviour a user expects. With a
+// time limit, ESC alone aborts too.
 func (t *Terminal) escapeSequence() (Key, error) {
+	if t.idle != nil {
+		limit := t.idle.limit
+		t.idle.limit = escapeWait
+		defer func() { t.idle.limit, t.idle.expired = limit, false }()
+	}
 	b, err := t.reader.ReadByte()
 	if err != nil || b != '[' {
 		return KeyEscape, nil

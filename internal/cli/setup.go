@@ -4,6 +4,7 @@ package cli
 // the global "ai-specs" skill; internal/machine owns the files.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -100,7 +101,12 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 		}
 		return 0
 	case interactive:
-		if err := askSetup(env, stdin, stdout, stderr); err != nil {
+		err := askSetup(env, stdin, stdout, stderr)
+		if errors.Is(err, errSetupInterrupted) {
+			fmt.Fprintf(stderr, "%v.\n", err)
+			return exitInterrupted
+		}
+		if err != nil {
 			return fail(err)
 		}
 		return 0
@@ -110,6 +116,12 @@ func runSetup(args []string, home string, stdin io.Reader, stdout, stderr io.Wri
 	}
 	return 0
 }
+
+// exitInterrupted is the shell's exit code for Ctrl-C.
+const exitInterrupted = 130
+
+// errSetupInterrupted: Ctrl-C is not an answer, so the question stays open.
+var errSetupInterrupted = errors.New("Interrupted, nothing changed")
 
 // setupWait is how long the list waits for a key. An agent can run a command in a
 // simulated terminal with nobody behind it, and that must not hang.
@@ -132,6 +144,8 @@ func askSetup(env machine.Env, stdin io.Reader, stdout, stderr io.Writer) error 
 		return err
 	case picked:
 		return applySetup(env, chosen, stdout, stderr)
+	case terminal.Interrupted():
+		return errSetupInterrupted
 	case terminal.TimedOut():
 		fmt.Fprintln(stdout, "No answer, so nothing changed. Choose the agents any time with: ai-specs setup")
 		return nil

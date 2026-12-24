@@ -4,11 +4,13 @@ package cli
 // not run the binary it installs. So the first command on a terminal asks, once.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"ai-specs.dev/ai-specs/internal/machine"
 )
@@ -38,7 +40,7 @@ func decideSetupOffer(kind routeKind, args []string, home string, terminal bool)
 	}
 	if os.Getenv("AI_SPECS_NO_SETUP") == "1" || machine.Answered(home) || !standardHome(home) ||
 		slices.ContainsFunc(args, func(arg string) bool {
-			return slices.Contains([]string{"-h", "--help", "--json", "--dry-run"}, arg)
+			return slices.Contains([]string{"-h", "--help", "--json", "--dry-run", "--worktree-bootstrap"}, arg)
 		}) {
 		return offerNothing
 	}
@@ -67,8 +69,9 @@ func standardHome(home string) bool {
 	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
-// offerSetup never changes the result of the command that follows.
-func offerSetup(kind routeKind, args []string, home string, stdin io.Reader, stdout, stderr io.Writer) {
+// offerSetup never changes the result of the command that follows. It returns false
+// when the user pressed Ctrl-C, which stops that command too.
+func offerSetup(kind routeKind, args []string, home string, stdin io.Reader, stdout, stderr io.Writer) bool {
 	switch decideSetupOffer(kind, args, home, isTTY(stdin, stdout)) {
 	case offerHint:
 		fmt.Fprintln(stderr, "  · No agent on this machine has the global ai-specs skill. The user chooses which ones get it: ai-specs setup")
@@ -78,9 +81,14 @@ func offerSetup(kind routeKind, args []string, home string, stdin io.Reader, std
 		if err == nil {
 			err = askSetup(env, stdin, stdout, stderr)
 		}
+		if errors.Is(err, errSetupInterrupted) {
+			fmt.Fprintf(stderr, "%v; %s did not run.\n", err, "ai-specs "+strings.Join(args, " "))
+			return false
+		}
 		if err != nil {
 			fmt.Fprintf(stderr, "Warning: %v. Run: ai-specs setup\n", err)
 		}
 		fmt.Fprintln(stdout)
 	}
+	return true
 }

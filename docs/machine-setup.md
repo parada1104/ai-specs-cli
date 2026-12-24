@@ -49,7 +49,7 @@ The `upgrade` of those versions installs the new binary without running it, so i
 ask. The first of `sync`, `init`, `doctor`, `upgrade`, `recipe add|remove|list`,
 `configure-recipes` or the `ai-specs` menu that you run in a terminal opens the list,
 with nothing checked, and then does what you asked. It asks once: choosing none or
-cancelling also counts as an answer.
+pressing Esc also counts as an answer. Ctrl-C stops the command too, and the question stays open.
 
 It never waits for somebody who is not there. Without a terminal, or inside a coding agent,
 `sync`, `init` and `doctor` only print one line with `ai-specs setup`. In a terminal, the

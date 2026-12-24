@@ -41,7 +41,7 @@ func TestSetupIsOfferedOnlyInCommandsAPersonTypes(t *testing.T) {
 	}
 	for _, line := range []string{"version", "help", "setup", "guide init", "brief check", "worktree-gate", "plan-build-gate", "tracker-card-gate",
 		"worktree-cleanup", "changes prepush", "changes status", "mcp run x", "mcp vault-fs", "hook field", "recipe configure x", "recipe init x",
-		"sync-agent", "gates premerge", "sync --help", "init -h", "upgrade --dry-run", "doctor --json", "nope"} {
+		"sync-agent", "gates premerge", "sync --help", "sync --worktree-bootstrap", "init -h", "upgrade --dry-run", "doctor --json", "nope"} {
 		args := strings.Fields(line)
 		if a, b := decide(true, args...), decide(false, args...); a != offerNothing || b != offerNothing {
 			t.Errorf("%s = %v on a terminal and %v without, want nothing", line, a, b)
@@ -83,11 +83,13 @@ func TestSetupIsAskedOnce(t *testing.T) {
 		want       string
 		skill      bool
 		again      setupOffer
+		stopped    bool
 	}{
-		{"claude chosen", " \r", time.Minute, "/ai-specs init", true, offerNothing},
-		{"none chosen", "\r", time.Minute, "No agent has the ai-specs skill", false, offerNothing},
-		{"cancelled", "\x03", time.Minute, "Nothing changed", false, offerNothing},
-		{"nobody there", "", time.Second, "No answer", false, offerList},
+		{"claude chosen", " \r", time.Minute, "/ai-specs init", true, offerNothing, false},
+		{"none chosen", "\r", time.Minute, "No agent has the ai-specs skill", false, offerNothing, false},
+		{"esc", "\x1b", time.Minute, "Nothing changed", false, offerNothing, false},
+		{"ctrl-c", "\x03", time.Minute, "recipe list", false, offerList, true},
+		{"nobody there", "", time.Second, "No answer", false, offerList, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			aiHome, userHome := upgradedMachine(t)
@@ -121,6 +123,9 @@ func TestSetupIsAskedOnce(t *testing.T) {
 			slave.Close()
 			if !strings.Contains(out, tc.want) {
 				t.Errorf("lacks %q (exit %d):\n%s", tc.want, code, out)
+			}
+			if (code == exitInterrupted) != tc.stopped || strings.Contains(out, "Project not initialized") == tc.stopped {
+				t.Errorf("exit %d, want the command to run unless Ctrl-C stopped it:\n%s", code, out)
 			}
 			_, err := os.Stat(filepath.Join(userHome, ".claude", "skills", "ai-specs", "SKILL.md"))
 			if (err == nil) != tc.skill {
