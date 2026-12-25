@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // Target is the normalized write target of one hook event.
@@ -23,17 +25,30 @@ type Target struct {
 // NormalizeEvent decodes one hook event (JSON on stdin) and returns its target.
 // ok is false whenever the python original exits without output: invalid JSON,
 // a non-object event, no string file path, or no existing ancestor directory.
+//
+// An event that writes several files (NormalizeTargets) returns the first one.
 func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
+	targets := NormalizeTargets(stdin, processCwd)
+	if len(targets) == 0 {
+		return Target{}, false
+	}
+	return targets[0], true
+}
+
+// NormalizeTargets returns every write target of one hook event: the single file
+// path, plus each file of an OpenCode patch (tool_input.patchText).
+func NormalizeTargets(stdin []byte, processCwd string) []Target {
 	var event any
 	if err := json.Unmarshal(stdin, &event); err != nil {
-		return Target{}, false
+		return nil
 	}
 	obj, ok := event.(map[string]any)
 	if !ok {
-		return Target{}, false
+		return nil
 	}
 	toolInput, _ := obj["tool_input"].(map[string]any)
-	fileValue := firstTruthy(toolInput["file_path"], toolInput["notebook_path"])
+	// filePath is OpenCode's name for the target of edit and write.
+	fileValue := firstTruthy(toolInput["file_path"], toolInput["notebook_path"], toolInput["filePath"])
 	if !truthy(fileValue) {
 		if tc, ok := obj["toolCall"].(map[string]any); ok {
 			if tcArgs, ok := tc["args"].(map[string]any); ok {
@@ -41,15 +56,21 @@ func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
 			}
 		}
 	}
-	filePath, ok := fileValue.(string)
-	if !ok || filePath == "" {
-		return Target{}, false
+	var filePaths []string
+	if filePath, ok := fileValue.(string); ok && filePath != "" {
+		filePaths = append(filePaths, filePath)
+	}
+	if text, ok := toolInput["patchText"].(string); ok {
+		filePaths = append(filePaths, shared.PatchTargets(text)...)
+	}
+	if len(filePaths) == 0 {
+		return nil
 	}
 	cwd := processCwd
 	if cwdValue := obj["cwd"]; truthy(cwdValue) {
 		text, ok := cwdValue.(string)
 		if !ok {
-			return Target{}, false
+			return nil
 		}
 		cwd = text
 	} else if ws, ok := obj["workspacePaths"].([]any); ok && len(ws) > 0 {
@@ -59,8 +80,29 @@ func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
 	}
 	base, err := filepath.Abs(cwd)
 	if err != nil {
-		return Target{}, false
+		return nil
 	}
+	rawTool := obj["tool_name"]
+	if !truthy(rawTool) {
+		if tc, ok := obj["toolCall"].(map[string]any); ok {
+			rawTool = tc["name"]
+		}
+	}
+	tool, ok := toolName(rawTool)
+	if !ok {
+		return nil
+	}
+	var targets []Target
+	for _, filePath := range filePaths {
+		if target, ok := normalizeTarget(tool, base, filePath); ok {
+			targets = append(targets, target)
+		}
+	}
+	return targets
+}
+
+// normalizeTarget resolves one path against base.
+func normalizeTarget(tool, base, filePath string) (Target, bool) {
 	candidate := filePath
 	if !filepath.IsAbs(filePath) {
 		candidate = filepath.Join(base, filePath)
@@ -78,16 +120,6 @@ func NormalizeEvent(stdin []byte, processCwd string) (Target, bool) {
 	}
 	probe, err = realpath(probe)
 	if err != nil {
-		return Target{}, false
-	}
-	rawTool := obj["tool_name"]
-	if !truthy(rawTool) {
-		if tc, ok := obj["toolCall"].(map[string]any); ok {
-			rawTool = tc["name"]
-		}
-	}
-	tool, ok := toolName(rawTool)
-	if !ok {
 		return Target{}, false
 	}
 	return Target{Tool: tool, Path: target, Probe: probe}, true

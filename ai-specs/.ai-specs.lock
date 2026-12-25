@@ -6,8 +6,8 @@
 # detection; recipe/skill content hashes are not tracked.
 
 [meta]
-cli_version = "0.50.0"
-synced_at = "2026-12-19T22:47:58Z"
+cli_version = "1.0.0"
+synced_at = "2026-12-20T04:38:26Z"
 
 [managed.".agents/plugins/ai-specs/plugin.json"]
 sha256 = "7e139e3a5687de91f1f542abbfcd62251365e02a7b5b1342a062c1a9152a8f66"
@@ -81,12 +81,20 @@ recipe = "worktree-flow"
 kind = "recipe-command"
 
 [managed.".opencode/commands/pr-create.md"]
-sha256 = "3de57999943301bafa43e63e40b378e932e24858011d26caac98d9ec5ed782e2"
+sha256 = "031c26c0d41ad3ee7c90c00a232e1ded99f7a92e3cd0ee3bd1faa0ddf99208c6"
 recipe = "vcs-flow"
 kind = "recipe-command"
 
+[managed.".opencode/commands/rules-audit.md"]
+sha256 = "35c6719990e207cd9356f66de0b8ed10cf2da6e267b05fac86ef1c1baf9aae26"
+kind = "agent-command-copy"
+
+[managed.".opencode/commands/skills-as-rules.md"]
+sha256 = "03e4d1ca9000446fdf50a7009111d7fb26e2ab1a29633a740eb7ab1f7fe9c799"
+kind = "agent-command-copy"
+
 [managed.".opencode/commands/tracker-workflow.md"]
-sha256 = "3d3f6e2ccff22b399634a63b94f4cbae937d4e4b4c682a7b3fdb97a695944463"
+sha256 = "fc890919e9ae4b5accfd5703b726e2aa1f7dd1a8f966d348b611c02d330e70eb"
 recipe = "tracker-flow"
 kind = "recipe-command"
 
@@ -105,47 +113,59 @@ sha256 = "c976c3768bd48dea3f24d3d5f50d44c1845d4d268df5504e436f9d3a0e311493"
 kind = "runtime-brief"
 policy = "never-force"
 
-[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-bug.md"]
+[managed."ai-specs/recipes/tracker-flow/card-template.md"]
+sha256 = "38af9611d19d39d163df07b1135d854e7ba953a31d42c1ed3f7ccb31b187a951"
+recipe = "tracker-flow"
+source = "templates/trello-card.md"
+kind = "user-file"
+
+[managed."ai-specs/recipes/tracker-flow/templates/card-bug.md"]
 sha256 = "b238eaaa3f12eb9142c2645e7c0c3be01fce3d2b172beab7687167283d549332"
 recipe = "tracker-flow"
 source = "templates/card-bug.md"
-kind = "template"
+kind = "user-file"
 policy = "auto"
 
-[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-decision.md"]
+[managed."ai-specs/recipes/tracker-flow/templates/card-decision.md"]
 sha256 = "484c5181a358566444c2f09a42571eb3a49fa64835ebd4a96c9d26a532d28c83"
 recipe = "tracker-flow"
 source = "templates/card-decision.md"
-kind = "template"
+kind = "user-file"
 policy = "auto"
 
-[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-epic.md"]
+[managed."ai-specs/recipes/tracker-flow/templates/card-epic.md"]
 sha256 = "e7fb6f0e61767eecda8394bd274521dc0a5ab8db133b354f6a85a49b005d4c1e"
 recipe = "tracker-flow"
 source = "templates/card-epic.md"
-kind = "template"
+kind = "user-file"
 policy = "auto"
 
-[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-feature.md"]
+[managed."ai-specs/recipes/tracker-flow/templates/card-feature.md"]
 sha256 = "bab2edfcf073bc3372f05d2568699d8304bb5fdc3507531c5b32d77cedd51d9f"
 recipe = "tracker-flow"
 source = "templates/card-feature.md"
-kind = "template"
+kind = "user-file"
 policy = "auto"
 
-[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-handoff.md"]
+[managed."ai-specs/recipes/tracker-flow/templates/card-handoff.md"]
 sha256 = "4aeea77cd3b7633320f7ad767ad747ac51d3637b57d4c9598c377143f344853e"
 recipe = "tracker-flow"
 source = "templates/card-handoff.md"
-kind = "template"
+kind = "user-file"
 policy = "auto"
 
-[managed."ai-specs/recipes/tracker-flow/overrides/templates/card-spike.md"]
+[managed."ai-specs/recipes/tracker-flow/templates/card-spike.md"]
 sha256 = "feb963b2ad3884eae3fd820c8151d32ee9af73f9ac9bff6b29540ce472438d8a"
 recipe = "tracker-flow"
 source = "templates/card-spike.md"
-kind = "template"
+kind = "user-file"
 policy = "auto"
+
+[managed."ai-specs/recipes/vcs-flow/pr-template.md"]
+sha256 = "a3ad6a3e77b75557f621fdd140a80648269f24ec0423f6bb83a78f7d9f823bf0"
+recipe = "vcs-flow"
+source = "templates/github-pr.md"
+kind = "user-file"
 
 [hooks]
 ".agents/plugins/ai-specs/hooks.json" = "ai-specs:hooks:antigravity"
@@ -169,9 +189,12 @@ policy = "auto"
 
 [links]
 ".agents/plugins/ai-specs/skills" = "ai-specs:link"
+".claude/commands" = "ai-specs:link"
 ".claude/skills" = "ai-specs:link"
+".cursor/commands" = "ai-specs:link"
 ".cursor/skills" = "ai-specs:link"
 ".omp/AGENTS.md" = "ai-specs:link"
+".omp/commands" = "ai-specs:link"
 ".omp/skills" = "ai-specs:link"
 ".opencode/skills" = "ai-specs:link"
 ".pi/skills" = "ai-specs:link"

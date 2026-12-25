@@ -56,7 +56,8 @@ closed, and exempted only by explicit writes.
 - Item kind: OpenProject **work package**. Adapter: `skills/tracker-flow/adapters/jinna.md`.
 - Config: optional `project`, `default_status`, `review_status`, `done_status`.
 - MCP: `jinna` preset folded into `tracker-flow` (`${OPENPROJECT_BASE_URL}/mcp`, HTTP with
-  OAuth; `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET`).
+  OAuth; `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID`, and
+  `OPENPROJECT_OAUTH_CLIENT_SECRET` only for a confidential application).
 - Reconcile mapping ships under `[config.reconcile_providers.jinna]`.
 
 ### jira
@@ -87,7 +88,7 @@ ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
 ```
 
 A retried `bind` reports `unchanged`, and a closed row is never reopened (D17). The write
-needs no `openspec/`, SDD or ODD artifact and makes no provider call. State lives in
+needs no planning artifact and makes no provider call. State lives in
 `<git-common-dir>/ai-specs/ledger/state.json` (v2 unified store; `ledgers/tracker.json` is a read-only legacy predecessor only).
 
 **Ask path (`ledger_mode = ask`).** At cycle start the gate can return a `needs-item` verdict

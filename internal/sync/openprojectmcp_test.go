@@ -116,6 +116,40 @@ func TestOpenProjectRecipeRendersNativeHTTPPreset(t *testing.T) {
 	}
 }
 
+// The OAuth client secret is sent when it has a value and is never missed when it
+// has none; the client ID is still required.
+func TestOpenProjectRecipeLaunchesWithoutTheClientSecret(t *testing.T) {
+	home := openProjectRecipeFakeHome(t)
+	const id, secret = "OPENPROJECT_OAUTH_CLIENT_ID", "OPENPROJECT_OAUTH_CLIENT_SECRET"
+	for name, tc := range map[string]struct {
+		id, secret string
+		missing    []string
+	}{
+		"public client":       {"cid", "", nil},
+		"confidential client": {"cid", "csec", nil},
+		"no client ID":        {"", "", []string{id}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			spineWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
+				"[recipes.tracker-flow]\nenabled = true\n\n[recipes.tracker-flow.config]\nprovider = 'jinna'\n", 0o644)
+			t.Setenv("OPENPROJECT_BASE_URL", "https://op.example.test")
+			t.Setenv(id, tc.id)
+			t.Setenv(secret, tc.secret)
+			launch, err := ResolveMCPLaunch(root, home, "jinna")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(launch.Missing, tc.missing) {
+				t.Errorf("missing = %v, want %v", launch.Missing, tc.missing)
+			}
+			if launch.OAuth == nil || launch.OAuth.ClientID != tc.id || launch.OAuth.ClientSecret != tc.secret || launch.OAuth.SecretVariable != secret {
+				t.Errorf("oauth = %+v", launch.OAuth)
+			}
+		})
+	}
+}
+
 // A manifest written before the native recipe still carries the retired mode
 // key; sync ignores it and renders the one native entry.
 func TestOpenProjectRecipeIgnoresStaleModeKey(t *testing.T) {
@@ -187,7 +221,7 @@ auth_env = 'GW_KEY'
 		}
 	})
 
-	t.Run("rendered directly with its oauth block", func(t *testing.T) {
+	t.Run("rendered directly with its oauth block declared", func(t *testing.T) {
 		servers := openProjectServers(t, res.RecipeMCPDocument)
 		var want map[string]any
 		if err := json.Unmarshal([]byte(openProjectPresetJSON), &want); err != nil {
@@ -204,23 +238,19 @@ auth_env = 'GW_KEY'
 		if err != nil {
 			t.Fatalf("unmanaged materialize failed: %v\nstderr: %s", err, ustderr)
 		}
-		for _, agent := range []string{"cursor", "opencode", "omp"} {
+		parsed, err := mcpParseJSONOrdered([]byte(res.RecipeMCPDocument))
+		if err != nil {
+			t.Fatal(err)
+		}
+		launched := mcpLaunchServers(parsed.(*mcpObj), "/project", "")
+		for _, agent := range []string{"claude", "codex", "cursor", "opencode", "omp", "pi"} {
 			got := openProjectAgentJinna(t, res.RecipeMCPDocument, agent)
 			want := openProjectAgentJinna(t, unmanaged.RecipeMCPDocument, agent)
 			if got != want {
 				t.Errorf("%s: managed bypass rendered\n%s\nwant unmanaged\n%s", agent, got, want)
 			}
-		}
-		if !strings.Contains(openProjectAgentJinna(t, res.RecipeMCPDocument, "opencode"), `"callbackPort": 8787`) {
-			t.Errorf("opencode must receive its oauth block")
-		}
-		parsed, err := mcpParseJSONOrdered([]byte(res.RecipeMCPDocument))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, agent := range []string{"claude", "codex", "pi"} {
-			if mcpTranslateServers(agent, parsed.(*mcpObj)).has("jinna") {
-				t.Errorf("%s must not receive the OAuth entry", agent)
+			if !mcpTranslateServers(agent, launched).has("jinna") {
+				t.Errorf("%s must receive the OAuth server", agent)
 			}
 		}
 	})
@@ -247,7 +277,7 @@ func openProjectAgentJinna(t *testing.T, doc, agent string) string {
 		t.Fatal(err)
 	}
 	servers := parsed.(*mcpObj)
-	translated := mcpTranslateServers(agent, servers)
+	translated := mcpTranslateServers(agent, mcpLaunchServers(servers, "/project", ""))
 	cfg, ok := translated.vals["jinna"].(*mcpObj)
 	if !ok {
 		t.Fatalf("%s: no jinna entry in %s", agent, doc)

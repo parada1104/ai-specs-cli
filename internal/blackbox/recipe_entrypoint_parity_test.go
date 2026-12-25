@@ -282,16 +282,14 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 		}
 
 		// configure grounding agrees with the declared environment the user must set.
-		// The native HTTP entry writes no env block; its declarations reach
-		// ai-specs.env.example only.
+		// The entry holds no value; its declarations reach ai-specs.env.example.
 		inspect := run.inspect(t, "inspect_after_sync")
 		var mcp struct {
 			MCPServers map[string]struct {
 				Env map[string]string `json:"env"`
 			} `json:"mcpServers"`
 		}
-		// Claude Code gets no OAuth entry (registered with `claude mcp add-json`).
-		jinnaOPWantNoEntry(t, filepath.Join(run.consumer, ".mcp.json"))
+		jinnaOPWantLauncher(t, filepath.Join(run.consumer, ".mcp.json"))
 		if err := json.Unmarshal([]byte(ReadFile(t, filepath.Join(run.consumer, ".cursor", "mcp.json"))), &mcp); err != nil {
 			t.Fatalf("invalid .cursor/mcp.json: %v", err)
 		}
@@ -299,8 +297,11 @@ func TestEntrypointParityLifecycle(t *testing.T) {
 		if !ok {
 			t.Fatal(".cursor/mcp.json has no jinna server")
 		}
-		if len(jinna.Env) != 0 {
-			t.Errorf("the HTTP entry must not write an env block, got %v", jinna.Env)
+		// Cursor does not forward its environment, so the launcher names the variables.
+		for name, value := range jinna.Env {
+			if value != "${env:"+name+"}" {
+				t.Errorf("%s must be a reference, got %q", name, value)
+			}
 		}
 		var want []string
 		for key := range entrypointParityEnv {

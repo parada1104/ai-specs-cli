@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func installDeliveryShim(t *testing.T, dir, name, body string) {
 	}
 }
 
-func TestDeliverySyncAllThreeHostsAndAutoTrackerLink(t *testing.T) {
+func TestDeliverySyncCLIHostsAndAutoTrackerLink(t *testing.T) {
 	cases := []struct {
 		provider  string
 		cli       string
@@ -46,15 +47,6 @@ func TestDeliverySyncAllThreeHostsAndAutoTrackerLink(t *testing.T) {
 			jsonOut:   `{"web_url":"https://gitlab.com/acme/app/-/merge_requests/7","target_branch":"development","sha":"` + deliveryShaA + `","merge_commit_sha":"","squash_commit_sha":"` + deliveryShaB + `"}`,
 			wantURL:   "https://gitlab.com/acme/app/-/merge_requests/7",
 			wantItem:  "ROB-7",
-			wantMerge: deliveryShaB,
-		},
-		{
-			provider:  "bitbucket",
-			cli:       "bb",
-			origin:    "https://bitbucket.org/acme/app.git",
-			jsonOut:   `{"pullRequests":[{"source":{"branch":{"name":"feat/x"},"commit":{"hash":"` + deliveryShaA + `"}},"destination":{"branch":{"name":"development"}},"merge_commit":{"hash":"` + deliveryShaB + `"},"links":{"html":{"href":"https://bitbucket.org/acme/app/pull-requests/9"}}}]}`,
-			wantURL:   "https://bitbucket.org/acme/app/pull-requests/9",
-			wantItem:  "579",
 			wantMerge: deliveryShaB,
 		},
 	}
@@ -99,24 +91,6 @@ func TestDeliverySyncAllThreeHostsAndAutoTrackerLink(t *testing.T) {
   done
 fi
 printf '%s\n' '` + tc.jsonOut + `'`
-			case "bb":
-				shimBody = `if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
-  case "$3" in
-    ''|*[!0-9]*|0) echo "invalid PR ID: $3" >&2; exit 2 ;;
-  esac
-  exit 2
-fi
-[ "$1" = "pr" ] && [ "$2" = "list" ] || exit 2
-got_source=""
-shift 2
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --source) got_source="$2"; shift 2 ;;
-    *) shift ;;
-  esac
-done
-[ "$got_source" = "feat/x" ] || { echo "missing or wrong --source: $got_source" >&2; exit 2; }
-printf '%s\n' '` + tc.jsonOut + `'`
 			default:
 				shimBody = `printf '%s\n' '` + tc.jsonOut + `'`
 			}
@@ -150,6 +124,33 @@ printf '%s\n' '` + tc.jsonOut + `'`
 			}
 		})
 	}
+}
+
+func TestDeliverySyncNamesWhyNothingWasRecorded(t *testing.T) {
+	root := deliveryFixture(t)
+	gitTest(t, root, "checkout", "-qb", "feat/x")
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	installDeliveryShim(t, binDir, "git", `exec "`+gitPath+`" "$@"`)
+	t.Setenv("PATH", binDir)
+
+	want := func(provider, message string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		code := runDeliverySync([]string{"--root", root, "--provider", provider}, &stdout, &stderr)
+		if code != 1 || !strings.Contains(stderr.String(), message) {
+			t.Fatalf("sync %s = (%d, %q), want %q", provider, code, stderr.String(), message)
+		}
+	}
+	want("github", "gh is not installed, so nothing was queried. Run `ai-specs deps install`")
+	want("bitbucket", "ai-specs delivery record --root "+root+" --branch feat/x --provider bitbucket")
+	installDeliveryShim(t, binDir, "gh", "exit 1")
+	want("github", "Run `gh auth login`")
+	installDeliveryShim(t, binDir, "glab", `[ "$1" = "auth" ]`)
+	want("gitlab", "glab returned no merge request for branch feat/x")
 }
 
 func TestDeliveryRecordExplicitTrackerItem(t *testing.T) {

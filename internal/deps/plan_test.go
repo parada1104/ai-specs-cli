@@ -24,6 +24,16 @@ func withPath(t *testing.T, present ...string) {
 	t.Cleanup(func() { lookPath = old })
 }
 
+// withArch scripts the architecture and gives the run an empty user home, so the
+// official-release arm sees no tool already in ~/.local/bin.
+func withArch(t *testing.T, arch string) {
+	t.Helper()
+	old := hostArch
+	hostArch = arch
+	t.Cleanup(func() { hostArch = old })
+	t.Setenv("HOME", t.TempDir())
+}
+
 // withSystem scripts platform.system()'s answer in the resolver's own terms.
 func withSystem(t *testing.T, name string) {
 	t.Helper()
@@ -54,7 +64,7 @@ func TestResolvePlanPackageKinds(t *testing.T) {
 			want: "brew install gh", kind: KindBrew, command: []string{"brew", "install", "gh"},
 		},
 		{
-			name: "apt on Linux", binary: "jq", which: []string{"apt-get"}, system: "linux",
+			name: "apt on Linux without an official release", binary: "jq", which: []string{"apt-get"}, system: "linux",
 			want: "sudo apt-get install -y jq", kind: KindApt,
 			command: []string{"sudo", "apt-get", "install", "-y", "jq"},
 		},
@@ -64,20 +74,29 @@ func TestResolvePlanPackageKinds(t *testing.T) {
 			want: "brew install gh", kind: KindBrew, command: []string{"brew", "install", "gh"},
 		},
 		{
+			name: "engram comes from its own tap", binary: "engram", which: []string{"brew"}, system: "darwin",
+			want: "brew install gentleman-programming/tap/engram", kind: KindBrew,
+			command: []string{"brew", "install", "gentleman-programming/tap/engram"},
+		},
+		{
 			// apt only ever answers on Linux.
 			name: "apt is never offered on Darwin", binary: "jq", which: []string{"apt-get"}, system: "darwin",
 			want: "https://example.com/jq", kind: KindGuidance,
 		},
 		{
-			// bb is guidance-only like npx: no brew formula, no apt package.
-			name: "bb is guidance-only even with brew", binary: "bb", which: []string{"brew", "apt-get"}, system: "darwin",
-			want: "https://example.com/bb", kind: KindGuidance,
+			name: "git is guidance-only even with brew", binary: "git", which: []string{"brew", "apt-get"}, system: "darwin",
+			want: "https://example.com/git", kind: KindGuidance,
+		},
+		{
+			name: "docker is guidance-only", binary: "docker", which: []string{"apt-get"}, system: "linux",
+			want: "https://example.com/docker", kind: KindGuidance,
 		},
 		{
 			name: "a mapped binary with no package manager is guidance", binary: "gh", which: nil, system: "darwin",
 			want: "https://example.com/gh", kind: KindGuidance,
 		},
 	}
+	withArch(t, "riscv64") // no pinned release: the package-manager arms
 	for _, tc := range cases {
 		withPath(t, tc.which...)
 		withSystem(t, tc.system)

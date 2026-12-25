@@ -134,6 +134,9 @@ func TestVcsFlowPortRecipeDepsAreConditionalOnProvider(t *testing.T) {
 	got := map[string]string{}
 	for _, cli := range clis {
 		binary, _ := cli.String("binary")
+		if binary == "git" {
+			continue // every provider needs git
+		}
 		when, ok := cli.Table("when_config")
 		if !ok {
 			t.Errorf("dep %s must declare when_config", binary)
@@ -262,7 +265,7 @@ func TestVcsFlowPortSkillCleanupRunsFromMainRepoRootBeforeBaseSync(t *testing.T)
 
 func TestVcsFlowPortSkillOwnsNoPlanBuildArtifacts(t *testing.T) {
 	skill := vfpSkill(t)
-	rcpProsePortWantIn(t, skill, "Artifact ownership", "plan-build-flow")
+	rcpProsePortWantIn(t, skill, "Artifact ownership", "imposes no\nplanning-artifact precondition")
 	rcpProsePortWantNotIn(t, skill, "openspec/changes/<slug>/", "archive and record SDD/OpenSpec artifacts", "premerge_guardian.py")
 }
 

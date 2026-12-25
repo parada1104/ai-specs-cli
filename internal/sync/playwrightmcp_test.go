@@ -15,7 +15,7 @@ func TestPlaywrightMCPRecipeIDs(t *testing.T) {
 	const base = "[recipes.playwright-ui-flow]\nenabled = true\n"
 	const gateway = "[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = \"managed\"\nprovider = \"metamcp\"\n"
 	const warn = "playwright-ui-flow: mcp = true ignored: mcp-gateway runs in a container (no browsers, no access to the host's localhost); set [recipes.mcp-gateway.config].runtime = \"local\" to keep the Playwright MCP"
-	ids := []string{"tdd-flow", "playwright-ui-flow"}
+	ids := []string{"worktree-flow", "playwright-ui-flow"}
 	cases := []struct {
 		name, manifest string
 		keep           bool
@@ -39,7 +39,7 @@ func TestPlaywrightMCPRecipeIDs(t *testing.T) {
 			if kept := slices.Contains(got, "playwright-ui-flow"); kept != tc.keep {
 				t.Errorf("kept playwright-ui-flow = %v, want %v (got %v)", kept, tc.keep, got)
 			}
-			if !slices.Contains(got, "tdd-flow") {
+			if !slices.Contains(got, "worktree-flow") {
 				t.Errorf("other recipes must be kept: %v", got)
 			}
 			if tc.warn == "" && stderr.Len() != 0 {

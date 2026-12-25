@@ -1,0 +1,16 @@
+[project]
+name = "gw"
+
+[agents]
+enabled = ["claude", "cursor", "opencode", "codex"]
+
+[mcp.docs]
+type = "http"
+url = "https://docs.example/mcp"
+
+[recipes.mcp-gateway]
+enabled = true
+
+[recipes.mcp-gateway.config]
+provider = "executor"
+auth_env = "EXEC_KEY"

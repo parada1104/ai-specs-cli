@@ -131,12 +131,13 @@ func writeTrackerSnapshot(t *testing.T, repo, home, mode string) {
 	}
 }
 
-// runTrackerGate drives the verb as the renderers wire it: no arguments, one
-// event on stdin, the installing project's root exported.
+// runTrackerGate drives the verb as the pi renderer wires it: no arguments, one
+// event on stdin, the installing project's root exported. pi relays the hook's stderr,
+// so that stream is the whole answer; TestWorkStartReachesTheAgent has the other agents.
 func runTrackerGate(t *testing.T, home, projectRoot, cwd, input string) (int, string, string) {
 	t.Helper()
 	t.Setenv("AI_SPECS_PROJECT_ROOT", projectRoot)
-	t.Setenv("AI_SPECS_HOOK_AGENT", "claude")
+	t.Setenv("AI_SPECS_HOOK_AGENT", "pi")
 	t.Chdir(cwd)
 	var stdout, stderr strings.Builder
 	code := Run([]string{"tracker-card-gate"}, home, strings.NewReader(input), &stdout, &stderr)
@@ -155,6 +156,15 @@ func runTrackerGateHost(t *testing.T, home string, args ...string) (int, string,
 func trackerBlockedMessage(checkpoint, reason string) string {
 	return "tracker-card-gate: blocked at " + checkpoint + " — " + reason +
 		" (Tracker advisory: reported, not enforced).\n"
+}
+
+// trackerWorkStartMessage is the notice for a branch's first product write with no
+// tracker item.
+func trackerWorkStartMessage(repo, branch string) string {
+	command := "`ai-specs changes tracker --root '" + sharedRealPath(repo) + "' --checkpoint work-start "
+	return "tracker-card-gate: needs-item at work-start for " + branch +
+		" — create the tracker card and record it with " + command + "--link <item-id>`, or record the decline with " +
+		command + "--skip` (Tracker advisory).\n"
 }
 
 // trackerLoadStore reads the tracker section of the ledger the fixture bound.
@@ -186,8 +196,8 @@ func TestTrackerCardGateNoCardInEventIsSilent(t *testing.T) {
 	}
 }
 
-// A production path write is graded at apply-start: a bound ledger with no card
-// reports the block and still allows the write (advisory, exit 0).
+// The first product write of a branch with a bound ledger and no card is reported
+// at work-start and still allowed (advisory, exit 0).
 func TestTrackerCardGatePathWriteWithoutCardIsAdvisory(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
@@ -195,7 +205,7 @@ func TestTrackerCardGatePathWriteWithoutCardIsAdvisory(t *testing.T) {
 	writeTrackerSnapshot(t, repo, home, "always")
 	input := `{"tool_name":"Write","cwd":"` + repo + `","tool_input":{"file_path":"lib/app.go"}}`
 	code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
-	want := trackerBlockedMessage("apply-start", "needs-item")
+	want := trackerWorkStartMessage(repo, branch)
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("gate = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}
@@ -339,16 +349,17 @@ func TestTrackerCardGateIgnoresPlanningAndAgentConfig(t *testing.T) {
 
 // The one product predicate replaced the retired folder list (T10, S1/S9): a
 // product path the old `lib catalog bin src` list never named is graded at
-// apply-start, and a planning path under odd/ is not.
+// apply-start, and a planning path under odd/ is not. Each path gets its own
+// repository, because the notice is printed once per branch.
 func TestTrackerCardGateGradesProductPathsOutsideTheOldFolderList(t *testing.T) {
-	repo, common, branch := trackerGateFixtureRepo(t)
-	bindTrackerLedger(t, common, branch, false)
-	home := t.TempDir()
-	writeTrackerSnapshot(t, repo, home, "always")
 	for _, target := range []string{"internal/x.go", "docs/readme.md", "cmd/ai-specs/main.go"} {
+		repo, common, branch := trackerGateFixtureRepo(t)
+		bindTrackerLedger(t, common, branch, false)
+		home := t.TempDir()
+		writeTrackerSnapshot(t, repo, home, "always")
 		input := `{"tool_name":"Write","cwd":"` + repo + `","tool_input":{"file_path":"` + target + `"}}`
 		code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
-		want := trackerBlockedMessage("apply-start", "needs-item")
+		want := trackerWorkStartMessage(repo, branch)
 		if code != 0 || stdout != "" || stderr != want {
 			t.Fatalf("path %s = (%d, %q, %q), want (0, %q, %q)", target, code, stdout, stderr, "", want)
 		}
@@ -401,7 +412,7 @@ func TestTrackerCardGateApplyStartDormantWritesNothing(t *testing.T) {
 }
 
 // A missing card in warn mode is no longer silent: the actionable needs-item
-// line names the checkpoint and identity even though the decision is allow
+// line names the work-start checkpoint and identity even though the decision is allow
 // (S5, T4 regression).
 func TestTrackerCardGateApplyStartWithoutCardReportsNeedsItemInWarnMode(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
@@ -413,10 +424,7 @@ func TestTrackerCardGateApplyStartWithoutCardReportsNeedsItemInWarnMode(t *testi
 
 	input := `{"tool_name":"Write","cwd":"` + repo + `","tool_input":{"file_path":"lib/app.go"}}`
 	code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
-	want := "tracker-card-gate: needs-item at apply-start for " + branch +
-		" — create the tracker card and record it with `ai-specs changes tracker --root '" + sharedRealPath(repo) +
-		"' --checkpoint apply-start --link <item-id>`, or record the decline with `ai-specs changes tracker --root '" +
-		sharedRealPath(repo) + "' --checkpoint apply-start --skip` (Tracker advisory).\n"
+	want := trackerWorkStartMessage(repo, branch)
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("gate = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}
@@ -489,7 +497,7 @@ func TestTrackerCardGateWithoutAnyDocumentKeepsTheGenericLine(t *testing.T) {
 }
 
 // A `## Tracker` card in a plan binds nothing (T10, S1/S9): the md text is not a
-// link, so apply-start still reports needs-item and the ledger stays untouched.
+// link, so the write is still reported as needs-item and the ledger stays untouched.
 func TestTrackerCardGateIgnoresAPlanTrackerSection(t *testing.T) {
 	repo, common, branch := trackerGateFixtureRepo(t)
 	bindTrackerLedger(t, common, branch, false)
@@ -509,12 +517,7 @@ func TestTrackerCardGateIgnoresAPlanTrackerSection(t *testing.T) {
 
 	input := `{"tool_name":"Write","cwd":"` + repo + `","tool_input":{"file_path":"lib/app.go"}}`
 	code, stdout, stderr := runTrackerGate(t, home, repo, repo, input)
-	want := "  local: (unavailable)\n  remote: (unavailable)\n  code: (unavailable)\n" +
-		"  git: (unavailable)\n  choices: exempt, continue\n" +
-		"tracker-card-gate: needs-item at apply-start for odd-demo: create the tracker card, then " +
-		"record it with `ai-specs changes tracker --root '" + sharedRealPath(repo) + "' --checkpoint apply-start --link <item-id>`, " +
-		"or record the decline with `ai-specs changes tracker --root '" + sharedRealPath(repo) + "' --checkpoint apply-start --skip` " +
-		"(Tracker advisory, continuing without blocking).\n"
+	want := trackerWorkStartMessage(repo, "feat/odd-demo")
 	if code != 0 || stdout != "" || stderr != want {
 		t.Fatalf("gate = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, "", want)
 	}

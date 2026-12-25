@@ -8,8 +8,10 @@ package sync
 // are always removed (with a notice when modified); unrecorded copies are
 // removed when they belong to a retired recipe ID or match the catalog README
 // bytes, while unknown user-authored content under an active recipe stays.
-// Empty retired recipe directories and emptied ai-specs/recipes/ parents are
-// pruned too, without ever touching overrides/ or unrelated user files.
+// tdd-flow is stricter: only bytes ai-specs shipped are removed, so an edited
+// copy stays as the user's file. Empty retired recipe directories and emptied
+// ai-specs/recipes/ parents are pruned too, without ever touching overrides/ or
+// unrelated user files.
 
 import (
 	"fmt"
@@ -31,7 +33,29 @@ var retiredRecipeDirIDs = []string{
 	"gitlab-mr-flow",
 	"jinna-mcp-recipe",
 	"session-context",
+	"tdd-flow",
 	"trello-mcp-workflow",
+}
+
+// shippedRetiredREADMEs lists, for a retired recipe whose edited README stays in
+// the project, the sha256 of every README the catalog ever shipped for it. Other
+// retired ids lose their README whatever its bytes.
+var shippedRetiredREADMEs = map[string][]string{
+	"tdd-flow": {
+		"0c81e80e0a230a8371bba51f9a9d04d26caa693e832a77f6851625f1f840354c", // 1.0.0
+		"42da5ae505c080415ad6220e145fcbbab9be3f05e4ae799be01261eaaa71df22", // 2.0.0
+	},
+}
+
+// keepsEditedREADME reports whether the README at path is not provably one the
+// catalog shipped, for a retired recipe that leaves user edits in place.
+func keepsEditedREADME(id, path string) bool {
+	shipped, ok := shippedRetiredREADMEs[id]
+	if !ok {
+		return false
+	}
+	digest, err := lock.Sha256OfFile(path)
+	return err != nil || !slices.Contains(shipped, digest)
 }
 
 func isRetiredRecipeDirID(id string) bool {
@@ -80,6 +104,14 @@ func retireRecipeREADMEDocs(root, home, lockPath string, out io.Writer) error {
 			}
 			recorded, _ := lk.Managed[rel]["sha256"].(string)
 			current, hashErr := lock.Sha256OfFile(path)
+			id, _ := lk.Managed[rel]["recipe"].(string)
+			if hashErr == nil && current != recorded && keepsEditedREADME(id, path) {
+				// Dropping the record hands the file over: no later prune owns it.
+				fmt.Fprintf(out, "  ! kept user-modified %s (recipe '%s' is retired; delete it if you no longer need it)\n", rel, id)
+				delete(lk.Managed, rel)
+				lockChanged = true
+				continue
+			}
 			if recorded == "" || hashErr == nil && current != recorded {
 				fmt.Fprintf(out, "  ✓ removed user-modified recipe README %s (ai-specs keeps recipe docs in its catalog)\n", rel)
 			}
@@ -117,7 +149,7 @@ func retireRecipeREADMEDocs(root, home, lockPath string, out io.Writer) error {
 			remove := false
 			reason := ""
 			if isRetiredRecipeDirID(id) {
-				remove = true
+				remove = !keepsEditedREADME(id, readmePath)
 				reason = "retired"
 			} else if home != "" {
 				catalogREADME := filepath.Join(home, "catalog", "recipes", id, "README.md")

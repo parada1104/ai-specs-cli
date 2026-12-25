@@ -42,7 +42,8 @@ zero-secret remote HTTP OAuth 2.1 DCR MCPs (no static API keys or `npx` / Node C
 dependency). `vcs-flow` (`provider = "bitbucket"`) and `tracker-flow` (`provider = "jira"`)
 coexist cleanly in the same project using distinct MCP server IDs (`bitbucket` and `jira`).
 `jinna` uses OpenProject's pre-registered OAuth client (`OPENPROJECT_BASE_URL`,
-`OPENPROJECT_OAUTH_CLIENT_ID`, `OPENPROJECT_OAUTH_CLIENT_SECRET` in `ai-specs.env`).
+`OPENPROJECT_OAUTH_CLIENT_ID` and, only for a confidential application,
+`OPENPROJECT_OAUTH_CLIENT_SECRET` in `ai-specs.env`).
 
 **S5: no migration between providers.** tracker-flow never migrates or copies existing
 Trello boards or cards to Linear, to OpenProject, or to any other provider. Switching
@@ -64,28 +65,38 @@ emits a warning on unmigrated `[recipes.jinna-mcp-recipe]`.
 
 ## OpenProject (`provider = "jinna"`) OAuth setup
 
-OpenProject does not support dynamic client registration yet, so configure a confidential
-OAuth application in OpenProject (scope `mcp`, redirect URI `http://localhost:8787/callback`)
-and set these in `ai-specs.env` (never commit real values):
+OpenProject does not support dynamic client registration yet, so an administrator
+creates an OAuth application in OpenProject (**Administration > Authentication > OAuth
+applications**, scope `mcp`, redirect URI `http://localhost:8787/callback`). Set these in `ai-specs.env` (never commit real values), or store them with
+`ai-specs credentials set <NAME>`:
 
 ```sh
-export OPENPROJECT_BASE_URL="https://openproject.example.com"
-export OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
-export OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
+OPENPROJECT_BASE_URL="https://openproject.example.com"
+OPENPROJECT_OAUTH_CLIENT_ID="<client-id>"
+# only if the application is confidential
+OPENPROJECT_OAUTH_CLIENT_SECRET="<client-secret>"
 ```
 
-For Claude Code, register the server once with the secret (sync omits `jinna` from
-`.mcp.json`, `.codex/config.toml`, and `.pi/mcp.json` because those runtimes do not
-expand env references where the entry needs them):
+The secret is optional. ai-specs always uses PKCE, so an application with **Confidential**
+unchecked needs only the client ID. OpenProject checks that box by default, and then it
+requires the secret. If you do not know which one you have, leave the secret out and log
+in: when OpenProject answers `invalid_client`, the error says what to check. A wrong or old
+secret is rejected too, so remove it if the application is not confidential. Whoever logs
+in still needs an OpenProject account with access to the project.
+
+Then run `ai-specs sync` and log in once:
 
 ```sh
-MCP_CLIENT_SECRET="$OPENPROJECT_OAUTH_CLIENT_SECRET" claude mcp add-json --scope local --client-secret jinna \
-  "{\"type\":\"http\",\"url\":\"$OPENPROJECT_BASE_URL/mcp\",\"oauth\":{\"clientId\":\"$OPENPROJECT_OAUTH_CLIENT_ID\",\"callbackPort\":8787,\"scopes\":\"mcp\"}}"
+ai-specs mcp login jinna
 ```
+
+`jinna` works in every agent: each config starts it with `ai-specs mcp run jinna`,
+which loads the values and uses the stored login. If you registered `jinna` by hand
+before, remove that entry (for Claude Code: `claude mcp remove --scope local jinna`).
 
 OpenProject runtime boundaries:
 - `ai-specs sync` and `ai-specs doctor` are local materialization checks; they do not contact OpenProject.
-- If the server is unavailable or login fails, report the exact error. It never proxies, automatically switches, or replays failed writes: no proxy, no endpoint switching, no write replay, and no automatic retries.
+- If the server is unavailable or login fails, report the exact error. No endpoint switching, no write replay, and no automatic retries: the bridge forwards each message once. When a login or session expired it renews it, and a `tools/call` is reported as not executed instead of being sent again.
 - The MCP timeout is 30 seconds. It is not the remote OpenProject API SLA; a slow self-hosted instance can still exceed it.
 
 ## User-owned template files
@@ -174,7 +185,7 @@ a policy key, and an unbound mapping is an explicit `unconfigured`, never a defa
 ## Write surface
 
 Items are opened, linked, closed, and exempted only by explicit writes. `bind` combines open
-and link, and it is the generic binding command for SDD, ODD, and no-flow work alike:
+and link, and it is the generic binding command whatever planning flow the work follows:
 
 ```bash
 ai-specs worktree-gate --ledger --checkpoint apply-start --ledger-mode <mode> \
@@ -207,15 +218,22 @@ The ledger is the only grader. Its checkpoints (`work-start`, `apply-start`, `pr
 `pre-merge`, `archive-close`) are provider-neutral and reach the same verified Go predicate.
 
 **Every Tracker verdict is advisory.** A `block`, `ask` or `needs-item` verdict is reported
-on stderr and exits `0`. It never blocks a source change or a lifecycle boundary. Only the
-Plan Build `work-start` checkpoint keeps its own blocking authorization.
+on stderr and exits `0`. It never blocks a source change or a lifecycle boundary.
+
+The `tracker-card-gate` hook hosts three of them. `work-start` speaks on the first product
+write of a branch that has no recorded item or decline, **once per branch**: the hook then
+stays silent about the missing item until `pr-review`, so the notice does not repeat on
+every edit. `apply-start` keeps reporting conflicts on later writes. The marker is the
+branch's own `ai-specs-work-start` key in the local Git config, which Git removes with the
+branch. It is set only when the agent gets the notice: Claude Code, pi and omp do. OpenCode
+drops it, Antigravity may not show it, and Cursor has no hook before a file edit. The declared integration branch and a worktree declared a workstream get no notice.
 
 | Mode | Behavior |
 |------|----------|
 | `off` | Tracker checkpoints skip (doctor still reports the witness). |
 | `ask` (default) | Prompt at each checkpoint; an explicit opt-out is lifecycle-scoped. |
 | `warn` (deprecated) | stderr verdict, never blocks. |
-| `always` | Strictest verdict; the Plan Build `work-start` checkpoint may still block on it. |
+| `always` | Strictest verdict: `block`, still reported and never enforced by the hook. |
 
 The lifecycle host is `ai-specs tracker-card-gate --root "$PWD" --checkpoint pre-merge <slug>`.
 **Tracker item closure is not a host checkpoint.** `--checkpoint archive-close` is a usage error: `ai-specs worktree-cleanup` records tracker item closure
@@ -237,8 +255,3 @@ EVALS_LIVE=1 ./tests/evals/run-live-tracker.sh
 ```
 
 Not wired into `./tests/validate.sh`. See `tests/evals/scenarios/tracker-flow/`.
-
-## Ceremony vocabulary note
-
-Ceremony and depth classification live in `plan-build-flow`, in `openspec` mode only.
-`odd` mode has no tier.

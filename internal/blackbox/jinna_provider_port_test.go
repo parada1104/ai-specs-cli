@@ -81,7 +81,7 @@ var jinnaPortFullTOML = strings.Replace(jinnaPortMarkerTOML,
 		"install_url = \""+jinnaPortReleasesURL+"\"\n", 1)
 
 var jinnaPortBundledSkills = []string{
-	"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync",
+	"context-precedence", "session-bootstrap", "skill-creator", "skill-sync",
 }
 
 var (
@@ -769,55 +769,17 @@ func jinnaPortSyncedFiveAgents(t *testing.T) *jinnaPortFx {
 }
 
 func TestJinnaPortProviderRuntimeRendering(t *testing.T) {
-	t.Run("opencode_receives_local_command_array", func(t *testing.T) {
+	t.Run("opencode_gets_the_launcher", func(t *testing.T) {
 		f := jinnaPortSyncedFiveAgents(t)
-		var doc struct {
-			MCP map[string]struct {
-				Type        string            `json:"type"`
-				Command     []string          `json:"command"`
-				Environment map[string]string `json:"environment"`
-			} `json:"mcp"`
-		}
-		if err := json.Unmarshal([]byte(ReadFile(t, filepath.Join(f.project, "opencode.json"))), &doc); err != nil {
-			t.Fatal(err)
-		}
-		cfg := doc.MCP["jinna"]
-		if cfg.Type != "local" {
-			t.Errorf("type = %q", cfg.Type)
-		}
-		if !slices.Equal(cfg.Command, []string{"/cache/bin/jinna/darwin-arm64/jinna", "mcp"}) {
-			t.Errorf("command = %v", cfg.Command)
-		}
-		if cfg.Environment["OPENPROJECT_API_TOKEN"] != "{env:OPENPROJECT_API_TOKEN}" {
-			t.Errorf("environment = %v", cfg.Environment)
-		}
+		jinnaOPWantLauncher(t, filepath.Join(f.project, "opencode.json"))
 	})
 
-	t.Run("generic_runtimes_keep_concrete_command_and_env_refs", func(t *testing.T) {
+	t.Run("generic_runtimes_get_the_launcher", func(t *testing.T) {
 		f := jinnaPortSyncedFiveAgents(t)
-		targets := []struct {
-			rel    string
-			agents []string
-		}{
-			{".mcp.json", []string{"claude", "pi"}},
-			{".cursor/mcp.json", []string{"cursor"}},
-			{".omp/mcp.json", []string{"omp"}},
-		}
-		for _, target := range targets {
-			path := filepath.Join(f.project, target.rel)
-			if _, err := os.Stat(path); err != nil {
-				t.Fatalf("missing rendered mcp for %v at %s", target.agents, path)
-			}
-			cfg := f.mcpServers(target.rel)["jinna"]
-			env, _ := cfg["env"].(map[string]any)
-			for _, agent := range target.agents {
-				if cfg["command"] != "/cache/bin/jinna/darwin-arm64/jinna" || fmt.Sprint(cfg["args"]) != "[mcp]" ||
-					env["OPENPROJECT_API_TOKEN"] != "${OPENPROJECT_API_TOKEN}" {
-					t.Errorf("%s (%s): cfg = %v", agent, target.rel, cfg)
-				}
-			}
-			if strings.Contains(ReadFile(t, path), "{dep:jinna}") {
-				t.Errorf("%s must not carry the unresolved marker", target.rel)
+		for _, rel := range []string{".mcp.json", ".cursor/mcp.json", ".omp/mcp.json"} {
+			jinnaOPWantLauncher(t, filepath.Join(f.project, rel))
+			if strings.Contains(ReadFile(t, filepath.Join(f.project, rel)), "{dep:jinna}") {
+				t.Errorf("%s must not carry the unresolved marker", rel)
 			}
 		}
 	})
@@ -868,8 +830,9 @@ func TestJinnaPortCatalogRecipe(t *testing.T) {
 		if id, _ := jinnaPortTable(t, raw, "recipe").String("id"); id != "tracker-flow" {
 			t.Errorf("recipe id = %q", id)
 		}
-		if strings.Contains(text, "deps.cli") {
-			t.Errorf("recipe must not declare a CLI dependency:\n%s", text)
+		// git is the only CLI dependency: no provider needs one.
+		if strings.Count(text, "[[deps.cli]]") != 1 || !strings.Contains(text, `binary = "git"`) {
+			t.Errorf("recipe must declare git as its only CLI dependency:\n%s", text)
 		}
 		var mcp *toml.Table
 		for _, item := range jinnaPortArray(t, jinnaPortTable(t, raw, "provides"), "mcp") {
@@ -924,7 +887,7 @@ func TestJinnaPortCatalogRecipe(t *testing.T) {
 	t.Run("recipe_readme_describes_native_mcp_and_oauth", func(t *testing.T) {
 		readme := jinnaPortReadme(t)
 		jinnaPortWantAll(t, "README", readme, "/mcp", "OAuth", "http://localhost:8787/callback",
-			"claude mcp add")
+			"ai-specs mcp login jinna")
 		if strings.Contains(readme, "cache/bin/jinna") {
 			t.Error("the README must not describe the retired CLI install layout")
 		}
@@ -1133,10 +1096,7 @@ func TestJinnaPortRelease(t *testing.T) {
 		}
 		before := jinnaPortSnapshot(t, f.cacheBin())
 		f.wantExit(f.sync(jinnaPortPathOpts{}), 0)
-		server := f.mcpServers(".mcp.json")["jinna"]
-		if command, _ := server["command"].(string); !strings.HasSuffix(command, "cache/bin/jinna/"+jinnaPortTag+"/"+jinnaPortTarget()+"/jinna") || !filepath.IsAbs(command) {
-			t.Errorf("sync must render the installed binary, command = %v", server["command"])
-		}
+		jinnaOPWantLauncher(t, f.mcp())
 		f.wantDoctorOK(jinnaPortMarkerID)
 		jinnaPortUnchanged(t, before, f.cacheBin())
 	})
@@ -1260,15 +1220,7 @@ func TestJinnaPortInstallerHardening(t *testing.T) {
 		if keys := slices.Sorted(maps.Keys(receipt)); !slices.Equal(keys, []string{"binary_sha256", "release_tag", "repository", "status", "target"}) {
 			t.Errorf("receipt keys = %v", keys)
 		}
-		env, _ := f.mcpServers(".mcp.json")["jinna"]["env"].(map[string]any)
-		want := map[string]any{
-			"OPENPROJECT_BASE_URL":  "${OPENPROJECT_BASE_URL}",
-			"OPENPROJECT_API_TOKEN": "${OPENPROJECT_API_TOKEN}",
-			"OPENPROJECT_AUTH":      "${OPENPROJECT_AUTH}",
-		}
-		if !maps.Equal(env, want) {
-			t.Errorf("env = %v, want references only", env)
-		}
+		jinnaOPWantLauncher(t, f.mcp())
 	})
 
 	t.Run("managed_candidate_with_inconsistent_receipt_is_rejected", func(t *testing.T) {

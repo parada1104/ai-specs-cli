@@ -41,7 +41,7 @@ func docGTProject(t *testing.T, home, manifest string) string {
 		"[project]\nname = 'fixture'\n\n[agents]\nenabled = []\n\n"+manifest)
 	WriteFile(t, filepath.Join(root, "AGENTS.md"), "# agents\n")
 	bundled := filepath.Join(CacheProjectDir(t, root, home), ".bundled")
-	for _, skill := range []string{"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync"} {
+	for _, skill := range []string{"context-precedence", "session-bootstrap", "skill-creator", "skill-sync"} {
 		mustMkdir(t, filepath.Join(bundled, "skills", skill))
 	}
 	for _, command := range []string{"rules-audit", "skills-as-rules"} {
@@ -225,17 +225,6 @@ func docGTBoundFixtureWitness(t *testing.T, root string) {
 	})
 }
 
-const docGTUnhosted = "work-start is unhosted: enable plan-build-flow to grade that checkpoint"
-
-func docGTBodies(rows []docGTCheck, unhosted bool) (kept []docGTCheck) {
-	for _, row := range rows {
-		if strings.Contains(row.Body, "work-start is unhosted") == unhosted {
-			kept = append(kept, row)
-		}
-	}
-	return kept
-}
-
 // Doctor renders the Go finding under the check name with the A10 severities, and
 // the frozen exit rule holds: INFO and WARN never fail, an ERROR does.
 func TestDocGTTrackerLedgerRendersTheGoFinding(t *testing.T) {
@@ -271,10 +260,11 @@ func TestDocGTTrackerLedgerRendersTheGoFinding(t *testing.T) {
 			if tc.disabled {
 				enabled = "false"
 			}
-			root := docGTProject(t, home, docGTTrello(enabled))
+			manifest := docGTTrello(enabled)
 			if tc.declaration {
-				WriteFile(t, filepath.Join(root, "openspec", "config.yaml"), "tracking: trello\n")
+				manifest += "\n[tracking]\ntracker = \"trello\"\n"
 			}
+			root := docGTProject(t, home, manifest)
 			docGTLedgerStub(t, home, docGTVerdict(t, tc.severity, tc.reason, tc.message))
 
 			result := RunWith(t, root, Options{Home: home}, "doctor")
@@ -313,7 +303,7 @@ func TestDocGTTrackerLedgerIrrelevantProjectIsSilent(t *testing.T) {
 }
 
 // A bound witness keeps the ledger visible even with the recipe disabled: the Go
-// finding plus the unhosted work-start INFO.
+// finding.
 func TestDocGTTrackerLedgerWitnessKeepsItVisible(t *testing.T) {
 	home := IsolatedHome(t, false)
 	root := docGTProject(t, home, docGTTrello("false"))
@@ -324,18 +314,16 @@ func TestDocGTTrackerLedgerWitnessKeepsItVisible(t *testing.T) {
 	result := RunWith(t, root, Options{Home: home}, "doctor")
 
 	rows := docGTChecks(result.Stdout, "tracker-ledger")
-	if got := len(docGTBodies(rows, false)); got != 1 || docGTBodies(rows, false)[0].Sev != "OK" {
+	if len(rows) != 1 || rows[0].Sev != "OK" {
 		t.Errorf("want one OK finding, rows = %+v", rows)
 	}
-	docGTWantRows(t, docGTBodies(rows, true), []docGTCheck{{"INFO",
-		docGTUnhosted + "  (enable the plan-build-flow recipe, or grade work-start with an explicit --write)"}})
 	if result.Code != 0 {
 		t.Errorf("exit = %d, want 0\n%s", result.Code, result.Output())
 	}
 }
 
 // With the witness bound to a custom recipe and the legacy recipe disabled, the
-// ledger stays in play and the finding is rendered once next to one unhosted INFO.
+// ledger stays in play and the finding is rendered once.
 func TestDocGTTrackerLedgerResolvesTheRecipeIDFromTheWitness(t *testing.T) {
 	home := IsolatedHome(t, false)
 	root := docGTFixtureProject(t, home, "")
@@ -345,11 +333,8 @@ func TestDocGTTrackerLedgerResolvesTheRecipeIDFromTheWitness(t *testing.T) {
 	result := RunWith(t, root, Options{Home: home}, "doctor")
 
 	rows := docGTChecks(result.Stdout, "tracker-ledger")
-	if findings := docGTBodies(rows, false); len(findings) != 1 || findings[0].Sev != "OK" {
+	if len(rows) != 1 || rows[0].Sev != "OK" {
 		t.Errorf("want exactly one OK finding, rows = %+v", rows)
-	}
-	if got := len(docGTBodies(rows, true)); got != 1 {
-		t.Errorf("want exactly one unhosted INFO, rows = %+v", rows)
 	}
 	if result.Code != 0 {
 		t.Errorf("exit = %d, want 0\n%s", result.Code, result.Output())
@@ -357,8 +342,7 @@ func TestDocGTTrackerLedgerResolvesTheRecipeIDFromTheWitness(t *testing.T) {
 }
 
 // Without a witness the legacy recipe id is the relevance fallback; it is disabled
-// here, so nothing renders. This also shows that the "no unhosted INFO without a
-// bound witness" Python case never reached the ledger (see the case map).
+// here, so nothing renders.
 func TestDocGTTrackerLedgerFallsBackToTheLegacyRecipeID(t *testing.T) {
 	home := IsolatedHome(t, false)
 	root := docGTFixtureProject(t, home, "")
@@ -367,27 +351,6 @@ func TestDocGTTrackerLedgerFallsBackToTheLegacyRecipeID(t *testing.T) {
 	result := RunWith(t, root, Options{Home: home}, "doctor")
 
 	docGTWantRows(t, docGTChecks(result.Stdout, "tracker-ledger"), nil)
-	if result.Code != 0 {
-		t.Errorf("exit = %d, want 0\n%s", result.Code, result.Output())
-	}
-}
-
-// plan-build-flow hosts work-start, so enabling it removes the unhosted INFO.
-func TestDocGTTrackerLedgerNoUnhostedInfoWhenPlanBuildFlowIsEnabled(t *testing.T) {
-	home := IsolatedHome(t, false)
-	root := docGTFixtureProject(t, home, "[recipes.plan-build-flow]\nenabled = true\n")
-	docGTBoundFixtureWitness(t, root)
-	docGTLedgerStub(t, home, docGTVerdict(t, "OK", "", ""))
-
-	result := RunWith(t, root, Options{Home: home}, "doctor")
-
-	rows := docGTChecks(result.Stdout, "tracker-ledger")
-	if got := docGTBodies(rows, true); len(got) != 0 {
-		t.Errorf("unhosted INFO rendered with plan-build-flow enabled: %+v", got)
-	}
-	if findings := docGTBodies(rows, false); len(findings) != 1 || findings[0].Sev != "OK" {
-		t.Errorf("want exactly one OK finding, rows = %+v", rows)
-	}
 	if result.Code != 0 {
 		t.Errorf("exit = %d, want 0\n%s", result.Code, result.Output())
 	}

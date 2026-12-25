@@ -51,7 +51,7 @@ and this doc.
 | `provider`            | no       | enum    | `github` | `github` (gh), `gitlab` (glab + jq) or `bitbucket` (Atlassian Remote MCP v2 over HTTP with OAuth 2.1). |
 | `base_branch`         | no       | string  | `main`   | Base branch the PR/MR targets. |
 | `expected_owner`      | no       | string  | `""`     | Account or owner (GitHub user/org, GitLab group, Bitbucket workspace) the remote should belong to; activates the auth and owner checks when set. |
-| `auto_switch_account` | no       | boolean | `false`  | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.50.0). GitLab and Bitbucket block on a mismatch instead. |
+| `auto_switch_account` | no       | boolean | `false`  | GitHub only: auto-switch the gh account on mismatch (requires gh ≥ 2.40.0). GitLab and Bitbucket block on a mismatch instead. |
 | `pr_template`         | no       | string  | `""`     | Optional path strictly inside the project root (relative or absolute) to a custom PR/MR body template (e.g. `.github/PULL_REQUEST_TEMPLATE.md` or `.gitlab/merge_request_templates/Default.md`). |
 
 ## PR/MR templates
@@ -73,16 +73,18 @@ ai-specs recipe files --reset vcs-flow
 
 ## Prerequisites
 
-Only the CLI or MCP of the selected `provider` is required:
+`git` ≥ 2.31.0 is always required, plus only the CLI or MCP of the selected `provider`:
 
-- `github`: **`gh`** ≥ 2.0.0 installed and authenticated (`gh auth status`).
-- `gitlab`: **`glab`** installed and authenticated (`glab auth status`), and **`jq`**.
+- `github`: **`gh`** ≥ 2.40.0 installed and authenticated (`gh auth status`).
+- `gitlab`: **`glab`** ≥ 1.37.0 installed and authenticated (`glab auth status`), and **`jq`**.
 - `bitbucket`: Atlassian's official Remote MCP v2 (`https://mcp.atlassian.com/v2/mcp`),
   provisioned automatically as the `bitbucket` HTTP MCP server with OAuth 2.1
   Dynamic Client Registration (no API keys, passwords, `client_secret`, or CLI
   required; browser login on first use).
 
 `ai-specs doctor` checks only the CLI of the configured provider (`bitbucket` requires no CLI).
+For `bitbucket`, `ai-specs delivery sync` queries nothing: record the PR with
+`ai-specs delivery record` using what the MCP reports.
 
 ## Long-lived branches
 

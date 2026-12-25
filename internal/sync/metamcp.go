@@ -506,19 +506,8 @@ type metamcpAPIKeyList struct {
 // ensureAPIKey returns the value of the key called name, creating it when the
 // account has none. The value is a secret: it never leaves this call's result.
 func (c *metamcpClient) ensureAPIKey(name string) (string, bool, error) {
-	raw, err := c.callRaw(http.MethodGet, c.base+metamcpTRPCPrefix+"apiKeys.list?input=%7B%7D", nil)
-	if err != nil {
-		return "", false, fmt.Errorf("mcp-gateway: apiKeys.list failed: %w", err)
-	}
-	var list metamcpAPIKeyList
-	if err := unwrapPayload(raw, &list); err != nil {
-		return "", false, fmt.Errorf("mcp-gateway: apiKeys.list returned an unexpected shape: %w", err)
-	}
-	for _, row := range list.APIKeys {
-		if row.Name != name || row.Key == "" {
-			continue
-		}
-		return row.Key, false, nil
+	if key, err := c.findAPIKey(name); err != nil || key != "" {
+		return key, false, err
 	}
 	body, marshalErr := json.Marshal(map[string]any{"name": name})
 	if marshalErr != nil {
@@ -538,6 +527,29 @@ func (c *metamcpClient) ensureAPIKey(name string) (string, bool, error) {
 	return created.Key, true, nil
 }
 
+// GatewayAPIKeyName names the endpoint key in the gateway: the first boot
+// creates it and sync looks it up.
+const GatewayAPIKeyName = "ai-specs-endpoint"
+
+// findAPIKey returns the value of the key called name, "" when there is none.
+func (c *metamcpClient) findAPIKey(name string) (string, error) {
+	raw, err := c.callRaw(http.MethodGet, c.base+metamcpTRPCPrefix+"apiKeys.list?input=%7B%7D", nil)
+	if err != nil {
+		return "", fmt.Errorf("mcp-gateway: apiKeys.list failed: %w", err)
+	}
+	var list metamcpAPIKeyList
+	if err := unwrapPayload(raw, &list); err != nil {
+		return "", fmt.Errorf("mcp-gateway: apiKeys.list returned an unexpected shape: %w", err)
+	}
+	for _, row := range list.APIKeys {
+		if row.Name != name || row.Key == "" {
+			continue
+		}
+		return row.Key, nil
+	}
+	return "", nil
+}
+
 // GatewayBootstrap is the outcome of the guided first boot.
 type GatewayBootstrap struct {
 	APIKey       string
@@ -545,9 +557,25 @@ type GatewayBootstrap struct {
 	CreatedKey   bool
 }
 
+// ErrSignUpOpen means anyone who reaches the gateway can still create an account.
+var ErrSignUpOpen = errors.New("registration is still open")
+
+// closeSignUp disables registration through the form and through SSO.
+func (c *metamcpClient) closeSignUp() error {
+	for _, proc := range []string{"config.setSignupDisabled", "config.setSsoSignupDisabled"} {
+		if err := c.mutate(proc, map[string]bool{"disabled": true}, nil); err != nil {
+			return fmt.Errorf("mcp-gateway: %w on %s; run `ai-specs gateway up` again, or close it in the MetaMCP settings: %w", ErrSignUpOpen, c.base, err)
+		}
+	}
+	return nil
+}
+
 // EnsureGatewayAdmin signs in (creating the account when needed) and returns an
-// endpoint API key, creating it under keyName when absent.
-func EnsureGatewayAdmin(base, email, password, name, keyName string) (GatewayBootstrap, error) {
+// endpoint API key, creating it under keyName when absent. Any signed-in user
+// can create STDIO servers, which run commands, so creating the administrator
+// also closes registration. The key comes after that, so without a key a former
+// first boot did not get there and it is closed now; closeSignUp always closes it.
+func EnsureGatewayAdmin(base, email, password, name, keyName string, closeSignUp bool) (GatewayBootstrap, error) {
 	var out GatewayBootstrap
 	client := newMetaMCPClient(base)
 	if err := client.signIn(email, password); err != nil {
@@ -555,6 +583,18 @@ func EnsureGatewayAdmin(base, email, password, name, keyName string) (GatewayBoo
 			return out, fmt.Errorf("mcp-gateway: no session on %s: %v; and %w", base, err, signUpErr)
 		}
 		out.CreatedAdmin = true
+	}
+	if !out.CreatedAdmin && !closeSignUp {
+		key, err := client.findAPIKey(keyName)
+		if err != nil {
+			return out, err
+		}
+		closeSignUp = key == ""
+	}
+	if out.CreatedAdmin || closeSignUp {
+		if err := client.closeSignUp(); err != nil {
+			return out, err
+		}
 	}
 	key, created, err := client.ensureAPIKey(keyName)
 	if err != nil {

@@ -183,127 +183,43 @@ func glabAPIMergeRequests(repoRoot, state, branch string) ([]glabMRRecord, bool)
 	return mrs, true
 }
 
-type bbPRView struct {
-	SourceBranch string
-	HeadSHA      string
-	DestBranch   string
-	MergeSHA     string
-	URL          string
-}
+// noMergeProbe serves a host with no CLI (Bitbucket): its merge evidence is the
+// delivery record, written from the bitbucket MCP.
+type noMergeProbe struct{}
 
-type bbMergeProbe struct{}
+func (noMergeProbe) provider() string { return "bitbucket" }
 
-func (bbMergeProbe) provider() string { return "bitbucket" }
+func (noMergeProbe) mergeCommits(string, string, string) []string { return nil }
 
-func (bbMergeProbe) mergeCommits(repoRoot, branch, sha string) []string {
-	cmd := exec.Command("bb", "pr", "list", "--state", "MERGED", "--source", branch, "--json")
+// HostProblem says why the VCS host cannot be asked; empty means it can.
+type HostProblem string
+
+const (
+	HostReady    HostProblem = ""
+	HostNoCLI    HostProblem = "no-cli"
+	HostNoLogin  HostProblem = "no-login"
+	HostNoCLIAPI HostProblem = "bitbucket" // Bitbucket has no CLI by design
+)
+
+// CheckHost names the provider's CLI and why it cannot be asked. It runs only
+// after a query came back empty, to tell the user the cause.
+func CheckHost(repoRoot, provider string) (string, HostProblem) {
+	cli := "gh"
+	switch provider {
+	case "bitbucket":
+		return "", HostNoCLIAPI
+	case "gitlab":
+		cli = "glab"
+	}
+	if _, err := exec.LookPath(cli); err != nil {
+		return cli, HostNoCLI
+	}
+	cmd := exec.Command(cli, "auth", "status")
 	cmd.Dir = repoRoot
-	output, err := cmd.Output()
-	if err != nil {
-		return nil
+	if err := cmd.Run(); err != nil {
+		return cli, HostNoLogin
 	}
-	records, ok := parseBBPRList(output)
-	if !ok {
-		return nil
-	}
-	var oids []string
-	for _, pr := range records {
-		if pr.SourceBranch != "" && pr.SourceBranch != branch {
-			continue
-		}
-		if pr.HeadSHA == "" || pr.HeadSHA != sha {
-			continue
-		}
-		if pr.MergeSHA != "" {
-			oids = append(oids, pr.MergeSHA)
-		}
-	}
-	return oids
-}
-
-func parseBBPRList(raw []byte) ([]bbPRView, bool) {
-	var list []map[string]any
-	if err := json.Unmarshal(raw, &list); err != nil {
-		var wrapped struct {
-			PullRequests []map[string]any `json:"pullRequests"`
-			Values       []map[string]any `json:"values"`
-		}
-		if err2 := json.Unmarshal(raw, &wrapped); err2 != nil {
-			return nil, false
-		}
-		switch {
-		case wrapped.PullRequests != nil:
-			list = wrapped.PullRequests
-		case wrapped.Values != nil:
-			list = wrapped.Values
-		default:
-			return nil, false
-		}
-	}
-	out := make([]bbPRView, 0, len(list))
-	for _, item := range list {
-		out = append(out, decodeBBPRMap(item))
-	}
-	return out, true
-}
-
-func decodeBBPRMap(m map[string]any) bbPRView {
-	var v bbPRView
-	// Source branch & head commit (nested Bitbucket API shape or flat @pilatos/bitbucket-cli shape).
-	if src, ok := m["source"].(map[string]any); ok {
-		if br, ok := src["branch"].(map[string]any); ok {
-			v.SourceBranch = firstNonEmptyString(br["name"])
-		}
-		if commit, ok := src["commit"].(map[string]any); ok {
-			v.HeadSHA = firstNonEmptyString(commit["hash"], commit["sha"])
-		}
-	}
-	if v.SourceBranch == "" {
-		v.SourceBranch = firstNonEmptyString(m["source_branch"], m["sourceBranch"], m["from_branch"])
-	}
-	if v.HeadSHA == "" {
-		v.HeadSHA = firstNonEmptyString(m["head_sha"], m["source_commit"], m["head_commit"], m["sha"])
-	}
-	// Destination branch.
-	if dst, ok := m["destination"].(map[string]any); ok {
-		if br, ok := dst["branch"].(map[string]any); ok {
-			v.DestBranch = firstNonEmptyString(br["name"])
-		}
-	}
-	if v.DestBranch == "" {
-		v.DestBranch = firstNonEmptyString(m["destination_branch"], m["destinationBranch"], m["to_branch"], m["base_branch"])
-	}
-	// Merge commit.
-	switch mc := m["merge_commit"].(type) {
-	case string:
-		v.MergeSHA = strings.TrimSpace(mc)
-	case map[string]any:
-		v.MergeSHA = firstNonEmptyString(mc["hash"], mc["sha"], mc["oid"])
-	}
-	if v.MergeSHA == "" {
-		v.MergeSHA = firstNonEmptyString(m["merge_commit_sha"], m["mergeCommitSha"])
-	}
-	// URL.
-	if links, ok := m["links"].(map[string]any); ok {
-		if html, ok := links["html"].(map[string]any); ok {
-			v.URL = firstNonEmptyString(html["href"])
-		}
-	}
-	if v.URL == "" {
-		v.URL = firstNonEmptyString(m["url"], m["web_url"], m["html_url"])
-	}
-	return v
-}
-
-func firstNonEmptyString(vals ...any) string {
-	for _, val := range vals {
-		if s, ok := val.(string); ok {
-			if trimmed := strings.TrimSpace(s); trimmed != "" {
-				return trimmed
-			}
-		}
-	}
-	return ""
+	return cli, HostReady
 }
 
 func newVCSMergeProbe(provider string) vcsMergeProbe {
@@ -311,7 +227,7 @@ func newVCSMergeProbe(provider string) vcsMergeProbe {
 	case "gitlab":
 		return glabMergeProbe{}
 	case "bitbucket":
-		return bbMergeProbe{}
+		return noMergeProbe{}
 	default:
 		return ghMergeProbe{}
 	}
@@ -323,7 +239,7 @@ func normalizeVCSProvider(provider string) string {
 		return "github"
 	case "gitlab", "glab":
 		return "gitlab"
-	case "bitbucket", "bb":
+	case "bitbucket":
 		return "bitbucket"
 	default:
 		return ""
@@ -395,6 +311,43 @@ func vcsMergeCommitsCleanup(repoRoot, providerHint, branch, sha string) []string
 	return newVCSMergeProbe(detectVCSProvider(repoRoot, providerHint)).mergeCommits(repoRoot, branch, sha)
 }
 
+// hostHints collects why the host could not be asked about kept branches, so a
+// cause is reported once per run.
+type hostHints struct {
+	asked []string // providers already checked
+	lines []string
+}
+
+func (h *hostHints) add(repoRoot, branch string) {
+	if git(repoRoot, "remote") == "" {
+		return // no host holds this repository's pull requests
+	}
+	provider := detectVCSProvider(repoRoot, deliveryProviderHintCleanup(repoRoot, branch))
+	if containsString(h.asked, provider) {
+		return
+	}
+	h.asked = append(h.asked, provider)
+	if line := hostHint(repoRoot, provider); line != "" {
+		h.lines = append(h.lines, line)
+	}
+}
+
+func hostHint(repoRoot, provider string) string {
+	const kept = "worktree-cleanup: kept unmerged branches: "
+	cli, problem := CheckHost(repoRoot, provider)
+	switch problem {
+	case HostNoCLI:
+		return kept + cli + " is not installed, so the host was not asked. Run `ai-specs deps install`, then `" + cli + " auth login`, then rerun `ai-specs worktree-cleanup`."
+	case HostNoLogin:
+		return kept + cli + " has no working login (`" + cli + " auth status` failed). Run `" + cli + " auth login`, then rerun `ai-specs worktree-cleanup`."
+	case HostNoCLIAPI:
+		return kept + "Bitbucket has no CLI. If a branch's PR is merged (check with the bitbucket MCP), run `git fetch`, then in that repository " +
+			"`ai-specs delivery record --root . --branch <branch> --provider bitbucket --approved-sha <PR source commit> --merged-sha <merge commit>` " +
+			"with full 40-character ids, and rerun `ai-specs worktree-cleanup`."
+	}
+	return ""
+}
+
 // DeliveryProbeResult is the read-only PR/MR snapshot collected by
 // InspectDelivery for `ai-specs delivery sync`.
 type DeliveryProbeResult struct {
@@ -413,7 +366,7 @@ func InspectDelivery(repoRoot, providerHint, branch string) (DeliveryProbeResult
 	case "gitlab":
 		return inspectGitLabDelivery(repoRoot, branch)
 	case "bitbucket":
-		return inspectBitbucketDelivery(repoRoot, branch)
+		return DeliveryProbeResult{}, false
 	default:
 		return inspectGitHubDelivery(repoRoot, branch)
 	}
@@ -499,39 +452,6 @@ func inspectGitLabDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) 
 		}
 		if res, ok := glabMRToDelivery(mr); ok {
 			return res, true
-		}
-	}
-	return DeliveryProbeResult{}, false
-}
-
-func inspectBitbucketDelivery(repoRoot, branch string) (DeliveryProbeResult, bool) {
-	// Never pass a branch name to `bb pr view` (@pilatos/bitbucket-cli requires
-	// a positive integer PR ID). Always list by --source and decode the wrapper.
-	for _, state := range []string{"OPEN", "MERGED"} {
-		cmd := exec.Command("bb", "pr", "list", "--source", branch, "--state", state, "--json")
-		cmd.Dir = repoRoot
-		out, err := cmd.Output()
-		if err != nil {
-			continue
-		}
-		records, ok := parseBBPRList(out)
-		if !ok || len(records) == 0 {
-			continue
-		}
-		for _, v := range records {
-			if v.SourceBranch != "" && v.SourceBranch != branch {
-				continue
-			}
-			res := DeliveryProbeResult{
-				Provider:        "bitbucket",
-				PRURL:           v.URL,
-				BaseBranch:      v.DestBranch,
-				ApprovedHeadSHA: v.HeadSHA,
-				MergedSHA:       v.MergeSHA,
-			}
-			if res.PRURL != "" || res.ApprovedHeadSHA != "" || res.MergedSHA != "" {
-				return res, true
-			}
 		}
 	}
 	return DeliveryProbeResult{}, false

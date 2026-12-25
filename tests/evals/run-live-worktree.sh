@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opt-in live eval runner for worktree-flow only.
-# Does NOT run plan-build-flow, vcs-pr-flow, or other capability clients.
+# Does NOT run vcs-pr-flow or other capability clients.
 #
 # Usage:
 #   ./tests/evals/run-live-worktree.sh

@@ -2,8 +2,9 @@ package shared
 
 import (
 	"os/exec"
-	"path/filepath"
 	"strings"
+
+	"ai-specs.dev/worktree-gate/gitpath"
 )
 
 // GitCommonDir resolves the absolute Git common directory of root, or "" when
@@ -20,17 +21,11 @@ func GitCommonDir(root string) string {
 // GitCommonDirWith resolves the Git common directory using the supplied git fact
 // function. The main package injects its memoizing gitMemo here.
 func GitCommonDirWith(root string, fact func(string, ...string) string) string {
-	v := fact(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	v := gitpath.Absolute(root, fact(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 	if v == "" {
-		v = fact(root, "rev-parse", "--git-common-dir")
+		v = gitpath.Absolute(root, fact(root, "rev-parse", "--git-common-dir"))
 	}
-	if v == "" {
-		return ""
-	}
-	if !filepath.IsAbs(v) {
-		v = filepath.Join(root, v)
-	}
-	return filepath.Clean(v)
+	return v
 }
 
 // gitFact is the default git fact function: one git -C <dir> subprocess, the

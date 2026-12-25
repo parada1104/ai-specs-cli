@@ -45,16 +45,13 @@ const trackerEvidenceUsage = `Usage: ai-specs tracker evidence <root> <slug> <ou
 Write the local ledger evidence JSON to <outfile>: local and remote stay empty,
 code is the change's ## Tracker card_id (blank under tracker.none), and git is
 that same id only when a pr: is recorded. The change's ## Tracker section is read
-from <root>/openspec/changes/<slug>/ first and, when no OpenSpec change exists,
-from the branch's ODD plan <root>/odd/tasks/<feature>.md. An empty <slug> means no
-scope; a slug that is not a plain single path segment exits 1 with "invalid
+from <root>/openspec/changes/<slug>/. An empty <slug> means no scope; a slug that is not a plain single path segment exits 1 with "invalid
 change slug". On any error the command exits 1 and writes nothing. <outfile> is
 created mode 0600.
 
 Arguments:
   <root>              Resolved planning root
-  <slug>              Change slug under openspec/changes/ (may be empty; the ODD
-                      plan of the branch is the fallback source)
+  <slug>              Change slug under openspec/changes/ (may be empty)
   <outfile>           Destination file for the evidence JSON
 
 Options:
@@ -78,9 +75,9 @@ Options:
 
 const trackerClassifyUsage = `Usage: ai-specs tracker classify
 
-Read one hook event JSON object from stdin and print the two-line kind/tool/hint
-protocol tracker-card-gate.sh reads: "path" plus the file path, or "shell" plus
-one pr_create line per detected gh pr create. Prints nothing when the event has
+Read one hook event JSON object from stdin and print the kind/tool/hint protocol
+the tracker gate reads: "path" plus one line per written file (several only for an
+OpenCode patch), or "shell" plus one pr_create line per detected gh pr create. Prints nothing when the event has
 no path and no gh pr create. Exits 1 with nothing printed when the event cannot
 be classified the way the python reference does.
 

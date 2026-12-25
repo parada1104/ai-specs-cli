@@ -3,9 +3,8 @@
 Create an isolated git worktree for a change that will write files.
 
 > This is a generated Markdown command executed by the agent — there is NO
-> executable `/worktree-new` helper and no new routing surface. The create
-> contract below is enforced by `util.resolve_request_context` /
-> `util.resolve_subrepo` (see `lib/_internal/util.py`).
+> executable `/worktree-new` helper and no new routing surface. No CLI code
+> validates the create contract below: the agent follows it.
 
 ## When to use
 
@@ -14,8 +13,7 @@ pure exploration that writes nothing.
 
 ## Request context: owner vs planning root
 
-Resolve one request context from proven Git facts
-(`util.resolve_request_context`):
+Resolve one request context from proven Git facts:
 
 - **owner_root** — the repository that owns code and VCS work for the request
   (`git rev-parse --show-toplevel`).
@@ -27,7 +25,8 @@ Resolve one request context from proven Git facts
 
 ## Topology
 
-Resolve `repo_topology` from `[recipes.worktree-flow.config]` (default `auto`).
+Resolve `repo_topology` from `[project]` (default `auto`; the deprecated
+`[recipes.worktree-flow.config]` key counts only when `[project]` has none).
 `auto` with initialized submodules → `monorepo-submodules`; otherwise
 `standalone`. `monorepo-apps` is naming-only and uses the same create command as
 `standalone`.
@@ -51,6 +50,31 @@ Resolve `repo_topology` from `[recipes.worktree-flow.config]` (default `auto`).
    into `epic/x`, not into the line the epic itself integrates into. Pass
    `--set <branch>` to override the inference (`--reason <text>` records why).
 5. Do all file-writing work for the change inside that worktree.
+
+## Automatic zero-dirty bootstrap & env inheritance
+
+When `sync_on_create = true` (default) and the managed `.git/hooks/post-checkout`
+hook is installed, `git worktree add` automatically triggers:
+
+```bash
+ai-specs sync --worktree-bootstrap --root "$PWD"
+```
+
+This runs **offline, cache-only, and fail-open** (never fetches `[[deps]]`, never
+modifies tracked files, and never fails `git worktree add`):
+
+- Materializes only gitignored local agent/runtime outputs (skills/commands
+  symlinks, MCP configs, runtime hooks, `.agents/plugins/ai-specs/`).
+- **Nested linked worktrees** (e.g. `.worktrees/<slug>`): no `.envrc` is written;
+  MCP servers read the primary checkout's values.
+- **External linked worktrees** (outside `primaryRoot`, e.g.
+  `~/orca/workspaces/<repo>/<slug>`): symlinks each gitignored file listed in
+  `inherit_env` (default `"ai-specs.env"`; allowlist strictly `ai-specs.env` and
+  `.env`, or `"none"` / `""` to disable) from `<primaryRoot>` without
+  overwriting existing local files. `.envrc` is written only when gitignored and
+  the primary checkout's `.envrc` has the old `# managed-by: ai-specs` block.
+- CLI and `doctor` resolve env with precedence:
+  `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
 
 ### standalone / monorepo-apps
 
@@ -81,7 +105,7 @@ any `git worktree add`**.
 
 #### `<subrepo>` resolution
 
-This command's `<subrepo>` selection is validated by `util.resolve_subrepo` (see `lib/_internal/util.py`).
+Select and validate `<subrepo>` yourself, in this order.
 
 1. **cwd inference** via `git rev-parse --show-toplevel` (do **not** use
    `--show-superproject-working-tree` — it is empty from linked worktrees):
@@ -89,7 +113,7 @@ This command's `<subrepo>` selection is validated by `util.resolve_subrepo` (see
      path.
    - Else if toplevel is `<super>/<worktrees_dir>/<name>-<slug>`, pick the
      **longest** initialized submodule path `P` such that the basename starts
-     with `P-` (disambiguates `alquimia-front` vs `alquimia-front-web`).
+     with `P-` (disambiguates `store-front` vs `store-front-web`).
 2. Reconcile with an explicit `<subrepo>` arg: mismatch → hard error naming
    both the inferred and explicit values.
 3. Validate path-first against `.gitmodules`, then unique **name**; unknown or
@@ -99,11 +123,9 @@ This command's `<subrepo>` selection is validated by `util.resolve_subrepo` (see
 
 ## Planning root
 
-Artifact phases (`plan-build-flow`), the pre-merge guardian, and renderers
-resolve the change tree of the declared mode (`[recipes.plan-build-flow.config]
-mode`; `ai-specs changes status` names it) against the request **planning
-root**, never the process cwd or a subrepo primary checkout. A subrepo request
-writes its plans only under the superproject's change tree.
+When the project keeps planning artifacts, resolve them against the request
+**planning root**, never the process cwd or a subrepo primary checkout. A subrepo
+request writes its plans only under the superproject.
 
 ## Notes
 

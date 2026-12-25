@@ -301,24 +301,6 @@ func TestEvidencePayloadPrefersTheOpenSpecChangeOverTheODDPlan(t *testing.T) {
 	}
 }
 
-// S13: the resolver names the ODD plan it found and that the plan carries no
-// ## Tracker section, so the gate can report the real cause instead of a bare
-// "no card".
-func TestResolveChangeDocumentReportsAnODDPlanWithoutTrackerSection(t *testing.T) {
-	root := t.TempDir()
-	trackerGit(t, root, "init", "-b", "feat/odd-feature")
-	plan := filepath.Join(root, "odd", "tasks", "odd-feature.md")
-	writeFile(t, plan, "# odd-feature\n\n## Specs\n\n- S1 — the plan.\n")
-
-	doc, err := ResolveChangeDocument(root, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if doc.Path != plan || doc.HasTracker || doc.Slug != "" || len(doc.Fields) != 0 {
-		t.Fatalf("doc = %+v, want %q, no section, no fields, empty slug", doc, plan)
-	}
-}
-
 // S13: an OpenSpec change without a ## Tracker section names that document too.
 func TestResolveChangeDocumentReportsAnOpenSpecChangeWithoutTrackerSection(t *testing.T) {
 	root := t.TempDir()
@@ -418,10 +400,9 @@ func TestResolveChangeDocumentWithoutADocumentNamesNothing(t *testing.T) {
 	}
 }
 
-// An explicit slug that names no OpenSpec change must not borrow the branch's
-// ODD plan: at 75daa44e such a slug produced no evidence at all, and returning
-// another change's card would report success with the wrong metadata.
-func TestResolveChangeDocumentExplicitUnknownSlugDoesNotReachTheODDPlan(t *testing.T) {
+// Neither an explicit slug that names no OpenSpec change nor discovery reads an ODD
+// plan: returning another change's card would report success with the wrong metadata.
+func TestResolveChangeDocumentNeverReadsAnODDPlan(t *testing.T) {
 	root := t.TempDir()
 	trackerGit(t, root, "init", "-b", "feat/odd-feature")
 	writeFile(t, filepath.Join(root, "odd", "tasks", "odd-feature.md"),
@@ -443,12 +424,11 @@ func TestResolveChangeDocumentExplicitUnknownSlugDoesNotReachTheODDPlan(t *testi
 		t.Fatalf("evidence = %+v, want empty for an unknown explicit slug", evidence)
 	}
 
-	// Discovery (empty slug) still reaches the ODD plan.
 	doc, err = ResolveChangeDocument(root, "")
 	if err != nil {
 		t.Fatalf("discovery: %v", err)
 	}
-	if doc.Fields["card_id"] != "odd-card" {
-		t.Fatalf("discovered card = %q, want odd-card", doc.Fields["card_id"])
+	if doc.Path != "" || len(doc.Fields) != 0 || doc.HasTracker {
+		t.Fatalf("discovery resolved to %+v, want no document", doc)
 	}
 }

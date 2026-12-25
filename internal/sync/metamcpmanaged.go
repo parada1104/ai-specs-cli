@@ -5,9 +5,10 @@ package sync
 // connection, the project endpoint.
 //
 // Ownership is narrow on purpose: sync owns only `<project_slug>-<name>` servers
-// (marked in their description) and their membership. Any other namespace member
-// an operator added by hand is untouchable: reconciliation never removes or
-// modifies it, and namespaces.update always carries the foreign members back.
+// (marked in their description, see gatewayidentity.go) and their membership. Any
+// other namespace member an operator added by hand is untouchable:
+// reconciliation never removes or modifies it, and namespaces.update always
+// carries the foreign members back.
 
 import (
 	"ai-specs.dev/ai-specs/internal/credentials"
@@ -26,11 +27,11 @@ import (
 )
 
 const (
-	gatewayModeEndpoint = "endpoint"
-	gatewayModeManaged  = "managed"
+	gatewayModeManaged = "managed"
 
 	gatewayDefaultAdminEmailEnv    = "METAMCP_ADMIN_EMAIL"
 	gatewayDefaultAdminPasswordEnv = "METAMCP_ADMIN_PASSWORD"
+	gatewayDefaultAuthEnv          = "METAMCP_ENDPOINT_KEY"
 
 	gatewayOwnerPrefix = "ai-specs mcp-gateway: scope=project project="
 )
@@ -40,54 +41,48 @@ var (
 	gatewayVarRefRe  = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
 )
 
-// gatewayModeState resolves the recipe's mode and provider once, applying the
-// pair rules both entry points share. The returned config table is nil when the
-// recipe is not enabled.
-func gatewayModeState(manifest *toml.Table) (mode, provider string, enabled bool, cfg *toml.Table, err error) {
+// gatewayModeState validates the recipe's config, the one rule both entry points
+// share. The returned config table is nil when the recipe is not enabled.
+func gatewayModeState(manifest *toml.Table) (enabled bool, cfg *toml.Table, err error) {
 	_, enabled, cfg = config.RecipeConfigState(manifest, gatewayRecipeID)
 	if !enabled {
-		return "", "", false, cfg, nil
+		return false, cfg, nil
 	}
-	mode = gatewayConfigString(cfg, "mode")
-	if mode == "" {
-		mode = gatewayModeEndpoint
+	provider := gatewayConfigString(cfg, "provider")
+	if config.RetiredGatewayProvider(provider) {
+		return true, cfg, fmt.Errorf(
+			"mcp-gateway: provider %q was retired; set provider = %q in [recipes.mcp-gateway.config]", provider, gatewayMetaMCPProvider)
 	}
-	if mode != gatewayModeEndpoint && mode != gatewayModeManaged {
-		return mode, "", true, cfg, fmt.Errorf("mcp-gateway: unknown mode %q (valid: %s, %s)",
-			mode, gatewayModeEndpoint, gatewayModeManaged)
+	if provider != "" && provider != gatewayMetaMCPProvider {
+		return true, cfg, fmt.Errorf("mcp-gateway: unknown provider %q (valid: %s)", provider, gatewayMetaMCPProvider)
 	}
-	provider = gatewayConfigString(cfg, "provider")
-	if mode == gatewayModeManaged && provider != gatewayMetaMCPProvider {
-		return mode, provider, true, cfg, fmt.Errorf(
-			"mcp-gateway: mode %q requires provider %q", gatewayModeManaged, gatewayMetaMCPProvider)
-	}
-	if mode == gatewayModeEndpoint && provider == gatewayMetaMCPProvider {
-		return mode, provider, true, cfg, fmt.Errorf(
-			"mcp-gateway: provider %q requires mode %q", gatewayMetaMCPProvider, gatewayModeManaged)
+	switch mode := gatewayConfigString(cfg, "mode"); mode {
+	case "", gatewayModeManaged:
+	case "endpoint":
+		return true, cfg, fmt.Errorf(`mcp-gateway: mode "endpoint" was retired; remove the mode line from [recipes.mcp-gateway.config]`)
+	default:
+		return true, cfg, fmt.Errorf("mcp-gateway: unknown mode %q (valid: %s)", mode, gatewayModeManaged)
 	}
 	runtime := gatewayConfigString(cfg, "runtime")
-	if runtime != "" && runtime != gatewayRuntimeContainer && mode != gatewayModeManaged {
-		return mode, provider, true, cfg, fmt.Errorf(`mcp-gateway: runtime applies only to mode "managed"`)
-	}
 	if runtime != "" && runtime != gatewayRuntimeLocal && runtime != gatewayRuntimeContainer && runtime != gatewayRuntimeRemote {
-		return mode, provider, true, cfg, fmt.Errorf("mcp-gateway: unknown runtime %q (valid: %s, %s, %s)",
+		return true, cfg, fmt.Errorf("mcp-gateway: unknown runtime %q (valid: %s, %s, %s)",
 			runtime, gatewayRuntimeLocal, gatewayRuntimeContainer, gatewayRuntimeRemote)
 	}
-	return mode, provider, true, cfg, nil
+	return true, cfg, nil
 }
 
 // gatewayManagedActive reports whether the managed reconciler owns this project.
-// A hand-edited manifest that says managed without metamcp stays inactive: the
-// sync then fails with the pair error instead of half-registering anything.
+// An invalid config stays inactive: the sync then fails with its error instead
+// of half-registering anything.
 func gatewayManagedActive(manifest *toml.Table) bool {
-	mode, provider, enabled, _, err := gatewayModeState(manifest)
-	return err == nil && enabled && mode == gatewayModeManaged && provider == gatewayMetaMCPProvider
+	enabled, _, err := gatewayModeState(manifest)
+	return err == nil && enabled
 }
 
 // gatewayManagedManifestFile reports the same answer from the manifest file the
 // render path already has.
 func gatewayManagedManifestFile(manifestPath string) bool {
-	manifest, err := loadMaterializeManifest(manifestPath)
+	manifest, _, err := gatewayEffectiveManifest(manifestPath)
 	if err != nil {
 		return false
 	}
@@ -95,28 +90,23 @@ func gatewayManagedManifestFile(manifestPath string) bool {
 }
 
 // applyGatewayManaged reconciles the manifest's servers into the gateway and
-// replaces the rendered set with the project endpoint. handled is false whenever
-// the recipe is absent or in endpoint mode: the caller then takes the endpoint
-// path and nothing here runs.
+// replaces the rendered set with the project endpoint. Nothing runs when the
+// recipe is not enabled.
 func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string,
-	stdout, stderr io.Writer) (handled bool, err error) {
-	mode, _, enabled, cfg, err := gatewayModeState(manifest)
-	if err != nil {
-		return false, err
-	}
-	if !enabled || mode != gatewayModeManaged {
-		return false, nil
+	stdout, stderr io.Writer) error {
+	enabled, cfg, err := gatewayModeState(manifest)
+	if err != nil || !enabled {
+		return err
 	}
 	base := gatewayConfigString(cfg, "url")
 	if base == "" {
 		base = gatewayDefaultMetaMCPURL
 	}
-	authEnv := gatewayConfigString(cfg, "auth_env")
 	emailEnv := gatewayConfigStringOr(cfg, "admin_email_env", gatewayDefaultAdminEmailEnv)
 	passwordEnv := gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv)
 	email, password := gatewayEnvValue(root, emailEnv), gatewayEnvValue(root, passwordEnv)
 	if email == "" || password == "" {
-		return true, fmt.Errorf(
+		return fmt.Errorf(
 			"mcp-gateway: managed mode needs %s and %s (set them with `ai-specs credentials set <NAME>`, in ai-specs.env, or in the process environment)",
 			emailEnv, passwordEnv)
 	}
@@ -124,14 +114,57 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	slug := gatewayProjectSlug(manifest)
 	client := newMetaMCPClient(base)
 	if err := client.signIn(email, password); err != nil {
-		return true, err
+		return err
 	}
 	// A server whose preset carries an OAuth block bypasses the gateway: a
 	// per-user interactive login cannot run there, and an unauthenticated
-	// registration would be wrong. It renders directly in each runtime, as in
-	// unmanaged mode, so it stays out of the gateway's desired set. An oauth
-	// naming no recognized key is discarded, as the direct render does.
-	direct, gatewayed := newMCPObj(), newMCPObj()
+	// registration would be wrong. It renders directly in each runtime, so it
+	// stays out of the gateway's desired set. An oauth naming no recognized key
+	// is discarded, as the direct render does.
+	direct, gatewayed := splitGatewayDirectAndManaged(merged, stderr)
+	changes, err := reconcileGateway(client, gatewayed, direct.keys, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
+	if err != nil {
+		return err
+	}
+
+	// The project endpoint carries the gateway-held servers; the OAuth servers
+	// render directly beside it.
+	replaceWithGatewayManagedEndpoint(merged, direct, cfg, slug)
+	fmt.Fprintf(stdout, "mcp-gateway managed: %d change(s)\n", changes)
+	storeGatewayEndpointKey(client, root, gatewayConfigStringOr(cfg, "auth_env", gatewayDefaultAuthEnv), stdout, stderr)
+	return nil
+}
+
+// storeGatewayEndpointKey copies the endpoint key of an already bootstrapped
+// gateway into ai-specs.env when authEnv has no value: `gateway up` leaves a
+// running gateway alone, so a later project would otherwise never get it. It
+// never creates a key and never fails the sync.
+func storeGatewayEndpointKey(client *metamcpClient, root, authEnv string, stdout, stderr io.Writer) {
+	if gatewayEnvValue(root, authEnv) != "" {
+		return
+	}
+	howTo := fmt.Sprintf("set it with `ai-specs credentials set %s` and a key from the MetaMCP UI", authEnv)
+	key, err := client.findAPIKey(GatewayAPIKeyName)
+	if err != nil {
+		warnf(stderr, "%v; %s has no value: %s", err, authEnv, howTo)
+		return
+	}
+	if key == "" {
+		warnf(stderr, "mcp-gateway: %s has no value and the gateway has no %q key: %s", authEnv, GatewayAPIKeyName, howTo)
+		return
+	}
+	path, _, err := MergeHarnessEnvMissing(root, map[string]string{authEnv: key})
+	if err != nil {
+		warnf(stderr, "mcp-gateway: cannot store %s: %v; %s", authEnv, err, howTo)
+		return
+	}
+	fmt.Fprintf(stdout, "mcp-gateway: wrote the endpoint API key (%s) to %s\n", authEnv, path)
+}
+
+// splitGatewayDirectAndManaged partitions merged MCP servers into static-OAuth
+// direct-bypass entries and gateway-managed entries.
+func splitGatewayDirectAndManaged(merged *mcpObj, stderr io.Writer) (direct, gatewayed *mcpObj) {
+	direct, gatewayed = newMCPObj(), newMCPObj()
 	for _, name := range merged.keys {
 		if cfg, isObj := merged.vals[name].(*mcpObj); isObj && cfg.has("oauth") {
 			if _, client := mcpOAuthClient(cfg); client {
@@ -144,13 +177,16 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 		}
 		gatewayed.set(name, merged.vals[name])
 	}
-	changes, err := reconcileGateway(client, gatewayed, root, slug, gatewayRuntimeValue(cfg), gatewayHomeDir(home), stderr)
-	if err != nil {
-		return true, err
-	}
+	return direct, gatewayed
+}
 
-	// The project endpoint carries the gateway-held servers; the OAuth servers
-	// render directly beside it.
+// replaceWithGatewayManagedEndpoint replaces merged with only the direct-bypass
+// OAuth servers plus the managed gateway endpoint entry (no network calls).
+func replaceWithGatewayManagedEndpoint(merged, direct *mcpObj, cfg *toml.Table, slug string) {
+	base := gatewayConfigString(cfg, "url")
+	if base == "" {
+		base = gatewayDefaultMetaMCPURL
+	}
 	for _, key := range append([]string(nil), merged.keys...) {
 		merged.del(key)
 	}
@@ -164,21 +200,29 @@ func applyGatewayManaged(merged *mcpObj, manifest *toml.Table, root, home string
 	entry := newMCPObj()
 	entry.set("type", "http")
 	entry.set("url", mcpEndpointURL(base, slug))
-	if authEnv != "" {
-		headers := newMCPObj()
-		headers.set(gatewayProviderAuthHeader(gatewayMetaMCPProvider), "${"+authEnv+"}")
-		entry.set("headers", headers)
-	} else {
-		warnf(stderr, "mcp-gateway: managed mode renders the endpoint without a credential; declare auth_env (the NAME of the variable holding the endpoint API key)")
-	}
+	headers := newMCPObj()
+	headers.set(gatewayMetaMCPAuthHeader, "${"+gatewayConfigStringOr(cfg, "auth_env", gatewayDefaultAuthEnv)+"}")
+	entry.set("headers", headers)
 	merged.set(serverName, entry)
-	fmt.Fprintf(stdout, "mcp-gateway managed: %d change(s)\n", changes)
-	return true, nil
+}
+
+// applyGatewayManagedOffline computes the managed gateway MCP shape purely from
+// the manifest (no HTTP, Docker, or credential lookups) so BootstrapOnly never
+// leaks raw [mcp.*] or recipe servers into linked-worktree configs.
+func applyGatewayManagedOffline(merged *mcpObj, manifest *toml.Table, stderr io.Writer) error {
+	enabled, cfg, err := gatewayModeState(manifest)
+	if err != nil || !enabled {
+		return err
+	}
+	direct, _ := splitGatewayDirectAndManaged(merged, stderr)
+	replaceWithGatewayManagedEndpoint(merged, direct, cfg, gatewayProjectSlug(manifest))
+	return nil
 }
 
 // reconcileGateway brings the gateway to the desired state and reports how many
-// objects it created, updated or deleted.
-func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime, home string, stderr io.Writer) (int, error) {
+// objects it created, updated or deleted. direct names the declared servers that
+// bypass the gateway.
+func reconcileGateway(client *metamcpClient, merged *mcpObj, direct []string, root, slug, runtime, home string, stderr io.Writer) (int, error) {
 	desired, held := gatewayDesiredServers(merged, root, slug, runtime, home, stderr, map[string]bool{})
 	existing, err := client.listServers()
 	if err != nil {
@@ -189,6 +233,17 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 		byName[server.Name] = server
 	}
 
+	// Both refusals come before the first write, so a refused sync changes nothing.
+	id := gatewayProjectIdentity(root)
+	if taken := gatewaySlugTaken(existing, slug, id); len(taken) > 0 {
+		return 0, fmt.Errorf("%s; nothing was changed. To fix it, %s", GatewayNameTakenMessage(slug), GatewayNameTakenFix(taken))
+	}
+	for _, want := range desired {
+		if owner, _, ok := gatewayParseMarker(byName[want.Name].Description); ok && owner != slug {
+			return 0, fmt.Errorf("mcp-gateway: server %s already belongs to project %q in this gateway; nothing was changed. To fix it, rename the server, or set a different [project].name in ai-specs/ai-specs.toml, and sync again", want.Name, owner)
+		}
+	}
+
 	changes := 0
 	desiredUUIDs := make([]string, 0, len(desired))
 	report := func(format string, args ...any) {
@@ -196,6 +251,10 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 	}
 	for _, want := range desired {
 		have, present := byName[want.Name]
+		want.Description = gatewayStampedMarker(slug, id)
+		if _, stored, ok := gatewayParseMarker(have.Description); ok && !id.restamps(stored) {
+			want.Description = have.Description
+		}
 		switch {
 		case !present:
 			uuid, createErr := client.createServer(want)
@@ -218,10 +277,30 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 		}
 	}
 
+	// A legacy row has an unknown owner: it is this project's only if the project
+	// declares its name, and is never deleted otherwise.
+	declared := make(map[string]bool, len(desired)+len(held)+len(direct))
+	for _, want := range desired {
+		declared[want.Name] = true
+	}
+	for _, name := range held {
+		declared[name] = true
+	}
+	for _, name := range direct {
+		declared[gatewayServerName(slug, name)] = true
+	}
 	owned := make(map[string]bool, len(existing))
 	for _, server := range existing {
-		if server.Description == gatewayOwnerMarker(slug) {
+		owner, stored, ok := gatewayParseMarker(server.Description)
+		switch {
+		case ok && owner != slug && stored.root != "" && id.sameProject(stored):
+			// Not deleted: another branch or clone may still use that name.
+			report("server %s belongs to this project under the name %q; if you renamed it, delete that server in MetaMCP to free the name", server.Name, owner)
+		case !ok || owner != slug:
+		case stored.root != "" || declared[server.Name]:
 			owned[server.UUID] = true
+		default:
+			report("server %s was registered by an earlier version and this project does not declare it; it is left in place and agents still see its tools; delete it in MetaMCP if nobody uses it", server.Name)
 		}
 	}
 	// A held server keeps its existing owned registration: it stays in the
@@ -246,6 +325,7 @@ func reconcileGateway(client *metamcpClient, merged *mcpObj, root, slug, runtime
 			return changes, err
 		}
 		changes++
+		report("deleted server %s", server.Name)
 	}
 	endpointChanges, err := reconcileGatewayEndpoint(client, slug, "", stderr)
 	if err != nil {
@@ -340,8 +420,7 @@ func gatewayDesiredServers(merged *mcpObj, root, slug, runtime, home string, std
 			continue
 		}
 		server := metamcpServer{
-			Name:        gatewayServerName(slug, name),
-			Description: gatewayOwnerMarker(slug),
+			Name: gatewayServerName(slug, name),
 		}
 		url, command := gatewayObjString(cfg, "url"), gatewayObjString(cfg, "command")
 		if url != "" && (command == "" || mcpIsHTTPType(gatewayObjString(cfg, "type"))) {
@@ -553,8 +632,8 @@ func gatewayServerDiffers(have, want metamcpServer) bool {
 	return have.URL != want.URL || !gatewaySameStringMap(have.Headers, want.Headers)
 }
 
-// gatewayOwnerMarker is the description this CLI stamps on the servers it owns;
-// anything else in the gateway belongs to the operator.
+// gatewayOwnerMarker starts the description of every server this CLI writes;
+// anything without it belongs to the operator.
 func gatewayOwnerMarker(slug string) string { return gatewayOwnerPrefix + slug }
 
 // gatewayServerName is the gateway name of one project server.
@@ -702,7 +781,11 @@ func memberUUIDs(servers []struct {
 type GatewayManagedConfig struct {
 	// Invalid is the validation error of an enabled recipe whose config is
 	// wrong (unknown mode or runtime, bad pairs); Active is then false.
-	Invalid     string
+	Invalid string
+	// Retired is set, with Invalid, while the section waits for something: a
+	// sync that retires its provider, or the user's choice. RetiredFix says what.
+	Retired     string
+	RetiredFix  string
 	Active      bool
 	Base        string
 	Runtime     string
@@ -715,18 +798,28 @@ type GatewayManagedConfig struct {
 
 // GatewayManagedConfigFor resolves managed mode for one project root.
 func GatewayManagedConfigFor(root string) GatewayManagedConfig {
-	manifest, err := loadMaterializeManifest(materializeManifestPath(root))
+	path := materializeManifestPath(root)
+	manifest, retired, err := gatewayEffectiveManifest(path)
 	if err != nil {
+		// A manifest that parses but cannot be migrated carries the reason.
+		if _, loadErr := loadMaterializeManifest(path); loadErr == nil {
+			return GatewayManagedConfig{Invalid: err.Error()}
+		}
 		return GatewayManagedConfig{}
 	}
-	if _, _, enabled, _, modeErr := gatewayModeState(manifest); enabled && modeErr != nil {
-		return GatewayManagedConfig{Invalid: modeErr.Error()}
+	if retired != nil && retired.Undecided {
+		msg := gatewayUndecided(retired)
+		return GatewayManagedConfig{Retired: msg, RetiredFix: gatewayUndecidedFix, Invalid: msg}
 	}
-	if !gatewayManagedActive(manifest) {
-		return GatewayManagedConfig{}
+	if retired != nil {
+		msg := "mcp-gateway: provider " + retired.Provider + " was retired; run ai-specs sync"
+		return GatewayManagedConfig{Retired: msg, RetiredFix: "run ai-specs sync to move the connection into [mcp.*]", Invalid: msg}
 	}
-	_, _, _, cfg, err := gatewayModeState(manifest)
+	enabled, cfg, err := gatewayModeState(manifest)
 	if err != nil {
+		return GatewayManagedConfig{Invalid: err.Error()}
+	}
+	if !enabled {
 		return GatewayManagedConfig{}
 	}
 	base := gatewayConfigString(cfg, "url")
@@ -741,7 +834,7 @@ func GatewayManagedConfigFor(root string) GatewayManagedConfig {
 		EmailEnv:    gatewayConfigStringOr(cfg, "admin_email_env", gatewayDefaultAdminEmailEnv),
 		PasswordEnv: gatewayConfigStringOr(cfg, "admin_password_env", gatewayDefaultAdminPasswordEnv),
 		Slug:        gatewayProjectSlug(manifest),
-		AuthEnv:     gatewayConfigString(cfg, "auth_env"),
+		AuthEnv:     gatewayConfigStringOr(cfg, "auth_env", gatewayDefaultAuthEnv),
 	}
 }
 
@@ -763,20 +856,27 @@ func GatewayReachable(base string) bool {
 }
 
 // GatewayManagedEndpointExists signs in and reports whether the project endpoint
-// is registered. signInError is non-nil when the credential was rejected.
-func GatewayManagedEndpointExists(base, email, password, slug string) (exists bool, signInError, callError error) {
+// is registered. signInError is non-nil when the credential was rejected. takenBy
+// lists the servers showing that slug belongs to a project other than the one at
+// root.
+func GatewayManagedEndpointExists(base, email, password, slug, root string) (exists bool, takenBy []string, signInError, callError error) {
 	client := newMetaMCPClient(base)
 	if err := client.signIn(email, password); err != nil {
-		return false, err, nil
+		return false, nil, err, nil
 	}
+	servers, err := client.listServers()
+	if err != nil {
+		return false, nil, nil, err
+	}
+	takenBy = gatewaySlugTaken(servers, slug, gatewayProjectIdentity(root))
 	endpoints, err := client.listEndpoints()
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
 	for _, endpoint := range endpoints {
 		if endpoint.Name == slug {
-			return true, nil, nil
+			return true, takenBy, nil, nil
 		}
 	}
-	return false, nil, nil
+	return false, takenBy, nil, nil
 }

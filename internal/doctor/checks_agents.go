@@ -32,14 +32,8 @@ func (d *Doctor) checkEnabledAgents() {
 		}
 	}
 
-	servers := d.mcpServerOAuth(data)
 	serverConfigs := d.mcpServerConfigs(data)
-	mcpCount, oauthCount := len(servers), 0
-	for _, oauth := range servers {
-		if sync.HasMCPOAuthClient(oauth) {
-			oauthCount++
-		}
-	}
+	mcpCount := len(serverConfigs)
 	if mcpCount == 0 {
 		d.add(WARN, "mcp", "no [mcp.*] entries declared",
 			"add MCP servers to ai-specs.toml if needed")
@@ -65,21 +59,13 @@ func (d *Doctor) checkEnabledAgents() {
 				"supported: "+strings.Join(sortedPlatformAgents(), ", "))
 			continue
 		}
-		if agent == "antigravity" {
-			renderable := 0
-			for _, cfg := range serverConfigs {
-				if !sync.OmitsMCPServerForAgent(agent, cfg) {
-					renderable++
-				}
+		renderable := 0
+		for _, cfg := range serverConfigs {
+			if !sync.OmitsMCPServerForAgent(agent, cfg) {
+				renderable++
 			}
-			d.checkAgentOutputs(agent, plat, renderable)
-		} else if sync.OmitsMCPOAuth(agent) {
-			// Sync leaves OAuth servers out of this runtime, so its config
-			// file exists only when another server remains.
-			d.checkAgentOutputs(agent, plat, mcpCount-oauthCount)
-		} else {
-			d.checkAgentOutputs(agent, plat, mcpCount)
 		}
+		d.checkAgentOutputs(agent, plat, renderable)
 	}
 }
 
@@ -135,40 +121,6 @@ func (d *Doctor) hasEnabledRuntimeHooks() bool {
 		}
 	}
 	return false
-}
-
-// mcpServerOAuth maps each MCP server sync renders, by id, to its effective
-// oauth value (nil when none). A [mcp.<id>] entry and a recipe preset of the
-// same id are one server; the preset's oauth fills an entry that sets none,
-// as sync.BuildRecipeMCPFor merges them (the manifest wins per key).
-func (d *Doctor) mcpServerOAuth(data *toml.Table) map[string]any {
-	out := manifestMCPOAuth(data)
-	d.forEachRecipePreset(data, func(p *schema.McpPreset) {
-		if oauth := out[p.ID]; oauth == nil {
-			out[p.ID] = p.Config["oauth"]
-		}
-	})
-	return out
-}
-
-// manifestMCPOAuth maps each [mcp.*] entry to its own oauth value: every key
-// of the [mcp] table, none for an absent / non-table value.
-func manifestMCPOAuth(data *toml.Table) map[string]any {
-	out := map[string]any{}
-	if data == nil {
-		return out
-	}
-	mcp, ok := data.Table("mcp")
-	if !ok || mcp == nil {
-		return out
-	}
-	for _, name := range mcp.Keys() {
-		out[name] = nil
-		if entry, ok := mcp.Table(name); ok {
-			out[name], _ = entry.Get("oauth")
-		}
-	}
-	return out
 }
 
 // recipeMcpCount counts the [[provides.mcp]] presets of enabled recipes read
@@ -271,7 +223,8 @@ func (d *Doctor) checkAgentOutputs(agent string, plat platformInfo, mcpCount int
 					"run ai-specs sync")
 			}
 		case exists(instrPath):
-			d.add(ERROR, plat.instructionsPath, "not a symlink", "run ai-specs sync")
+			d.add(ERROR, plat.instructionsPath, "not a symlink",
+				sync.InstructionFileRemedy(d.Root, plat.instructionsPath))
 		default:
 			d.add(ERROR, plat.instructionsPath, "missing; run ai-specs sync", "ai-specs sync")
 		}
@@ -410,7 +363,7 @@ func (d *Doctor) checkSkillsSymlink(name, skillsPath string) {
 		return
 	}
 	if exists(skillsPath) {
-		d.add(ERROR, name, "not a symlink", "run ai-specs sync")
+		d.add(ERROR, name, "not a symlink", "move what is yours to ai-specs/skills/, delete it, then run ai-specs sync")
 		return
 	}
 	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")
@@ -465,7 +418,7 @@ func (d *Doctor) checkCommandsSymlink(name, commandsPath string) {
 		return
 	}
 	if exists(commandsPath) {
-		d.add(ERROR, name, "not a symlink", "run ai-specs sync")
+		d.add(ERROR, name, "not a symlink", "move what is yours to ai-specs/commands/, then run ai-specs sync")
 		return
 	}
 	d.add(ERROR, name, "missing; run ai-specs sync", "ai-specs sync")

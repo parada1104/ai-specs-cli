@@ -1,0 +1,55 @@
+name: Acceptance of the gateway
+
+# mcp-gateway with the real MetaMCP image and two projects. Only when the gateway
+# changes, or by hand. See docs/acceptance.md.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - catalog/recipes/mcp-gateway/**
+      - internal/gateway/**
+      - internal/mcpbridge/**
+      - internal/credentials/**
+      - internal/cli/gateway.go
+      - internal/cli/mcp*.go
+      - internal/sync/gateway*.go
+      - internal/sync/mcplaunch.go
+      - internal/sync/mcprender.go
+      - internal/sync/metamcp*.go
+      - tests/acceptance/gateway.sh
+      - tests/acceptance/lib.sh
+      - tests/acceptance/stage.sh
+      - .github/workflows/acceptance-gateway.yml
+
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gateway:
+    name: gateway (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # upgrades start from a release tag
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: "**/go.mod"
+      - run: bash tests/acceptance/gateway.sh

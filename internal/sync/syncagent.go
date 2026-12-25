@@ -69,7 +69,8 @@ Flags:
   --source-root    Root project that owns ai-specs/ai-specs.toml (default: target)
   --target         Target directory receiving derived local artifacts
   --resolved-hooks Pre-resolved runtime-hooks JSON (from recipe-materialize)
-  --adopt-brief   Explicitly adopt the current AGENTS.md as the managed runtime-brief baseline
+  --adopt-brief   Hand a hand-written AGENTS.md to ai-specs; refused while it has lines the generated one lacks.
+                  Only the user runs it; an agent must not
   --all            All agents listed under [agents].enabled in ai-specs.toml
   --claude         Claude Code  (CLAUDE.md, .claude/skills, .mcp.json)
   --cursor         Cursor       (.cursor/mcp.json)
@@ -98,6 +99,7 @@ type agentOptions struct {
 	selectAll          bool
 	selected           []string
 	verbose            bool
+	bootstrapOnly      bool
 	explicitSourceRoot bool
 	explicitTarget     bool
 }
@@ -276,7 +278,7 @@ func (r *runner) runAgentStandaloneFanout(root string, opts agentOptions, p plan
 	// Resolved-config for subrepo AGENTS.md enrichment: deliberately
 	// copy-free/hook-free/lock-free (--resolved-config-only), merged onto the
 	// script's stdout by the shell's `2>&1` (one fd, kernel write order).
-	resolvedConfigTemp, mkErrText, ok := r.mktempCapture("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, mkErrText, ok := r.mktempCapture("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
 		fmt.Fprint(s.errW, mkErrText)
 		return 1
@@ -356,6 +358,7 @@ type agentRun struct {
 	commands       commandSync
 	adoptBrief     bool
 	verbose        bool
+	bootstrapOnly  bool
 	selectAll      bool
 	selected       []string
 
@@ -398,6 +401,7 @@ func buildAgentRun(r *runner, opts agentOptions, s agentStreams, nested bool) (*
 		commands:       opts.commands,
 		adoptBrief:     opts.adoptBrief,
 		verbose:        opts.verbose,
+		bootstrapOnly:  opts.bootstrapOnly,
 		selectAll:      opts.selectAll,
 		selected:       opts.selected,
 	}
@@ -751,6 +755,9 @@ func (a *agentRun) ensureTargetWorkspace(out, errW io.Writer) int {
 	targetAgentsMD := filepath.Join(a.targetPath, "AGENTS.md")
 	if a.targetPath == a.sourceRoot {
 		if !isRegularFilePath(targetAgentsMD) {
+			if a.bootstrapOnly {
+				return 0
+			}
 			fmt.Fprintf(errW, "ERROR: %s not found. Run 'ai-specs init %s' first.\n", targetAgentsMD, a.targetPath)
 			return 1
 		}
@@ -777,15 +784,6 @@ func (a *agentRun) ensureTargetWorkspace(out, errW io.Writer) int {
 		return RenderAiSpecsGitignore(a.tomlPath, filepath.Join(targetAiSpecs, ".gitignore"), stepOut)
 	}); rc != 0 {
 		return rc
-	}
-	// Artifact scope (S6): under the subrepo policy the target owns its odd/ tree,
-	// so the session that runs there never has to create it or reach the superproject.
-	if artifactScopeIsSubrepo(a.tomlPath) {
-		if rc := a.r.runStepW(out, errW, "odd/", func(stepOut, stepErr io.Writer) int {
-			return ensureOddScaffold(a.targetPath, stepOut, stepErr)
-		}); rc != 0 {
-			return rc
-		}
 	}
 	if rc := mirrorDirectory(a.targetPath, a.resolvedSkillsDir, filepath.Join(targetAiSpecs, "skills"), errW); rc != 0 {
 		return rc
@@ -894,7 +892,7 @@ func preflightAgentPaths(root, targetPath, home string, targets []string, errW i
 			path := filepath.Join(targetPath, rel)
 			if field == "skills_dir" {
 				if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink == 0 {
-					fmt.Fprintf(errW, "    ✗ refuse to overwrite non-symlink: %s — move or delete it so ai-specs can create the symlink\n", path)
+					fmt.Fprintf(errW, "    ✗ refuse to overwrite non-symlink: %s — move what is yours to ai-specs/skills/, then delete it so ai-specs can create the symlink\n", path)
 					return 1
 				}
 			}
@@ -958,24 +956,31 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 
 	// Antigravity plugin manifest: emit plugin.json and track in lock.
 	if agent == "antigravity" {
-		if rc := a.syncAntigravityPluginJSON(out, errW); rc != 0 {
-			return rc
+		if !a.bootstrapOnly || IsGitIgnored(a.targetPath, AntigravityPluginJSONRel) {
+			if rc := a.syncAntigravityPluginJSON(out, errW); rc != 0 {
+				return rc
+			}
 		}
 	}
 
 	// Instructions: a RELATIVE symlink to the target AGENTS.md.
 	links := map[string]bool{}
 	if instr, _ := platformGet(agent, "instructions_path"); instr != "" {
-		instrPath := filepath.Join(a.targetPath, instr)
-		if rc, refused, created := makeRelativeSymlinkWithRefusal(a.sourceRoot, filepath.Join(a.targetPath, "AGENTS.md"), instrPath, out, errW); rc != 0 {
-			if refused {
-				fmt.Fprintln(errW, "    → move or delete the file above, then re-run sync")
-				a.blockedInstructions = append(a.blockedInstructions, agent)
-				return 0
+		agentsPath := filepath.Join(a.targetPath, "AGENTS.md")
+		if a.bootstrapOnly && (!IsGitIgnored(a.targetPath, instr) || !isRegularFilePath(agentsPath)) {
+			// Zero-dirty bootstrap: never create a non-ignored or dangling instruction link.
+		} else {
+			instrPath := filepath.Join(a.targetPath, instr)
+			if rc, refused, created := makeRelativeSymlinkWithRefusal(a.sourceRoot, agentsPath, instrPath, out, errW); rc != 0 {
+				if refused {
+					fmt.Fprintf(errW, "    → %s\n", InstructionFileRemedy(a.targetPath, instr))
+					a.blockedInstructions = append(a.blockedInstructions, agent)
+					return 0
+				}
+				return rc
+			} else if created {
+				links[instrPath] = true
 			}
-			return rc
-		} else if created {
-			links[instrPath] = true
 		}
 	}
 
@@ -984,13 +989,17 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 	// §4), already caught by the preflight; only a symlink reaches this point,
 	// where writeSymlinkWithRefusal relinks a stale or dangling one in place.
 	if skillsDir, _ := platformGet(agent, "skills_dir"); skillsDir != "" {
-		skillsLink := filepath.Join(a.targetPath, skillsDir)
-		rc, created := makeSkillsSymlink(a.sourceRoot, a.skillsSource, skillsLink, out, errW)
-		if rc != 0 {
-			return rc
-		}
-		if created {
-			links[skillsLink] = true
+		if a.bootstrapOnly && !IsGitIgnored(a.targetPath, skillsDir) {
+			// Zero-dirty bootstrap: skip non-ignored skills target.
+		} else {
+			skillsLink := filepath.Join(a.targetPath, skillsDir)
+			rc, created := makeSkillsSymlink(a.sourceRoot, a.skillsSource, skillsLink, out, errW)
+			if rc != 0 {
+				return rc
+			}
+			if created {
+				links[skillsLink] = true
+			}
 		}
 	}
 	// S4 (B-001): only a link sync itself created or replaced is recorded as
@@ -1005,7 +1014,9 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 	mcpPath, _ := platformGet(agent, "mcp_config_path")
 	mcpKey, _ := platformGet(agent, "mcp_key")
 	if mcpPath != "" && mcpKey != "" {
-		if rc := a.syncMCP(agent, mcpPath, mcpKey, out, errW); rc != 0 {
+		if a.bootstrapOnly && !IsGitIgnored(a.targetPath, mcpPath) {
+			// Zero-dirty bootstrap: skip non-ignored MCP config target.
+		} else if rc := a.syncMCP(agent, mcpPath, mcpKey, out, errW); rc != 0 {
 			return rc
 		}
 	}
@@ -1014,20 +1025,24 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 	// clean synced directory copy (opencode). Safe migration removes known/retired
 	// files from legacy real dirs and refuses if unrecognized user files exist.
 	if cmdDir, _ := platformGet(agent, "commands_dir"); cmdDir != "" && isDirPath(a.commandsSource) {
-		cmdPath := filepath.Join(a.targetPath, cmdDir)
-		if agentPlatformMatrix[agent].commandsCopy {
-			if rc := a.syncCommandsCopy(cmdDir, out, errW); rc != 0 {
-				return rc
-			}
+		if a.bootstrapOnly && !IsGitIgnored(a.targetPath, cmdDir) {
+			// Zero-dirty bootstrap: skip non-ignored commands target.
 		} else {
-			rc, created := a.syncCommandsSymlink(cmdDir, out, errW)
-			if rc != 0 {
-				return rc
-			}
-			if created {
-				if err := a.recordLinks(map[string]bool{cmdPath: true}); err != nil {
-					fmt.Fprintln(errW, err)
-					return 1
+			cmdPath := filepath.Join(a.targetPath, cmdDir)
+			if agentPlatformMatrix[agent].commandsCopy {
+				if rc := a.syncCommandsCopy(cmdDir, out, errW); rc != 0 {
+					return rc
+				}
+			} else {
+				rc, created := a.syncCommandsSymlink(cmdDir, out, errW)
+				if rc != 0 {
+					return rc
+				}
+				if created {
+					if err := a.recordLinks(map[string]bool{cmdPath: true}); err != nil {
+						fmt.Fprintln(errW, err)
+						return 1
+					}
 				}
 			}
 		}
@@ -1039,15 +1054,19 @@ func (a *agentRun) syncOneAgent(agent string, out, errW io.Writer) int {
 	// fails the run (T6d): silently exiting 0 would report success after a write
 	// did not happen.
 	if hooksTarget, _ := platformGet(agent, "runtime_hooks_target"); hooksTarget != "" && a.resolvedHooks != "" && isRegularFilePath(a.resolvedHooks) {
-		shims := map[string]string{}
-		if rc := renderHooksRecording(a.resolvedHooks, agent, a.targetPath, a.sourceRoot, errW, a.syncHookEvents, shims); rc != 0 {
-			return rc
+		if a.bootstrapOnly && !IsGitIgnored(a.targetPath, hooksTarget) {
+			// Zero-dirty bootstrap: skip non-ignored runtime hooks target.
+		} else {
+			shims := map[string]string{}
+			if rc := renderHooksRecording(a.resolvedHooks, agent, a.targetPath, a.sourceRoot, errW, a.syncHookEvents, shims); rc != 0 {
+				return rc
+			}
+			if err := a.recordHookShims(shims); err != nil {
+				fmt.Fprintln(errW, err)
+				return 1
+			}
+			fmt.Fprintf(out, "    ✓ runtime hooks %s\n", hooksTarget)
 		}
-		if err := a.recordHookShims(shims); err != nil {
-			fmt.Fprintln(errW, err)
-			return 1
-		}
-		fmt.Fprintf(out, "    ✓ runtime hooks %s\n", hooksTarget)
 	}
 	return 0
 }
@@ -1074,6 +1093,9 @@ func (a *agentRun) syncAntigravityPluginJSON(out, errW io.Writer) int {
 		}
 		fmt.Fprintf(out, "    ✓ plugin manifest %s\n", AntigravityPluginJSONRel)
 	}
+	if a.bootstrapOnly {
+		return 0
+	}
 	rel, err := filepath.Rel(a.sourceRoot, pluginPath)
 	if err != nil {
 		fmt.Fprintln(errW, err)
@@ -1096,7 +1118,7 @@ func (a *agentRun) syncAntigravityPluginJSON(out, errW io.Writer) int {
 // agent just wrote (S3): the record is what licenses deleting a shim later, even
 // after an edit.
 func (a *agentRun) recordHookShims(shims map[string]string) error {
-	if len(shims) == 0 {
+	if a.bootstrapOnly || len(shims) == 0 {
 		return nil
 	}
 	lockPath := filepath.Join(a.sourceRoot, bundledLockRel)
@@ -1127,7 +1149,7 @@ func (a *agentRun) recordHookShims(shims map[string]string) error {
 // replaced (S4). A link that already matched is never recorded, so a user-made
 // CLAUDE.md → AGENTS.md stays user-owned.
 func (a *agentRun) recordLinks(links map[string]bool) error {
-	if len(links) == 0 {
+	if a.bootstrapOnly || len(links) == 0 {
 		return nil
 	}
 	lockPath := filepath.Join(a.sourceRoot, bundledLockRel)
@@ -1175,7 +1197,7 @@ func (a *agentRun) syncMCP(agent, mcpPath, mcpKey string, out, errW io.Writer) i
 	}
 	res := MCPResult{}
 	opts := RenderMCPOptions{RecipeMCPPath: a.recipeMCP, Owned: owned, Recorded: recorded, BlockSHA: blockSHA,
-		ExcludeManifestServers: gatewayManagedManifestFile(a.tomlPath), Result: &res}
+		ExcludeManifestServers: gatewayManagedManifestFile(a.tomlPath), Result: &res, Home: a.r.home}
 	if rc := RenderMCPFile(a.tomlPath, agent, target, mcpKey, opts, out, errW); rc != 0 {
 		return rc
 	}
@@ -1187,7 +1209,7 @@ func (a *agentRun) syncMCP(agent, mcpPath, mcpKey string, out, errW io.Writer) i
 	// unrecorded or preserved in a name collision.
 	userServers := len(res.Unrecorded) > 0 || len(res.Preserved) > 0
 	notice := res.Noticed || (recorded && userServers)
-	if relErr != nil || (mcpOwnershipEqual(record, recorded, res.Managed, notice) && blockSHA == res.BlockSHA) {
+	if a.bootstrapOnly || relErr != nil || (mcpOwnershipEqual(record, recorded, res.Managed, notice) && blockSHA == res.BlockSHA) {
 		return 0
 	}
 	if err := applyLockRecord(lockPath, func(lk *lock.Lock) {
@@ -1340,7 +1362,7 @@ func (a *agentRun) syncCommandsCopy(cmdDir string, out, errW io.Writer) int {
 		}
 		dropped = append(dropped, rel)
 	}
-	if len(updates) > 0 || len(dropped) > 0 {
+	if !a.bootstrapOnly && (len(updates) > 0 || len(dropped) > 0) {
 		if err := applyLockRecord(lockPath, func(lk *lock.Lock) {
 			for _, rel := range dropped {
 				delete(lk.Managed, rel)
@@ -1474,6 +1496,20 @@ var agentPlatformMatrix = map[string]platformInfo{
 		commandsDir:        "",
 		runtimeHooksTarget: ".agents/plugins/ai-specs/hooks.json",
 	},
+}
+
+// SupportedAgents lists the agent names [agents].enabled accepts, in the order
+// pickers show them.
+var SupportedAgents = []string{"claude", "cursor", "opencode", "codex", "copilot", "gemini", "pi", "omp", "antigravity"}
+
+// InstructionsPath is the project-relative instruction file sync links to
+// AGENTS.md for agent, empty when the agent reads AGENTS.md itself.
+func InstructionsPath(agent string) string { return agentPlatformMatrix[agent].instructionsPath }
+
+// EnabledAgents reads [agents].enabled; nil when the manifest cannot be read.
+func EnabledAgents(tomlPath string) []string {
+	agents, _ := readEnabledAgents(tomlPath, io.Discard)
+	return agents
 }
 
 // platformGet mirrors platform_get: the field value for a known agent, false
@@ -1610,6 +1646,21 @@ func makeSkillsSymlink(projectRoot, targetAbs, linkPath string, out, errW io.Wri
 	abs := projectcache.ResolvePath(targetAbs) // os.path.realpath
 	rc, _, created := writeSymlinkWithRefusal(linkPath, abs, out, errW)
 	return rc, created
+}
+
+// InstructionFileRemedy says how to free the path rel, a regular file where the link to
+// AGENTS.md goes, without losing its text. When AGENTS.md is itself a link to that file
+// there is only one copy, so "move the lines and delete it" would delete the text.
+func InstructionFileRemedy(dir, rel string) string {
+	agents := filepath.Join(dir, "AGENTS.md")
+	if link, err := os.Lstat(agents); err == nil && link.Mode()&os.ModeSymlink != 0 {
+		target, terr := os.Stat(agents)
+		file, ferr := os.Stat(filepath.Join(dir, rel))
+		if terr == nil && ferr == nil && os.SameFile(target, file) {
+			return fmt.Sprintf("AGENTS.md is a link to it, so this is the only copy: in %s run rm AGENTS.md && mv %s AGENTS.md, then ai-specs sync", dir, rel)
+		}
+	}
+	return "move its lines to AGENTS.md, delete it, then run ai-specs sync (step 6 of ai-specs guide init)"
 }
 
 // makeRelativeSymlinkWithRefusal links relative to the link's directory and reports hard refusal on non-symlink occupancy.

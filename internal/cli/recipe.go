@@ -375,7 +375,8 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	// mcp env entry.
 	hasConfig := loaded.ConfigSchema != nil && len(loaded.ConfigSchema.Fields) > 0
 	hasMcpEnv := false
-	for _, m := range loaded.MCP {
+	mcpPresets := announcedMCPPresets(loaded)
+	for _, m := range mcpPresets {
 		if config.Truthy(m.Config["env"]) {
 			hasMcpEnv = true
 			break
@@ -387,6 +388,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	if loaded.ConfigSchema != nil {
 		fields = make([]config.RecipeConfigField, 0, len(loaded.ConfigSchema.Fields))
 		for key, f := range loaded.ConfigSchema.Fields {
+			if recipeConfigureProjectOwnedKeys[key] {
+				continue // [project] owns it; the recipe key is a deprecated alias
+			}
 			// A required_when field is required over the declared defaults (provider
 			// defaults to trello), so a fresh trello manifest still marks board_id REQUIRED.
 			fields = append(fields, config.RecipeConfigField{
@@ -424,9 +428,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		}
 		fmt.Fprintf(stdout, "  - commands: %s\n", strings.Join(ids, ", "))
 	}
-	if len(loaded.MCP) > 0 {
-		ids := make([]string, len(loaded.MCP))
-		for i, m := range loaded.MCP {
+	if len(mcpPresets) > 0 {
+		ids := make([]string, len(mcpPresets))
+		for i, m := range mcpPresets {
 			ids[i] = m.ID
 		}
 		fmt.Fprintf(stdout, "  - mcp: %s\n", strings.Join(ids, ", "))
@@ -440,7 +444,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	for _, d := range loaded.Docs {
 		fmt.Fprintf(stdout, "  - doc: %s → %s\n", d.Source, d.Target)
 	}
-	if len(loaded.Skills) == 0 && len(loaded.Commands) == 0 && len(loaded.MCP) == 0 &&
+	if len(loaded.Skills) == 0 && len(loaded.Commands) == 0 && len(mcpPresets) == 0 &&
 		len(loaded.Templates) == 0 && len(loaded.UserFiles) == 0 && len(loaded.Docs) == 0 {
 		fmt.Fprintln(stdout, "  (no primitives declared)")
 	}
@@ -479,11 +483,12 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 		// own read failure) died with the driver: the native gate has neither
 		// a vendor tree to refuse over nor a second read to fail.
 		configureNow := hasConfig
+		configured := false
 		// A recipe with branch keys (vcs-flow's and tracker-flow's provider) walks
 		// the ROB-15 tree: provider -> CLI gate -> that provider's fields -> MCP -> env.
 		tree := hasConfig && len(loaded.BranchKeys()) > 0
 		if tree {
-			runRecipeAddTree(tomlPath, target, recipeID, loaded, seams, stdin, stdout, stderr)
+			configured = runRecipeAddTree(tomlPath, target, recipeID, loaded, seams, stdin, stdout, stderr)
 			configureNow = false
 		} else if hasConfig && recipeDepsDependOnConfig(loaded) {
 			// A recipe whose CLI deps follow its config takes the wizard-first arm,
@@ -510,7 +515,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 							fmt.Fprintln(stdout, "  ! could not open the configuration wizard")
 							writeConfig = false
 						case !outcome.Proceed:
-							fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+							fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", recipeID)
 							writeConfig = false
 						}
 					}
@@ -541,7 +546,7 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 				}
 			case !outcome.Proceed:
 				if hasConfig {
-					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", recipeID)
+					fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", recipeID)
 					configureNow = false
 				} else {
 					recipePrintCLIDepGuidance(loaded, manifestRecipeConfig(tomlPath, recipeID), stdout)
@@ -595,6 +600,10 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 			// recipe is configured (metamcp-guided-install S6).
 			offerGatewayUp(target, home, stdin, stdout, stderr)
 		}
+		if recipeID == vaultRecipeID {
+			// A cancelled wizard is not followed by another question.
+			offerVaultStep(target, seams.openWizard, stdin, stdout, ttyNow && configured)
+		}
 		return 0
 	}
 
@@ -613,6 +622,9 @@ func runRecipeAddVerb(target, recipeID, home, exePath string, stdin io.Reader, s
 	}
 	if recipeID == "mcp-gateway" {
 		runGatewayAdminStep(target, stdin, stdout, false)
+	}
+	if recipeID == vaultRecipeID {
+		offerVaultStep(target, nil, stdin, stdout, false)
 	}
 	return 0
 }
@@ -2021,13 +2033,24 @@ func sortedStringKeys(set map[string]bool, to func(string) rcJSON) []rcJSON {
 // declaration order, each row in the Python dict's fixed key order; the table
 // rows carry the declared shape verbatim (schema.ConfigTable.ShapeJSON — the
 // same JSON STRUCTURED_CONFIG_SHAPES serializes to on the Python side).
-func configureSchemaDocument(home, recipeID string, recipe *schema.Recipe) (rcJSON, error) {
+func configureSchemaDocument(home, recipeID string, recipe *schema.Recipe, current *toml.Table) (rcJSON, error) {
 	fields := map[string]*schema.ConfigField{}
 	tables := map[string]*schema.ConfigTable{}
 	if recipe.ConfigSchema != nil {
-		fields = recipe.ConfigSchema.Fields
+		fields = maps.Clone(recipe.ConfigSchema.Fields)
 		tables = recipe.ConfigSchema.Tables
 	}
+	// A project-owned key is a recipe field only for a manifest that still has it.
+	maps.DeleteFunc(fields, func(key string, _ *schema.ConfigField) bool {
+		if !recipeConfigureProjectOwnedKeys[key] {
+			return false
+		}
+		if current == nil {
+			return true
+		}
+		_, present := current.Get(key)
+		return !present
+	})
 	order := configureConfigDeclarationOrder(home, recipeID)
 	appendSortedMissing := func(keys []string, present map[string]bool) []string {
 		var missing []string
@@ -2152,7 +2175,7 @@ func configureInspect(root, recipeID, home string) (rcJSON, error) {
 	}
 	present, enabled, current := config.RecipeConfigState(manifest, recipeID)
 
-	schemaDocument, err := configureSchemaDocument(home, recipeID, recipe)
+	schemaDocument, err := configureSchemaDocument(home, recipeID, recipe, current)
 	if err != nil {
 		return rcNull(), err
 	}
@@ -2730,7 +2753,12 @@ func runRecipeConfigure(args []string, home string, stdout, stderr io.Writer) in
 		fmt.Fprintln(stderr, fatal)
 		return 1
 	}
-	return emit(report, code)
+	rc := emit(report, code)
+	// Hints go to stderr: stdout may be the --json report.
+	if code == 0 && !opts.dryRun {
+		sync.PrintMCPLoginHints(root, home, stderr)
+	}
+	return rc
 }
 
 // ── GO-20 U6e (T5): `configure-recipes` and the recipe dispatcher ──
@@ -2778,7 +2806,7 @@ func runRecipeConfigure(args []string, home string, stdout, stderr io.Writer) in
 // byte: a QUOTED heredoc (`cat <<'EOF'`), so the text is literal and the
 // trailing newline after the last line is part of the output.
 const configureRecipesUsage = `Usage: ai-specs configure-recipes [path] [--help]
-Configure enabled recipes (config fields, CLI deps, ai-specs.env + root .envrc).
+Configure enabled recipes (config fields, CLI deps, ai-specs.env).
 Arguments:
   path    Target project root (default: current directory)
 Flags:
@@ -2996,6 +3024,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 
 	// The loop, in _enabled_recipe_ids' manifest order (the Python iterates
 	// read_recipes' insertion order — the prompt order is the contract).
+	askVault := ttyNow // a cancelled vault wizard is not followed by another question
 	for _, rid := range ids {
 		// read_recipe(catalog, rid): the Path join verbatim (an absolute id
 		// replaces the catalogue root, interior `..` kept) and the dir check
@@ -3030,6 +3059,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 				return 1
 			}
 			if !wok {
+				askVault = askVault && rid != vaultRecipeID
 				continue
 			}
 			if len(loaded.CliDeps) > 0 {
@@ -3039,7 +3069,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 					fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", outcome.Err)
 					return 1
 				case !outcome.Proceed:
-					fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", rid)
+					fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", rid)
 					continue
 				}
 			}
@@ -3066,7 +3096,7 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 				fmt.Fprintf(stderr, "ERROR: configure-recipes failed: %v\n", outcome.Err)
 				return 1
 			case !outcome.Proceed:
-				fmt.Fprintf(stderr, "Skipped %s (missing CLI deps)\n", rid)
+				fmt.Fprintf(stderr, "Skipped %s (CLI deps not ready)\n", rid)
 				continue
 			}
 		}
@@ -3106,6 +3136,9 @@ func runConfigureRecipesFlow(args []string, home string, stdin io.Reader, stdout
 		}
 	}
 
+	// A no-op unless vault-canonical-store is enabled without its MCP.
+	offerVaultStep(root, seams.openWizard, stdin, stdout, askVault)
+
 	// _offer_envrc, soft-failing like Python's `except Exception`: the loop's
 	// writes stand, the yellow line (rich Console() → stdout) prints, exit 0.
 	// config_wizard.py:264 passes no recipe_ids, so this offer stays aggregate.
@@ -3143,16 +3176,15 @@ func configureRecipesEnabledIDs(manifest *toml.Table) []string {
 // depInstallPackageMap is dep_install._PACKAGE_MAP: binary → (brew formula,
 // apt package). Empty strings mean guidance-only for that side.
 var depInstallPackageMap = map[string][2]string{
-	"gh":     {"gh", "gh"},
-	"glab":   {"glab", "glab"},
-	"jq":     {"jq", "jq"},
-	"direnv": {"direnv", "direnv"},
-	"git":    {"git", "git"},
+	"gh":   {"gh", "gh"},
+	"glab": {"glab", "glab"},
+	"jq":   {"jq", "jq"},
+	"git":  {"git", "git"},
 }
 
 // depGuidanceOnly is dep_install._GUIDANCE_ONLY — always guidance, never a
 // blind Node install.
-var depGuidanceOnly = map[string]bool{"npx": true, "bb": true}
+var depGuidanceOnly = map[string]bool{"npx": true}
 
 // depGuidanceDisplay is dep_install.resolve_install_plan's GUIDANCE half for
 // `_print_cli_dep_guidance`'s one line: guidance-only or unknown binaries
@@ -3215,6 +3247,24 @@ func recipePrintCLIDepGuidance(r *schema.Recipe, values map[string]any, stdout i
 	fmt.Fprintln(stdout, "  ai-specs configure-recipes")
 }
 
+// announcedMCPPresets is the presets `recipe add` lists: all but those behind a
+// yes/no switch that is off by default (the vault's MCP), which the next sync
+// neither renders nor needs configured.
+func announcedMCPPresets(r *schema.Recipe) []*schema.McpPreset {
+	var out []*schema.McpPreset
+	for _, preset := range r.MCP {
+		off := false
+		for key := range preset.WhenConfig {
+			field := r.ConfigSchema.Fields[key]
+			off = off || (field.Type == "bool" && !r.WhenConfigHolds(preset.WhenConfig, nil))
+		}
+		if !off {
+			out = append(out, preset)
+		}
+	}
+	return out
+}
+
 // mergeRecipeConfig is the effective config a wizard run selects CLI deps by:
 // the manifest's recipe config with the answers the user just gave on top.
 func mergeRecipeConfig(existing, values map[string]any) map[string]any {
@@ -3238,7 +3288,7 @@ func manifestRecipeConfig(manifestPath, recipeID string) map[string]any {
 // config (`when_config`): the dep gate then runs only once the answers are known.
 func recipeDepsDependOnConfig(r *schema.Recipe) bool {
 	for _, dep := range r.CliDeps {
-		if len(dep.WhenConfig) > 0 {
+		if len(dep.WhenKeys()) > 0 {
 			return true
 		}
 	}
@@ -3253,7 +3303,7 @@ func recipeForConfig(r *schema.Recipe, answers map[string]any) *schema.Recipe {
 	narrowed.CliDeps = nil
 	for _, dep := range r.CliDepsFor(answers) {
 		cp := *dep
-		cp.WhenConfig = nil
+		cp.WhenConfig, cp.WhenConfigAny = nil, nil
 		narrowed.CliDeps = append(narrowed.CliDeps, &cp)
 	}
 	return &narrowed

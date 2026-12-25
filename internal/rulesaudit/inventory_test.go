@@ -110,7 +110,7 @@ func TestStackHintsAndDefaultRecipes(t *testing.T) {
 		t.Fatalf("stackHints = %v, want %v", hints, wantHints)
 	}
 	recipes := defaultRecipesForStack(hints)
-	wantRecipes := []string{"worktree-flow", "tdd-flow", "vcs-flow"}
+	wantRecipes := []string{"worktree-flow", "vcs-flow"}
 	if strings.Join(recipes, ",") != strings.Join(wantRecipes, ",") {
 		t.Fatalf("defaultRecipesForStack = %v, want %v", recipes, wantRecipes)
 	}
@@ -184,7 +184,6 @@ const emptyProjectJSON = `{
     "recipe_catalog": [
       "worktree-flow",
       "vcs-flow",
-      "tdd-flow",
       "tracker-flow",
       "vault-canonical-store"
     ],

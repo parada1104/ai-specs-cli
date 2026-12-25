@@ -126,6 +126,14 @@ narrow_checkout() {
     local desired current probe dirty missing dir
 
     _narrow_warn() { echo "  ! narrow-checkout: $1" >&2; }
+    _narrow_restore() {
+        if git -C "$target" sparse-checkout disable >/dev/null 2>&1; then
+            _narrow_warn "restored the full checkout"
+        else
+            _narrow_warn "COULD NOT RESTORE the checkout — the installation is incomplete."
+            _narrow_warn "run: git -C $target sparse-checkout disable"
+        fi
+    }
 
     if [ -z "$target" ]; then _narrow_warn "no target directory given; skipping"; return 0; fi
     if [ ! -d "$target" ]; then _narrow_warn "target $target does not exist; skipping"; return 0; fi
@@ -156,14 +164,21 @@ narrow_checkout() {
         return 0
     fi
 
-    # One call: init and apply together, so a failure leaves the tree untouched.
-    if ! git -C "$target" sparse-checkout set --cone "${keep_dirs[@]}" >/dev/null 2>&1; then
-        _narrow_warn "could not apply the sparse checkout; keeping the full checkout"
+    # Not "set --cone": that flag needs git 2.35, and an older git takes it as a
+    # pattern, exits 0 and drops every root file. "init --cone" works from 2.25.
+    if ! git -C "$target" sparse-checkout init --cone >/dev/null 2>&1 ||
+        ! git -C "$target" sparse-checkout set "${keep_dirs[@]}" >/dev/null 2>&1; then
+        _narrow_warn "could not apply the sparse checkout"
+        _narrow_restore
         return 0
     fi
 
-    # Verify every kept directory that exists at HEAD before claiming success.
+    # Verify VERSION and every kept directory that exists at HEAD before claiming
+    # success.
     missing=""
+    if git -C "$target" cat-file -e "HEAD:VERSION" 2>/dev/null; then
+        [ -f "$target/VERSION" ] || missing=" VERSION"
+    fi
     for dir in "${keep_dirs[@]}"; do
         if git -C "$target" cat-file -e "HEAD:$dir" 2>/dev/null; then
             [ -d "$target/$dir" ] || missing="$missing $dir"
@@ -171,13 +186,8 @@ narrow_checkout() {
     done
 
     if [ -n "$missing" ]; then
-        _narrow_warn "sparse checkout left these directories missing:$missing"
-        if git -C "$target" sparse-checkout disable >/dev/null 2>&1; then
-            _narrow_warn "restored the full checkout"
-        else
-            _narrow_warn "COULD NOT RESTORE the checkout — the installation is incomplete."
-            _narrow_warn "run: git -C $target sparse-checkout disable"
-        fi
+        _narrow_warn "sparse checkout left these paths missing:$missing"
+        _narrow_restore
         return 0
     fi
 
@@ -202,7 +212,14 @@ chmod +x "$AI_SPECS_HOME/bundled-skills/skill-sync/assets/"*.py 2>/dev/null || t
 #    into the checkout. A verified release asset wins; a local `go build` is the
 #    fallback; either way the bytes land atomically, so a failure never leaves a
 #    broken or unverified entry behind.
-VERSION="$(cat "$AI_SPECS_HOME/VERSION" 2>/dev/null || echo "unknown")"
+VERSION="$(cat "$AI_SPECS_HOME/VERSION" 2>/dev/null || true)"
+if [ -z "$VERSION" ]; then
+    echo -e "${RED}error: cannot read $AI_SPECS_HOME/VERSION${NC}" >&2
+    echo "  The checkout at $AI_SPECS_HOME is incomplete, or ref $AI_SPECS_REF has no VERSION file." >&2
+    echo "  Restore every file with: git -C $AI_SPECS_HOME sparse-checkout disable" >&2
+    echo "  Then re-run the installer." >&2
+    exit 1
+fi
 echo -e "${YELLOW}[2/2]${NC} Installing the entrypoint"
 
 _platform_asset() {
@@ -245,8 +262,13 @@ ENTRY_READY=0
 # supplies the expected digest. No committed digest means no download is used.
 ASSET="$(_platform_asset || true)"
 TRUST_ROOT="${AI_SPECS_TRUST_ROOT_FILE:-$AI_SPECS_HOME/bin/SHA256SUMS}"
-if [ -n "$ASSET" ] && [ -f "$TRUST_ROOT" ] && command -v curl >/dev/null 2>&1; then
-    EXPECTED="$(awk -v asset="$ASSET" '$2 == asset { print $1 }' "$TRUST_ROOT" | head -n 1)"
+NO_HASH_TOOL=""
+if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
+    NO_HASH_TOOL="neither shasum nor sha256sum is installed, so the release download cannot be verified"
+    echo -e "${YELLOW}warning:${NC} $NO_HASH_TOOL" >&2
+fi
+if [ -z "$NO_HASH_TOOL" ] && [ -n "$ASSET" ] && [ -f "$TRUST_ROOT" ] && command -v curl >/dev/null 2>&1; then
+    EXPECTED="$(awk -v asset="$ASSET" '$1 !~ /^#/ && $2 == asset { print $1 }' "$TRUST_ROOT" | head -n 1)"
     if [ -n "$EXPECTED" ] && curl -fsSL "$(_release_base)/$ASSET" -o "$ENTRY_TMP"; then
         GOT="$(_sha256_of "$ENTRY_TMP" || true)"
         if [ -n "$GOT" ] && [ "$GOT" = "$EXPECTED" ]; then
@@ -269,6 +291,9 @@ if [ "$ENTRY_READY" -ne 1 ]; then
     rm -f "$ENTRY_TMP"
     echo -e "${RED}error: could not install the ai-specs binary${NC}" >&2
     echo "  No verifiable release asset for this platform and no usable Go toolchain." >&2
+    if [ -n "$NO_HASH_TOOL" ]; then
+        echo "  $NO_HASH_TOOL: install one of them and re-run." >&2
+    fi
     echo "  Install Go (https://go.dev/dl) and re-run, or point AI_SPECS_RELEASE_BASE at a mirror." >&2
     exit 1
 fi
@@ -330,6 +355,23 @@ if ! echo ":$PATH:" | grep -q ":$INSTALL_BIN:"; then
     echo -e "  ${BOLD}export PATH=\"$INSTALL_BIN:\$PATH\"${NC}"
     echo ""
 fi
+
+# 3. The global ai-specs skill (`ai-specs setup`). Nothing here may fail the
+#    install, and a binary from before the verb is left alone.
+_machine_setup() {
+    [ "${AI_SPECS_NO_SETUP:-}" != 1 ] || return 0
+    "$INSTALL_BIN/ai-specs" setup --help 2>/dev/null | grep -q 'ai-specs setup' || return 0
+    if [ -f "$AI_SPECS_HOME/setup.json" ]; then
+        AI_SPECS_HOME="$AI_SPECS_HOME" "$INSTALL_BIN/ai-specs" setup --refresh
+    # `curl | bash` has the script on stdin, so the answers come from /dev/tty.
+    elif [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+        AI_SPECS_HOME="$AI_SPECS_HOME" "$INSTALL_BIN/ai-specs" setup </dev/tty
+    else
+        echo -e "Add the ai-specs skill to your coding agents: ${BOLD}ai-specs setup${NC}"
+    fi
+}
+_machine_setup || echo -e "${YELLOW}warning:${NC} the ai-specs skill was not set up; run: ai-specs setup" >&2
+echo ""
 
 echo -e "Test it:             ${BOLD}ai-specs version${NC}"
 echo -e "Bootstrap a project: ${BOLD}cd <your-project> && ai-specs init${NC}"

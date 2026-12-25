@@ -97,7 +97,7 @@
     "list"
    ],
    "rc": 0,
-   "stdout": "[installed   ]  jinna-mcp-recipe          2.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[installed   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[installed   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tdd-flow                  2.0.0     TDD Flow\n[available   ]  tracker-flow              2.0.0     Tracker Flow\n[installed   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[installed   ]  worktree-flow             1.6.0     Worktree Flow\n",
+   "stdout": "[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[installed   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[installed   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tracker-flow              2.0.0     Tracker Flow\n[installed   ]  vault-canonical-store     2.0.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[installed   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "stderr": "",
    "tree": [
     [

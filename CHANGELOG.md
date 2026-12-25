@@ -7,6 +7,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-25
+
+### Upgrade notes
+1. Commit your work in each project, so that `git diff` shows what changes.
+2. If you edited a generated `AGENTS.md` and ran `ai-specs sync --adopt-brief` with 1.0.1 or
+   older, copy your lines to `[brief]` in `ai-specs/ai-specs.toml` now. The next `ai-specs init`
+   or `ai-specs sync` replaces that file without a notice.
+3. Run `ai-specs setup` and choose which coding agents get the global `ai-specs` skill. If you
+   skip this, your next `ai-specs` command in a terminal asks once.
+4. Run `ai-specs sync` in each project and review `git diff`. It removes the `harness-*` skills
+   and keeps a hand-written `AGENTS.md`. If the project used `plan-build-flow`, it also removes
+   that recipe and its hook; your `odd/` and `openspec/` files stay. Until you run it, the old
+   hook does nothing.
+5. If a script or CI job runs `ai-specs specs`, `gates`, `migrate`, or `changes archive`,
+   `finish` or `workstream`, remove that step: they exit 2 now.
+
+To reconfigure a project, start the skill in your agent: in Claude Code, `/ai-specs init`.
+`ai-specs setup` says what to type in each agent.
+
+### Added
+- **`ai-specs guide [topic]`**: the instructions a coding agent follows to set up a repository, change `AGENTS.md`, add recipes, skills and MCP servers, or diagnose a problem. They come from the binary, so they match its version. `guide init` starts with the state of the repository. It writes nothing.
+- **`ai-specs brief check`**: shows who maintains `AGENTS.md`, in the root and in each subrepo, and every line that only that file has. It writes nothing.
+- **`ai-specs setup`**: installs one global `ai-specs` skill in the coding agents you choose (claude, codex, pi, omp, opencode, cursor, gemini, copilot, antigravity). `install.sh` offers it in a terminal, `ai-specs upgrade` renews the copies, and files you edited or did not get from it are never touched. Coming from 1.0.1 or older, the first command in a terminal asks once. See `docs/machine-setup.md`.
+- **`engram-memory` recipe**: gives the agents a memory with [Engram](https://github.com/Gentleman-Programming/engram). `ai-specs setup` asks once which of Claude Code, Pi, Codex and OpenCode get it, installs Engram 3.9.0 if it is missing and runs Engram's own installer in them. If yours is older than 3.9.0, setup changes nothing and says how to update it. ai-specs adds no instructions or hooks of its own, and an integration that is already there is kept. Engram's installer edits the agent's configuration: setup copies those files first and puts back the settings of yours that it drops. `ai-specs doctor` shows the state of each agent and warns about a second Engram, with the command that removes it. In Codex you then approve the hooks with `/hooks`. Also without a terminal: `ai-specs setup --memory claude,pi`.
+- **`vault-canonical-store` 2.0.0 works through the Obsidian CLI**: agents search, read and create notes with `ai-specs vault search|list|read|create`, which runs the official `obsidian` command. Setup asks only for the project folder and the vault, with no environment variables or direnv; the vault name stays on each machine, outside git. `ai-specs vault status` and `ai-specs doctor` tell apart a missing app, a version without the CLI, the CLI turned off, the app closed and an unknown vault.
+- **Pinned recipe skills**: `[[provides]].skills` accepts `ref`, a full commit SHA. The source is downloaded once per machine and later syncs work offline. The five `kepano/obsidian-skills` skills are pinned.
+- **`prompt = false` in recipe `[config]` fields** keeps a field out of the interactive wizards.
+- **`ai-specs deps`**: lists the host tools and Playwright browsers the enabled recipes need for the active provider and mode, with their state and who provides them. `ai-specs deps install [gh glab jq chromium]` installs them only after a yes (`--yes` without a terminal). On Linux without Homebrew, `gh`, `glab` and `jq` come from their official release, pinned and SHA-256 checked, into `~/.local/bin` without sudo.
+- **`ai-specs sync` names missing host tools in one `host needs:` line**, and `ai-specs doctor` checks the `gh`/`glab` login (offline) and the Docker daemon.
+- **`mcp-gateway` with `runtime = "local"`**: `ai-specs gateway up` can build and run MetaMCP on this host from the pinned commit of our fork, after confirmation. Node, pnpm, git and Postgres (`METAMCP_DATABASE_URL`) are yours. It listens on 127.0.0.1 only. `ai-specs gateway down` stops it.
+- **`ai-specs mcp run <name>`**: starts one MCP entry with its variables, and bridges HTTP servers to the agent. Agent configs call it for you.
+- **`ai-specs mcp login <name>` / `logout`**: one OAuth login per server for every agent, stored encrypted beside the global credentials. `jinna` now works in all agents, including Claude Code, Codex and Pi.
+
+### Changed
+- **`tracker-flow` reports a branch that starts without a tracker item**: one notice, at the branch's first production write, with the commands to link an item or skip it. It never blocks, in any `ledger_mode`, and replaces the "needs-item" line that was repeated at every edit; a conflict is still reported at each one. Claude Code, pi and omp show the notice to the agent; OpenCode and Cursor do not yet. `plan-build-flow` gave this notice before.
+- **A branch that only touches planning files no longer owes a tracker item.**
+- **`ai-specs init` is minimal**: on a terminal it asks only the project name and the agents (pre-checked from files in the repository). Topology, recipes, env values, the gateway and the vault are no longer asked there; the setup continues in your coding agent with `ai-specs guide init`. `recipe add`, `configure-recipes`, `gateway up` and the vault commands are unchanged.
+- **`ai-specs init --agents a,b`** chooses the agents without a terminal. It warns about a regular `CLAUDE.md` (or other linked instruction file) that would stop `sync`, and says `keep` instead of `render` when it preserved `AGENTS.md`.
+- **The OpenProject client secret is optional** (`tracker-flow`, `provider = "jinna"`): with a public OAuth application, `OPENPROJECT_OAUTH_CLIENT_ID` is enough. `ai-specs sync` and `ai-specs doctor` no longer report a missing `OPENPROJECT_OAUTH_CLIENT_SECRET`, and `ai-specs mcp login` and `mcp run` start without it. It is still sent when it has a value. When the server answers `invalid_client`, the login error says what to check. The same holds for any variable a recipe lists in `env_optional`.
+- **The `vault-canonical` MCP is off by default**: turn it on with `mcp = true` under `[recipes.vault-canonical-store.config]`; `npx` and `CANONICAL_VAULT_PATH` are required only then. A project that already used it keeps it: the first `ai-specs sync` writes `mcp = true`.
+- **direnv is no longer needed**: an MCP entry that references variables, or has an OAuth client, is written into every agent's config as `ai-specs mcp run <name>`, so it also works in agents opened from the Dock or an IDE. Precedence is unchanged: process environment, then `ai-specs.env`, then `ai-specs credentials`. Configs hold no values. Not launched, with a notice: a variable named as a secret in a command line, and `type = "sse"`. A server is not started when a value that carries a credential would reach its command line.
+- **`.envrc` is left alone**: new projects do not get one, and an existing one is never edited or removed. Its old ai-specs block also loads the application's `.env`, so `ai-specs doctor` only notes it.
+- **`ai-specs doctor` looks for values in all three sources**, also for your own `[mcp.*]` entries, and reports OAuth servers without a login.
+- **MetaMCP is the only `mcp-gateway` provider**: `executor`, `executor-cloud`, `composio` and `custom` were retired. `ai-specs sync` moves an existing connection to a plain `[mcp.<server_name>]` entry and says so; agents keep the same URL and header.
+- **`ai-specs gateway up` checks the host first**: it tells apart Docker missing, Compose missing and a stopped daemon, and on an architecture without a published image it stops before touching anything. The image is release 2.6.0 of our fork, for amd64 and arm64, pinned by tag and digest. A gateway that is already running keeps its image until `ai-specs gateway up --recreate`.
+- **`ai-specs gateway up` closes MetaMCP registration** (the form and SSO) once it has created the administrator: any signed-in user can add servers that run commands. A container keeps it closed after a restart; run `ai-specs gateway up --recreate` once for a gateway that was already running.
+- **Playwright MCP uses Chromium**, not the system Google Chrome, with a pinned `@playwright/mcp` version. The browser check looks for the exact build the project's Playwright and the MCP launch, and reports missing Linux libraries.
+- **Real minimum versions**: git 2.31, gh 2.40, glab 1.37, Node.js 20 for Playwright.
+- **`delivery sync` and `worktree-cleanup` say why the host could not be asked** (CLI missing, no login, or Bitbucket, which has no CLI) and the next command.
+
+### Removed
+- **The `plan-build-flow` recipe**: ai-specs no longer grades plans, specs or archives. `ai-specs sync` removes its entry, hook and skill with a notice, moves `product_exclude` to `[project]`, and leaves `odd/` and `openspec/` as they are. The verbs `specs`, `gates`, `migrate` and `changes archive|finish|workstream` went with it: they say so and exit 2. `ai-specs plan-build-gate` stays as a no-op with exit 0, for projects that have not synced yet; a later version removes it.
+- **`ai-specs changes status` and `next` no longer report plans**: `--json` loses `plan`, `checkpoint`, `posture`, `blockers`, `advice` and `siblings`. The phases are worked out from the branch, its tracker item and its pull request.
+- **`tracking:` in `openspec/config.yaml` is no longer read**: declare the tracker in `[tracking]` in `ai-specs/ai-specs.toml`. `ai-specs tracker evidence` no longer reads the `## Tracker` section of an `odd/tasks/` plan; the link recorded with `ai-specs changes tracker --link` is what counts.
+- **The `harness-lifecycle`, `harness-recipes`, `harness-skills-deps` and `harness-migrate` skills**: use the global `ai-specs` skill (`ai-specs setup`) or `ai-specs guide <topic>`. The next `ai-specs sync` removes them from each project; your own skill with one of those names stays. An `AGENTS.md` that you maintain keeps the line that names them until you change it.
+- **`bb` (Bitbucket CLI)**: no longer required, probed or suggested. Bitbucket works through its remote MCP; record its merges with `ai-specs delivery record`.
+- **`tdd-flow` recipe**: removed from the catalog, the wizard and `rules-audit` suggestions. Declare the test command in `[project].test_command` and run it with `ai-specs verify`, whose behavior does not change. On a project that still enables the recipe, `ai-specs sync` removes its entry (and any `[[bindings]]` naming it) with a notice, keeps comments and `[project].test_command`, and cleans up what older versions materialized: a README you edited stays, and an edited `/tdd` command is backed up first. The migration of `[recipes.tdd-flow.config].test_command` from versions before `0.50.0` still runs, including the refusal when `[project].test_command` holds a different value.
+
+### Fixed
+- **`ai-specs sync` no longer deletes your files next to an old copy of a bundled skill**: an `ai-specs/skills/<name>/` from an old version is removed only when ai-specs wrote every file in it. Otherwise it stays, and sync names the file.
+- **`sync` and `doctor` no longer suggest deleting a regular `CLAUDE.md`** without moving its lines to `AGENTS.md` first, and give the command to turn the link around when `AGENTS.md` is the link. The same for a real `.claude/skills` folder. The notices about old agent files said to delete what ai-specs did **not** write; now they say the opposite.
+- **`ai-specs recipe add worktree-flow` no longer writes the deprecated `repo_topology` key**, so a new project gets no deprecation warning from `sync` or `doctor`.
+- **A sync never deletes a hand-written `AGENTS.md`**: `ai-specs sync --adopt-brief` accepted any file, and the next sync replaced it with the generated brief. Now it stops, before writing anything, while the file has a line that `ai-specs.toml` and the recipes do not generate, and shows those lines. A heading counts as a line, because it can be a rule. A hand-written file that 1.0.1 or older adopted and has not replaced yet is kept too; a generated one that was edited and then adopted cannot be told apart, so check it with `git diff` after the first `init` or `sync`.
+- **`ai-specs sync` no longer overwrites your own `post-merge` hook**: with `worktree-flow` enabled it replaced `.git/hooks/post-merge`, or a versioned `.husky/post-merge` under `core.hooksPath`, without a word. It now preserves it, as it already did for `post-checkout`, and prints the line to add to opt in and where; with husky 9 that is `.husky/post-merge`, not the wrapper in `.husky/_`. Hooks generated by earlier versions are still refreshed and removed on disable. A symlinked hook is left alone instead of written through.
+- **`install.sh` no longer breaks the install on git older than 2.35** (Ubuntu 22.04 and 20.04): narrowing the checkout removed every root file, so the release download failed and the installer asked for Go. Re-run the installer to repair an affected install. A checkout without a readable `VERSION` now fails with that reason.
+- **git older than 2.31** (Ubuntu 20.04): `ai-specs sync` wrote the git hooks to a directory named `--path-format=relative…` in the project root, so git never ran them, and the worktree gate let writes on a protected branch through. Paths are now read correctly. Run `ai-specs sync` again and delete the leftover `--path-format=…` directories. git 2.31 is still the recommended minimum.
+- **`install.sh` and the launcher accept the release binary on Linux amd64**: they read the expected digest from a comment line of `bin/SHA256SUMS` and discarded a correct download.
+- **`mcp-gateway`: two projects with the same name no longer delete each other's servers** in a shared gateway. Each registered server records its project as hashes, and `ai-specs sync` stops before writing when another project already uses the name. Servers registered by an earlier version that a project no longer declares are warned about, not deleted.
+- **`mcp-gateway` sends the endpoint API key by default**: `auth_env` defaults to `METAMCP_ENDPOINT_KEY`, also for projects that never set it, so agents no longer get a 401. `ai-specs sync` copies the key of an already running gateway into `ai-specs.env` when the variable has no value, and `ai-specs doctor` checks all three sources.
+- **`ai-specs sync` works on Alpine and other BusyBox systems**: it exited 1 without a message because BusyBox `mktemp` refuses a template that does not end in `XXXXXX`. When temporary files cannot be created, `sync` now says so.
+- **The gates now see OpenCode's file writes**: OpenCode's `edit` and `write` name their target `filePath`, which `worktree-gate` and `tracker-card-gate` did not read, so a write on a protected branch passed. Upgrading the CLI is enough for these two. `apply_patch` and `patch`, which some models get instead, never reached the gates: now every file in the patch is graded. For these, run `ai-specs sync` in each project that uses OpenCode.
+
 ## [1.0.1] - 2026-12-23
 
 ### Upgrade notes

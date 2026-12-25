@@ -1190,7 +1190,31 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 	if err != nil {
 		return false, "", fmt.Errorf("read manifest: %w", err)
 	}
+	newText, refusal := recipeConfigEdit(originalText, recipeID, values)
+	if refusal != "" || newText == originalText {
+		return false, refusal, nil
+	}
+	if werr := atomicWrite(manifestPath, newText); werr != nil {
+		return false, "", fmt.Errorf("write manifest: %w", werr)
+	}
+	return true, "", nil
+}
 
+// ManifestWithRecipeConfig parses originalText as UpdateRecipeConfig would leave
+// it, without writing: a caller that may not touch tracked files (the worktree
+// bootstrap) reads the same effective config a full sync would. It takes the text
+// so it also composes with another migration computed in memory.
+func ManifestWithRecipeConfig(originalText, recipeID string, values []ConfigValue) (*toml.Table, error) {
+	newText, refusal := recipeConfigEdit(originalText, recipeID, values)
+	if refusal != "" {
+		return nil, errors.New(refusal)
+	}
+	return toml.Parse([]byte(newText))
+}
+
+// recipeConfigEdit is the pure half of UpdateRecipeConfig: the manifest text with
+// values applied, or the refusal. Nothing pending returns the text unchanged.
+func recipeConfigEdit(originalText, recipeID string, values []ConfigValue) (string, string) {
 	current := readRecipeConfigTable(originalText, recipeID)
 	if current == nil {
 		// Python's _existing_config yields {} for a missing recipe or a
@@ -1223,7 +1247,7 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 		}
 	}
 	if len(pendingPlain) == 0 && len(pendingDotted) == 0 {
-		return false, "", nil
+		return originalText, ""
 	}
 
 	conflictSet := map[string]bool{}
@@ -1238,7 +1262,7 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 	}
 	if len(conflicts) > 0 {
 		sort.Strings(conflicts)
-		return false, "cannot combine a whole-table and a dotted update for key(s): " + strings.Join(conflicts, ", "), nil
+		return "", "cannot combine a whole-table and a dotted update for key(s): " + strings.Join(conflicts, ", ")
 	}
 
 	grouped := map[string][]recipeConfigDottedPair{}
@@ -1268,14 +1292,14 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 		for _, p := range sortedConfigPairs(pendingPlain) {
 			encoded, err := toTomlValue(p.value)
 			if err != nil {
-				return false, err.Error(), nil
+				return "", err.Error()
 			}
 			blockLines = append(blockLines, toTomlKey(p.key)+" = "+encoded+"\n")
 		}
 		for _, rootKey := range groupedOrder {
 			encoded, err := toTomlValue(configDottedTable(grouped[rootKey]))
 			if err != nil {
-				return false, err.Error(), nil
+				return "", err.Error()
 			}
 			blockLines = append(blockLines, toTomlKey(rootKey)+" = "+encoded+"\n")
 		}
@@ -1308,12 +1332,12 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 					continue
 				}
 				if configValueIsMultiline(state.lines[candidate]) {
-					return false, fmt.Sprintf("cannot replace multiline value for key '%s'", p.key), nil
+					return "", fmt.Sprintf("cannot replace multiline value for key '%s'", p.key)
 				}
 				_, comment := splitConfigInlineComment(state.lines[candidate])
 				newLine, cErr := configComposeKeyLine(indent, p.key, p.value, strings.TrimRight(comment, "\r\n"), strings.HasSuffix(state.lines[candidate], "\n"))
 				if cErr != nil {
-					return false, cErr.Error(), nil
+					return "", cErr.Error()
 				}
 				state.lines[candidate] = newLine
 				replaced = true
@@ -1329,7 +1353,7 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 			for _, p := range pending {
 				encoded, err := toTomlValue(p.value)
 				if err != nil {
-					return false, err.Error(), nil
+					return "", err.Error()
 				}
 				newLines = append(newLines, toTomlKey(p.key)+" = "+encoded+"\n")
 			}
@@ -1340,7 +1364,7 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 
 		if len(groupedOrder) > 0 {
 			if err := configApplyDottedUpdates(state, grouped, groupedOrder); err != nil {
-				return false, err.Error(), nil
+				return "", err.Error()
 			}
 		}
 		newText = strings.Join(state.lines, "")
@@ -1352,15 +1376,9 @@ func UpdateRecipeConfig(manifestPath, recipeID string, values []ConfigValue) (bo
 	// valid→invalid-only guard, so the shared guard is deliberately not
 	// reused: one grader per behaviour, S6).
 	if _, perr := toml.Parse([]byte(newText)); perr != nil {
-		return false, "invalid TOML after config write: " + perr.Error(), nil
+		return "", "invalid TOML after config write: " + perr.Error()
 	}
-	if newText != originalText {
-		if werr := atomicWrite(manifestPath, newText); werr != nil {
-			return false, "", fmt.Errorf("write manifest: %w", werr)
-		}
-		return true, "", nil
-	}
-	return false, "", nil
+	return newText, ""
 }
 
 // WriteProjectKey is recipe-configure.py's _write_project_key: set one scalar

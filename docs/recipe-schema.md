@@ -46,7 +46,7 @@ conflicts_with = ["another-vcs-recipe"]
 During `ai-specs sync`, enabled recipes are checked for tag conflicts:
 
 - **Warning** — two enabled recipes share a tag (same capability category, e.g. two `vcs` flows) but neither lists the other in `conflicts_with`.
-- **Fatal** — two enabled recipes share a tag *and* one lists the other in `conflicts_with`. The relationship is symmetric: only one side needs to declare it. Sync fails until one is disabled.
+- **Explicit conflict** — two enabled recipes share a tag *and* one lists the other in `conflicts_with`. The relationship is symmetric: only one side needs to declare it. Sync warns that both should be reviewed; it does not fail.
 
 ## `[provides]` table
 
@@ -60,6 +60,7 @@ Array of objects:
 | `source` | string | yes | `"bundled"` or `"dep"` |
 | `url` | string | yes for `dep` | Git URL to clone |
 | `path` | string | no | Subdirectory inside the repo |
+| `ref` | string | no | Full 40-character commit SHA a `dep` skill is pinned to. A pinned source is downloaded once per CLI home (`cache/vendor/`) and shared by every skill and project, so later syncs need no network. Branches, tags and short SHAs are rejected. Without `ref`, the source's default branch is cloned on every sync. |
 
 ### `commands`
 
@@ -92,8 +93,8 @@ unconstrained vars keep the free-text prompt.
 A preset may also declare `env_optional`, a list of the variable names (the
 `$VAR` the `env` table references) that need no value, for example
 `env_optional = ["OPENPROJECT_AUTH"]`. An optional variable with no value in
-`ai-specs.env` is silent in `doctor`, never prompted by `configure-recipes`
-or `recipe add`, and still listed in `ai-specs.env.example` as
+`ai-specs.env` is silent in `sync` and `doctor`, does not stop `ai-specs mcp run` or
+`mcp login`, is never prompted by `configure-recipes` or `recipe add`, and is still listed in `ai-specs.env.example` as
 `optional for <preset> (<recipe>)`. Every variable not listed is required;
 a variable required by any enabled preset stays required. `env_optional` must be
 a list of non-empty strings.
@@ -131,12 +132,8 @@ Array of tables:
 |-------|------|----------|-------------|
 | `source` | string | yes | Relative path inside recipe directory |
 | `target` | string | yes | Relative path inside project root |
-| `condition` | string | no | `"not_exists"` (default) — skip if target already exists |
-
-> **#104 note:** Managed templates with `condition = "not_exists"` are written once
-> and are **not** refreshed on later syncs. After a CLI upgrade, existing on-disk
-> template targets keep their current content. Expect a WARN/docs note only —
-> full managed-template refresh is a separate follow-up.
+| `condition` | string | no | `"not_exists"` (default) — never replace a file the user has or edited |
+| `update_policy` | string | no | `auto` (default) renews an unedited copy after a CLI upgrade; `confirm` and `never-force` keep it with a warning |
 
 
 ### `docs`
@@ -148,9 +145,9 @@ Array of tables:
 | `source` | string | yes | Relative path inside recipe directory |
 | `target` | string | yes | Relative path inside project root |
 
-Only `source` and `target` are part of the supported docs contract. Extra keys
-may be tolerated by parsing, but doc materialization currently copies declared
-files unconditionally and does not apply template-style conditions.
+Only `source` and `target` are part of the supported docs contract. A doc the user
+edited is kept, an unedited one is renewed, and a recipe README is never written to the
+project.
 
 ### `[provides.brief]`
 
@@ -395,7 +392,7 @@ Placement convention: after `[[capabilities]]` / `[[hooks]]`, before the first
 | `installer` | no | `""` | Constrained installer kind; currently `github-release` for the OpenProject provider |
 | `repository` | no | `""` | Allowlisted source repository required by `github-release` |
 | `release_policy` | no | `""` | Release selection policy; currently `latest-stable` |
-| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string. Doctor and the config gate probe only the deps in force. |
+| `when_config` | no | `{}` | Inline table of `<config key> = "<value>"`. The dep is in force only when every listed config key equals its value; a key missing from the manifest takes the field default. Each key must be a declared `[config]` field and each value a string, or (for `[[deps.cli]]` only) a list of accepted strings, where `""` also matches a key that is unset and has no default: `{ mode = "managed", runtime = ["", "container"] }`. Doctor and the config gate probe only the deps in force. |
 
 ```toml
 [[deps.cli]]
@@ -404,7 +401,7 @@ purpose = "Create and manage GitHub pull requests"
 required = true
 install_url = "https://cli.github.com/"
 version_check = "gh --version"
-min_version = "2.0.0"
+min_version = "2.40.0"
 when_config = { provider = "github" }
 ```
 
@@ -433,6 +430,7 @@ Defines configuration fields that the recipe expects. Values can be overridden p
 | `enum` | array of strings | no | Closed set of allowed values. When present, sync rejects any manifest override outside the list. |
 | `validation` | table | no | Validation rules. Currently supports `validation.regex` for string pattern matching. |
 | `help_text` | string | no | Contextual help shown to the user during interactive config prompts (e.g., where to find a value, link to docs). Displayed by the TUI config wizard. |
+| `prompt` | boolean | no | `false` keeps the interactive wizards from asking for the field; it stays at its manifest value or default. Defaults to `true`. |
 Example:
 
 ```toml
@@ -454,7 +452,7 @@ default = "always"
 enum = ["always", "ask", "off"]
 ```
 
-Missing `required` causes a validation error. The current validator treats
+A table without `required` is not a field: it is kept as a section of its own. The current validator treats
 `type` as descriptive metadata, but `enum` is enforced as a closed set at sync
 time.
 
@@ -593,13 +591,6 @@ example in this repo. It replaces `trello-mcp-workflow` and demonstrates the
 
 Use it as a reference recipe for V2 structure, but treat this document as the
 canonical contract when example details and implementation ergonomics diverge.
-
-## Managed templates (#104)
-
-Templates with `condition = "not_exists"` are copied once when the target is absent.
-Sync does **not** refresh those targets after a CLI upgrade. If you need the newer
-catalog template, update the project file manually (or remove it and re-sync).
-This is WARN/docs-only — there is no automatic template refresh path.
 
 ## Declarative user files (`[[provides.user_files]]`, v1.0.0)
 

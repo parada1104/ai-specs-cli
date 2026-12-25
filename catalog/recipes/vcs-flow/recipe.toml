@@ -15,12 +15,20 @@ event = "on-sync"
 action = "validate-config"
 
 [[deps.cli]]
+binary = "git"
+purpose = "Read the remote and branch state for PRs/MRs"
+required = true
+install_url = "https://git-scm.com/downloads"
+version_check = "git --version"
+min_version = "2.31.0"
+
+[[deps.cli]]
 binary = "gh"
 purpose = "Create and manage GitHub pull requests"
 required = true
 install_url = "https://cli.github.com/"
 version_check = "gh --version"
-min_version = "2.0.0"
+min_version = "2.40.0"
 when_config = { provider = "github" }
 
 [[deps.cli]]
@@ -29,7 +37,7 @@ purpose = "Create and manage GitLab merge requests"
 required = true
 install_url = "https://gitlab.com/gitlab-org/cli#installation"
 version_check = "glab --version"
-min_version = "1.0.0"
+min_version = "1.37.0"
 when_config = { provider = "gitlab" }
 
 [[deps.cli]]

@@ -1,9 +1,8 @@
 package sync
 
-// Opt-in mcp-gateway recipe: one standard http [mcp.<server_name>] entry for
-// Executor or Composio, computed from the recipe config (like vaultfsmcp.go, the
-// CLI derives the entry instead of the recipe declaring a [[provides.mcp]]).
-// The header shape belongs to the provider row, never to the code.
+// Opt-in mcp-gateway recipe. MetaMCP is its only provider (metamcpmanaged.go);
+// this file keeps what a project still declaring a retired provider gets until
+// `ai-specs sync` rewrites its manifest (config.MigrateGatewayRecipe).
 
 import (
 	"fmt"
@@ -15,37 +14,12 @@ import (
 )
 
 const (
-	gatewayRecipeID          = "mcp-gateway"
+	gatewayRecipeID          = config.GatewayRecipeID
 	gatewayDefaultMetaMCPURL = "http://127.0.0.1:12010"
-	gatewayMetaMCPProvider   = "metamcp"
-	gatewayDefaultServerName = "gateway"
-	gatewayDefaultProvider   = "executor"
+	gatewayMetaMCPProvider   = config.GatewayProvider
+	gatewayDefaultServerName = config.GatewayDefaultServerName
+	gatewayMetaMCPAuthHeader = "x-api-key"
 )
-
-type gatewayProvider struct {
-	id, defaultURL, authHeader, authPrefix string
-	authRequired                           bool
-}
-
-// gatewayProviders is the one table to extend when adding a provider (plus its
-// docs row and the recipe.toml provider enum).
-var gatewayProviders = []gatewayProvider{
-	{"executor", "http://127.0.0.1:4312/mcp", "Authorization", "Bearer ", false},
-	{"executor-cloud", "https://mcp.executor.sh/mcp", "Authorization", "Bearer ", true},
-	{"composio", "https://connect.composio.dev/mcp", "x-consumer-api-key", "", true},
-	{"metamcp", gatewayDefaultMetaMCPURL, "x-api-key", "", true},
-	{"custom", "", "Authorization", "Bearer ", false},
-}
-
-// gatewayProviderAuthHeader is the header one provider authenticates with.
-func gatewayProviderAuthHeader(providerID string) string {
-	for _, row := range gatewayProviders {
-		if row.id == providerID {
-			return row.authHeader
-		}
-	}
-	return "Authorization"
-}
 
 func gatewayConfigString(cfg *toml.Table, key string) string {
 	v, _ := config.LookupNestedConfig(cfg, key)
@@ -53,56 +27,70 @@ func gatewayConfigString(cfg *toml.Table, key string) string {
 	return strings.TrimSpace(s)
 }
 
-// applyGatewayRecipeMCP adds the gateway entry to merged. It is a no-op unless
-// the recipe is enabled, and never overwrites a server the manifest declares.
-func applyGatewayRecipeMCP(merged *mcpObj, manifest *toml.Table, stderr io.Writer) error {
-	if _, _, _, _, err := gatewayModeState(manifest); err != nil {
-		return err
+// gatewayEffectiveManifest is the manifest as sync will leave it, computed in
+// memory for the paths that never write tracked files. retired is non-nil when a
+// retired provider is still declared.
+func gatewayEffectiveManifest(path string) (manifest *toml.Table, retired *config.GatewayMigration, err error) {
+	manifest, err = loadMaterializeManifest(path)
+	if err != nil {
+		return nil, nil, err
 	}
-	_, enabled, cfg := config.RecipeConfigState(manifest, gatewayRecipeID)
-	if !enabled {
-		return nil
+	plan, err := config.PlanGatewayMigration(path)
+	if err != nil || plan == nil {
+		return manifest, nil, err
 	}
-	providerID := gatewayConfigString(cfg, "provider")
-	if providerID == "" {
-		providerID = gatewayDefaultProvider
+	if plan.Provider != "" || plan.Undecided {
+		retired = plan
 	}
-	var row *gatewayProvider
-	ids := make([]string, 0, len(gatewayProviders))
-	for i := range gatewayProviders {
-		ids = append(ids, gatewayProviders[i].id)
-		if gatewayProviders[i].id == providerID {
-			row = &gatewayProviders[i]
-		}
+	manifest, err = parseWithVaultMCP(path, plan.Content)
+	return manifest, retired, err
+}
+
+// applyRetiredGateway adds the retired provider's connection, as the migrated
+// [mcp.<server_name>] entry will render it.
+func applyRetiredGateway(merged *mcpObj, retired *config.GatewayMigration, stderr io.Writer) {
+	if retired != nil && retired.Undecided {
+		warnf(stderr, "%s", gatewayUndecided(retired))
 	}
-	if row == nil {
-		return fmt.Errorf("mcp-gateway: unknown provider %q (valid: %s)", providerID, strings.Join(ids, ", "))
+	if retired == nil || retired.Declared || merged.has(retired.ServerName) {
+		return
 	}
-	url := gatewayConfigString(cfg, "url")
-	if url == "" {
-		url = row.defaultURL
-	}
-	if url == "" {
-		return fmt.Errorf("mcp-gateway: provider %s requires url", row.id)
-	}
-	name := gatewayConfigString(cfg, "server_name")
-	if name == "" {
-		name = gatewayDefaultServerName
-	}
-	if merged.has(name) {
-		warnf(stderr, "recipe 'mcp-gateway' mcp server '%s' conflicts with project manifest (manifest wins)", name)
-		return nil
-	}
+	warnf(stderr, "mcp-gateway: provider %s was retired; run ai-specs sync to move the connection into [mcp.%s]", retired.Provider, retired.ServerName)
 	entry := newMCPObj()
 	entry.set("type", "http")
-	entry.set("url", url)
-	if authEnv := gatewayConfigString(cfg, "auth_env"); authEnv != "" {
+	entry.set("url", retired.URL)
+	if retired.Header != "" {
 		headers := newMCPObj()
-		headers.set(row.authHeader, row.authPrefix+"${"+authEnv+"}")
+		headers.set(retired.Header, retired.Value)
 		entry.set("headers", headers)
-	} else if row.authRequired {
-		warnf(stderr, "recipe 'mcp-gateway' provider %s needs a credential: declare auth_env (the NAME of the variable) in [recipes.mcp-gateway.config] and put its value in ai-specs.env", row.id)
 	}
-	merged.set(name, entry)
-	return nil
+	merged.set(retired.ServerName, entry)
+}
+
+// gatewayUndecided says why an enabled section without a provider is not applied.
+func gatewayUndecided(plan *config.GatewayMigration) string {
+	return "mcp-gateway: [recipes.mcp-gateway] names no provider and [mcp." + plan.ServerName + "] is your own entry, so sync keeps your connection and does not use MetaMCP; " + gatewayUndecidedFix
+}
+
+const gatewayUndecidedFix = `set provider = "metamcp" in [recipes.mcp-gateway.config] to use it, or remove [recipes.mcp-gateway]`
+
+// reportGatewayMigration says what sync rewrote.
+func reportGatewayMigration(out io.Writer, plan *config.GatewayMigration) {
+	if plan.Undecided {
+		return // materialize warns: nothing was rewritten
+	}
+	if plan.Provider == "" {
+		fmt.Fprintln(out, `  ✓ set [recipes.mcp-gateway.config] provider = "metamcp" in ai-specs/ai-specs.toml`)
+		return
+	}
+	where := "your connection now lives in [mcp." + plan.ServerName + "]"
+	if plan.Declared {
+		where = "your own [mcp." + plan.ServerName + "] entry keeps the connection"
+	}
+	next := "Nothing else to do."
+	if plan.NeedsAuth && !plan.Declared {
+		next = "It names no credential: add headers to that entry if the server asks for one."
+	}
+	fmt.Fprintf(out, "  ✓ mcp-gateway: provider %s was retired (MetaMCP is the only gateway now); %s and [recipes.mcp-gateway] was removed from ai-specs/ai-specs.toml. %s\n",
+		plan.Provider, where, next)
 }

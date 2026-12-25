@@ -330,6 +330,17 @@ func projRecipe(r *Recipe) map[string]any {
 			}
 			dep["when_config"] = when
 		}
+		if len(d.WhenConfigAny) > 0 {
+			when := map[string]any{}
+			for k, values := range d.WhenConfigAny {
+				list := []any{}
+				for _, v := range values {
+					list = append(list, v)
+				}
+				when[k] = list
+			}
+			dep["when_config_any"] = when
+		}
 		deps = append(deps, dep)
 	}
 
@@ -399,7 +410,7 @@ func TestDifferentialAgainstPython(t *testing.T) {
 		}
 		corpus = append(corpus, matches...)
 	}
-	if len(corpus) < 17 { // 17 since B4 folded jinna-mcp-recipe into tracker-flow
+	if len(corpus) < 15 { // 15 since plan-build-flow was retired
 		t.Fatalf("clean corpus unexpectedly small: %d", len(corpus))
 	}
 	// A regeneration run must reach writeSchemaGolden even when the frozen oracle
@@ -575,7 +586,7 @@ func TestDifferentialAgainstPython(t *testing.T) {
 
 	t.Logf("differential: clean corpus %d recipes ok both sides; fixtures %d byte-identical (%d ok, %d error)",
 		cleanCount, okCount+errCount, okCount, errCount)
-	if cleanCount < 17 || okCount+errCount < 25 {
+	if cleanCount < 15 || okCount+errCount < 25 {
 		t.Fatalf("differential coverage unexpectedly small: clean=%d fixtures=%d", cleanCount, okCount+errCount)
 	}
 }

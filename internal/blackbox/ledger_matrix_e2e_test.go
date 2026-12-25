@@ -18,7 +18,7 @@ import (
 //	× 3 VCS providers   (github, gitlab, bitbucket)
 //	× 4 merge strategies (merge-commit, fast-forward, rebase, squash)
 //
-// All git remotes are local bare repositories and gh/glab/bb are executable
+// All git remotes are local bare repositories and gh/glab are executable
 // shims in PATH reading local JSON fixtures, so the suite runs cleanly under
 // `docker run --network none`.
 func TestLedgerMatrixE2E(t *testing.T) {
@@ -63,7 +63,8 @@ func TestLedgerMatrixE2E(t *testing.T) {
 	vcsList := []vcsSpec{
 		{provider: "github", cli: "gh", create: "gh pr create --base development --title test --body test"},
 		{provider: "gitlab", cli: "glab", create: "glab mr create --source-branch feat/demo --target-branch development --title test --description test --yes"},
-		{provider: "bitbucket", cli: "bb", create: "bb pr create --source feat/demo --destination development --title test --body test"},
+		// Bitbucket has no CLI: its evidence comes from `delivery record`.
+		{provider: "bitbucket", create: "git push -u origin feat/matrix-change"},
 	}
 
 	strategies := []string{"merge-commit", "fast-forward", "rebase", "squash"}
@@ -123,8 +124,7 @@ func TestLedgerMatrixE2E(t *testing.T) {
 					}
 
 					// 5. Write VCS shim fixture (open PR/MR) and run `ai-specs delivery sync`.
-					e.writeVCSShim(t, vcs.cli, branch, headSHA, "", "https://example.test/pr/42")
-					syncOpen := e.runCLI(e.repo, []string{"delivery", "sync", "--root", e.repo, "--branch", branch, "--provider", vcs.provider, "--json"}, "")
+					syncOpen := e.deliver(t, vcs.cli, branch, headSHA, "", "https://example.test/pr/42")
 					if syncOpen.Code != 0 {
 						t.Fatalf("delivery sync (open) exit=%d stderr=%s stdout=%s", syncOpen.Code, syncOpen.Stderr, syncOpen.Stdout)
 					}
@@ -138,8 +138,7 @@ func TestLedgerMatrixE2E(t *testing.T) {
 					matrixGit(t, e.repo, "fetch", "-q", "origin")
 
 					// Update VCS shim fixture to merged state and sync delivery.
-					e.writeVCSShim(t, vcs.cli, branch, headSHA, mergedSHA, "https://example.test/pr/42")
-					syncMerged := e.runCLI(e.repo, []string{"delivery", "sync", "--root", e.repo, "--branch", branch, "--provider", vcs.provider, "--json"}, "")
+					syncMerged := e.deliver(t, vcs.cli, branch, headSHA, mergedSHA, "https://example.test/pr/42")
 					if syncMerged.Code != 0 {
 						t.Fatalf("delivery sync (merged) exit=%d stderr=%s stdout=%s", syncMerged.Code, syncMerged.Stderr, syncMerged.Stdout)
 					}
@@ -444,11 +443,6 @@ enabled = true
 [recipes.tracker-flow.config]
 %s
 
-[recipes.plan-build-flow]
-enabled = true
-[recipes.plan-build-flow.config]
-mode = "odd"
-
 [tracking]
 tracker = %q
 `, vcsProvider, trackerConfig, trackerProvider)
@@ -508,6 +502,23 @@ func (e matrixEnv) runCLI(cwd string, args []string, stdin string) Result {
 	return Result{Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
 }
 
+// deliver records one PR state the way the provider's flow does: `delivery sync`
+// against a shim CLI, or `delivery record` when there is no CLI (Bitbucket).
+func (e matrixEnv) deliver(t *testing.T, cli, branch, headSHA, mergedSHA, prURL string) Result {
+	t.Helper()
+	if cli == "" {
+		args := []string{"delivery", "record", "--root", e.repo, "--branch", branch, "--provider", "bitbucket",
+			"--pr-url", prURL, "--base", "development", "--approved-sha", headSHA}
+		if mergedSHA != "" {
+			args = append(args, "--merged-sha", mergedSHA)
+		}
+		return e.runCLI(e.repo, args, "")
+	}
+	e.writeVCSShim(t, cli, branch, headSHA, mergedSHA, prURL)
+	provider := map[string]string{"gh": "github", "glab": "gitlab"}[cli]
+	return e.runCLI(e.repo, []string{"delivery", "sync", "--root", e.repo, "--branch", branch, "--provider", provider, "--json"}, "")
+}
+
 func (e matrixEnv) writeVCSShim(t *testing.T, cli, branch, headSHA, mergedSHA, prURL string) {
 	t.Helper()
 	var viewJSON, listJSON string
@@ -534,15 +545,6 @@ func (e matrixEnv) writeVCSShim(t *testing.T, cli, branch, headSHA, mergedSHA, p
 				"sha": headSHA, "merge_commit_sha": mergedSHA, "squash_commit_sha": mergedSHA},
 		})
 		viewJSON, listJSON = string(v), string(l)
-	case "bb":
-		l, _ := json.Marshal(map[string]any{
-			"pullRequests": []map[string]any{
-				{"url": prURL, "source_branch": branch, "destination_branch": "development",
-					"head_sha": headSHA, "merge_commit": mergedSHA},
-			},
-		})
-		listJSON = string(l)
-		viewJSON = "{}"
 	}
 	var script string
 	switch cli {
@@ -572,29 +574,6 @@ if [ "$2" = "list" ]; then
 fi
 exit 1
 `, viewJSON, branch, listJSON)
-	case "bb":
-		script = fmt.Sprintf(`#!/bin/sh
-if [ "$2" = "view" ]; then
-  case "$3" in
-    ''|*[!0-9]*|0) echo "invalid PR ID: $3" >&2; exit 2 ;;
-  esac
-  exit 2
-fi
-if [ "$2" = "list" ]; then
-  got_source=""
-  shift 2
-  while [ "$#" -gt 0 ]; do
-    case "$1" in
-      --source) got_source="$2"; shift 2 ;;
-      *) shift ;;
-    esac
-  done
-  [ "$got_source" = '%s' ] || { echo "bad --source: $got_source" >&2; exit 2; }
-  printf '%%s\n' '%s'
-  exit 0
-fi
-exit 1
-`, branch, listJSON)
 	default:
 		script = fmt.Sprintf(`#!/bin/sh
 if [ "$2" = "view" ]; then

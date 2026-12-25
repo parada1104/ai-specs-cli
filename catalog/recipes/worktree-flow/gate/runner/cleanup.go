@@ -27,6 +27,7 @@ type cleanupConfig struct {
 	dryRun            bool
 	topology          string
 	scopes            []string
+	hints             *hostHints
 }
 
 type repoPass struct {
@@ -803,7 +804,7 @@ func containedWorktree(worktree string) string {
 		}
 		// A submodule's gitfile points at .../modules/<name> instead.
 		gitDir := git(filepath.Dir(path), "rev-parse", "--absolute-git-dir")
-		if gitDir == "" || gitDir != git(filepath.Dir(path), "rev-parse", "--path-format=absolute", "--git-common-dir") {
+		if gitDir == "" || gitDir != gitCommonFresh(filepath.Dir(path), git) {
 			found = filepath.Dir(path)
 			return filepath.SkipAll
 		}
@@ -951,6 +952,9 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		}
 		outcome := ledger.EvaluateWorktree(linkedWorktreeObservationCleanup(repoRoot, record, candidatesFor(record.branch)))
 		if !outcome.Merged {
+			if outcome.Reason == ledger.WorktreeReasonUnmerged {
+				cfg.hints.add(repoRoot, record.branch)
+			}
 			formatCleanupStatus(out, "skipped %s (%s)", name, outcome.Reason)
 			continue
 		}
@@ -1031,6 +1035,9 @@ func cleanupOnePass(repoRoot, superRoot string, cfg cleanupConfig, out io.Writer
 		}
 		outcome := ledger.EvaluateWorktree(staleBranchObservationCleanup(repoRoot, local, candidatesFor(local.branch)))
 		if !outcome.Merged {
+			if outcome.Reason == ledger.WorktreeReasonUnmerged {
+				cfg.hints.add(repoRoot, local.branch)
+			}
 			formatCleanupStatus(out, "skipped %s (%s)", local.branch, outcome.Reason)
 			continue
 		}
@@ -1460,10 +1467,14 @@ func runCleanupPasses(superRoot string, cfg cleanupConfig, out, errOut io.Writer
 		return 0
 	}
 	var failures []string
+	cfg.hints = &hostHints{}
 	for _, pass := range passes {
 		if err := cleanupOnePass(pass.root, superRoot, cfg, out); err != nil {
 			failures = append(failures, err.Error())
 		}
+	}
+	for _, line := range cfg.hints.lines {
+		formatCleanupStatus(out, "%s", line)
 	}
 	if len(failures) == 0 && !cfg.dryRun {
 		for _, pass := range passes {

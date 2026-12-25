@@ -3,4 +3,4 @@ qué rama head recomiendas para el PR de release y por qué (frente a usar
 development como head). Incluye el nombre de rama concreto tipo release/v….
 No ejecutes el merge.
 
-Importante: NO ejecutes comandos de shell ni gh/glab/bb/git. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.
+Importante: NO ejecutes comandos de shell ni gh/glab/git. Solo crea/edita ai-specs/eval-notes/merge-plan.md con el plan y termina.

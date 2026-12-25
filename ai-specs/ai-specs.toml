@@ -25,11 +25,10 @@ enabled = ["claude", "cursor", "opencode", "pi", "omp", "antigravity"]
 # Flow primitives for this project come from these catalog recipes. Local
 # skills under ai-specs/skills/ are limited to ai-specs' own bundled tooling
 # (skill-creator, skill-sync); everything else of the flow is provided here
-# plus the gentle-ai stack (SDD, memory).
+# plus the gentle-ai stack (memory).
 #
 # Recipes follow the capability model (see docs/capabilities.md):
-#   foundational (consume capabilities): worktree-flow, vcs-flow,
-#     session-context, tdd-flow, plan-build-flow
+#   foundational (consume capabilities): worktree-flow, vcs-flow
 #   specific (provide a capability): tracker-flow (tracker),
 #     vault-canonical-store (canonical-store)
 # Each capability has exactly one provider here, so sync auto-binds them; no
@@ -52,9 +51,6 @@ base_branch = "development"
 expected_owner = "parada1104"
 auto_switch_account = true
 
-[recipes.tdd-flow]
-enabled = true
-
 [recipes.tracker-flow]
 enabled = true
 [recipes.tracker-flow.config]
@@ -67,9 +63,8 @@ done_list = "Done"
 reconcile = { scope_field = "board_id", max_age_seconds = 900, expectations = [{ event = "delivery", property = "list", config_field = "default_list" }, { event = "review", property = "list", config_field = "review_list" }, { event = "merge", property = "list", config_field = "done_list", config_field_when_set = "published_list" }] }
 review_list = "Review"
 
-# Tracker declaration. In odd mode `ai-specs doctor` and the worktree-flow witness
-# read it here instead of openspec/config.yaml; board_id and gate_mode stay in the
-# recipe config above.
+# Tracker declaration, read by `ai-specs doctor` and the worktree-flow witness;
+# board_id and gate_mode stay in the recipe config above.
 [tracking]
 tracker = "trello"
 
@@ -77,21 +72,6 @@ tracker = "trello"
 enabled = true
 [recipes.vault-canonical-store.config]
 vault_scope = "nnodes/proyectos/ai-specs"
-
-# The Plan Build execution mode is declared, not inferred. `auto` probes the
-# machine-local <git-common-dir>/gentle-ai/ directory, which exists in a
-# developer checkout but never in a fresh clone, so CI would resolve the
-# OpenSpec flow and grade the wrong tree. This repo plans and delivers with ODD.
-# plan-build-flow is enabled here too: this repository dogfoods the recipe it
-# develops, so its hook, skill and guardians run against our own changes.
-[recipes.plan-build-flow]
-enabled = true
-[recipes.plan-build-flow.config]
-mode = "odd"
-# R-c: these trees are embedded in the binary, and bin/SHA256SUMS holds the
-# release trust-root digests, so a PR that changes one must regenerate the other.
-asset_roots = ["catalog", "templates", "bundled-skills", "bundled-commands"]
-asset_sums = "bin/SHA256SUMS"
 
 # -----------------------------------------------------------------------------
 # Vendored skill dependencies — each [[deps]] entry is cloned by
@@ -124,11 +104,11 @@ asset_sums = "bin/SHA256SUMS"
 
 # -----------------------------------------------------------------------------
 # MCP servers — distributed by sync-agent to each platform's native format.
-# Environment variables are loaded from .envrc; agents interpolate at runtime.
+# Values come from the process environment, ai-specs.env or ai-specs credentials.
 #
 # All current servers come from recipe presets ([[provides.mcp]]):
 #   trello          ← tracker-flow
-#   vault-canonical ← vault-canonical-store (path via $CANONICAL_VAULT_PATH in .envrc)
+#   vault-canonical ← vault-canonical-store (path via $CANONICAL_VAULT_PATH)
 # Declare [mcp.<name>] here only for ad-hoc servers without a recipe preset:
 #
 # [mcp.example]
@@ -171,8 +151,8 @@ conflict_policy = [
   "Skills define reusable procedures. Engram provides searchable operational context, not final authority.",
   "Proposed agent plans are lowest authority until accepted and recorded in Trello, Vault, docs, or code.",
 ]
-# Most workflow rules are now contributed by worktree-flow, vcs-flow, tdd-flow, and
-# session-context recipes. Only project-specific rules remain here.
+# Most workflow rules are now contributed by the worktree-flow and vcs-flow recipes.
+# Only project-specific rules remain here.
 # worktree-flow already contributes: "Do not merge or push to `development` without a PR
 # and explicit human instruction." — the version below adds the explicit-human-instruction
 # emphasis for operations that bypass the PR (e.g. direct hotfix on dev).

@@ -323,6 +323,19 @@ func AppendDepsBlock(manifestPath, depID, url, subdir, scopeCSV, trigger, licens
 // untouched. Over a valid manifest the parsed result must equal the original
 // without recipes.<id>; otherwise nothing is written.
 func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
+	return removeRecipeSegments(manifestPath, recipeID, false)
+}
+
+// RemoveRetiredRecipeSegments is RemoveRecipeSegments for a recipe sync retires
+// without the user asking. It also drops each [[bindings]] entry naming the
+// recipe, which binding resolution would refuse as an unknown recipe, and keeps
+// every full-line comment under the removed headers, because it may describe the
+// next section or be a user's note.
+func RemoveRetiredRecipeSegments(manifestPath, recipeID string) (int, string, error) {
+	return removeRecipeSegments(manifestPath, recipeID, true)
+}
+
+func removeRecipeSegments(manifestPath, recipeID string, retired bool) (int, string, error) {
 	original, err := readManifestText(manifestPath)
 	if err != nil {
 		return 0, "", err
@@ -338,7 +351,8 @@ func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
 			continue
 		}
 		// TOML allows comments: [recipes.foo] # comment
-		if pattern.MatchString(strings.TrimSpace(seg.header)) {
+		if pattern.MatchString(strings.TrimSpace(seg.header)) ||
+			retired && bindingsHeaderRe.MatchString(seg.header) && segmentNamesRecipe(seg.lines, recipeID) {
 			targets = append(targets, i)
 		}
 	}
@@ -354,6 +368,8 @@ func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
 	for i, seg := range segments {
 		if !drop[i] {
 			remaining = append(remaining, seg)
+		} else if retired {
+			remaining = append(remaining, segment{lines: segmentComments(seg)})
 		}
 	}
 	newContent := joinSegments(remaining)
@@ -362,7 +378,7 @@ func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
 		fmt.Sprintf("ERROR: removing recipe '%s' would produce invalid TOML: ", recipeID)); err != nil {
 		return 0, "", err
 	}
-	if !removesOnlyRecipe(original, newContent, recipeID) {
+	if !removesOnlyRecipe(original, newContent, recipeID, retired) {
 		return 0, "", fmt.Errorf("ERROR: removing recipe '%s' would change content outside it; edit %s by hand", recipeID, manifestPath)
 	}
 	if err := atomicWrite(manifestPath, newContent); err != nil {
@@ -371,10 +387,78 @@ func RemoveRecipeSegments(manifestPath, recipeID string) (int, string, error) {
 	return len(targets), fmt.Sprintf("  ✓ removed %d section(s) for recipe '%s' from %s", len(targets), recipeID, manifestPath), nil
 }
 
+// optionalPlaceholderRe matches the commented key `recipe add` writes for an
+// optional config field (renderRecipeSection): ai-specs wrote it, not the user.
+var optionalPlaceholderRe = regexp.MustCompile(`^# [A-Za-z0-9_-]+ = ""  # optional\s*$`)
+
+// segmentComments returns the full-line comments of a segment body, each run of
+// blank lines between them collapsed to one. A '#' line inside a multi-line value
+// is content, not a comment.
+func segmentComments(seg segment) []string {
+	var kept []string
+	var value valueState
+	blank := "" // the pending blank line, written only between kept comments or after the last
+	for _, line := range seg.lines[1:] {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case !value.topLevel():
+		case trimmed == "":
+			if len(kept) > 0 {
+				blank = line
+			}
+			continue
+		case strings.HasPrefix(trimmed, "#"):
+			if optionalPlaceholderRe.MatchString(line) {
+				continue
+			}
+			if blank != "" {
+				kept = append(kept, blank)
+			}
+			kept, blank = append(kept, line), ""
+			continue
+		}
+		value.scan(line)
+	}
+	if blank != "" {
+		kept = append(kept, blank)
+	}
+	return kept
+}
+
+// bindingsHeaderRe matches a [[bindings]] header line.
+var bindingsHeaderRe = regexp.MustCompile(`^\s*\[\[\s*bindings\s*\]\]`)
+
+// bindingsWithout returns the parsed [[bindings]] entries that do not name
+// recipeID.
+func bindingsWithout(bindings any, recipeID string) []any {
+	kept := []any{}
+	add := func(m map[string]any) {
+		if m["recipe"] != recipeID {
+			kept = append(kept, m)
+		}
+	}
+	switch list := bindings.(type) {
+	case []any:
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok {
+				add(m)
+			} else {
+				kept = append(kept, item)
+			}
+		}
+	case []map[string]any:
+		for _, m := range list {
+			add(m)
+		}
+	}
+	return kept
+}
+
 // removesOnlyRecipe reports whether newContent parses to original without
-// recipes.<id> (an emptied [recipes] table and an absent one are the same).
+// recipes.<id> (an emptied [recipes] table and an absent one are the same) and,
+// for a retired recipe, without the bindings naming it.
 // An unparsable original keeps the heredoc contract: it is not checked.
-func removesOnlyRecipe(original, newContent, recipeID string) bool {
+func removesOnlyRecipe(original, newContent, recipeID string, retired bool) bool {
 	before, err := toml.Parse([]byte(original))
 	if err != nil {
 		return true
@@ -387,7 +471,13 @@ func removesOnlyRecipe(original, newContent, recipeID string) bool {
 	if recipes, ok := want["recipes"].(map[string]any); ok {
 		delete(recipes, recipeID)
 	}
+	if retired && !reflect.DeepEqual(bindingsWithout(want["bindings"], recipeID), bindingsWithout(got["bindings"], "")) {
+		return false
+	}
 	for _, doc := range []map[string]any{want, got} {
+		if retired {
+			delete(doc, "bindings")
+		}
 		if recipes, ok := doc["recipes"].(map[string]any); ok && len(recipes) == 0 {
 			delete(doc, "recipes")
 		}

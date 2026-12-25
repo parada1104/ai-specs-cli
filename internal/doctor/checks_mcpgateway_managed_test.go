@@ -16,7 +16,7 @@ import (
 
 // gatewayServer is a minimal MetaMCP management API: sign-in, a reachability
 // probe and the endpoint list.
-func gatewayServer(t *testing.T, rejectSignIn bool, endpoints []string) *httptest.Server {
+func gatewayServer(t *testing.T, rejectSignIn bool, endpoints []string, servers ...map[string]any) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/auth/sign-in/email" {
@@ -34,7 +34,7 @@ func gatewayServer(t *testing.T, rejectSignIn bool, endpoints []string) *httptes
 		}
 		switch r.URL.Path {
 		case "/trpc/frontend/frontend.mcpServers.list":
-			reply([]any{})
+			reply(append([]map[string]any{}, servers...))
 		case "/trpc/frontend/frontend.endpoints.list":
 			rows := []map[string]any{}
 			for _, name := range endpoints {
@@ -64,7 +64,9 @@ func TestGatewayManagedDoctor(t *testing.T) {
 	}{
 		{"absent", "[project]\nname = 'x'\n", "", nil},
 		{"disabled", "[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nmode = 'managed'\n", "", nil},
-		{"endpoint mode", "[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\n", "", nil},
+		{"retired provider", "[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\n", "", []Check{{WARN, "gateway-managed",
+			"mcp-gateway: provider composio was retired; run ai-specs sync",
+			"run ai-specs sync to move the connection into [mcp.*]"}}},
 		{"missing credentials", "", "", []Check{{WARN, "gateway-managed",
 			"mcp-gateway managed mode needs METAMCP_ADMIN_EMAIL and METAMCP_ADMIN_PASSWORD in the global credentials store (ai-specs credentials set)",
 			"run ai-specs credentials set METAMCP_ADMIN_EMAIL and ai-specs credentials set METAMCP_ADMIN_PASSWORD, then ai-specs gateway up to bootstrap the administrator and write the endpoint API key to ai-specs.env (never the manifest)"}}},
@@ -120,6 +122,24 @@ func TestGatewayManagedDoctor(t *testing.T) {
 			d.checkGatewayManaged()
 			assertChecks(t, d, tc.want)
 		})
+	}
+}
+
+// A project whose name belongs to another one in the gateway is not OK, even
+// though the endpoint of that name is registered.
+func TestGatewayManagedDoctorNameTakenByAnotherProject(t *testing.T) {
+	srv := gatewayServer(t, false, []string{"my-app"}, map[string]any{"uuid": "s1", "name": "my-app-fs",
+		"description": "ai-specs mcp-gateway: scope=project project=my-app root=0000000000000000 origin=-"})
+	t.Setenv("METAMCP_ADMIN_EMAIL", "admin@example.test")
+	t.Setenv("METAMCP_ADMIN_PASSWORD", "test-placeholder-managed-doctor")
+	root := t.TempDir()
+	writeManifest(t, root, managedManifestFor(srv.URL))
+	d := New(root, t.TempDir())
+	d.checkGatewayManaged()
+	if len(d.Checks) != 1 || d.Checks[0].Severity != WARN ||
+		!containsSubstr(d.Checks[0].Message, "another project already uses that name") ||
+		!containsSubstr(d.Checks[0].Guidance, "[project].name") || !containsSubstr(d.Checks[0].Guidance, "my-app-fs") {
+		t.Fatalf("checks = %+v", d.Checks)
 	}
 }
 

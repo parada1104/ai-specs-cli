@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"ai-specs.dev/ai-specs/internal/deliveryledger"
-	"ai-specs.dev/ai-specs/internal/planbuild"
 	"ai-specs.dev/ai-specs/internal/planledger"
+	"ai-specs.dev/ai-specs/internal/project"
 	"ai-specs.dev/worktree-gate/ledger"
 	"ai-specs.dev/worktree-gate/runner"
 	"ai-specs.dev/worktree-gate/shared"
@@ -28,7 +28,7 @@ Subcommands:
   show --root <repo-root> --branch <branch> [--json]
                              Print the delivery/PR record of one branch
   sync --root <repo-root> [--branch <branch>] [--provider github|gitlab|bitbucket] [--json]
-                             Query gh/glab/bb (read-only) and record PR/MR metadata in state.json
+                             Query gh/glab (read-only) and record PR/MR metadata in state.json
 Run 'ai-specs delivery record --help' for full options.
 Run 'ai-specs delivery show --help' for full options.
 Run 'ai-specs delivery sync --help' for full options.
@@ -76,9 +76,10 @@ Options:
 
 const deliverySyncUsage = `Usage: ai-specs delivery sync --root <repo-root> [--branch <branch>] [--provider github|gitlab|bitbucket] [--json]
 
-Query the configured VCS CLI (gh, glab, or bb) read-only and upsert pr_url,
+Query the configured VCS CLI (gh or glab) read-only and upsert pr_url,
 provider, base_branch, approved_head_sha, merged_sha, and tracker_item_id into
-state.json -> .delivery.
+state.json -> .delivery. Bitbucket has no CLI: nothing is queried and the
+'delivery record' command to run is printed. Exits 1 when nothing was recorded.
 
 Options:
   --root <path>       Resolved repository root. Required.
@@ -282,7 +283,7 @@ func printDeliveryRecord(stdout io.Writer, record ledger.DeliveryRecord) {
 	fmt.Fprintf(stdout, "updated_at: %s\n", deliveryValue(record.UpdatedAt))
 }
 
-// runDeliverySync queries gh/glab/bb read-only and upserts the branch's delivery record.
+// runDeliverySync queries gh/glab read-only and upserts the branch's delivery record.
 func runDeliverySync(args []string, stdout, stderr io.Writer) int {
 	req, status, stop := parseDeliveryRequest("sync", args, deliverySyncFlags, true, stdout, stderr)
 	if stop {
@@ -300,7 +301,7 @@ func runDeliverySync(args []string, stdout, stderr io.Writer) int {
 	}
 	branch := req.set["branch"]
 	if branch == "" {
-		branch = strings.TrimSpace(planbuild.Branch(root))
+		branch = strings.TrimSpace(project.Branch(root))
 	}
 	if branch == "" {
 		fmt.Fprintf(stderr, "delivery sync: cannot determine current branch for --root %s\n", root)
@@ -309,7 +310,7 @@ func runDeliverySync(args []string, stdout, stderr io.Writer) int {
 	probed, ok := runner.InspectDelivery(root, req.set["provider"], branch)
 	if !ok {
 		provider := runner.DetectVCSProvider(root, req.set["provider"])
-		fmt.Fprintf(stderr, "delivery sync: no %s PR/MR metadata found for branch %s\n", provider, branch)
+		fmt.Fprintf(stderr, "delivery sync: %s\n", deliveryNotQueried(root, provider, branch))
 		return 1
 	}
 	update := ledger.DeliveryUpdate{
@@ -347,6 +348,26 @@ func runDeliverySync(args []string, stdout, stderr io.Writer) int {
 	}
 	printDeliveryRecord(stdout, record)
 	return 0
+}
+
+// deliveryNotQueried names why sync recorded nothing and the next step.
+func deliveryNotQueried(root, provider, branch string) string {
+	cli, problem := runner.CheckHost(root, provider)
+	switch problem {
+	case runner.HostNoCLI:
+		return fmt.Sprintf("%s is not installed, so nothing was queried. Run `ai-specs deps install`, then `%s auth login`, then rerun this command.", cli, cli)
+	case runner.HostNoLogin:
+		return fmt.Sprintf("%s is installed but has no working login (`%s auth status` failed). Run `%s auth login`, then rerun this command.", cli, cli, cli)
+	case runner.HostNoCLIAPI:
+		return fmt.Sprintf("Bitbucket has no CLI, so nothing was queried. Read the pull request for branch %s with the bitbucket MCP, then run:\n"+
+			"  ai-specs delivery record --root %s --branch %s --provider bitbucket --pr-url <url> --base <branch> --approved-sha <PR source commit> [--merged-sha <merge commit>]\n"+
+			"Commit ids must be full 40-character ids.", branch, root, branch)
+	}
+	noun := "pull request"
+	if provider == "gitlab" {
+		noun = "merge request"
+	}
+	return fmt.Sprintf("%s returned no %s for branch %s. Open one, then rerun this command.", cli, noun, branch)
 }
 
 // errNoCheckout means --root names no Git repository or worktree, so no ledger exists.

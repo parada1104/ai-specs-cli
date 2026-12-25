@@ -28,6 +28,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -45,14 +46,16 @@ import (
 // (its warnings were printed there); the project-owned pass is applied here,
 // exactly as the Python loop does after merge_config.
 type materializeArtifactRequest struct {
-	ProjectRoot  string
-	AISpecsHome  string
-	CatalogDir   string
-	Recipe       materializeRecipe
-	Merge        shared.MergeConfigResult
-	RefreshGates bool
-	Stdout       io.Writer
-	Stderr       io.Writer
+	ProjectRoot   string
+	AISpecsHome   string
+	CatalogDir    string
+	Recipe        materializeRecipe
+	Merge         shared.MergeConfigResult
+	RefreshGates  bool
+	BootstrapOnly bool
+	PrimaryRoot   string
+	Stdout        io.Writer
+	Stderr        io.Writer
 	// SnapshotOut receives the resolved snapshot. The spine publishes it
 	// only on its successful return, so a failed run leaves the old one live.
 	SnapshotOut *pendingRuntimeSnapshot
@@ -104,6 +107,14 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, []string
 			}
 			ownedSkills = append(ownedSkills, skill.ID)
 		case "dep":
+			if req.BootstrapOnly {
+				if copied := copyCachedDepSkill(req.ProjectRoot, req.PrimaryRoot, req.AISpecsHome, skill.ID); copied {
+					fmt.Fprintf(req.Stdout, "    ✓ dep skill %s (cache)\n", skill.ID)
+				} else {
+					fmt.Fprintf(req.Stdout, "    ℹ dep skill %s skipped (offline bootstrap; not in cache)\n", skill.ID)
+				}
+				continue
+			}
 			if err := materializeDepSkill(req.ProjectRoot, req.AISpecsHome, skill, req.Stdout, req.Stderr); err != nil {
 				return nil, nil, err
 			}
@@ -125,59 +136,63 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, []string
 		}
 	}
 
-	postMerge := false
-	for _, tpl := range recipe.Templates {
-		if worktreeTemplateServesCLI(req.Recipe.ID, tpl.Target) {
-			// The CLI serves this target itself (T3/S4): the cleanup launcher is
-			// retired and the post-merge hook is generated after this loop.
-			if posixAsPosix(tpl.Target) == worktreePostMergeTarget {
-				postMerge = true
+	if !req.BootstrapOnly {
+		postMerge := false
+		for _, tpl := range recipe.Templates {
+			if worktreeTemplateServesCLI(req.Recipe.ID, tpl.Target) {
+				// The CLI serves this target itself (T3/S4): the cleanup launcher is
+				// retired and the post-merge hook is generated after this loop.
+				if posixAsPosix(tpl.Target) == worktreePostMergeTarget {
+					postMerge = true
+				}
+				continue
 			}
-			continue
+			if vaultMCPTemplateServesCLI(req.Recipe.ID, tpl.Target) {
+				// `ai-specs mcp vault-fs` serves the vault MCP server (T4/S5); the
+				// wrapper script is retired by the prune, never materialized.
+				continue
+			}
+			if err := materializeTemplateArtifact(req, recipeDir, lockPath, tpl, mergedCfg); err != nil {
+				return nil, nil, err
+			}
 		}
-		if vaultMCPTemplateServesCLI(req.Recipe.ID, tpl.Target) {
-			// `ai-specs mcp vault-fs` serves the vault MCP server (T4/S5); the
-			// wrapper script is retired by the prune, never materialized.
-			continue
-		}
-		if err := materializeTemplateArtifact(req, recipeDir, lockPath, tpl, mergedCfg); err != nil {
-			return nil, nil, err
-		}
-	}
-	// Always regenerated when declared: the hook holds no policy, only the verb.
-	if postMerge {
-		if err := materializeWorktreePostMergeHook(req.ProjectRoot, req.Stderr); err != nil {
-			return nil, nil, err
+		// Written when declared, unless the project has its own hook there.
+		if postMerge {
+			if err := materializeWorktreePostMergeHook(req.ProjectRoot, req.Stderr); err != nil {
+				return nil, nil, err
+			}
 		}
 	}
 
 	activeUserFiles := []string{}
-	for _, uf := range recipe.UserFilesFor(mergedCfg) {
-		ufTarget, err := materializeUserFileArtifact(req, recipeDir, lockPath, uf)
-		if err != nil {
+	if !req.BootstrapOnly {
+		for _, uf := range recipe.UserFilesFor(mergedCfg) {
+			ufTarget, err := materializeUserFileArtifact(req, recipeDir, lockPath, uf)
+			if err != nil {
+				return nil, nil, err
+			}
+			activeUserFiles = append(activeUserFiles, ufTarget)
+		}
+
+		for _, doc := range recipe.Docs {
+			if recipeREADMEServesCLI(req.Recipe.ID, doc.Target) {
+				// The README stays catalog documentation (T5/S1): the project keeps
+				// no copy, and the prune retires an older sync's one.
+				continue
+			}
+			if err := materializeDocArtifact(req, recipeDir, lockPath, doc); err != nil {
+				return nil, nil, err
+			}
+		}
+
+		if err := RunRecipeHooks(HooksRequest{
+			RecipePath:   recipePath,
+			MergedConfig: mergedCfg,
+			ProjectRoot:  req.ProjectRoot,
+			CLIHome:      req.AISpecsHome,
+		}, req.Stdout, req.Stderr); err != nil {
 			return nil, nil, err
 		}
-		activeUserFiles = append(activeUserFiles, ufTarget)
-	}
-
-	for _, doc := range recipe.Docs {
-		if recipeREADMEServesCLI(req.Recipe.ID, doc.Target) {
-			// The README stays catalog documentation (T5/S1): the project keeps
-			// no copy, and the prune retires an older sync's one.
-			continue
-		}
-		if err := materializeDocArtifact(req, recipeDir, lockPath, doc); err != nil {
-			return nil, nil, err
-		}
-	}
-
-	if err := RunRecipeHooks(HooksRequest{
-		RecipePath:   recipePath,
-		MergedConfig: mergedCfg,
-		ProjectRoot:  req.ProjectRoot,
-		CLIHome:      req.AISpecsHome,
-	}, req.Stdout, req.Stderr); err != nil {
-		return nil, nil, err
 	}
 
 	resolvedHooks := []any{}
@@ -186,6 +201,11 @@ func materializeRecipeArtifacts(req materializeArtifactRequest) ([]any, []string
 			// CLI-served: no launcher bytes to materialize; the resolved entry
 			// carries the CLI command every renderer wires.
 			resolvedHooks = append(resolvedHooks, materializeResolvedHookEntry(req.Recipe.ID, rhook, "", mergedCfg))
+			continue
+		}
+		if req.BootstrapOnly {
+			// Non-CLI-served runtime hooks write under ai-specs/recipes/...,
+			// which would dirty a linked worktree.
 			continue
 		}
 		entry, err := materializeRuntimeHook(req, recipeDir, lockPath, rhook, mergedCfg)
@@ -305,6 +325,9 @@ func materializeBundledSkill(req materializeArtifactRequest, recipeDir, lockPath
 		return fmt.Errorf("bundled skill not found: %s", src)
 	}
 	fmt.Fprintf(req.Stdout, "    ✓ bundled skill %s\n", skill.ID)
+	if req.BootstrapOnly {
+		return nil
+	}
 	hashes, err := materializeSkillFileHashes(dest)
 	if err != nil {
 		return err
@@ -312,6 +335,84 @@ func materializeBundledSkill(req materializeArtifactRequest, recipeDir, lockPath
 	return applyLockRecord(lockPath, func(lk *lock.Lock) {
 		lock.SetRecipeSkillHashes(lk, req.Recipe.ID, skill.ID, hashes)
 	})
+}
+
+// copyCachedDepSkill copies an already-vendored dependency skill from primaryRoot's
+// cache or in-project .deps tree into the linked worktree's cache without any
+// network access.
+func copyCachedDepSkill(projectRoot, primaryRoot, cliHome, skillID string) bool {
+	if skillID == "" {
+		return false
+	}
+	dest := filepath.Join(projectcache.DepsSkillsRoot(projectRoot, cliHome), skillID, "skills", skillID)
+	if isRegularFilePath(filepath.Join(dest, "SKILL.md")) {
+		return true
+	}
+	if primaryRoot == "" {
+		return false
+	}
+	candidates := []string{
+		filepath.Join(projectcache.DepsSkillsRoot(primaryRoot, cliHome), skillID, "skills", skillID),
+		filepath.Join(projectcache.InprojectDepsRoot(primaryRoot), skillID, "skills", skillID),
+	}
+	for _, src := range candidates {
+		if !isRegularFilePath(filepath.Join(src, "SKILL.md")) {
+			continue
+		}
+		if err := cachePathGuard(cliHome, dest); err != nil {
+			return false
+		}
+		if err := os.RemoveAll(dest); err != nil {
+			return false
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return false
+		}
+		if err := projectcache.CopyTree(src, dest); err != nil {
+			return false
+		}
+		return true
+	}
+	return false
+}
+
+// copyInprojectDepSkills copies already-vendored root [[deps]] skills from
+// primaryRoot/ai-specs/.deps/<id>/skills/<id> into the linked worktree's cache
+// (DepsSkillsRoot) without touching the network or tracked files.
+func copyInprojectDepSkills(projectRoot, primaryRoot, cliHome string) {
+	if primaryRoot == "" {
+		return
+	}
+	inprojectRoot := projectcache.InprojectDepsRoot(primaryRoot)
+	entries, err := os.ReadDir(inprojectRoot)
+	if err != nil {
+		return
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		depID := entry.Name()
+		src := filepath.Join(inprojectRoot, depID, "skills", depID)
+		if !isRegularFilePath(filepath.Join(src, "SKILL.md")) {
+			continue
+		}
+		dest := filepath.Join(projectcache.DepsSkillsRoot(projectRoot, cliHome), depID, "skills", depID)
+		if isRegularFilePath(filepath.Join(dest, "SKILL.md")) {
+			continue
+		}
+		if err := cachePathGuard(cliHome, dest); err != nil {
+			continue
+		}
+		if err := os.RemoveAll(dest); err != nil {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			continue
+		}
+		_ = projectcache.CopyTree(src, dest)
+	}
 }
 
 // materializeSkillFileHashes mirrors `{str(p.relative_to(dest)): sha256_of(p)

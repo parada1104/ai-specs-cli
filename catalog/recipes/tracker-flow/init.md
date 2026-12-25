@@ -39,7 +39,7 @@ Las preguntas siguientes dependen del provider elegido.
 - **Type**: string
 - **Default**: `""`
 - **Pregunta**: "¿Qué proyecto de OpenProject delimita los work packages? (vacío para todos)"
-- **Nota**: `provider = jinna` incluye el preset MCP `jinna` directamente en `tracker-flow` (`${OPENPROJECT_BASE_URL}/mcp`, OAuth). Configura `OPENPROJECT_BASE_URL`, `OPENPROJECT_OAUTH_CLIENT_ID` y `OPENPROJECT_OAUTH_CLIENT_SECRET` en `ai-specs.env`.
+- **Nota**: `provider = jinna` incluye el preset MCP `jinna` directamente en `tracker-flow` (`${OPENPROJECT_BASE_URL}/mcp`, OAuth). Configura `OPENPROJECT_BASE_URL` y `OPENPROJECT_OAUTH_CLIENT_ID` (y `OPENPROJECT_OAUTH_CLIENT_SECRET` solo si la aplicación OAuth es confidencial) en `ai-specs.env` o con `ai-specs credentials set <NAME>`, y luego haz login una vez con `ai-specs mcp login jinna`. Funciona en todos los agentes.
 
 ### project_key (provider = jira)
 - **Required**: yes when provider is `jira`
@@ -93,3 +93,4 @@ epic_list = "<answer:epic_list>"        # solo trello; omitir si es default
 
 - Recordar al usuario: ejecutar `ai-specs sync` para materializar.
 - No invocar `sync` automáticamente; requiere review humano.
+- Si `provider = jinna`, decir al usuario que después del sync ejecute `ai-specs mcp login jinna` una vez y que quite cualquier `jinna` registrado a mano (Claude Code: `claude mcp remove --scope local jinna`).

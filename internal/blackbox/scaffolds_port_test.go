@@ -40,7 +40,8 @@ func scafPortInit(t *testing.T) (project, home string) {
 
 var scafPortVersionRe = regexp.MustCompile(`(?m)^version\s*=\s*"([^"]+)"`)
 
-// scafPortEnableVault appends the vault recipe at the version the catalog ships.
+// scafPortEnableVault appends the vault recipe, with its opt-in MCP, at the version
+// the catalog ships.
 func scafPortEnableVault(t *testing.T, project string) {
 	t.Helper()
 	recipe := ReadFile(t, filepath.Join(repoRoot, "catalog", "recipes", "vault-canonical-store", "recipe.toml"))
@@ -53,7 +54,7 @@ func scafPortEnableVault(t *testing.T, project string) {
 	if strings.Contains(text, "[recipes.vault-canonical-store]") {
 		return
 	}
-	WriteFile(t, path, text+"\n[recipes.vault-canonical-store]\nenabled = true\nversion = \""+m[1]+"\"\n")
+	WriteFile(t, path, text+"\n[recipes.vault-canonical-store]\nenabled = true\nversion = \""+m[1]+"\"\n\n[recipes.vault-canonical-store.config]\nmcp = true\n")
 }
 
 func scafPortSync(t *testing.T, project, home string, args ...string) Result {
@@ -99,30 +100,16 @@ func TestScafPortSyncRegeneratesEnvExampleForEnabledRecipe(t *testing.T) {
 	scafPortContains(t, "ai-specs.env.example", text, "vault-canonical")
 }
 
-func TestScafPortSyncCreatesEnvrcManagedBlock(t *testing.T) {
+func TestScafPortSyncNeverWritesEnvrc(t *testing.T) {
 	project, home := scafPortInit(t)
-	scafPortMissing(t, filepath.Join(project, ".envrc"))
 	scafPortWantOK(t, "sync", scafPortSync(t, project, home))
-	envrc := ReadFile(t, filepath.Join(project, ".envrc"))
-	for _, want := range []string{
-		"# managed-by: ai-specs (do not remove block)",
-		"dotenv_if_exists .env",
-		"dotenv_if_exists ai-specs.env",
-		"# end managed-by: ai-specs",
-	} {
-		scafPortContains(t, ".envrc", envrc, want)
-	}
-}
+	scafPortMissing(t, filepath.Join(project, ".envrc"))
 
-func TestScafPortSyncPreservesCustomEnvrc(t *testing.T) {
-	project, home := scafPortInit(t)
 	WriteFile(t, filepath.Join(project, ".envrc"), "use nix\n")
 	scafPortWantOK(t, "sync", scafPortSync(t, project, home))
-	text := ReadFile(t, filepath.Join(project, ".envrc"))
-	if !strings.HasPrefix(text, "use nix\n") {
-		t.Errorf(".envrc lost the user's line:\n%s", text)
+	if got := ReadFile(t, filepath.Join(project, ".envrc")); got != "use nix\n" {
+		t.Errorf(".envrc = %q, want untouched", got)
 	}
-	scafPortContains(t, ".envrc", text, "# managed-by: ai-specs (do not remove block)")
 }
 
 func TestScafPortSyncWarnsMissingEnvValuesNonFatal(t *testing.T) {
@@ -133,8 +120,8 @@ func TestScafPortSyncWarnsMissingEnvValuesNonFatal(t *testing.T) {
 
 	r := scafPortSync(t, project, home)
 	scafPortWantOK(t, "sync", r)
-	scafPortContains(t, "sync output", r.Output(), "CANONICAL_VAULT_PATH has no value in ai-specs.env")
-	scafPortContains(t, "sync output", r.Output(), "configure-recipes")
+	scafPortContains(t, "sync output", r.Output(), "CANONICAL_VAULT_PATH has no value")
+	scafPortContains(t, "sync output", r.Output(), "ai-specs credentials set CANONICAL_VAULT_PATH")
 	if got := ReadFile(t, filepath.Join(project, ".env")); got != "APP=keep\n" {
 		t.Errorf(".env = %q, want untouched", got)
 	}
@@ -222,10 +209,10 @@ func scafPortRecipeProject(t *testing.T, extra string) (project, home string) {
 }
 
 func TestScafPortRecipeNamesAreExtractedFromTheNativeStdout(t *testing.T) {
-	project, home := scafPortRecipeProject(t, "\n[recipes.tdd-flow]\nenabled = true\n")
+	project, home := scafPortRecipeProject(t, "\n[recipes.worktree-flow]\nenabled = true\n")
 	r := scafPortSync(t, project, home)
 	scafPortWantOK(t, "sync", r)
-	scafPortContains(t, "stdout", r.Stdout, "  syncing recipes → tdd-flow\n")
+	scafPortContains(t, "stdout", r.Stdout, "  syncing recipes → worktree-flow\n")
 }
 
 func TestScafPortNoRecipesPrintsABareSyncingLine(t *testing.T) {

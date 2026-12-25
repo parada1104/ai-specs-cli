@@ -34,6 +34,9 @@ type fakeGateway struct {
 	keys      []string
 	keysMade  []string
 	rejectNew bool
+	closed    []string // sign-up settings disabled, in arrival order
+	failClose bool
+	noAdmin   bool // sign-in is refused until someone signs up
 }
 
 // adminLogin is one administrator sign-in or sign-up the fake received.
@@ -66,6 +69,10 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 		case "/api/auth/sign-in/email":
 			f.signIns++
 			f.recordLogin(r)
+			if f.noAdmin && f.signUps == 0 {
+				http.Error(w, `{"message":"invalid"}`, http.StatusUnauthorized)
+				return
+			}
 			http.SetCookie(w, &http.Cookie{Name: "session", Value: "ok", Path: "/"})
 			_, _ = w.Write([]byte(`{"user":{"email":"admin@ai-specs.local"}}`))
 		case "/api/auth/sign-up/email":
@@ -83,6 +90,17 @@ func newFakeGateway(t *testing.T) *fakeGateway {
 					"result": map[string]any{"data": map[string]any{"success": true, "data": data}}})
 			}
 			switch {
+			case strings.HasSuffix(r.URL.Path, "frontend.config.setSignupDisabled"), strings.HasSuffix(r.URL.Path, "frontend.config.setSsoSignupDisabled"):
+				var body struct {
+					Disabled bool `json:"disabled"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				if f.failClose || r.Method != http.MethodPost || !body.Disabled {
+					http.Error(w, `{"error":{"message":"refused"}}`, http.StatusInternalServerError)
+					return
+				}
+				f.closed = append(f.closed, r.URL.Path[strings.LastIndex(r.URL.Path, ".")+1:])
+				_, _ = w.Write([]byte(`{"result":{"data":{"success":true}}}`)) // no data, as MetaMCP answers
 			case strings.HasSuffix(r.URL.Path, "apiKeys.list"):
 				rows := []map[string]any{}
 				for i, name := range f.keys {
@@ -149,6 +167,42 @@ func managedProject(t *testing.T, url string) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+// The default flow: no auth_env declared, gateway up writes the endpoint key and
+// the rendered entry references it.
+func TestGatewayUpWithDefaultAuthEnv(t *testing.T) {
+	fake := newFakeGateway(t)
+	isolatedCredentials(t)
+	t.Setenv("METAMCP_ENDPOINT_KEY", "")
+	root := managedProject(t, fake.srv.URL)
+	manifest := filepath.Join(root, "ai-specs", "ai-specs.toml")
+	declared := readEnv(t, manifest)
+	if err := os.WriteFile(manifest, []byte(strings.ReplaceAll(declared, "auth_env = 'GW_KEY'\n", "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info := Inspect(root)
+	info.Reachable = false // a first boot
+	var out bytes.Buffer
+	result, err := Up(context.Background(), root, info, Options{Home: t.TempDir(), Out: &out, Runner: noopRunner})
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+	if env := readEnv(t, sync.HarnessEnvPath(root)); !strings.Contains(env, "METAMCP_ENDPOINT_KEY=sk_mt_fresh") {
+		t.Fatalf("ai-specs.env has no endpoint key (wrote=%t), output:\n%s", result.EnvWrote, out.String())
+	}
+	rendered, err := sync.MaterializeRecipes(sync.MaterializeRequest{
+		ProjectRoot: root, AISpecsHome: "../..", BootstrapOnly: true, Stdout: io.Discard, Stderr: &out,
+	})
+	if err != nil {
+		t.Fatalf("render: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(rendered.RecipeMCPDocument, `"x-api-key": "${METAMCP_ENDPOINT_KEY}"`) {
+		t.Fatalf("rendered = %s", rendered.RecipeMCPDocument)
+	}
+	if strings.Contains(out.String()+rendered.RecipeMCPDocument, "sk_mt_fresh") {
+		t.Fatal("the key was printed or rendered")
+	}
 }
 
 // TestGatewayUpIsIdempotent: a gateway that answers is left alone.
@@ -225,7 +279,7 @@ func TestGatewayUpInstallsALocalGateway(t *testing.T) {
 	if !result.Installed || !result.Bootstrapped || !result.EnvWrote {
 		t.Fatalf("result = %+v, want installed, bootstrapped and env written", result)
 	}
-	if len(calls) != 1 || !strings.HasPrefix(calls[0], "docker compose ") || !strings.HasSuffix(calls[0], " up -d") {
+	if len(calls) != 2 || calls[0] != calls[1] || !strings.HasPrefix(calls[0], "docker compose ") || !strings.HasSuffix(calls[0], " up -d") {
 		t.Fatalf("docker calls = %v", calls)
 	}
 	compose, err := os.ReadFile(result.ComposePath)
@@ -585,8 +639,8 @@ func TestGatewayUpDefaultImageIsPinnedWithoutInspectOrPull(t *testing.T) {
 			t.Fatalf("default path issued an extra docker call: %v", calls)
 		}
 	}
-	if len(calls) != 1 || !hasComposeUp(calls) {
-		t.Fatalf("docker calls = %v, want only compose up", calls)
+	if len(calls) != 2 || calls[0] != calls[1] || !hasComposeUp(calls) {
+		t.Fatalf("docker calls = %v, want only the two compose up", calls)
 	}
 }
 
@@ -792,27 +846,6 @@ func TestGatewayUpContainerInstallsMissingLinuxThroughSeam(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatalf("seam called %d times with a present linux sibling, want 0", calls)
-	}
-}
-
-// runtime local: gateway up refuses (L6 message), installs nothing.
-func TestGatewayUpRuntimeLocalRefuses(t *testing.T) {
-	root := managedProject(t, "http://127.0.0.1:12010")
-	home := t.TempDir()
-	calls := 0
-	_, err := Up(context.Background(), root, Info{Active: true, Base: "http://127.0.0.1:12010", Local: true, Runtime: "local", Slug: "my-app"}, Options{
-		Home: home, Out: &bytes.Buffer{},
-		Runner: func(context.Context, string, []string, io.Writer, io.Writer) error { calls++; return nil },
-	})
-	want := `runtime "local": ai-specs does not install a host MetaMCP; start it on this host`
-	if err == nil || err.Error() != want {
-		t.Fatalf("error = %v, want %q", err, want)
-	}
-	if calls != 0 {
-		t.Fatalf("runner called %d times", calls)
-	}
-	if _, statErr := os.Stat(filepath.Join(home, "metamcp", "docker-compose.yml")); !os.IsNotExist(statErr) {
-		t.Fatalf("compose written for runtime local (stat err = %v)", statErr)
 	}
 }
 
@@ -1046,8 +1079,8 @@ func TestGatewayUpContainerNoManagedServerComposeUnchanged(t *testing.T) {
 			t.Fatal(err)
 		}
 		bodies = append(bodies, string(body))
-		if len(calls) != 1 || !hasComposeUp(calls) {
-			t.Fatalf("run %d docker calls = %v, want only compose up", i, calls)
+		if len(calls) != 2 || calls[0] != calls[1] || !hasComposeUp(calls) {
+			t.Fatalf("run %d docker calls = %v, want only the two compose up", i, calls)
 		}
 	}
 	if bodies[0] != bodies[1] {
@@ -1258,6 +1291,7 @@ func TestGatewayUpContainerRecipeProvidedVaultMounts(t *testing.T) {
 // (d) --recreate with a reachable gateway writes the compose and runs
 // docker compose up -d, then the usual bootstrap fills only missing env.
 func TestGatewayUpRecreateRegeneratesLiveGateway(t *testing.T) {
+	withUsers(t, true)
 	fake := newFakeGateway(t)
 	root := managedProject(t, fake.srv.URL)
 	info := Inspect(root)
@@ -1392,5 +1426,62 @@ func TestComposeServicesRestartUnlessStopped(t *testing.T) {
 		if !strings.Contains(string(body), want) {
 			t.Fatalf("compose lacks %q:\n%s", want, body)
 		}
+	}
+}
+
+// A new administrator leaves registration open to anyone who reaches the
+// gateway, and a signed-in user can run commands through STDIO servers.
+func TestGatewayUpClosesSignUpAfterCreatingTheAdmin(t *testing.T) {
+	boot := func(fake *fakeGateway) (Result, error) {
+		isolatedCredentials(t)
+		return Up(context.Background(), managedProject(t, fake.srv.URL), adminInfo(fake.srv.URL), Options{Home: t.TempDir(), Runner: noopRunner})
+	}
+	fake := newFakeGateway(t)
+	fake.noAdmin = true
+	if _, err := boot(fake); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(fake.closed, " "); fake.signUps != 1 || got != "setSignupDisabled setSsoSignupDisabled" {
+		t.Fatalf("sign-ups = %d, closed = %q; want both the form and SSO closed", fake.signUps, got)
+	}
+
+	// An existing administrator's container keeps the setting they chose.
+	fake = newFakeGateway(t)
+	fake.keys = []string{apiKeyName}
+	if _, err := boot(fake); err != nil || len(fake.closed) != 0 {
+		t.Fatalf("closed = %v, err = %v", fake.closed, err)
+	}
+
+	fake = newFakeGateway(t)
+	fake.noAdmin, fake.failClose = true, true
+	if _, err := boot(fake); err == nil || !strings.Contains(err.Error(), "registration") || len(fake.keysMade) != 0 {
+		t.Fatalf("err = %v, keys = %v; want a refusal that names registration", err, fake.keysMade)
+	}
+}
+
+// A container left running with registration open would make the next run say
+// "already running" and never close it.
+func TestGatewayUpRetriesClosingSignUp(t *testing.T) {
+	isolatedCredentials(t)
+	fake := newFakeGateway(t)
+	fake.noAdmin, fake.failClose = true, true
+	root, home := managedProject(t, fake.srv.URL), t.TempDir()
+	var calls []string
+	up := func() error {
+		_, err := Up(context.Background(), root, adminInfo(fake.srv.URL), Options{Home: home, Runner: imageRunner(&calls, true, nil)})
+		return err
+	}
+	if err := up(); err == nil {
+		t.Fatal("first boot succeeded with registration open")
+	}
+	if last := calls[len(calls)-1]; !strings.HasPrefix(last, "docker compose ") || !strings.HasSuffix(last, " stop") {
+		t.Errorf("last command = %q, want the container stopped", last)
+	}
+	fake.failClose = false // the administrator exists now
+	if err := up(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(fake.closed, " "); fake.signUps != 1 || got != "setSignupDisabled setSsoSignupDisabled" {
+		t.Errorf("sign-ups = %d, closed = %q; want the second boot to close both", fake.signUps, got)
 	}
 }

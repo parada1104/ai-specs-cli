@@ -11,6 +11,8 @@ package tracker
 import (
 	"regexp"
 	"strings"
+
+	"ai-specs.dev/worktree-gate/shared"
 )
 
 // pyIsSpace is python str.isspace(). \s in the reference regexes and the no-arg
@@ -86,19 +88,36 @@ func classifyEvent(event []byte) ([]byte, bool) {
 	if !pyTruthy(filePath) {
 		filePath = toolInput["notebook_path"]
 	}
+	// OpenCode's name for the target of edit and write.
+	if !pyTruthy(filePath) {
+		filePath = toolInput["filePath"]
+	}
 	if !pyTruthy(filePath) && toolCallArgs != nil {
 		filePath = toolCallArgs["Path"]
 	}
 	if !pyTruthy(filePath) {
 		filePath = ""
 	}
+	var paths []string
 	if path, isString := filePath.(string); isString && pyStrip(path) != "" {
-		if !pyPrintable(toolName) || !pyPrintable(cwd) || !pyPrintable(path) {
+		paths = append(paths, path)
+	}
+	// OpenCode's apply_patch and patch name their targets inside the patch text.
+	if text, isString := toolInput["patchText"].(string); isString {
+		paths = append(paths, shared.PatchTargets(text)...)
+	}
+	if len(paths) > 0 {
+		if !pyPrintable(toolName) || !pyPrintable(cwd) {
 			return nil, false
 		}
 		var b strings.Builder
 		b.WriteString("path\t" + toolName + "\t" + cwd + "\n")
-		b.WriteString(pyStrip(path) + "\n")
+		for _, path := range paths {
+			if !pyPrintable(path) {
+				return nil, false
+			}
+			b.WriteString(pyStrip(path) + "\n")
+		}
 		return []byte(b.String()), true
 	}
 
@@ -163,8 +182,6 @@ func detectShellActions(cmd string) []shellAction {
 			actions = append(actions, shellAction{action: "pr_create", detail: prHead(body)})
 		case command == "glab" && len(rest) >= 2 && rest[0] == "mr" && rest[1] == "create":
 			actions = append(actions, shellAction{action: "pr_create", detail: mrHead(body)})
-		case command == "bb" && len(rest) >= 2 && (rest[0] == "pr" || rest[0] == "pull-request") && rest[1] == "create":
-			actions = append(actions, shellAction{action: "pr_create", detail: bbHead(body)})
 		}
 	}
 	return actions
@@ -228,34 +245,6 @@ func mrHead(body []string) string {
 		case "--assignee", "-a", "--description", "-d", "--label", "-l",
 			"--milestone", "-m", "--reviewer", "--target-branch", "-b",
 			"--title", "-t", "--repo", "-R":
-			if i+1 < len(body) {
-				i++
-			}
-		}
-	}
-	return head
-}
-
-// bbHead follows @pilatos/bitbucket-cli's `bb pr create --source <branch>`
-// (also --source=<branch>); the destination and other flags are not heads.
-func bbHead(body []string) string {
-	head := ""
-	for i := 0; i < len(body); i++ {
-		token := body[i]
-		if token == "--" {
-			break
-		}
-		if strings.HasPrefix(token, "--source=") {
-			head = strings.TrimPrefix(token, "--source=")
-			continue
-		}
-		switch token {
-		case "--source":
-			if i+1 < len(body) {
-				i++
-				head = body[i]
-			}
-		case "--destination", "--title", "--body":
 			if i+1 < len(body) {
 				i++
 			}

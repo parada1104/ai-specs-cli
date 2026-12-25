@@ -34,7 +34,7 @@ subrepos = []
 [agents]
 # enabled is optional; default: []. Only these agents receive configs.
 # Supported: claude, cursor, opencode, codex, copilot, gemini, pi, omp, antigravity
-enabled = ["claude", "cursor", "opencode"]
+enabled = {{AGENTS}}
 
 # -----------------------------------------------------------------------------
 # Recipes — named bundles of skills, commands, templates, and MCP presets.
@@ -104,7 +104,8 @@ enabled = ["claude", "cursor", "opencode"]
 
 # -----------------------------------------------------------------------------
 # MCP servers — distributed by sync-agent to each platform's native format.
-# Environment variables are loaded from .envrc; agents interpolate at runtime.
+# Entries that reference $VARIABLES are started with `ai-specs mcp run`, which
+# reads them from the environment, ai-specs.env or `ai-specs credentials`.
 #
 #   command      optional; string or list
 #   args         optional; default []

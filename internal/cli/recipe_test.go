@@ -1018,7 +1018,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 		if legacyRan() {
 			t.Errorf("the legacy script ran although the declined gate is handled natively")
 		}
-		if want := "Skipped cfgdep (missing CLI deps)\n"; stderr.String() != want {
+		if want := "Skipped cfgdep (CLI deps not ready)\n"; stderr.String() != want {
 			t.Errorf("stderr = %q, want %q", stderr.String(), want)
 		}
 		if len(p.textQ) != 0 || len(p.transcript) != 1 {
@@ -1054,7 +1054,7 @@ func TestRecipeAddTailIsNativeOnATerminal(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit = %d, want 0 (configure_selected_recipes' except); stderr = %q", code, stderr.String())
 			}
-			if strings.Contains(stderr.String(), "Skipped cfgdep (missing CLI deps)") {
+			if strings.Contains(stderr.String(), "Skipped cfgdep (CLI deps not ready)") {
 				t.Errorf("a gate error must not be worded as a decline: stderr = %q", stderr.String())
 			}
 			if !strings.Contains(stdout.String(), "  ! could not open the configuration wizard\n") {
@@ -2381,7 +2381,7 @@ func TestRecipeConfigureDatetimePathsPinTheRecordedDeviation(t *testing.T) {
 // the LEGACY bytes (the production const mirrors it; the differential is what
 // pins the two together).
 const configureRecipesUsageFixture = `Usage: ai-specs configure-recipes [path] [--help]
-Configure enabled recipes (config fields, CLI deps, ai-specs.env + root .envrc).
+Configure enabled recipes (config fields, CLI deps, ai-specs.env).
 Arguments:
   path    Target project root (default: current directory)
 Flags:
@@ -2516,6 +2516,8 @@ func TestConfigureRecipesDifferentialAgainstShell(t *testing.T) {
 
 			out, errOut, code := runOne(bin,
 				append([]string{"configure-recipes"}, tc.args...), skillsListEnv(tc.home), dir)
+			// The usage no longer names .envrc.
+			rec.Stdout = strings.Replace(rec.Stdout, " + root .envrc", "", 1)
 			skillsCheckCase(t, rec, tokens, input, out, errOut, code, tokens.tree(t, tc.target))
 		})
 	}
@@ -3033,7 +3035,7 @@ func TestConfigureRecipesFlow(t *testing.T) {
 		if code != 0 {
 			t.Errorf("exit = %d, want 0; stderr = %q", code, errOut)
 		}
-		if errOut != "Skipped wired (missing CLI deps)\n" {
+		if errOut != "Skipped wired (CLI deps not ready)\n" {
 			t.Errorf("stderr = %q, want the frozen Skipped line", errOut)
 		}
 		if out != "" {
@@ -3207,10 +3209,6 @@ func TestDepGuidanceDisplay(t *testing.T) {
 	if got, want := depGuidanceDisplay("unknown-thing", "https://example.com/i"), "https://example.com/i"; got != want {
 		t.Errorf("install_url fallback: display = %q, want %q", got, want)
 	}
-	if got, want := depGuidanceDisplay("bb", ""), "install 'bb' manually"; got != want {
-		// bb has no apt package; without brew it is guidance-only too.
-		t.Errorf("map entry without brew: display = %q, want %q", got, want)
-	}
 }
 
 // envScopeRecipeBody is a catalog recipe whose MCP preset declares one $VAR
@@ -3230,13 +3228,10 @@ env = { %s = "$%s" }
 `, id, id, id, variable, variable)
 }
 
-// S5 (U7-3): the env offer's scope splits the two call sites. `recipe add`
-// scopes the offer to the recipe it just added (recipe-add.py:273's
-// `recipe_ids=[recipe_id]`), while the init wizard's tail stays aggregate
-// (init_tui.py:391 passes nothing). Both run the real sync.OfferHarnessEnv over
-// a scripted key source, so the split is proven at the prompt surface and in
-// ai-specs.env — not merely at the seam's arguments.
-func TestEnvOfferScopeSplitsRecipeAddFromInitWizard(t *testing.T) {
+// S5 (U7-3): `recipe add` scopes the env offer to the recipe it just added. It
+// runs the real sync.OfferHarnessEnv over a scripted key source, so the scope is
+// proven at the prompt surface and in ai-specs.env.
+func TestRecipeAddEnvOfferIsScoped(t *testing.T) {
 	seed := func(t *testing.T, dir string) {
 		t.Helper()
 		skillsWriteFile(t, filepath.Join(dir, "a-rec", "recipe.toml"), envScopeRecipeBody("a-rec", "A_TOKEN"))
@@ -3287,53 +3282,6 @@ func TestEnvOfferScopeSplitsRecipeAddFromInitWizard(t *testing.T) {
 		}
 		if strings.Contains(env, "B_TOKEN") {
 			t.Errorf("ai-specs.env gained an out-of-scope variable:\n%s", env)
-		}
-	})
-
-	// The init wizard's tail passes no scope: both enabled recipes' variables
-	// are offered and both answers are written.
-	t.Run("init wizard offers both enabled recipes", func(t *testing.T) {
-		f := newWizardFixture(t)
-		seed(t, filepath.Join(f.home, "catalog", "recipes"))
-		t.Setenv("PATH", t.TempDir()) // no direnv: the S33 branch, no subprocess
-
-		text := enterText() // name: keep "demo"
-		text = append(text, wizardTyped("ka")...)
-		text = append(text, enterText()...) // A_TOKEN (hidden)
-		text = append(text, wizardTyped("kb")...)
-		text = append(text, enterText()...) // B_TOKEN (hidden)
-		res, rc := runInitWizard(f.request(wizardScript(text,
-			tui.KeyEnter, // topology: auto
-			tui.KeyEnter, // agents: defaults
-			tui.KeySpace, // recipes: toggle a-rec
-			tui.KeyDown,  // recipes: move to b-rec
-			tui.KeySpace, // recipes: toggle b-rec
-			tui.KeyEnter, // recipes: submit
-			tui.KeyEnter, // wizard confirm
-			tui.KeyEnter, // env offer confirm
-		)))
-		if rc != 0 {
-			t.Fatalf("exit = %d, want 0; stderr = %q", rc, f.stderr.String())
-		}
-		if res.Staged == "" {
-			t.Fatal("the wizard returned no staged manifest")
-		}
-		t.Cleanup(func() { cleanupInitStaging(res.Staged) })
-
-		out := f.stdout.String()
-		for _, want := range []string{
-			"  A_TOKEN — required by a-rec-mcp (a-rec)",
-			"  B_TOKEN — required by b-rec-mcp (b-rec)",
-		} {
-			if !strings.Contains(out, want) {
-				t.Errorf("the wizard's aggregate offer lacks %q:\n%s", want, out)
-			}
-		}
-		env := envOfferBody(t, filepath.Join(f.target, "ai-specs.env"))
-		for _, want := range []string{"A_TOKEN=ka", "B_TOKEN=kb"} {
-			if !strings.Contains(env, want) {
-				t.Errorf("ai-specs.env lacks %q:\n%s", want, env)
-			}
 		}
 	})
 }

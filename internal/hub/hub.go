@@ -116,7 +116,7 @@ func Menu() []MenuEntry {
 		{ActionUpgrade, "Upgrade", "Upgrade the global ai-specs installation"},
 		{ActionVersion, "Version", "Print the CLI version"},
 		{ActionHelp, "Help", "Show ai-specs command help"},
-		{ActionInit, "Init wizard", "Re-run interactive onboarding"},
+		{ActionInit, "Init wizard", "Create ai-specs.toml, or refresh what init writes"},
 		{ActionQuit, "Quit", "Exit the hub"},
 	}
 }

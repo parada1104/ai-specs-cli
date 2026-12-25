@@ -416,6 +416,19 @@ func TestLauncherPortVerifiedAssetIsInstalledAndTheVerbRuns(t *testing.T) {
 	lpEq(t, "request count", len(f.requests()), 1)
 }
 
+// The header of the real bin/SHA256SUMS names assets in comments, in the column
+// the digest lookup reads.
+func TestLauncherPortIgnoresAssetNamesInDigestComments(t *testing.T) {
+	f := lpNew(t)
+	f.serve()
+	lpWrite(t, filepath.Join(f.home, "bin", "SHA256SUMS"),
+		"#     "+f.asset+" ai-specs-other\n"+lpSum(lpPayload)+"  "+f.asset+"\n", 0o644)
+
+	r := f.run("", nil, "version")
+
+	lpEq(t, "stdout ("+r.stderr+")", r.stdout, "native version\n")
+}
+
 // test_a_digest_mismatch_installs_nothing
 func TestLauncherPortDigestMismatchInstallsNothing(t *testing.T) {
 	f := lpNew(t)

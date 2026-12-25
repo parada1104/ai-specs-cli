@@ -88,7 +88,7 @@ if [ -n "${TMPDIR:-}" ]; then
     T="$(mktemp -d "$TMPDIR/ai-specs-upgrade-scenario.XXXXXX")" ||
         skip "could not create a scratch directory under $TMPDIR"
 else
-    T="$(mktemp -d -t ai-specs-upgrade-scenario)" ||
+    T="$(mktemp -d -t ai-specs-upgrade-scenario.XXXXXX)" ||
         skip "could not create a scratch directory with mktemp"
 fi
 cleanup() {

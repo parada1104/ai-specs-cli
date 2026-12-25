@@ -23,7 +23,7 @@ purpose = "Create and manage git worktrees under .worktrees/"
 required = true
 install_url = "https://git-scm.com/downloads"
 version_check = "git --version"
-min_version = "2.20.0"
+min_version = "2.31.0"
 
 [config.worktrees_dir]
 required = false
@@ -42,6 +42,19 @@ required = false
 type = "bool"
 default = true
 help_text = "If true, worktree cleanup removes merged worktrees and their branches. If false, it removes nothing: no worktrees, local branches or remote branches."
+
+[config.sync_on_create]
+required = false
+type = "bool"
+default = true
+help_text = "If true, automatically bootstrap gitignored agent/runtime files and env inheritance in newly created linked worktrees via post-checkout (offline, zero-dirty)."
+
+[config.inherit_env]
+required = false
+type = "string"
+default = "ai-specs.env"
+validation = { regex = "^(\\s*|\\s*(?i:none)\\s*|\\s*(ai-specs\\.env|\\.env)([\\s,]+(ai-specs\\.env|\\.env))*\\s*)$" }
+help_text = "Space- or comma-separated allowlist of env files to symlink from the primary worktree into external linked worktrees when gitignored. Allowed: ai-specs.env, .env, none, or empty string."
 
 # Protected branches the worktree-gate runtime hook refuses writes on while in
 # the main worktree. Passed to the rendered hook as the WORKTREE_GATE_PROTECTED
@@ -124,8 +137,9 @@ description = "Best-effort block shell commands that write into the main worktre
 # Both targets below are CLI-SERVED since cli-served-recipes T3/S1/S4: sync
 # neither materializes the retired launcher nor stamps a post-merge wrapper.
 # The entry declares the asset and its git-resolved path; sync removes the old
-# user-editable launcher and always regenerates `.git/hooks/post-merge` as a
-# one-line `exec ai-specs worktree-cleanup` hook. The sources are kept as the
+# user-editable launcher and writes `.git/hooks/post-merge` (a short
+# `exec ai-specs worktree-cleanup` hook) when it is absent or ai-specs' own; a
+# hook the project wrote is preserved. The sources are kept as the
 # historical reference until T8 collapses them with the goldens.
 [[provides.templates]]
 source = "templates/worktree-cleanup.sh"
@@ -137,9 +151,8 @@ source = "templates/post-merge.sh"
 target = ".git/hooks/post-merge"
 condition = "not_exists"
 
-# The archive happens before the pull request, so this hook only reminds the
-# author that a promoted change is still active. It is advisory and fail-open,
-# and a project that never uses ODD can ignore it entirely.
+# This hook only reports the branch's tracker checkpoint before a push. It is
+# advisory and fail-open, and a project without a tracker hears nothing.
 [[provides.templates]]
 source = "templates/pre-push.sh"
 target = ".git/hooks/pre-push"

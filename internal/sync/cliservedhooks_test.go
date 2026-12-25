@@ -61,7 +61,12 @@ func TestSyncWritesRuntimeSnapshot(t *testing.T) {
 		Protected:         "main development",
 		WorktreesDir:      ".wt",
 		IntegrationBranch: "development",
-		AutoRemoveMerged:  true, AutoRemoveMergedSet: true,
+		SyncOnCreate:      true,
+		SyncOnCreateSet:   true,
+		InheritEnv:        "ai-specs.env",
+		InheritEnvSet:     true,
+
+		AutoRemoveMerged: true, AutoRemoveMergedSet: true,
 	}
 	if snapshot != want {
 		t.Fatalf("snapshot = %+v, want %+v", snapshot, want)
@@ -99,35 +104,6 @@ func TestCatalogShipsNoRetiredGateLauncher(t *testing.T) {
 			t.Fatalf("hook %s declares script %q, want the retired launcher marker", hook.ID, hook.Script)
 		}
 		if cliServedHookCommand("worktree-flow", hook) == "" {
-			t.Fatalf("hook %s is no longer CLI-served", hook.ID)
-		}
-	}
-}
-
-// S1/T10.3: the retired planning gate script is no longer shipped either. The
-// recipe keeps declaring its path, because that declaration IS the CLI-served
-// marker (cliServedHookCommand) and the prune target an older sync left behind.
-func TestCatalogShipsNoPlanBuildGateLauncher(t *testing.T) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	recipeDir := filepath.Join(root, "catalog", "recipes", "plan-build-flow")
-	if _, err := os.Lstat(filepath.Join(recipeDir, "hooks", "plan-build-gate.sh")); !os.IsNotExist(err) {
-		t.Fatalf("catalog still ships the retired planning gate: %v", err)
-	}
-	recipe, err := schema.LoadRecipeToml(filepath.Join(recipeDir, "recipe.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(recipe.RuntimeHooks) != 1 {
-		t.Fatalf("plan-build-flow declares %d hooks, want its one gate hook", len(recipe.RuntimeHooks))
-	}
-	for _, hook := range recipe.RuntimeHooks {
-		if hook.Script != "hooks/plan-build-gate.sh" {
-			t.Fatalf("hook %s declares script %q, want the retired launcher marker", hook.ID, hook.Script)
-		}
-		if cliServedHookCommand("plan-build-flow", hook) == "" {
 			t.Fatalf("hook %s is no longer CLI-served", hook.ID)
 		}
 	}

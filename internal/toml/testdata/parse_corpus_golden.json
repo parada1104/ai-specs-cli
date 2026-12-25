@@ -1,16 +1,13 @@
 {
  "_comment": "Captured once from Python 3.14.7 (tomllib/json stdlib); regenerate only by re-running the original differential against a Python interpreter. Intent: Go Parse must accept exactly what tomllib.loads accepts (and json.dumps can serialise) and yield an equal value; the inputs stay on disk, keyed by path relative to internal/toml. Entries under ../../catalog/ are live product assets whose content changes legitimately, so they freeze the verdict only (no value): do not restore their values.",
  "cases": {
+  "../../catalog/recipes/engram-memory/recipe.toml": {
+   "rejected": false
+  },
   "../../catalog/recipes/mcp-gateway/recipe.toml": {
    "rejected": false
   },
-  "../../catalog/recipes/plan-build-flow/recipe.toml": {
-   "rejected": false
-  },
   "../../catalog/recipes/playwright-ui-flow/recipe.toml": {
-   "rejected": false
-  },
-  "../../catalog/recipes/tdd-flow/recipe.toml": {
    "rejected": false
   },
   "../../catalog/recipes/tracker-flow/recipe.toml": {

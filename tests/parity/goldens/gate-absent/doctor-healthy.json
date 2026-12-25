@@ -8,7 +8,7 @@
     "sync"
    ],
    "rc": 0,
-   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → tdd-flow, worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
+   "stdout": "\nai-specs sync\n  root:    <TEMP>\n  planning: <TEMP>\n  topology: standalone (via auto; source: default)\n  targets: root:.\n  fan-out: declared-only (project.subrepos; .gitmodules is advisory-only)\n  derived: AGENTS.md, ai-specs/.gitignore, ai-specs/skills/**, ai-specs/commands/**, agent-configs\n\n  syncing ai-specs/.gitignore\n  syncing root .gitignore (agent block)\n  syncing bundled skills + commands\n  syncing vendored skills\n  (no [[deps]] declared — nothing to vendor)\n  syncing harness env (.envrc + ai-specs.env.example)\nWrote <TEMP>/ai-specs.env.example\n  syncing recipes → worktree-flow\n  syncing AGENTS.md\n  syncing root:. → <TEMP>\n  syncing flatten resolved skills\n  syncing merge commands\n  syncing claude\n    ℹ mcp skipped (no [mcp.*] in manifest)\n  syncing pi\n    ℹ mcp skipped (no [mcp.*] in manifest)\n\n✓ ai-specs sync complete\n",
    "stderr": "",
    "tree": [
     [
@@ -192,7 +192,7 @@
      [
       "file",
       "0o644",
-      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
+      "80762ace4fed250f34036f58c132f161c145670bbe8b4813aa15d783e2bdc1b1"
      ]
     ],
     [
@@ -403,7 +403,7 @@
      [
       "file",
       "0o644",
-      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
+      "80762ace4fed250f34036f58c132f161c145670bbe8b4813aa15d783e2bdc1b1"
      ]
     ],
     [
@@ -613,7 +613,7 @@
      [
       "file",
       "0o644",
-      "c2d7ba7c2efa8175e4b88ef24099dba6ac570906b9fd58d76da871cc27ed7464"
+      "80762ace4fed250f34036f58c132f161c145670bbe8b4813aa15d783e2bdc1b1"
      ]
     ],
     [

@@ -21,14 +21,20 @@ curl -fsSL https://raw.githubusercontent.com/parada1104/ai-specs-cli/main/instal
 
 Requires: `bash`, `git`.
 
+In a terminal the installer then asks which coding agents get the global `ai-specs`
+skill. Change that any time with `ai-specs setup`; see
+[`docs/machine-setup.md`](docs/machine-setup.md).
+
 ## Quick start
 
 ```bash
 cd my-project
-ai-specs init                        # scaffold ai-specs/ + AGENTS.md + .gitignore
-# edit ai-specs/ai-specs.toml — set [agents].enabled, add [[deps]], add [mcp.*]
+ai-specs init                        # scaffold ai-specs/ + AGENTS.md + .gitignore (asks name and agents)
+# or, without a terminal:  ai-specs init --agents claude,codex
+# then tell your agent: run `ai-specs guide init` and follow it
 ai-specs sync                        # vendor deps + regen AGENTS.md + fan out per agent
-ai-specs sync --adopt-brief           # explicitly hand an existing AGENTS.md to ai-specs
+ai-specs brief check                  # what only a hand-written AGENTS.md says
+ai-specs sync --adopt-brief           # hand that AGENTS.md to ai-specs, once nothing would be lost
 ```
 
 Your agent configs are now generated from the manifest. Re-run `ai-specs sync`
@@ -60,20 +66,21 @@ Hub UX notes:
 - **Skills** opens an interactive categorized submenu (Bundled / Local·vendored / Recipes·catalog / Registered deps) with list + inspect.
 - **`ai-specs skills list`** labels CLI-shipped skills under **Bundled skills**, not Local.
 
-Missing interactive deps (`rich` + `questionary`) yield exit **3** with install guidance. Non-interactive status needs **no** third-party packages (CI-safe).
-
 ## CLI
 
 | Command | Description |
 |---------|-------------|
 | `ai-specs` / `ai-specs hub [path]` | Interactive status + command menu (see below) |
-| `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `.envrc.example` |
+| `ai-specs setup [--agents <list>\|none] [--memory <list>] [--list]` | Install the global `ai-specs` skill in your coding agents, and Engram memory in the ones you choose |
+| `ai-specs configure-recipes [path]` | Configure recipe config fields, check CLI deps, offer `ai-specs.env` values |
 | `ai-specs init [path]` | Bootstrap `ai-specs/` (idempotent) |
 | `ai-specs sync [path]` | Vendor deps, regen AGENTS.md, fan out (compact output by default) |
 | `ai-specs sync [path] [--ignore-cli-version]` | Sync with optional CLI pin bypass |
 | `ai-specs sync [path] [-v\|--verbose]` | Sync with full per-step detail instead of the compact summary |
 | `ai-specs sync-agent [path] [--all\|--<agent>] [-v\|--verbose]` | Fan out per-agent configs only; `-v` forwards through fan-out |
 | `ai-specs doctor [path]` | Read-only health check |
+| `ai-specs guide [topic]` | Instructions a coding agent follows: `init`, `brief`, `recipes`, `skills`, `mcp`... |
+| `ai-specs brief check [path]` | Who maintains `AGENTS.md`, and the lines only that file has |
 | `ai-specs credentials set` / `get` / `unset` / `list` `[NAME]` | Global encrypted secrets shared by every project (process env > `ai-specs.env` > credentials); `set` reads the value from a hidden prompt or stdin |
 | `ai-specs rules-audit [path]` | Read-only legacy rules inventory (JSON) |
 | `ai-specs refresh-bundled [path]` | Update bundled skills/commands from the CLI |
@@ -87,7 +94,6 @@ Missing interactive deps (`rich` + `questionary`) yield exit **3** with install 
 | `ai-specs recipe files [<id>] [--root <dir>] [--reset <id> [--file <rel>]]` | Inspect or reset declarative `[[provides.user_files]]` |
 | `ai-specs delivery sync` / `record` | Sync PR/MR delivery metadata from VCS CLI (`gh`/`glab`) or record approved/merged SHAs |
 | `ai-specs worktree-cleanup` | Remove provably merged, clean worktrees and close matching tracker ledger rows |
-| `ai-specs migrate --to odd\|sdd [--root <dir>] [--dry-run\|--apply] [--json]` | Migrate planning artifacts between OpenSpec (SDD) and ODD; dry run by default (skill `harness-migrate`) |
 | `ai-specs upgrade [--dry-run] [--force] [-v]` | Upgrade global installation |
 | `ai-specs version` | Print version |
 
@@ -113,9 +119,7 @@ MCP servers, skill dependencies, recipes, and optionally a CLI version pin
 (`[tool]`). See [`docs/ai-specs-toml.md`](docs/ai-specs-toml.md) for the full
 reference. See [`CHANGELOG.md`](CHANGELOG.md) for migration notes between CLI
 versions. In a `monorepo-submodules` project, `[project].artifact_scope =
-"subrepo"` keeps the manifest central while each subrepo holds its own ODD
-artifacts; [`docs/artifact-scope.md`](docs/artifact-scope.md) is the migration
-runbook.
+"subrepo"` lets a session inside a subrepo read the superproject's manifest.
 
 ### Agents
 
@@ -128,18 +132,20 @@ native `.agents/plugins/ai-specs/` bundle).
 ### MCP servers
 
 Declare `[mcp.<name>]` blocks in the manifest. `ai-specs sync` distributes them
-per agent, handling format differences (env var interpolation, JSON schemas).
+per agent, handling format differences. Entries that need variables or an OAuth
+login are started by `ai-specs mcp run`, so no shell hook is needed.
 See [`docs/mcp-distribution.md`](docs/mcp-distribution.md).
 
 ### Skills
 
-Three tiers with automatic precedence (local > recipe > dependency):
+Four tiers with automatic precedence (local > recipe > dependency > bundled):
 
 | Source | Location | Committed |
 |--------|----------|-----------|
 | Local | `ai-specs/skills/<name>/` | Yes |
-| Recipe | `.recipe/<recipe-id>/skills/<name>/` | No (gitignored) |
-| Dependency | `.deps/<dep-id>/skills/<name>/` | No (gitignored) |
+| Recipe | the CLI's project cache | No |
+| Dependency | `ai-specs/.deps/<dep-id>/skills/<name>/` | No (gitignored) |
+| Bundled | the CLI install | No |
 
 Use the `/skills-as-rules` slash command inside your agent to create local skills
 interactively. For batch migration from legacy Cursor rules, run `/rules-audit`.
@@ -158,7 +164,7 @@ Classification buckets (suggestions only):
 ### Recipes
 
 Named bundles of skills, commands, user-editable files (`[[provides.user_files]]`),
-and MCP presets from the installed CLI catalog (8 recipes in `v1.0.0`). Declared in
+and MCP presets from the installed CLI catalog (7 recipes). Declared in
 `[recipes.<id>]` with `enabled = true` (no version pin) and materialized by
 `ai-specs sync`. Customize declared files under `ai-specs/recipes/<id>/` and inspect
 or reset them with `ai-specs recipe files [--reset]`. See the
@@ -226,12 +232,13 @@ When a release requires a post-upgrade action, it prints that under
 **Action required** — read it, because nothing else will tell you.
 
 After upgrading, run `ai-specs sync` in each project to refresh generated
-artifacts.
+artifacts. Coming from 1.0.1 or older, the first command in a terminal asks once which
+coding agents get the global skill: see [`docs/machine-setup.md`](docs/machine-setup.md).
 
 ### Install footprint
 
-`~/.ai-specs` is a partial clone with a sparse checkout: `openspec/`, `tests/`,
-`.github/` and `tmp/` are not materialized, since nothing reads them at runtime.
+`~/.ai-specs` is a partial clone with a sparse checkout: `tests/`, `.github/`
+and `tmp/` are not materialized, since nothing reads them at runtime.
 The full commit history is kept — `ai-specs upgrade` needs it to verify your
 install has not diverged, which a shallow clone would break.
 

@@ -23,8 +23,8 @@ class EvalHookWiringTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        version = recipe_version(ROOT / "catalog", "plan-build-flow")
-        materialize_project(root, "plan-build-flow", version)
+        version = recipe_version(ROOT / "catalog", "worktree-flow")
+        materialize_project(root, "worktree-flow", version)
         return root
 
     def test_wires_pretooluse_hook_for_claude(self):
@@ -34,7 +34,7 @@ class EvalHookWiringTests(unittest.TestCase):
         self.assertTrue(settings.is_file(), ".claude/settings.json must be wired for claude")
         blob = settings.read_text()
         self.assertIn("PreToolUse", blob)
-        self.assertIn("plan-build-gate", blob)
+        self.assertIn("worktree-gate --hook 'worktree-gate'", blob)
 
     def test_no_file_write_hook_for_cursor(self):
         root = self._fixture()
@@ -44,7 +44,8 @@ class EvalHookWiringTests(unittest.TestCase):
         self.assertFalse((root / ".claude" / "settings.json").exists())
         cursor_hooks = root / ".cursor" / "hooks.json"
         if cursor_hooks.is_file():
-            self.assertNotIn("plan-build-gate", cursor_hooks.read_text())
+            # Only the shell hook reaches cursor; the closing quote excludes it.
+            self.assertNotIn('worktree-flow:worktree-gate"', cursor_hooks.read_text())
 
 
 if __name__ == "__main__":

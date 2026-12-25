@@ -1,7 +1,7 @@
 package cli
 
 // `ai-specs changes status --root <repo-root> [--json] [--explain]
-// [--ledger worktree|plan|tracker]` (change-ledger-v2 T7, S3/S4/S12/S14/S16): the
+// [--ledger worktree|tracker]`: the
 // read-only composite. The phase precedence and the exit codes are unit-tested here
 // without a repository; the read-only contract and the unknown facts are tested against
 // real temporary repositories.
@@ -16,12 +16,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"ai-specs.dev/worktree-gate/ledger"
 )
 
 // L5 item 1: the phase is derived from the facts, first match wins, and a fact that
 // cannot separate two phases never silently resolves to the optimistic one.
 func TestStatusPhasePrecedence(t *testing.T) {
-	planned := statusEvidence{Checkout: true, Base: "main", Plan: true, PlanPath: "odd/tasks/thing.md"}
 	cases := []struct {
 		name     string
 		evidence statusEvidence
@@ -33,26 +34,24 @@ func TestStatusPhasePrecedence(t *testing.T) {
 			want:     statusUnknown,
 		},
 		{
-			name: "a closed row with no open row is cleaned",
-			evidence: statusEvidence{Checkout: true, Base: "main", ClosedRow: true, Plan: true,
-				PlanPath: "odd/tasks/thing.md", Merged: true},
-			want: statusCleaned,
+			name:     "a closed row with no open row is cleaned",
+			evidence: statusEvidence{Checkout: true, Base: "main", ClosedRow: true, Merged: true},
+			want:     statusCleaned,
 		},
 		{
-			name: "an open row keeps the work out of cleaned",
-			evidence: statusEvidence{Checkout: true, Base: "main", OpenRow: true, ClosedRow: true,
-				Merged: true, Plan: true, PlanPath: "odd/tasks/thing.md"},
-			want: statusMerged,
-		},
-		{
-			name:     "a proven merge with a plan is merged",
-			evidence: statusEvidence{Checkout: true, Base: "main", Merged: true, Plan: true, PlanPath: "odd/tasks/thing.md"},
+			name:     "an open row keeps the work out of cleaned",
+			evidence: statusEvidence{Checkout: true, Base: "main", OpenRow: true, ClosedRow: true, Merged: true},
 			want:     statusMerged,
 		},
 		{
-			name:     "an open row makes the work real",
+			name:     "a proven merge with an open row is merged",
 			evidence: statusEvidence{Checkout: true, Base: "main", Merged: true, OpenRow: true},
 			want:     statusMerged,
+		},
+		{
+			name:     "a proven merge with no open row is not merged",
+			evidence: statusEvidence{Checkout: true, Base: "main", Merged: true, DivergenceKnown: true},
+			want:     statusOpen,
 		},
 		{
 			name:     "a merged tip with no real work is not merged",
@@ -60,18 +59,8 @@ func TestStatusPhasePrecedence(t *testing.T) {
 			want:     statusWorkstream,
 		},
 		{
-			name:     "a plan is planned",
-			evidence: planned,
-			want:     statusPlanned,
-		},
-		{
-			name:     "a delta is planned",
-			evidence: statusEvidence{Checkout: true, Base: "main", Delta: true, DeltaPath: "odd/changes/thing/specs"},
-			want:     statusPlanned,
-		},
-		{
-			name:     "a change with no artifact is open",
-			evidence: statusEvidence{Checkout: true, Base: "main", Divergence: []string{"src/app.go"}, DivergenceKnown: true},
+			name:     "a diverging product path is open",
+			evidence: statusEvidence{Checkout: true, Base: "main", DivergenceKnown: true},
 			want:     statusOpen,
 		},
 		{
@@ -86,8 +75,8 @@ func TestStatusPhasePrecedence(t *testing.T) {
 		},
 		{
 			name: "an unanswered divergence cannot separate a change from a workstream",
-			// Without the diff git could not answer, "no artifact" is compatible with
-			// both remaining phases; reporting either one would be a guess.
+			// Without the diff git could not answer, both remaining phases are
+			// compatible; reporting either one would be a guess.
 			evidence: statusEvidence{Checkout: true, Base: "main"},
 			want:     statusUnknown,
 		},
@@ -105,29 +94,14 @@ func TestStatusPhasePrecedence(t *testing.T) {
 	}
 }
 
-// L5 item 2: 0 a resolved phase, 2 the facts refuse the requested step, 3 a fact the
-// answer needs is unknown — and the unknown wins, because a report that cannot answer
-// must not be read as a refusal.
+// 0 a resolved phase, 3 a fact the answer needs is unknown.
 func TestStatusExitCode(t *testing.T) {
-	unknown := []statusFact{unknownFact("base", statusSourceBase, "no base ref resolves")}
-	cases := []struct {
-		name     string
-		needed   []statusFact
-		blockers []string
-		want     int
-	}{
-		{name: "a resolved phase", want: 0},
-		{name: "the facts refuse the step", blockers: []string{"R1: the branch modifies a canonical spec"}, want: 2},
-		{name: "a needed fact is unknown", needed: unknown, want: 3},
-		{name: "unknown outranks a refusal", needed: unknown, blockers: []string{"R1: refused"}, want: 3},
+	if got := statusExitCode(statusReport{}); got != 0 {
+		t.Errorf("a resolved phase exits %d, want 0", got)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			report := statusReport{needed: tc.needed, Blockers: tc.blockers}
-			if got := statusExitCode(report); got != tc.want {
-				t.Fatalf("exit = %d, want %d", got, tc.want)
-			}
-		})
+	needed := []statusFact{unknownFact("base", statusSourceBase, "no base ref resolves")}
+	if got := statusExitCode(statusReport{needed: needed}); got != 3 {
+		t.Errorf("a needed unknown fact exits %d, want 3", got)
 	}
 }
 
@@ -186,25 +160,25 @@ func TestChangesStatusIsReadOnly(t *testing.T) {
 	}
 
 	// With a ledger on disk, the same read leaves it byte-identical.
-	if code, _, stderr := runChangesCLI(t, "changes", "workstream", "--root", root,
-		"--reason", "audit of the ledger"); code != 0 {
-		t.Fatalf("declare = (%d, %q), want it recorded", code, stderr)
+	if code, _, stderr := runChangesCLI(t, "changes", "target", "--root", root, "--set", "main"); code != 0 {
+		t.Fatalf("target = (%d, %q), want it recorded", code, stderr)
 	}
-	declared := statusAdminTree(t, root)
-	if len(declared) == 0 {
-		t.Fatal("the declaration wrote no ledger, so the read-only comparison is vacuous")
+	recorded := statusAdminTree(t, root)
+	if len(recorded) == 0 {
+		t.Fatal("the override wrote no ledger, so the read-only comparison is vacuous")
 	}
 	for _, args := range [][]string{
 		{"changes", "status", "--root", root},
 		{"changes", "status", "--root", root, "--json"},
 		{"changes", "status", "--root", root, "--explain"},
-		{"changes", "status", "--root", root, "--ledger", "plan"},
+		{"changes", "status", "--root", root, "--ledger", "tracker"},
+		{"changes", "next", "--root", root},
 	} {
 		if code, _, _ := runChangesCLI(t, args...); code != 0 {
 			t.Fatalf("%v = %d, want a report", args, code)
 		}
-		if after := statusAdminTree(t, root); !reflect.DeepEqual(declared, after) {
-			t.Fatalf("%v changed the ledger tree: %v, want %v", args, after, declared)
+		if after := statusAdminTree(t, root); !reflect.DeepEqual(recorded, after) {
+			t.Fatalf("%v changed the ledger tree: %v, want %v", args, after, recorded)
 		}
 	}
 }
@@ -217,19 +191,84 @@ func TestChangesStatusRendersTheWorkstreamPhase(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("status = (%d, %q, %q), want a silent report", code, stdout, stderr)
 	}
-	for _, want := range []string{"phase:    workstream", "no plan", "no delta", "no product-path divergence",
+	for _, want := range []string{"phase:    workstream", "no product path diverges from main",
 		"when product paths change, this becomes a change", "next:"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("report %q does not contain %q", stdout, want)
 		}
 	}
-	if strings.Contains(stdout, "blocked:") {
-		t.Errorf("report %q asks a workstream for something", stdout)
+}
+
+// Declarations recorded before the verb was retired keep their meaning: they belong
+// to the checkout, so a rename keeps them, an ended one stays ended, and a worktree
+// git recreates under the same name inherits nothing.
+func TestChangesStatusHonoursARecordedWorkstream(t *testing.T) {
+	phaseOf := func(t *testing.T, root string) string {
+		t.Helper()
+		code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root, "--json")
+		if code != 0 {
+			t.Fatalf("status = (%d, %q)", code, stderr)
+		}
+		return statusDecodeReport(t, stdout).Phase
+	}
+	t.Run("across a rename, until ended", func(t *testing.T) {
+		root := workstreamRepo(t)
+		workstreamCommit(t, root, "src/app.go", "feat: product work")
+		recordWorkstream(t, root, ledger.PlanKindWorkstream, "audit of the release")
+		workstreamGit(t, root, "branch", "-m", "feat/renamed")
+		_, stdout, _ := runChangesCLI(t, "changes", "status", "--root", root)
+		if !strings.Contains(stdout, "somebody declared this worktree a workstream") {
+			t.Fatalf("report %q does not read the declaration", stdout)
+		}
+		recordWorkstream(t, root, ledger.PlanKindWorkstreamEnd, "")
+		if got := phaseOf(t, root); got != statusOpen {
+			t.Fatalf("phase after the end = %q, want open", got)
+		}
+	})
+	t.Run("not inherited by a reused worktree name", func(t *testing.T) {
+		root := workstreamRepo(t)
+		wt := filepath.Join(root, ".worktrees", "d")
+		workstreamGit(t, root, "worktree", "add", "-q", "-b", "feat/d", wt)
+		workstreamCommit(t, wt, "src/app.go", "feat: product work")
+		recordWorkstream(t, wt, ledger.PlanKindWorkstream, "audit of the release")
+		if got := phaseOf(t, wt); got != statusWorkstream {
+			t.Fatalf("phase = %q, want the declared workstream", got)
+		}
+		workstreamGit(t, root, "worktree", "remove", "--force", wt)
+		workstreamGit(t, root, "worktree", "add", "-q", wt, "feat/d")
+		if got := phaseOf(t, wt); got != statusOpen {
+			t.Fatalf("phase of the recreated worktree = %q, want open", got)
+		}
+	})
+}
+
+// What reading the facts cost is said once on stderr: an absorbed predecessor, a
+// ledger nobody can read, a product_exclude that was not applied.
+func TestChangesStatusRelaysReadNotesOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, content, want string
+		code                      int
+	}{
+		{"an absorbed predecessor", ".ai-specs/plan-ledger.jsonl",
+			`{"event":"workstream","at":"2026-01-01T00:00:00Z","reason":"audit"}` + "\n", "ledger row(s) from", 0},
+		{"an unreadable ledger", ".git/ai-specs/ledger/state.json", "{ corrupt", "cannot read the ledger for", 3},
+		{"a malformed product_exclude", "ai-specs/ai-specs.toml", "[project]\nproduct_exclude = \"internal/**\"\n",
+			"note: `product_exclude` in ", 0},
+	} {
+		for _, verb := range []string{"status", "next"} {
+			t.Run(tc.name+"/"+verb, func(t *testing.T) {
+				root := workstreamRepo(t)
+				flowWrite(t, root, tc.path, tc.content)
+				code, _, stderr := runChangesCLI(t, "changes", verb, "--root", root)
+				if code != tc.code || strings.Count(stderr, tc.want) != 1 {
+					t.Fatalf("%s = (%d, %q), want exit %d and %q once", verb, code, stderr, tc.code, tc.want)
+				}
+			})
+		}
 	}
 }
 
-// T7.1: an answered phase reports the facts and the capability lines; the plan tier comes
-// from the same verdict the write gate grades, so the two can never disagree.
+// An answered phase reports the facts and the capability lines.
 func TestChangesStatusReportsTheFactsOfAChange(t *testing.T) {
 	root := workstreamRepo(t)
 	workstreamCommit(t, root, "src/app.go", "feat: product work")
@@ -239,7 +278,7 @@ func TestChangesStatusReportsTheFactsOfAChange(t *testing.T) {
 		t.Fatalf("status = (%d, %q, %q), want a silent report", code, stdout, stderr)
 	}
 	for _, want := range []string{"phase:    open", "base main", "product paths diverging: src/app.go",
-		"plan:     no artifacts, refutations: none", "tracker:  not-applicable", "next:     ai-specs gates premerge"} {
+		"tracker:  not-applicable", "next:     open or update the pull request into main"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("report %q does not contain %q", stdout, want)
 		}
@@ -261,10 +300,8 @@ type statusJSONReport struct {
 	Why      string           `json:"why"`
 	Next     string           `json:"next"`
 	Worktree []statusJSONFact `json:"worktree"`
-	Plan     []statusJSONFact `json:"plan"`
 	Tracker  []statusJSONFact `json:"tracker"`
 	Review   []statusJSONFact `json:"review"`
-	Blockers []string         `json:"blockers"`
 	Unknown  []string         `json:"unknown"`
 }
 
@@ -337,7 +374,7 @@ func TestChangesStatusNarrowsToOneCapability(t *testing.T) {
 	root := workstreamRepo(t)
 	workstreamCommit(t, root, "src/app.go", "feat: product work")
 
-	code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root, "--json", "--ledger", "plan")
+	code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root, "--json", "--ledger", "tracker")
 	if code != 0 {
 		t.Fatalf("status = %d (%q), want the narrowed report", code, stderr)
 	}
@@ -345,13 +382,13 @@ func TestChangesStatusNarrowsToOneCapability(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
 		t.Fatalf("status --json printed %q: %v", stdout, err)
 	}
-	for _, absent := range []string{"worktree", "tracker", "review"} {
+	for _, absent := range []string{"worktree", "delivery", "review"} {
 		if _, ok := report[absent]; ok {
-			t.Errorf("report = %v, want no %s section under --ledger plan", report, absent)
+			t.Errorf("report = %v, want no %s section under --ledger tracker", report, absent)
 		}
 	}
-	if _, ok := report["plan"]; !ok {
-		t.Fatalf("report = %v, want the plan section", report)
+	if _, ok := report["tracker"]; !ok {
+		t.Fatalf("report = %v, want the tracker section", report)
 	}
 	var phase string
 	if err := json.Unmarshal(report["phase"], &phase); err != nil || phase != statusOpen {
@@ -370,7 +407,7 @@ func TestChangesStatusExplainsEveryFactWithItsSource(t *testing.T) {
 		"changes status: worktree.common-dir = ",
 		"(source: git rev-parse --path-format=absolute --git-common-dir)",
 		"changes status: worktree.merge-proof = ",
-		"changes status: plan.artifacts = ",
+		"changes status: worktree.declaration = ",
 		"changes status: tracker.row = ",
 		"changes status: review.receipt = ",
 	} {
@@ -380,28 +417,13 @@ func TestChangesStatusExplainsEveryFactWithItsSource(t *testing.T) {
 	}
 }
 
-// The facts refuse the requested step: a change that moved a canonical spec without a
-// delta behind it is R1, so status reports it and exits 2.
-func TestChangesStatusExitsTwoOnARefutedChange(t *testing.T) {
-	root := workstreamRepo(t)
-	workstreamCommit(t, root, "src/app.go", "feat: product work")
-	workstreamCommit(t, root, "odd/specs/cap/spec.md", "spec: promote without a delta")
-
-	code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root)
-	if code != 2 {
-		t.Fatalf("status = %d (%q), want the refusal exit", code, stderr)
-	}
-	if !strings.Contains(stdout, "blocked:  R1:") {
-		t.Fatalf("report = %q, want the R1 blocker", stdout)
-	}
-}
-
 // The argument contract: usage errors keep the family's 2 and print no report, and
 // `--help` prints the verb's usage.
 func TestChangesStatusArgumentContract(t *testing.T) {
 	root := workstreamRepo(t)
 	for _, args := range [][]string{
 		{"changes", "status", "--root", root, "--ledger", "everything"},
+		{"changes", "status", "--root", root, "--ledger", "plan"},
 		{"changes", "status", "--root", root, "--ledger"},
 		{"changes", "status", "--root", root, "--rebuild"},
 		{"changes", "status", "--root", "--json"},
@@ -504,8 +526,7 @@ func TestChangesStatusTrackerNotApplicableOnlyWithoutARecipe(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := workstreamRepo(t)
 			changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
-				"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n\n"+
-					"[recipes.tracker-flow]\nenabled = "+tc.enabled+"\n")
+				"[recipes.tracker-flow]\nenabled = "+tc.enabled+"\n")
 			workstreamGit(t, root, "add", "-A")
 			workstreamGit(t, root, "commit", "-q", "-m", "docs: the tracker recipe")
 
@@ -516,7 +537,7 @@ func TestChangesStatusTrackerNotApplicableOnlyWithoutARecipe(t *testing.T) {
 			if !strings.Contains(stdout, tc.want) {
 				t.Fatalf("report %q does not contain %q", stdout, tc.want)
 			}
-			// The tracker is reported, never graded: the next step stays the plan's.
+			// The tracker is reported, never graded: it is not the next step.
 			for _, line := range strings.Split(stdout, "\n") {
 				if strings.HasPrefix(line, "next:") && strings.Contains(line, "tracker") {
 					t.Fatalf("next line %q asks for the tracker", line)
@@ -529,40 +550,6 @@ func TestChangesStatusTrackerNotApplicableOnlyWithoutARecipe(t *testing.T) {
 	}
 }
 
-// R2-posture-none-advice (T8b.4): a phase with no checkpoint is subject to no posture,
-// so the merge-time rules are neither collected nor advised for it — even when a rule
-// would have fired for the same worktree at the merge checkpoint.
-func TestChangesStatusPrintsNoAdviceWithoutACheckpoint(t *testing.T) {
-	root := t.TempDir()
-	gitTest(t, root, "init", "-q", "-b", "development")
-	gitTest(t, root, "config", "user.email", "status@example.invalid")
-	gitTest(t, root, "config", "user.name", "status")
-	flowWrite(t, root, "ai-specs/ai-specs.toml",
-		"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n")
-	flowWrite(t, root, "README.md", "base\n")
-	gitTest(t, root, "add", "-A")
-	gitTest(t, root, "commit", "-q", "-m", "base")
-	gitTest(t, root, "checkout", "-q", "-b", "feat/thing")
-	// A plan whose `## Specs` row has no `## Verification` behind it: R5 fires.
-	flowWrite(t, root, "odd/tasks/thing.md", changesPlan)
-	gitTest(t, root, "add", "-A")
-	gitTest(t, root, "commit", "-q", "-m", "plan: thing")
-	gitTest(t, root, "checkout", "-q", "development")
-	gitTest(t, root, "merge", "-q", "--ff-only", "feat/thing")
-	gitTest(t, root, "checkout", "-q", "feat/thing")
-
-	code, stdout, stderr := runChangesCLI(t, "changes", "status", "--root", root)
-	if code != 0 || stderr != "" {
-		t.Fatalf("status = (%d, %q, %q), want a silent report", code, stdout, stderr)
-	}
-	if !strings.Contains(stdout, "phase:    merged") {
-		t.Fatalf("report %q is not the merged phase this case needs", stdout)
-	}
-	if strings.Contains(stdout, "advice:") || strings.Contains(stdout, "posture:") {
-		t.Fatalf("report %q applies a posture to a phase with no checkpoint", stdout)
-	}
-}
-
 const statusIncidentWitness = `{"candidates":[],"capability":"tracker","recipe_id":"","state":"unbound","v":1,"written_at":"2026-12-03T05:30:15Z"}`
 
 // trackerWitnessRepo is a git repo whose manifest enables the trello tracker recipe
@@ -571,8 +558,7 @@ func trackerWitnessRepo(t *testing.T, enabled, witness string) string {
 	t.Helper()
 	root := workstreamRepo(t)
 	changesWrite(t, filepath.Join(root, "ai-specs", "ai-specs.toml"),
-		"[recipes.plan-build-flow]\nenabled = true\n\n[recipes.plan-build-flow.config]\nmode = \"odd\"\n\n"+
-			"[recipes.tracker-flow]\nenabled = "+enabled+"\n")
+		"[recipes.tracker-flow]\nenabled = "+enabled+"\n")
 	if witness != "" {
 		changesWrite(t, filepath.Join(root, ".git", "ai-specs", "ledger", "witness.json"), witness)
 	}

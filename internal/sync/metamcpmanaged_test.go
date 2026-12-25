@@ -7,11 +7,14 @@ package sync
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +23,15 @@ import (
 )
 
 const managedOwner = "ai-specs mcp-gateway: scope=project project=my-app"
+
+// assertOwnedByMyApp checks a row carries the marker plus a project identity.
+func assertOwnedByMyApp(t *testing.T, row map[string]any) {
+	t.Helper()
+	desc, _ := row["description"].(string)
+	if !strings.HasPrefix(desc, managedOwner+" root=") {
+		t.Fatalf("description = %q", desc)
+	}
+}
 
 const managedDefaultMCP = `
 [mcp.fs]
@@ -84,10 +96,7 @@ func runManaged(t *testing.T, root string, fake *fakeMetaMCP) (*mcpObj, string, 
 	if home == "" {
 		home = t.TempDir()
 	}
-	handled, err := applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr)
-	if err == nil && !handled {
-		t.Fatalf("managed path not taken")
-	}
+	err = applyGatewayManaged(merged, manifest, root, home, &stdout, &stderr)
 	return merged, stdout.String(), stderr.String(), err
 }
 
@@ -107,26 +116,24 @@ func assertChanges(t *testing.T, stdout string, want string) {
 	}
 }
 
-// S1: a project without the recipe, with it disabled, or in endpoint mode sees
-// no change and no HTTP call.
-func TestGatewayManagedIsInertInEndpointMode(t *testing.T) {
+// S1: a project without the recipe or with it disabled sees no change and no
+// HTTP call.
+func TestGatewayManagedIsInertWithoutTheRecipe(t *testing.T) {
 	fake := newFakeMetaMCP(t)
 	managedEnv(t)
 	for name, body := range map[string]string{
 		"absent":   "",
-		"disabled": "\n[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nmode = 'managed'\nprovider = 'metamcp'\nurl = '" + fake.srv.URL + "'\n",
-		"endpoint": "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\nurl = '" + fake.srv.URL + "'\nauth_env = 'K'\n",
-		"default":  "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nprovider = 'executor'\nurl = '" + fake.srv.URL + "'\n",
+		"disabled": "\n[recipes.mcp-gateway]\nenabled = false\n\n[recipes.mcp-gateway.config]\nprovider = 'composio'\nurl = '" + fake.srv.URL + "'\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			manifest := gatewayManifest(t, "\n[mcp.fs]\ncommand = 'x'\n"+body)
 			merged := mcpReadServers(manifest)
 			before, _ := mcpJSONDumpsIndent2(merged)
 			var stdout, stderr bytes.Buffer
-			handled, err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &stdout, &stderr)
+			err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &stdout, &stderr)
 			after, _ := mcpJSONDumpsIndent2(merged)
-			if err != nil || handled || before != after || stdout.Len() != 0 || stderr.Len() != 0 {
-				t.Fatalf("not inert: handled=%v err=%v stdout=%q stderr=%q", handled, err, stdout.String(), stderr.String())
+			if err != nil || before != after || stdout.Len() != 0 || stderr.Len() != 0 {
+				t.Fatalf("not inert: err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
 			}
 			if gatewayManagedActive(manifest) {
 				t.Fatalf("gatewayManagedActive = true")
@@ -138,24 +145,20 @@ func TestGatewayManagedIsInertInEndpointMode(t *testing.T) {
 	}
 }
 
-// S2: managed needs metamcp; an unknown mode names the accepted values.
-func TestGatewayManagedRequiresMetamcp(t *testing.T) {
+// S2: managed and metamcp are the only values, and both are the defaults.
+func TestGatewayManagedConfigValues(t *testing.T) {
 	fake := newFakeMetaMCP(t)
 	managedEnv(t)
 	cases := []struct{ name, config, want string }{
-		{"executor", "mode = 'managed'\nprovider = 'executor'\n", `mcp-gateway: mode "managed" requires provider "metamcp"`},
-		{"default provider", "mode = 'managed'\n", `mcp-gateway: mode "managed" requires provider "metamcp"`},
-		{"unknown mode", "mode = 'sideways'\nprovider = 'metamcp'\n", `mcp-gateway: unknown mode "sideways" (valid: endpoint, managed)`},
-		{"metamcp needs managed", "mode = 'endpoint'\nprovider = 'metamcp'\n", `mcp-gateway: provider "metamcp" requires mode "managed"`},
+		{"retired provider", "mode = 'managed'\nprovider = 'executor'\n", `mcp-gateway: provider "executor" was retired; set provider = "metamcp" in [recipes.mcp-gateway.config]`},
+		{"unknown provider", "provider = 'nope'\n", `mcp-gateway: unknown provider "nope" (valid: metamcp)`},
+		{"unknown mode", "mode = 'sideways'\n", `mcp-gateway: unknown mode "sideways" (valid: managed)`},
+		{"retired mode", "mode = 'endpoint'\nprovider = 'metamcp'\n", `mcp-gateway: mode "endpoint" was retired; remove the mode line from [recipes.mcp-gateway.config]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			manifest := gatewayManifest(t, "\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nurl = '"+fake.srv.URL+"'\n"+tc.config)
-			merged := mcpReadServers(manifest)
-			_, err := applyGatewayManaged(merged, manifest, t.TempDir(), t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{})
-			if err == nil {
-				err = applyGatewayRecipeMCP(merged, manifest, &bytes.Buffer{})
-			}
+			err := applyGatewayManaged(mcpReadServers(manifest), manifest, t.TempDir(), t.TempDir(), &bytes.Buffer{}, &bytes.Buffer{})
 			if err == nil || err.Error() != tc.want {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
@@ -163,6 +166,9 @@ func TestGatewayManagedRequiresMetamcp(t *testing.T) {
 				t.Fatalf("HTTP calls made before validation")
 			}
 		})
+	}
+	if !gatewayManagedActive(gatewayManifest(t, "\n[recipes.mcp-gateway]\nenabled = true\n")) {
+		t.Fatal("a bare section must be managed metamcp")
 	}
 }
 
@@ -180,16 +186,18 @@ func TestGatewayManagedRegistersOnlyProjectServers(t *testing.T) {
 		t.Fatalf("server creates = %d, want 2", got)
 	}
 	fs := fake.server("my-app-fs")
-	if fs == nil || fs["type"] != "STDIO" || fs["command"] != "npx" || fs["description"] != managedOwner {
+	if fs == nil || fs["type"] != "STDIO" || fs["command"] != "npx" {
 		t.Fatalf("my-app-fs = %v", fs)
 	}
 	if !reflect.DeepEqual(fs["args"], []any{"-y", "fs-server"}) {
 		t.Fatalf("args = %v", fs["args"])
 	}
 	docs := fake.server("my-app-docs")
-	if docs == nil || docs["type"] != "STREAMABLE_HTTP" || docs["url"] != "https://docs.example/mcp" || docs["description"] != managedOwner {
+	if docs == nil || docs["type"] != "STREAMABLE_HTTP" || docs["url"] != "https://docs.example/mcp" {
 		t.Fatalf("my-app-docs = %v", docs)
 	}
+	assertOwnedByMyApp(t, fs)
+	assertOwnedByMyApp(t, docs)
 	if !reflect.DeepEqual(docs["headers"], map[string]any{"Authorization": "Bearer abc"}) {
 		t.Fatalf("headers = %v", docs["headers"])
 	}
@@ -365,8 +373,11 @@ func TestGatewayManagedDeletesRemovedServers(t *testing.T) {
 	onlyFS := managedDefaultMCP[:strings.Index(managedDefaultMCP, "[mcp.docs]")]
 	writeManaged(t, root, fake, "", onlyFS)
 	fake.calls = nil
-	_, out, _ := mustManaged(t, root, fake)
+	_, out, errOut := mustManaged(t, root, fake)
 
+	if !strings.Contains(errOut, "deleted server my-app-docs") {
+		t.Fatalf("stderr %q does not name the deleted server", errOut)
+	}
 	if fake.server("my-app-docs") != nil {
 		t.Fatalf("my-app-docs still registered")
 	}
@@ -928,9 +939,313 @@ OPENPROJECT_AUTH = '$OPENPROJECT_AUTH'
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(string(raw), "env_optional") {
+			if strings.Contains(strings.ReplaceAll(string(raw), root, ""), "env_optional") {
 				t.Fatalf("%s output leaked raw env_optional:\n%s", tc.agent, string(raw))
 			}
 		}
 	})
+}
+
+// Project identity: two projects whose names give the same slug must not own
+// each other's rows in a shared gateway.
+
+const (
+	everythingMCP = "\n[mcp.everything]\ncommand = 'npx'\nargs = ['-y', 'everything']\n"
+	soloMCP       = "\n[mcp.solo]\ncommand = 'npx'\nargs = ['-y', 'solo']\n"
+)
+
+// writeProject writes a managed project with its own name and gateway URL.
+func writeProject(t *testing.T, root, name, url, mcp string) {
+	t.Helper()
+	path := filepath.Join(root, "ai-specs", "ai-specs.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "[project]\nname = '" + name + "'\n" + mcp +
+		"\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nurl = '" + url + "'\nauth_env = 'GW_KEY'\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newProject(t *testing.T, fake *fakeMetaMCP, name, mcp string) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "demo")
+	writeProject(t, root, name, fake.srv.URL, mcp)
+	return root
+}
+
+func gitRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.test"}, args...)...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func gatewayState(t *testing.T, fake *fakeMetaMCP) string {
+	t.Helper()
+	raw, err := json.Marshal([]any{fake.servers, fake.namespaces, fake.endpoints})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func assertNameTaken(t *testing.T, root string, fake *fakeMetaMCP) {
+	t.Helper()
+	assertRefused(t, root, fake, `"demo"`, "another project already uses that name", "MetaMCP")
+}
+
+func assertRefused(t *testing.T, root string, fake *fakeMetaMCP, wants ...string) {
+	t.Helper()
+	before := gatewayState(t, fake)
+	fake.calls = nil
+	_, _, errOut, err := runManaged(t, root, fake)
+	if err == nil {
+		t.Fatalf("sync must fail, stderr: %s\ngateway now: %s", errOut, gatewayState(t, fake))
+	}
+	for _, want := range append(wants, "nothing was changed", "[project].name in ai-specs/ai-specs.toml") {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q lacks %q", err, want)
+		}
+	}
+	if after := gatewayState(t, fake); after != before || fake.mutations() != 0 {
+		t.Fatalf("the gateway changed:\n%s\n%s", before, after)
+	}
+}
+
+func assertShares(t *testing.T, root string, fake *fakeMetaMCP) {
+	t.Helper()
+	before := gatewayState(t, fake)
+	fake.calls = nil
+	_, out, _ := mustManaged(t, root, fake)
+	assertChanges(t, out, "0")
+	if after := gatewayState(t, fake); after != before || fake.mutations() != 0 {
+		t.Fatalf("the gateway changed:\n%s\n%s", before, after)
+	}
+}
+
+func TestGatewayManagedRefusesASecondProjectWithTheSameName(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	mustManaged(t, newProject(t, fake, "demo", everythingMCP), fake)
+	assertNameTaken(t, newProject(t, fake, "demo", soloMCP), fake)
+}
+
+// Submodules keep their git dirs side by side under the superproject's
+// .git/modules, so their parent directory does not identify them.
+func TestGatewayManagedSeparatesGitDirsSharingAParent(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	modules := t.TempDir()
+	repo := func(gitDir, mcp string) string {
+		root := newProject(t, fake, "demo", mcp)
+		gitRun(t, root, "init", "-q", "--separate-git-dir", filepath.Join(modules, gitDir))
+		return root
+	}
+	mustManaged(t, repo("a", everythingMCP), fake)
+	assertNameTaken(t, repo("b", soloMCP), fake)
+}
+
+func TestGatewayManagedSharesAcrossWorktreesAndClones(t *testing.T) {
+	for _, tc := range []struct{ name, origin, cloneOrigin string }{
+		{"with origin", "https://user:pw@GitHub.com/org/demo.git", "git@github.com:org/demo"},
+		{"worktree without origin", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := newFakeMetaMCP(t)
+			managedEnv(t)
+			root := newProject(t, fake, "demo", everythingMCP)
+			gitRun(t, root, "init", "-q")
+			if tc.origin != "" {
+				gitRun(t, root, "remote", "add", "origin", tc.origin)
+			}
+			gitRun(t, root, "add", ".")
+			gitRun(t, root, "commit", "-qm", "init")
+			mustManaged(t, root, fake)
+
+			linked := filepath.Join(t.TempDir(), "linked")
+			gitRun(t, root, "worktree", "add", "-q", linked)
+			assertShares(t, linked, fake)
+
+			if tc.cloneOrigin != "" {
+				clone := newProject(t, fake, "demo", everythingMCP)
+				gitRun(t, clone, "init", "-q")
+				gitRun(t, clone, "remote", "add", "origin", tc.cloneOrigin)
+				assertShares(t, clone, fake)
+			}
+		})
+	}
+}
+
+func TestGatewayManagedStampsOriginAddedLater(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	root := newProject(t, fake, "demo", everythingMCP)
+	mustManaged(t, root, fake)
+	gitRun(t, root, "init", "-q")
+	gitRun(t, root, "remote", "add", "origin", "https://git.example/org/demo.git")
+
+	fake.calls = nil
+	_, out, _ := mustManaged(t, root, fake)
+	assertChanges(t, out, "1")
+	desc, _ := fake.server("demo-everything")["description"].(string)
+	if !regexp.MustCompile(` origin=[0-9a-f]{16}$`).MatchString(desc) {
+		t.Fatalf("description %q has no origin hash", desc)
+	}
+	assertShares(t, root, fake)
+}
+
+// A git hook exports GIT_DIR; the project in a subfolder keeps its identity.
+func TestGatewayManagedIdentityIgnoresGitHookEnvironment(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	top := t.TempDir()
+	gitRun(t, top, "init", "-q")
+	gitRun(t, top, "remote", "add", "origin", "https://git.example/org/mono.git")
+	root := filepath.Join(top, "apps", "demo")
+	writeProject(t, root, "demo", fake.srv.URL, everythingMCP)
+	mustManaged(t, root, fake)
+
+	other := t.TempDir()
+	gitRun(t, other, "init", "-q")
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	assertShares(t, root, fake)
+}
+
+// On a disk that ignores case, one folder has many spellings and one identity.
+func TestGatewayManagedIdentityIgnoresPathSpelling(t *testing.T) {
+	for _, git := range []bool{true, false} {
+		for _, first := range []string{"demo", "DEMO"} {
+			t.Run(fmt.Sprintf("git=%t first=%s", git, first), func(t *testing.T) {
+				fake := newFakeMetaMCP(t)
+				managedEnv(t)
+				root := newProject(t, fake, "demo", everythingMCP)
+				parent := filepath.Dir(root)
+				if _, err := os.Stat(filepath.Join(parent, "DEMO")); err != nil {
+					t.Skip("the disk distinguishes case")
+				}
+				if git {
+					gitRun(t, root, "init", "-q")
+					gitRun(t, root, "remote", "add", "origin", "https://git.example/org/demo.git")
+				}
+				mustManaged(t, filepath.Join(parent, first), fake)
+				for _, name := range []string{"demo", "Demo", "DEMO"} {
+					assertShares(t, filepath.Join(parent, name), fake)
+				}
+				if git {
+					clone := newProject(t, fake, "demo", everythingMCP)
+					gitRun(t, clone, "init", "-q")
+					gitRun(t, clone, "remote", "add", "origin", "https://git.example/org/demo.git")
+					assertShares(t, clone, fake)
+				}
+			})
+		}
+	}
+}
+
+// Descriptions are visible to other gateway users: hashes only.
+func TestGatewayManagedMarkerCarriesOnlyHashes(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	root := newProject(t, fake, "demo", everythingMCP)
+	gitRun(t, root, "init", "-q")
+	gitRun(t, root, "remote", "add", "origin", "https://user:pw@git.example/secret-org/demo.git")
+	mustManaged(t, root, fake)
+
+	desc, _ := fake.server("demo-everything")["description"].(string)
+	want := regexp.MustCompile(`^ai-specs mcp-gateway: scope=project project=demo root=[0-9a-f]{16} origin=[0-9a-f]{16}$`)
+	if !want.MatchString(desc) {
+		t.Fatalf("description = %q", desc)
+	}
+}
+
+// A row from a release without identity has an unknown owner: adopted when this
+// project declares its name, never deleted otherwise.
+func TestGatewayManagedAdoptsDeclaredLegacyRowsAndKeepsTheRest(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	legacy := "ai-specs mcp-gateway: scope=project project=demo"
+	fake.seedServer("demo-everything", legacy)
+	oldUUID := fake.seedServer("demo-old", legacy)
+	fake.namespaces = append(fake.namespaces, map[string]any{"uuid": "ns-legacy", "name": "demo", "servers": []string{oldUUID}})
+	oldRow, _ := json.Marshal(fake.server("demo-old"))
+
+	root := newProject(t, fake, "demo", everythingMCP)
+	_, _, errOut := mustManaged(t, root, fake)
+
+	if desc, _ := fake.server("demo-everything")["description"].(string); !strings.HasPrefix(desc, legacy+" root=") {
+		t.Fatalf("declared legacy row not stamped: %q", desc)
+	}
+	if after, _ := json.Marshal(fake.server("demo-old")); string(after) != string(oldRow) {
+		t.Fatalf("undeclared legacy row changed or deleted: %s", after)
+	}
+	if !slices.Contains(fake.members("demo"), oldUUID) {
+		t.Fatalf("undeclared legacy row left the namespace: %v", fake.members("demo"))
+	}
+	for _, want := range []string{"demo-old", "earlier version", "delete it in MetaMCP"} {
+		if !strings.Contains(errOut, want) {
+			t.Fatalf("stderr %q lacks %q", errOut, want)
+		}
+	}
+}
+
+// Slug "demo" with server "a-b" and slug "demo-a" with server "b" both want the
+// row demo-a-b.
+func TestGatewayManagedRefusesANameAnotherProjectHolds(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	mustManaged(t, newProject(t, fake, "demo-a", "\n[mcp.b]\ncommand = 'npx'\n"), fake)
+	assertRefused(t, newProject(t, fake, "demo", "\n[mcp.a-b]\ncommand = 'uvx'\n"), fake, "demo-a-b", `project "demo-a"`, "rename the server")
+}
+
+// A path can be reused by another project, and be equal on two machines: two
+// known origins that differ are two projects.
+func TestGatewayManagedRefusesAnotherOriginAtTheSamePath(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	root := newProject(t, fake, "demo", everythingMCP)
+	gitRun(t, root, "init", "-q")
+	gitRun(t, root, "remote", "add", "origin", "https://git.example/org/one.git")
+	mustManaged(t, root, fake)
+
+	gitRun(t, root, "remote", "set-url", "origin", "https://git.example/org/two.git")
+	assertRefused(t, root, fake, "changed its origin", "demo-everything")
+}
+
+// Renaming a project leaves its old servers, which hold the old name: sync says
+// so and never deletes them, since another branch may use that name.
+func TestGatewayManagedWarnsAboutServersUnderAFormerName(t *testing.T) {
+	fake := newFakeMetaMCP(t)
+	managedEnv(t)
+	root := newProject(t, fake, "demo", everythingMCP)
+	mustManaged(t, root, fake)
+	writeProject(t, root, "demo-two", fake.srv.URL, everythingMCP)
+	_, _, errOut := mustManaged(t, root, fake)
+	if fake.server("demo-everything") == nil || !strings.Contains(errOut, `server demo-everything belongs to this project under the name "demo"`) {
+		t.Fatalf("stderr = %q", errOut)
+	}
+}
+
+func TestGatewayNormalizeOrigin(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://github.com/org/demo":            "github.com/org/demo",
+		"https://GitHub.com/org/demo.git/":       "github.com/org/demo",
+		"http://user:secret@github.com/org/demo": "github.com/org/demo",
+		"ssh://git@github.com/org/demo.git":      "github.com/org/demo",
+		"git@github.com:org/demo.git":            "github.com/org/demo",
+		"GitHub.com:/org/demo":                   "github.com/org/demo",
+		"ssh://git@host:2222/org/demo":           "host:2222/org/demo",
+		"ssh://git@host:22/org/demo":             "host/org/demo",
+		"https://host:443/org/demo":              "host/org/demo",
+		"https://github.com/Org/Demo":            "github.com/Org/Demo",
+		"/srv/git/demo.git":                      "/srv/git/demo",
+		"file:///srv/git/demo.git":               "/srv/git/demo",
+		"../demo.git":                            "/work/demo",
+	} {
+		if got := gatewayNormalizeOrigin(raw, "/work/app"); got != want {
+			t.Errorf("gatewayNormalizeOrigin(%q) = %q, want %q", raw, got, want)
+		}
+	}
 }

@@ -30,7 +30,7 @@ import (
 
 // syncUsage is the byte-exact body of usage() in lib/sync.sh (a quoted
 // heredoc, so nothing is substituted).
-const syncUsage = `Usage: ai-specs sync [path] [--ignore-cli-version] [-v|--verbose]
+const syncUsage = `Usage: ai-specs sync [path] [--ignore-cli-version] [--worktree-bootstrap] [--root <dir>] [-v|--verbose]
 
 Reconcile a project's ai-specs/ with its root manifest:
   - resolve [root, ...project.subrepos]
@@ -42,14 +42,20 @@ Arguments:
   path      Project root (default: current directory)
 
 Flags:
+  --root <dir>          Project root (alias for positional path)
+  --worktree-bootstrap  Offline, cache-only, zero-dirty bootstrap for a linked
+                        git worktree: materialize only gitignored local
+                        agent/runtime outputs and env inheritance symlinks
+                        without modifying tracked files or fetching deps
   --ignore-cli-version  Skip [tool] CLI version policy check (warns on stderr)
   --refresh-gates       Explicitly refresh a customized materialized hook
                         script: save exact pre-refresh bytes to a cache-only
                         immutable backup, then replace (never set by an ordinary
                         sync). Gate launchers are CLI-served, so this flag does
                         not refresh them; doctor reports a stale one
-  --adopt-brief         Explicitly adopt the current AGENTS.md as the managed
-                        runtime-brief baseline
+  --adopt-brief         Hand a hand-written AGENTS.md to ai-specs; refused while
+                        it has lines the generated one lacks. Only the user runs
+                        it; an agent must not
   -v, --verbose         Print full per-step detail instead of compact summaries
 `
 
@@ -67,11 +73,12 @@ var (
 
 // options is the parsed command line.
 type options struct {
-	target           string
-	ignoreCliVersion bool
-	refreshGates     bool
-	adoptBrief       bool
-	verbose          bool
+	target            string
+	worktreeBootstrap bool
+	ignoreCliVersion  bool
+	refreshGates      bool
+	adoptBrief        bool
+	verbose           bool
 }
 
 // Run is the in-process entry point for the `sync` verb. args[0] is the verb
@@ -93,6 +100,9 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 		verbose: opts.verbose,
 		env:     childEnv(home),
 	}
+	if opts.worktreeBootstrap {
+		return r.runWorktreeBootstrap(opts)
+	}
 	return r.run(opts)
 }
 
@@ -101,11 +111,28 @@ func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) 
 // immediately.
 func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	var opts options
-	for _, arg := range args {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		switch {
 		case arg == "-h" || arg == "--help":
 			fmt.Fprint(stdout, syncUsage)
 			return opts, 0, true
+		case arg == "--worktree-bootstrap":
+			opts.worktreeBootstrap = true
+		case arg == "--root":
+			if i+1 >= len(args) {
+				fmt.Fprintln(stderr, "ERROR: --root requires a directory argument.")
+				return opts, 2, true
+			}
+			i++
+			opts.target = args[i]
+		case strings.HasPrefix(arg, "--root="):
+			val := strings.TrimPrefix(arg, "--root=")
+			if strings.TrimSpace(val) == "" {
+				fmt.Fprintln(stderr, "ERROR: --root requires a directory argument.")
+				return opts, 2, true
+			}
+			opts.target = val
 		case arg == "--ignore-cli-version":
 			opts.ignoreCliVersion = true
 		case arg == "--refresh-gates":
@@ -178,6 +205,23 @@ type plan struct {
 		Kind string `json:"kind"`
 		Rel  string `json:"rel"`
 	} `json:"targets"`
+}
+
+// targetPaths resolves the paths sync writes to: the root and each declared subrepo.
+func (r *runner) targetPaths(root string) ([]string, bool) {
+	planJSON, ok := r.resolvePlan(root)
+	if !ok {
+		return nil, false
+	}
+	var p plan
+	if err := json.Unmarshal(planJSON, &p); err != nil {
+		return nil, false
+	}
+	paths := make([]string, len(p.Targets))
+	for i, t := range p.Targets {
+		paths[i] = t.Path
+	}
+	return paths, true
 }
 
 // run executes the pipeline after flags were parsed.
@@ -253,6 +297,12 @@ func (r *runner) run(opts options) int {
 		return rc
 	}
 
+	if opts.adoptBrief {
+		if rc := adoptPreflight(root, r.home, paths, r.stderr); rc != 0 {
+			return rc
+		}
+	}
+
 	unlock, lockErr := acquireSyncLock(root, r.home)
 	if lockErr != nil {
 		if errors.Is(lockErr, errSyncLockTimeout) {
@@ -315,7 +365,8 @@ func (r *runner) run(opts options) int {
 	}
 
 	// C2: [recipes.tdd-flow.config].test_command moves to [project].test_command;
-	// a conflicting project value refuses before anything reads the manifest.
+	// a conflicting project value refuses before anything reads the manifest. The
+	// recipe itself is retired: dropRetiredRecipes removes its section below.
 	if action, err := config.MigrateTDDFlowTestCommand(tomlPath); err != nil {
 		fmt.Fprintf(r.stderr, "ERROR: cannot migrate [recipes.tdd-flow.config].test_command: %v\n", err)
 		return 1
@@ -323,6 +374,17 @@ func (r *runner) run(opts options) int {
 		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.tdd-flow.config].test_command to [project].test_command")
 	} else if action == "dropped" {
 		fmt.Fprintln(r.stdout, "  ✓ dropped [recipes.tdd-flow.config].test_command (equal to [project].test_command)")
+	}
+
+	// [recipes.plan-build-flow.config].product_exclude moves to [project]: the tracker
+	// still reads it after dropRetiredRecipes removes the recipe's section below.
+	if action, err := config.MigrateProductExclude(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate [recipes.plan-build-flow.config].product_exclude: %v\n", err)
+		return 1
+	} else if action == "migrated" {
+		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.plan-build-flow.config].product_exclude to [project].product_exclude")
+	} else if action == "invalid" {
+		fmt.Fprintln(r.stderr, "  ! [recipes.plan-build-flow.config].product_exclude is not a list of path globs, so it never applied; it goes away with the recipe")
 	}
 
 	// ROB-8 L3a: a retired [recipes.playwright-mcp] section becomes
@@ -347,6 +409,21 @@ func (r *runner) run(opts options) int {
 		fmt.Fprintln(r.stdout, "  ✓ migrated [recipes.jinna-mcp-recipe] to [recipes.tracker-flow] (provider = \"jinna\") in ai-specs/ai-specs.toml")
 	} else if migrated {
 		fmt.Fprintln(r.stdout, "  ✓ removed retired [recipes.jinna-mcp-recipe] from ai-specs/ai-specs.toml (folded into [recipes.tracker-flow])")
+	}
+
+	// MetaMCP is the only mcp-gateway provider: a retired one becomes a plain
+	// [mcp.*] entry before anything validates the recipe.
+	if plan, err := config.MigrateGatewayRecipe(tomlPath); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
+	} else if plan != nil {
+		reportGatewayMigration(r.stdout, plan)
+	}
+
+	// The vault MCP is opt-in now; a project that already used it is opted in once.
+	if err := migrateVaultMCP(root, tomlPath, r.stdout); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot migrate ai-specs/ai-specs.toml: %v\n", err)
+		return 1
 	}
 
 	fmt.Fprintln(r.stdout, "")
@@ -444,12 +521,9 @@ func (r *runner) run(opts options) int {
 	}); rc != 0 {
 		return rc
 	}
-	// The env step, native since U4d-1 (S23): env_scaffold.py's
-	// non-interactive main() runs in process (envscaffold.go) — example,
-	// managed .envrc block, missing-value warnings, `Wrote <path>`. The
-	// interactive half keeps its Python seam until U4d-2 (S27), and nothing
-	// here runs direnv allow (S26).
-	if rc := r.runStep("harness env (.envrc + ai-specs.env.example)", func(out, errW io.Writer) int {
+	// The env step (envscaffold.go): example, missing-value warnings,
+	// `Wrote <path>`.
+	if rc := r.runStep("harness env (ai-specs.env.example)", func(out, errW io.Writer) int {
 		return RunEnvScaffold(root, r.home, out, errW)
 	}); rc != 0 {
 		return rc
@@ -458,17 +532,17 @@ func (r *runner) run(opts options) int {
 	// Recipe capture block (lib/sync.sh L226-272). The three -t temps are
 	// created BEFORE the cleanup is registered, so an early failure strands
 	// them exactly like the shell (reproduce, do not improve).
-	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX.json")
+	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX.json")
+	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
-	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX.json")
+	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX")
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 	// The shell's EXIT trap registers here, covering all five temps; the two
 	// capture files are created after. defer runs when run returns — the whole
@@ -485,11 +559,11 @@ func (r *runner) run(opts options) int {
 
 	recipeOutFile, ok = r.mktemp()
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 	recipeErrFile, ok = r.mktemp()
 	if !ok {
-		return 1
+		return r.noTempFiles()
 	}
 
 	recipeRC := 0
@@ -671,8 +745,214 @@ func (r *runner) run(opts options) int {
 		}
 	}
 
+	if line := hostNeedsLine(HostNeeds(root, r.home), r.home); line != "" {
+		fmt.Fprintln(r.stderr, line)
+	}
+	if line := memoryLine(root); line != "" {
+		fmt.Fprintln(r.stderr, line)
+	}
+
 	fmt.Fprintln(r.stdout, "")
 	fmt.Fprintln(r.stdout, "✓ ai-specs sync complete")
+	return 0
+}
+
+// resolveBootstrapPolicy resolves sync_on_create and inherit_env for a linked
+// worktree, preferring the primary checkout's persisted runtime snapshot and
+// falling back to the worktree's own snapshot or manifest [recipes.worktree-flow.config].
+func (r *runner) resolveBootstrapPolicy(wt WorktreeInfo, tomlPath string) (syncOnCreate bool, inheritEnv string, err error) {
+	snap, found, _ := projectcache.ReadRuntimeSnapshot(wt.PrimaryRoot, r.home)
+	if !found {
+		snap, found, _ = projectcache.ReadRuntimeSnapshot(wt.ProjectRoot, r.home)
+	}
+	if found {
+		inheritEnv, err = CanonicalInheritEnv(snap.EffectiveInheritEnv())
+		return snap.EffectiveSyncOnCreate(), inheritEnv, err
+	}
+	raw, readErr := os.ReadFile(tomlPath)
+	if readErr != nil {
+		return true, "ai-specs.env", nil
+	}
+	doc, parseErr := toml.Parse(raw)
+	if parseErr != nil {
+		return false, "", parseErr
+	}
+	syncOnCreate = true
+	inheritEnv = "ai-specs.env"
+	if recipes, ok := doc.Table("recipes"); ok {
+		if wf, ok := recipes.Table(worktreeFlowRecipeID); ok {
+			if cfg, ok := wf.Table("config"); ok {
+				if v, ok := cfg.Bool("sync_on_create"); ok {
+					syncOnCreate = v
+				}
+				if s, ok := cfg.String("inherit_env"); ok {
+					inheritEnv = s
+				}
+			}
+		}
+	}
+	inheritEnv, err = CanonicalInheritEnv(inheritEnv)
+	return syncOnCreate, inheritEnv, err
+}
+
+// runWorktreeBootstrap performs an offline, cache-only, zero-dirty bootstrap
+// for a newly created linked git worktree:
+//   - No-op (exit 0) if not a linked worktree, missing ai-specs/ai-specs.toml,
+//     or sync_on_create = false.
+//   - Never clones/fetches [[deps]] over the network; copies cached dep skills
+//     from primaryRoot when available.
+//   - Never writes or creates tracked files (AGENTS.md, ai-specs/.ai-specs.lock,
+//     ai-specs/.gitignore, root .gitignore, ai-specs.env.example,
+//     ai-specs/ai-specs.toml, [[provides.user_files]]).
+//   - Materializes only gitignored local agent/runtime outputs and env
+//     inheritance symlinks (external linked worktrees only, verified via
+//     git check-ignore -q).
+func (r *runner) runWorktreeBootstrap(opts options) int {
+	targetDir := opts.target
+	if targetDir == "" {
+		wd, err := os.Getwd()
+		if err != nil {
+			return 0
+		}
+		targetDir = wd
+	}
+	absTarget, err := resolveTarget(targetDir)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "worktree-bootstrap: cannot access %s: %v\n", targetDir, err)
+		return 1
+	}
+	wt, ok := DetectWorktree(absTarget)
+	if !ok || !wt.IsLinked {
+		return 0
+	}
+	root := wt.ProjectRoot
+	tomlPath := filepath.Join(root, "ai-specs", "ai-specs.toml")
+	if fi, statErr := os.Stat(tomlPath); statErr != nil || !fi.Mode().IsRegular() {
+		return 0
+	}
+	if rc := requireProjectTable(tomlPath, r.stderr); rc != 0 {
+		return rc
+	}
+	syncOnCreate, inheritEnv, err := r.resolveBootstrapPolicy(wt, tomlPath)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+		return 1
+	}
+	if !syncOnCreate {
+		return 0
+	}
+
+	unlock, lockErr := acquireSyncLock(root, r.home)
+	if lockErr != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot acquire sync lock for %s: %v\n", root, lockErr)
+		return 1
+	}
+	defer unlock()
+
+	// Cache-only bundled skills + commands (no lock writes, no project leftovers).
+	if _, err := projectcache.EnsureCache(root, r.home); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: cannot prepare cache for %s: %v\n", root, err)
+		return 1
+	}
+	if _, err := flattenBundledSkills(root, r.home); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+		return 1
+	}
+	if _, err := flattenBundledCommands(root, r.home); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+		return 1
+	}
+
+	// Offline, cache-only materialization into temporary JSON descriptors.
+	recipeMcpTemp, ok := r.mktemp("-t", "ai-specs-recipe-mcp-XXXXXX")
+	if !ok {
+		return r.noTempFiles()
+	}
+	resolvedConfigTemp, ok := r.mktemp("-t", "ai-specs-resolved-config-XXXXXX")
+	if !ok {
+		removeIfSet(recipeMcpTemp)
+		return r.noTempFiles()
+	}
+	resolvedHooksTemp, ok := r.mktemp("-t", "ai-specs-resolved-hooks-XXXXXX")
+	if !ok {
+		removeIfSet(recipeMcpTemp)
+		removeIfSet(resolvedConfigTemp)
+		return r.noTempFiles()
+	}
+	defer func() {
+		removeIfSet(recipeMcpTemp)
+		removeIfSet(resolvedConfigTemp)
+		removeIfSet(resolvedHooksTemp)
+	}()
+
+	var pendingSnapshot pendingRuntimeSnapshot
+	var matBuf, matErr bytes.Buffer
+	if _, matErrVal := MaterializeRecipes(MaterializeRequest{
+		ProjectRoot:       root,
+		AISpecsHome:       r.home,
+		RecipeMCPOut:      &recipeMcpTemp,
+		ResolvedConfigOut: &resolvedConfigTemp,
+		ResolvedHooksOut:  &resolvedHooksTemp,
+		BootstrapOnly:     true,
+		PrimaryRoot:       wt.PrimaryRoot,
+		Stdout:            &matBuf,
+		Stderr:            &matErr,
+		SnapshotOut:       &pendingSnapshot,
+	}); matErrVal != nil {
+		if matErr.Len() > 0 {
+			fmt.Fprint(r.stderr, matErr.String())
+		} else {
+			fmt.Fprintf(r.stderr, "ERROR: worktree-bootstrap materialize failed: %v\n", matErrVal)
+		}
+		return 1
+	}
+
+	// Copy any already-vendored in-project deps from primaryRoot into this
+	// worktree's cache without touching the network or tracked files.
+	copyInprojectDepSkills(root, wt.PrimaryRoot, r.home)
+	agentOpts := agentOptions{
+		sourceRoot:     root,
+		target:         root,
+		selectAll:      true,
+		syncHookEvents: true,
+		recipeMCP:      recipeMcpTemp,
+		resolvedConfig: resolvedConfigTemp,
+		resolvedHooks:  resolvedHooksTemp,
+		verbose:        opts.verbose,
+		bootstrapOnly:  true,
+	}
+	var agentOut, agentErr bytes.Buffer
+	if rc := runAgentSingle(r, agentOpts, agentStreams{out: &agentOut, errW: &agentErr}, true); rc != 0 {
+		if agentErr.Len() > 0 {
+			fmt.Fprint(r.stderr, agentErr.String())
+		}
+		return 1
+	}
+
+	// Non-copying env inheritance symlinks (external linked worktrees only).
+	linkedEnv, err := EnsureLinkedWorktreeEnv(wt, inheritEnv)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+		return 1
+	}
+	// Existing direnv setups keep working in worktrees outside the primary.
+	if err := ensureWorktreeEnvrc(wt); err != nil {
+		fmt.Fprintf(r.stderr, "ERROR: %v\n", err)
+		return 1
+	}
+
+	// Cache-only runtime snapshot update (outside the repo, zero git dirt).
+	if pendingSnapshot.Found {
+		if _, err := projectcache.WriteRuntimeSnapshot(root, r.home, pendingSnapshot.Snapshot); err != nil {
+			fmt.Fprintf(r.stderr, "ERROR: cannot write the runtime snapshot: %v\n", err)
+			return 1
+		}
+	}
+
+	if opts.verbose {
+		fmt.Fprintf(r.stdout, "worktree-bootstrap: root=%s primary=%s nested=%v linked_env=%v\n",
+			root, wt.PrimaryRoot, wt.IsNested, linkedEnv)
+	}
 	return 0
 }
 

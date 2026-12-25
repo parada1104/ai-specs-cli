@@ -287,7 +287,7 @@ func TestCachePathsLayout(t *testing.T) {
 
 // TestBundledAssetNames pins which bundled assets the diagnostics iterate.
 func TestBundledAssetNames(t *testing.T) {
-	wantSkills := []string{"context-precedence", "harness-lifecycle", "harness-migrate", "harness-recipes", "harness-skills-deps", "session-bootstrap", "skill-creator", "skill-sync"}
+	wantSkills := []string{"context-precedence", "session-bootstrap", "skill-creator", "skill-sync"}
 	if got := bundledSkillNames(); strings.Join(got, ",") != strings.Join(wantSkills, ",") {
 		t.Errorf("bundledSkillNames() = %v, want %v", got, wantSkills)
 	}
@@ -315,7 +315,7 @@ func TestBundledAssetsFromCache(t *testing.T) {
 			errors++
 		}
 	}
-	if errors != 8+2 || oks != 0 {
+	if errors != 4+2 || oks != 0 {
 		t.Fatalf("checks = %+v", d.Checks)
 	}
 	if got := d.Checks[0].Message; got != "cache .bundled/skills/context-precedence missing" {

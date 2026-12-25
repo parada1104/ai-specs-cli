@@ -15,13 +15,15 @@ post-merge cleanup.
   remote absence with `git ls-remote --heads`, and closes the matching tracker-ledger
   item at `archive-close` before any destructive removal.
 - **Managed `.git/hooks/post-merge` and `.git/hooks/post-checkout` triggers** — two
-  short CLI hooks that run that cleanup automatically. `post-merge` fires at a merge
-  boundary (including a fast-forward pull); `post-checkout` runs the verb with
-  `--if-integration`, so a PR squashed or merged on the hosting provider is cleaned
-  when you check the integration branch out after a fetch. Sync always regenerates
-  both. They are workflow-agnostic: no SDD/ODD/OpenSpec dependency and no provider
-  mutation. Cleanup may perform the documented read-only PR merge-commit acquisition
-  when local proofs are inconclusive.
+  short CLI hooks. `post-merge` runs cleanup at a merge boundary (including a
+  fast-forward pull). `post-checkout` runs `ai-specs sync --worktree-bootstrap
+  --root "$PWD"` (offline, cache-only, zero-dirty, fail-open) on the initial
+  checkout of a new linked worktree (`$1 = 0000...0000`), and runs
+  `ai-specs worktree-cleanup --if-integration` on subsequent branch checkouts.
+  Sync regenerates both while they are its own and preserves any other hook,
+  printing how to opt in. They depend on no planning
+  workflow and change nothing at the provider. Cleanup may perform the documented
+  read-only PR merge-commit acquisition when local proofs are inconclusive.
 
 ## Enable
 
@@ -51,14 +53,29 @@ value, and it keeps resolving even when this recipe is disabled.
 alias for one migration window (the project field wins; a recipe-only value is
 reported with a deprecation marker), and it is never written by new flows.
 
-Then run `ai-specs sync`. Sync writes the resolved cleanup policy (`worktrees_dir`,
-`integration_branch`, `auto_remove_merged`, `[project].repo_topology`, protected branches)
-into the per-project cache snapshot, and `ai-specs worktree-cleanup` reads that snapshot —
-never `ai-specs.toml`, except that `auto_remove_merged = false` there stops it at once.
-Without a snapshot the verb removes nothing and exits 2, telling you to run
-`ai-specs sync` first. There is no launcher script and no
-`WORKTREE_CLEANUP_BIN` escape hatch: cleanup always runs through the installed
-CLI.
+Then run `ai-specs sync`. Sync writes the resolved policy (`worktrees_dir`,
+`integration_branch`, `auto_remove_merged`, `[project].repo_topology`, protected branches,
+`sync_on_create`, `inherit_env`) into the per-project cache snapshot, and
+`ai-specs worktree-cleanup` / `ai-specs sync --worktree-bootstrap` read that
+snapshot — never `ai-specs.toml`, except that `auto_remove_merged = false` there stops
+`worktree-cleanup` at once. Without a snapshot `worktree-cleanup` removes
+nothing and exits 2, telling you to run `ai-specs sync` first. There is no
+launcher script and no `WORKTREE_CLEANUP_BIN` escape hatch: cleanup always runs
+through the installed CLI.
+
+### Zero-dirty bootstrap & non-copying env inheritance
+
+- **Nested linked worktrees** (inside `primaryRoot`, e.g. `.worktrees/<slug>`):
+  no `.envrc` is written; MCP servers read the primary checkout's values.
+- **External linked worktrees** (outside `primaryRoot`, e.g. `~/orca/workspaces/...`):
+  each allowlisted file in `inherit_env` (`ai-specs.env`, optionally `.env`) is
+  symlinked from `primaryRoot` only when absent locally, present in `primaryRoot`,
+  and confirmed gitignored (`git check-ignore -q`). Local files are never
+  overwritten. `.envrc` is written only when gitignored and the primary
+  checkout's `.envrc` already has the old `# managed-by: ai-specs` block.
+- **Env fallback precedence:**
+  `process env > <worktree>/ai-specs.env > <primaryRoot>/ai-specs.env > global ai-specs credentials`.
+- `ai-specs doctor` reports inherited provenance cleanly with no false warnings.
 
 ## Worktree-gate modes
 
@@ -124,8 +141,8 @@ canonical descendants `<superrepo>/openspec/changes/**`, `<superrepo>/odd/change
 and `<superrepo>/odd/tasks/**` (including archive and nonexistent descendants).
 Symlink escapes, prefix lookalikes, unrelated repositories, and ambiguous Git relationships remain blocked or fail open
 conservatively. Linked worktrees stay allowed before scope evaluation.
-Production authorization remains owned by the `plan-build-flow` gate; a central
-plan does not authorize subrepo code writes.
+A central plan does not authorize subrepo code writes: each subrepo's own protected
+branch still applies.
 
 **Delegation caveat:** the gate is a `pre-tool-use` hook. On opencode/pi/omp it
 may not see tool calls made inside a delegated subagent/task (separate process
@@ -148,6 +165,8 @@ harness — see the coverage matrix in `docs/runtime-hooks.md`.
 | `worktrees_dir` | `.worktrees` | Directory that holds per-change worktrees. |
 | `integration_branch` | `main` | Branch worktrees are created from and merged into. |
 | `auto_remove_merged` | `true` | `false` turns every removal off: worktrees, local branches and remote branches, from the git hooks and from `ai-specs worktree-cleanup`. It takes effect at once; run `ai-specs sync` after setting it back to `true`. |
+| `sync_on_create` | `true` | Automatically bootstrap gitignored agent/runtime outputs and env inheritance in new linked worktrees on `post-checkout` (offline, zero-dirty, fail-open). |
+| `inherit_env` | `"ai-specs.env"` | Space- or comma-separated allowlist of env files symlinked from `primaryRoot` into external linked worktrees when gitignored. Strictly restricted to `ai-specs.env`, `.env`, `none`, or empty string. |
 | `gate_mode` | `always` | Main-worktree gate mode: `always`, `ask`, or `off`. |
 | `gate_scope` | `auto` | Scope policy: `auto`, `superrepo`, or `subrepo`; only proven superrepo `openspec/changes/**`, `odd/changes/**`, and `odd/tasks/**` planning paths receive an exception. |
 | `gate_impl` | `auto` | Gate implementation: `auto` / `go`. |
@@ -215,27 +234,30 @@ gate as needed.
 
 ## Post-merge lifecycle close
 
-Sync writes a managed `.git/hooks/post-merge` hook that is exactly one shebang
-plus `exec ai-specs worktree-cleanup`. At a merge boundary it invokes the CLI,
+Sync writes a managed `.git/hooks/post-merge` hook, a short `sh` script that ends
+in `exec ai-specs worktree-cleanup`. At a merge boundary it invokes the CLI,
 which closes the matching open
 `tracker-ledger` item at `archive-close` (matched on the Git common dir + branch,
 ignoring any stored change slug) **before** removing a provably merged worktree or
 local branch. The close is idempotent and never reopens a closed row (D17), and it
 performs no provider or network call — it writes only the local ledger store under
-`<git-common-dir>/ai-specs/ledgers/`.
+`<git-common-dir>/ai-specs/ledger/state.json`.
 
 The hook is fail-open for the merge itself: it reports cleanup failures on stderr
 and exits `0`, so it never changes the already-sealed merge outcome. The
 destructive cleanup it triggers fails closed: if the ledger close cannot be
 persisted, the candidate worktree/branch is preserved instead of removed. Without
-the hook, the direct tracker host
-(`ai-specs tracker-card-gate --root <root> --checkpoint archive-close`) remains
-the fallback.
+the hook, run `ai-specs worktree-cleanup` yourself.
 
-The hook is always regenerated by `ai-specs sync`, and it carries no policy: the
+`ai-specs sync` writes the hook when it is absent or its own (it carries the
+worktree-flow marker, or is byte for byte a hook an earlier version generated),
+and the same applies to `post-checkout` by marker. Any other hook, including a
+versioned one under `core.hooksPath`, and any symlink is preserved, and sync
+prints the line to add to opt in, before any `exit` or `exec`. With husky 9 it
+names `.husky/<hook>`, because husky rewrites `.husky/_`. The hook carries no policy: the
 verb reads the project's snapshot, so a customized project never silently falls
-back to `.worktrees`/current HEAD during automatic cleanup. A local edit of the
-hook is overwritten on the next sync. The hook keeps its git resolution
+back to `.worktrees`/current HEAD during automatic cleanup. A local edit of a
+marked hook is overwritten on the next sync. The hook keeps its git resolution
 (`git rev-parse --git-path hooks`), so in a linked worktree it lands in the
 shared hooks directory of the main repository.
 
@@ -336,6 +358,13 @@ A squash edited while merging (a conflict resolved on the host) matches none of
 these. When no local proof succeeds, cleanup may fall back to the read-only
 `gh pr list` merge-commit evidence described above; missing or out-of-base
 evidence preserves the candidate.
+
+When a branch is kept as unmerged and the host could not be asked (CLI not
+installed, no login, or Bitbucket, which has no CLI), cleanup prints the cause and
+the next step once per run. For Bitbucket, record the merged PR with
+`ai-specs delivery record --approved-sha <tip> --merged-sha <merge commit>` and
+rerun: the record counts only when the approved head is the branch tip and the
+merge commit is reachable from the integration branch.
 
 **Submodules.** A merged worktree whose checkout has initialized submodules (detached
 HEAD, the git default) is removed with `git worktree remove --force`, because git

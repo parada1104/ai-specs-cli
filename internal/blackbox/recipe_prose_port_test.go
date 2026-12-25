@@ -211,7 +211,7 @@ func TestRcpProsePortWorktreeSyncRecordsGateModeInTheSnapshot(t *testing.T) {
 func TestRcpProsePortWorktreeSyncRejectsInvalidEnumValues(t *testing.T) {
 	for _, tc := range []struct{ name, old, bad, value, enum string }{
 		{"gate_mode", `gate_mode = "always"`, `gate_mode = "bogus"`, "bogus", `always.*ask.*off|always \| ask \| off`},
-		{"repo_topology", `repo_topology = "auto"`, `repo_topology = "nested"`, "nested",
+		{"repo_topology", `[recipes.worktree-flow.config]`, "[recipes.worktree-flow.config]\nrepo_topology = \"nested\"", "nested",
 			`auto.*standalone.*monorepo-apps.*monorepo-submodules|auto \| standalone \| monorepo-apps \| monorepo-submodules`},
 		{"gate_scope", `gate_scope = "auto"`, `gate_scope = "super-repo"`, "super-repo", `auto \| superrepo \| subrepo`},
 	} {
@@ -225,6 +225,14 @@ func TestRcpProsePortWorktreeSyncRejectsInvalidEnumValues(t *testing.T) {
 			rcpProsePortWantMatch(t, tc.enum, r.Output())
 		})
 	}
+}
+
+func TestRcpProsePortWorktreeAddWritesNoDeprecatedTopologyKey(t *testing.T) {
+	e := rcpProsePortNew(t)
+	e.add(rcpProsePortWorktreeFlow)
+	rcpProsePortWantNotIn(t, ReadFile(t, e.manifestPath()), "repo_topology")
+	r := e.mustSync()
+	rcpProsePortWantNotIn(t, r.Output(), "repo_topology is deprecated")
 }
 
 func TestRcpProsePortWorktreeMaterializesSkillAndCommandsButNoScripts(t *testing.T) {
@@ -257,7 +265,7 @@ func TestRcpProsePortWorktreeSyncDefaultsRepoTopologyToAuto(t *testing.T) {
 func TestRcpProsePortWorktreeGateScopeDefaultsToAutoAndIsIndependent(t *testing.T) {
 	e := rcpProsePortNew(t)
 	e.add(rcpProsePortWorktreeFlow)
-	e.setConfig(`repo_topology = "auto"`, `repo_topology = "monorepo-submodules"`)
+	e.setConfig(`[recipes.worktree-flow.config]`, "[recipes.worktree-flow.config]\nrepo_topology = \"monorepo-submodules\"")
 	e.mustSync()
 	for key, want := range map[string]string{"gate_scope": "auto", "gate_mode": "always", "repo_topology": "monorepo-submodules"} {
 		if got := e.snapshot(key); got != want {
@@ -304,7 +312,7 @@ func TestRcpProsePortWorktreeSyncMaterializesPostMergeHook(t *testing.T) {
 		t.Errorf("post-merge hook must be executable for Git, mode %v", info.Mode())
 	}
 	content := ReadFile(t, e.postMergeHook())
-	// One CLI line, always regenerated, no policy of its own.
+	// One CLI call, no policy of its own.
 	rcpProsePortWantIn(t, content, `exec "$cli" worktree-cleanup`, "|| exit 0")
 	rcpProsePortWantNotIn(t, content, "__WORKTREE_")
 }
@@ -325,12 +333,15 @@ func TestRcpProsePortWorktreePostMergeHookFailsOpenWithoutACLI(t *testing.T) {
 	}
 }
 
-func TestRcpProsePortWorktreeSyncRegeneratesAnExistingPostMergeHook(t *testing.T) {
+func TestRcpProsePortWorktreeSyncPreservesAnExistingUserPostMergeHook(t *testing.T) {
 	e := rcpProsePortNew(t)
 	WriteFile(t, e.postMergeHook(), "#!/bin/sh\necho user hook\n")
 	e.add(rcpProsePortWorktreeFlow)
-	e.mustSync()
-	rcpProsePortWantIn(t, ReadFile(t, e.postMergeHook()), `exec "$cli" worktree-cleanup`)
+	r := e.mustSync()
+	if got := ReadFile(t, e.postMergeHook()); got != "#!/bin/sh\necho user hook\n" {
+		t.Errorf("user post-merge hook changed: %q", got)
+	}
+	rcpProsePortWantIn(t, r.Stderr, "preserved .git/hooks/post-merge")
 }
 
 func TestRcpProsePortWorktreePostMergeHookCarriesNoConfigAndTheSnapshotDoes(t *testing.T) {
@@ -338,7 +349,7 @@ func TestRcpProsePortWorktreePostMergeHookCarriesNoConfigAndTheSnapshotDoes(t *t
 	e.add(rcpProsePortWorktreeFlow)
 	e.setConfig(`worktrees_dir = ".worktrees"`, `worktrees_dir = "custom-wt"`)
 	e.setConfig(`integration_branch = "main"`, `integration_branch = "trunk"`)
-	e.setConfig(`repo_topology = "auto"`, `repo_topology = "monorepo-submodules"`)
+	e.setConfig(`[recipes.worktree-flow.config]`, "[recipes.worktree-flow.config]\nrepo_topology = \"monorepo-submodules\"")
 	e.mustSync()
 	content := ReadFile(t, e.postMergeHook())
 	rcpProsePortWantNotIn(t, content, "__WORKTREE_", "custom-wt")
@@ -414,8 +425,8 @@ func TestRcpProsePortWorktreePostMergeHookExecsTheCleanupVerb(t *testing.T) {
 
 // --- test_worktree_flow_recipe.py: WorktreeFlowGoldenContentTests ---
 
-func TestRcpProsePortWorktreeSkillMentionsSDDArtifactPhases(t *testing.T) {
-	rcpProsePortWantIn(t, rcpProsePortCatalog(t, "worktree-flow", "skills", "worktree-flow", "SKILL.md"), "SDD artifact phases")
+func TestRcpProsePortWorktreeSkillCoversPlanningThatWritesFiles(t *testing.T) {
+	rcpProsePortWantIn(t, rcpProsePortCatalog(t, "worktree-flow", "skills", "worktree-flow", "SKILL.md"), "| Planning phases that write files | Yes |")
 }
 
 func TestRcpProsePortWorktreeRepoTopologyConfigIsDocumentedAsDeprecatedAlias(t *testing.T) {
@@ -555,12 +566,6 @@ func TestRcpProsePortGitPRFlowDoesNotStagePremergeGuardianIntoTheProject(t *test
 		"premerge_guardian.py", "ai-specs/bin/premerge_guardian.py")
 }
 
-// The canonical guardian is the native `ai-specs gates premerge`; the Python copy is gone.
-func TestRcpProsePortCanonicalGuardianIsTheNativeGate(t *testing.T) {
-	rcpProsePortWantMissing(t, filepath.Join(repoRoot, "lib", "_internal", "premerge_guardian.py"), "the Python guardian is retired")
-	rcpProsePortWantFile(t, filepath.Join(repoRoot, "internal", "gates", "gates.go"), "the native guardian")
-}
-
 // --- test_git_pr_flow_recipe.py: GitPrFlowGoldenContentTests ---
 
 func rcpProsePortSkill(t *testing.T) string {
@@ -578,10 +583,6 @@ func TestRcpProsePortGitSkillDoesNotOwnTheArchiveTail(t *testing.T) {
 
 func TestRcpProsePortGitSkillDoesNotInvokeThePremergeGuardian(t *testing.T) {
 	rcpProsePortWantNotIn(t, rcpProsePortSkill(t), "premerge_guardian.py")
-}
-
-func TestRcpProsePortGitSkillPointsArtifactOwnershipAtPlanBuild(t *testing.T) {
-	rcpProsePortWantIn(t, rcpProsePortSkill(t), "Artifact ownership", "plan-build-flow")
 }
 
 func TestRcpProsePortGitSkillInvokesTheTrackerCardGateBeforeMerge(t *testing.T) {

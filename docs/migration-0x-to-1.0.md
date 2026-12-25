@@ -115,10 +115,7 @@ ai-specs recipe files --reset <recipe-id> [--file <rel>] [--root <dir>]
   - `skills` symlink → project cache `resolved-skills`
   - `mcp_config.json` (literal stdio/HTTP servers only; servers requiring `oauth`, legacy `sse`, or env-var references are omitted with a non-fatal notice)
   - `hooks.json` (`ai-specs-*` managed entries mapped to `PreToolUse`, `PostToolUse`, `SessionStart`, `Stop`)
-- **24 KB `SKILL.md` limit:** Antigravity rejects `SKILL.md` files larger than 24 KB. `plan-build-flow` was split into a slim `SKILL.md` (< 20 KB) plus modular reference files under `references/`:
-  - `references/tier-and-plan-spec.md`
-  - `references/gates-and-archive.md`
-  - `references/refutations-and-boundaries.md`
+- **24 KB `SKILL.md` limit:** Antigravity rejects `SKILL.md` files larger than 24 KB. Split a larger skill of your own into a slim `SKILL.md` plus files under `references/`.
 
 **Validate your plugin bundle:**
 

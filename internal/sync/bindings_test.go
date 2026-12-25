@@ -333,10 +333,10 @@ func TestNativeResolveBindingsWritesWitnessStates(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := bindingsGitRepo(t)
 			if tc.declared {
-				if err := os.MkdirAll(filepath.Join(root, "openspec"), 0o755); err != nil {
+				if err := os.MkdirAll(filepath.Join(root, "ai-specs"), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(root, "openspec", "config.yaml"), []byte("schema: spec-driven\ntracking:\n  tracker: trello\n"), 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(root, "ai-specs", "ai-specs.toml"), []byte("[tracking]\ntracker = \"trello\"\n"), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}

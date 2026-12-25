@@ -1,13 +1,17 @@
-// Blackbox pins for the C2 migration of [recipes.tdd-flow.config].test_command to
-// [project].test_command. `sync` is the public entry; every assertion reads the
-// observable outcome: exit code, the notice or ERROR line and the manifest bytes.
+// Blackbox pins for the tdd-flow retirement: sync moves an old
+// [recipes.tdd-flow.config].test_command to [project].test_command (C2), then drops
+// the recipe. `sync` is the public entry; every assertion reads the observable
+// outcome: exit code, the notice or ERROR line, the manifest bytes and the files.
 package blackbox
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+const tdmRetiredNotice = "  ✓ recipe 'tdd-flow' is retired (use [project].test_command and ai-specs verify); removed it from ai-specs/ai-specs.toml"
 
 // tdmHead is the project table without test_command; [agents] follows it.
 func tdmHead(projectExtra string) string {
@@ -48,13 +52,12 @@ func TestTDDFlowMigrationMovesTestCommandToProject(t *testing.T) {
 	if !tdmHasLine(r.Stdout, notice) {
 		t.Errorf("stdout missing %q:\n%s", notice, r.Stdout)
 	}
-	want := "[project]\nname = 'fixture'\ntest_command = \"./tests/run.sh\"\n\n[agents]\nenabled = ['claude']\n\n" +
-		"[recipes.tdd-flow]\nenabled = true\n\n"
+	if !tdmHasLine(r.Stdout, tdmRetiredNotice) {
+		t.Errorf("stdout missing %q:\n%s", tdmRetiredNotice, r.Stdout)
+	}
+	want := tdmHead("test_command = \"./tests/run.sh\"\n")
 	if got := tdmBytes(t, e); got != want {
 		t.Errorf("ai-specs.toml after migration:\n%s\nwant:\n%s", got, want)
-	}
-	if strings.Contains(tdmBytes(t, e), "[recipes.tdd-flow.config]") {
-		t.Errorf("manifest still declares [recipes.tdd-flow.config]")
 	}
 }
 
@@ -67,7 +70,7 @@ func TestTDDFlowMigrationDropsAnEqualRecipeValue(t *testing.T) {
 	if strings.Contains(r.Stdout, "ERROR") || strings.Contains(r.Stderr, "ERROR") {
 		t.Errorf("equal values must not report an error:\n%s", r.Output())
 	}
-	want := tdmHead("test_command = \"./tests/run.sh\"\n") + "[recipes.tdd-flow]\nenabled = true\n\n"
+	want := tdmHead("test_command = \"./tests/run.sh\"\n")
 	if got := tdmBytes(t, e); got != want {
 		t.Errorf("ai-specs.toml after drop:\n%s\nwant:\n%s", got, want)
 	}
@@ -87,6 +90,9 @@ func TestTDDFlowMigrationRefusesADifferentProjectValue(t *testing.T) {
 	if got := tdmBytes(t, e); got != manifest {
 		t.Errorf("refused migration changed the manifest:\n%s", got)
 	}
+	if strings.Contains(r.Output(), "is retired") {
+		t.Errorf("a refused migration must not retire the recipe:\n%s", r.Output())
+	}
 }
 
 func TestTDDFlowMigrationIsANoOpWhenAbsent(t *testing.T) {
@@ -98,7 +104,49 @@ func TestTDDFlowMigrationIsANoOpWhenAbsent(t *testing.T) {
 	if strings.Contains(r.Stdout, "migrated [recipes.tdd-flow.config]") {
 		t.Errorf("no recipe test_command, yet a migration notice was printed:\n%s", r.Stdout)
 	}
-	if got := tdmBytes(t, e); got != manifest {
-		t.Errorf("no-op changed the manifest:\n%s", got)
+	if got, want := tdmBytes(t, e), tdmHead(""); got != want {
+		t.Errorf("ai-specs.toml after the retirement:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// The retirement keeps the user's comments, also the header comment of the next
+// section, and drops the binding that would make the next step refuse the manifest.
+func TestTDDFlowRetirementKeepsCommentsAndDropsItsBinding(t *testing.T) {
+	e, r := tdmSync(t, tdmHead("test_command = \"true\" # root suite\n")+
+		"# our testing policy\n[recipes.tdd-flow]\nenabled = true\n# agreed with QA\n\n"+
+		"# --- isolation ---\n[recipes.worktree-flow]\nenabled = true\n\n"+
+		"[[bindings]]\ncapability = 'test-runner'\nrecipe = 'tdd-flow'\n\n"+
+		"[[bindings]]\ncapability = 'worktree-isolation'\nrecipe = 'worktree-flow'\n")
+	if r.Code != 0 {
+		t.Fatalf("sync exit %d, want 0:\n%s", r.Code, r.Output())
+	}
+	want := tdmHead("test_command = \"true\" # root suite\n") +
+		"# our testing policy\n# agreed with QA\n\n" +
+		"# --- isolation ---\n[recipes.worktree-flow]\nenabled = true\n\n" +
+		"[[bindings]]\ncapability = 'worktree-isolation'\nrecipe = 'worktree-flow'\n"
+	if got := tdmBytes(t, e); got != want {
+		t.Errorf("ai-specs.toml after the retirement:\n%s\nwant:\n%s", got, want)
+	}
+	again := e.sync()
+	if again.Code != 0 || strings.Contains(again.Output(), "tdd-flow") {
+		t.Errorf("second sync must pass without naming tdd-flow (exit %d):\n%s", again.Code, again.Output())
+	}
+}
+
+// A retired recipe is no longer a catalog entry: add refuses it and list omits it.
+func TestTDDFlowIsGoneFromTheCatalog(t *testing.T) {
+	f := newRecipeFixture(t)
+	manifestPath := filepath.Join(f.project, "ai-specs", "ai-specs.toml")
+	before := ReadFile(t, manifestPath)
+	add := RunWith(t, f.project, Options{Home: f.home}, "recipe", "add", "tdd-flow")
+	if add.Code != 1 || !strings.HasPrefix(add.Stderr, "Recipe 'tdd-flow' not found in catalog/recipes/: ") {
+		t.Errorf("recipe add tdd-flow = exit %d, stderr %q; want the catalog lookup error", add.Code, add.Stderr)
+	}
+	if got := ReadFile(t, manifestPath); got != before {
+		t.Errorf("recipe add tdd-flow changed the manifest:\n%s", got)
+	}
+	list := RunWith(t, f.project, Options{Home: f.home}, "recipe", "list")
+	if list.Code != 0 || strings.Contains(list.Stdout, "tdd-flow") {
+		t.Errorf("recipe list = exit %d, must not offer tdd-flow:\n%s", list.Code, list.Stdout)
 	}
 }

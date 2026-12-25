@@ -8,6 +8,9 @@
 > §6's `doctor` row, §8's pinning paragraph and §11's Python-era rows still
 > describe the pre-port tree; they are inventory history and are queued for
 > their own pass, not silently fixed here.
+> **Cited plans**: the `odd/tasks/` and `odd/changes/` files named here and in code
+> comments were deleted. Those that were committed can be read with
+> `git show fe1d05dd:odd/tasks/<name>.md`.
 > **Card**: [Go 01] Spike — parity contract + CLI surface matrix.
 > **Consumers**: [Go 02] black-box test conversion, [Go 03] differential parity harness.
 
@@ -279,7 +282,7 @@ accompanies a stale launcher.
   `rm -rf` of a real skills dir is gone: `sync`/`sync-agent` refuses it in
   preflight, before any target write of that run, with one line naming the path
   and its resolution —
-  `    ✗ refuse to overwrite non-symlink: <path> — move or delete it so ai-specs can create the symlink`
+  `    ✗ refuse to overwrite non-symlink: <path> — move what is yours to ai-specs/skills/, then delete it so ai-specs can create the symlink`
   — and exit 1; the directory and its contents are untouched. A symlink there
   (correct, stale or dangling) keeps the relink behavior.
 - An agent destination reached through a **symlinked ancestor** directory
@@ -434,7 +437,7 @@ accompanies a stale launcher.
     `settings.json`/`hooks.json` survive; an unrecorded generated-looking shim
     is kept with the existing one-line notice, and an unrecorded command copy
     is kept with `  ! <dir>: N command copy(ies) not recorded as
-    ai-specs-managed (kept; delete them if ai-specs did not write them)` — a
+    ai-specs-managed (kept; delete them only if ai-specs wrote them)` — a
     notice that prints only while that retired agent still has an
     ai-specs-owned artifact to prune.
   Apply order, so a refusal leaves everything byte-identical: re-validate every
@@ -562,7 +565,7 @@ below is Go code; the legacy branch survives only as frozen bytes
 
 | Surface | Rule |
 |---|---|
-| `init` | Wizard only when the terminal test passes **and** no `--name` **and** no `--force` **and** `ai-specs.toml` absent (`shouldInitTUI`, `internal/cli/init.go:303-318`). `--tui` in CI degrades to classic init (rc 3), it does not fail. FROZEN |
+| `init` | Asks the project name and the agents when the terminal test passes, `ai-specs.toml` is absent and `--name`/`--agents` leave something to ask; `--tui` and `--no-tui` override (`shouldInitTUI`, `internal/cli/init.go`). `--tui` in CI degrades to classic init, it does not fail |
 | `hub` | One matrix on `(initialized, tty)` (`internal/hub/hub.go:198-211`): uninitialized + non-TTY prints the uninitialized error and exits 2; initialized + non-TTY prints the status block and returns the **doctor's** exit code; initialized + TTY runs the menu; uninitialized + TTY runs the init offer. FROZEN |
 | `configure-recipes` | **Requires** a TTY; exit 3 otherwise (`internal/cli/recipe.go:2890-2897`). The exit code is FROZEN; the message is the registered divergence recorded below |
 | `recipe add` | The TTY branch is the config TAIL only: `ttyNow && (has_config || has_mcp_env)` opens the wizard, the `Configure now?` confirm and the dependency gate (`internal/cli/recipe.go:437-470`). Off the TTY, or with nothing to configure, the frozen `Next steps:` block prints. The manifest write has ALREADY happened at that point (`config.AppendRecipeSegments`, `internal/cli/recipe.go:383-391`), so a declined confirm leaves the recipe registered and prints `You can configure later with: ai-specs configure-recipes` |
@@ -1059,7 +1062,7 @@ A retired agent's instruction and skills links (`CLAUDE.md`, `.claude/skills`,
 already existed is never recorded, and no record holds an absolute path. A
 retired link without a record (pre-0.26 links, user links) is kept and reported
 once per run as
-`  ! <rel>, <rel>: retired agent link(s) not recorded as ai-specs-managed (kept; delete them if ai-specs did not write them)`.
+`  ! <rel>, <rel>: retired agent link(s) not recorded as ai-specs-managed (kept; delete them only if ai-specs wrote them)`.
 
 ### worktree-cleanup is gated on the recipe — BEHAVIOUR CHANGE (Robert, v0.26.0, JD-A-004)
 
@@ -1194,7 +1197,7 @@ and prunes three things legacy could not:
   still live (or that a template claimed during materialization) is never
   deleted, and a shim that merely looks generated but has no record is **kept**
   and reported once with `  ! <paths>: generated hook shims not recorded as
-  ai-specs-managed (kept; delete them if ai-specs did not write them)`. Records
+  ai-specs-managed (kept; delete them only if ai-specs wrote them)`. Records
   whose shim is already gone are dropped.
 - Records are project-relative for every fan-out target, so a declared
   subrepo's shim is `sub-a/.pi/extensions/<recipe>-<hook>.ts`, and deletion

@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -108,6 +109,7 @@ type SkillRef struct {
 	Source string // "bundled" or "dep"
 	URL    string
 	Path   string
+	Ref    string // full commit SHA a "dep" source is pinned to; "" follows its default branch
 }
 
 type CommandRef struct {
@@ -277,6 +279,9 @@ type ConfigField struct {
 	Validation map[string]any
 	Enum       []string
 	HelpText   string
+	// NoPrompt marks a field declared with prompt = false: the interactive wizards
+	// leave it at its manifest value or default.
+	NoPrompt bool
 }
 
 type ConfigTable struct {
@@ -364,6 +369,9 @@ type CliDep struct {
 	// WhenConfig gates the dep on the effective config: it is in force only when
 	// every key equals its value (see Recipe.CliDepsFor).
 	WhenConfig map[string]string
+	// WhenConfigAny holds the when_config keys written as a list: the dep is in
+	// force when each key equals one of its values, "" also matching an unset key.
+	WhenConfigAny map[string][]string
 }
 
 type InitWorkflow struct {
@@ -799,6 +807,10 @@ func parseConflictsWith(raw any, recipeID, context string) ([]string, error) {
 	return out, nil
 }
 
+// fullCommitRE is the only shape a pinned dep skill accepts: a branch, a tag or an
+// abbreviated SHA can move or become ambiguous, so none of them can key a cache.
+var fullCommitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 func parseSkills(raw any, context string) ([]*SkillRef, error) {
 	rawList, ok := asList(raw)
 	if !ok {
@@ -830,7 +842,14 @@ func parseSkills(raw any, context string) ([]*SkillRef, error) {
 		if source == "dep" && url == "" {
 			return nil, ve("%s: source='dep' requires 'url'", itemCtx)
 		}
-		out = append(out, &SkillRef{ID: skillID, Source: source, URL: url, Path: path})
+		ref, err := optStr(tbl, "ref", itemCtx)
+		if err != nil {
+			return nil, err
+		}
+		if ref != "" && (source != "dep" || !fullCommitRE.MatchString(ref)) {
+			return nil, ve("%s.ref: must be a full 40-character commit SHA on a source='dep' skill", itemCtx)
+		}
+		out = append(out, &SkillRef{ID: skillID, Source: source, URL: url, Path: path, Ref: ref})
 	}
 	return out, nil
 }
@@ -1288,7 +1307,7 @@ func parseCliDeps(raw any, context string) ([]*CliDep, error) {
 		if err != nil {
 			return nil, err
 		}
-		whenConfig, err := parseWhenConfig(getOrNil(tbl, "when_config"), ctx+".when_config")
+		whenConfig, whenConfigAny, err := parseDepWhenConfig(getOrNil(tbl, "when_config"), ctx+".when_config")
 		if err != nil {
 			return nil, err
 		}
@@ -1316,6 +1335,7 @@ func parseCliDeps(raw any, context string) ([]*CliDep, error) {
 			Repository:    repository,
 			ReleasePolicy: releasePolicy,
 			WhenConfig:    whenConfig,
+			WhenConfigAny: whenConfigAny,
 		})
 	}
 	return out, nil
@@ -1341,6 +1361,54 @@ func parseWhenConfig(raw any, context string) (map[string]string, error) {
 		out[key] = s
 	}
 	return out, nil
+}
+
+// parseDepWhenConfig is parseWhenConfig for [[deps.cli]], where a key may also
+// list the accepted values.
+func parseDepWhenConfig(raw any, context string) (map[string]string, map[string][]string, error) {
+	tbl, ok := raw.(*toml.Table)
+	if !ok {
+		single, err := parseWhenConfig(raw, context)
+		return single, nil, err
+	}
+	var single map[string]string
+	var anyOf map[string][]string
+	for _, key := range keys(tbl) {
+		value, _ := get(tbl, key)
+		switch v := value.(type) {
+		case string:
+			if single == nil {
+				single = map[string]string{}
+			}
+			single[key] = v
+		case []any:
+			if anyOf == nil {
+				anyOf = map[string][]string{}
+			}
+			for _, item := range v {
+				s, isStr := item.(string)
+				if !isStr {
+					return nil, nil, ve("%s.%s: expected a list of strings, got %s", context, key, pyTypeName(item))
+				}
+				anyOf[key] = append(anyOf[key], s)
+			}
+		default:
+			return nil, nil, ve("%s.%s: expected string, got %s", context, key, pyTypeName(value))
+		}
+	}
+	return single, anyOf, nil
+}
+
+// WhenKeys returns, sorted, every config key the dep's when_config reads.
+func (d *CliDep) WhenKeys() []string {
+	seen := map[string]string{}
+	for key := range d.WhenConfig {
+		seen[key] = ""
+	}
+	for key := range d.WhenConfigAny {
+		seen[key] = ""
+	}
+	return sortedKeys(seen)
 }
 
 // sortedKeys returns a map's keys in lexical order, so a validation error names
@@ -1371,11 +1439,30 @@ func sortedFieldKeys(fields map[string]*ConfigField) []string {
 func (r *Recipe) CliDepsFor(values map[string]any) []*CliDep {
 	out := []*CliDep{}
 	for _, dep := range r.CliDeps {
-		if r.WhenConfigHolds(dep.WhenConfig, values) {
+		if r.WhenConfigHolds(dep.WhenConfig, values) && r.whenAnyHolds(dep.WhenConfigAny, values) {
 			out = append(out, dep)
 		}
 	}
 	return out
+}
+
+// whenAnyHolds is WhenConfigHolds for the list form of a dep's when_config.
+func (r *Recipe) whenAnyHolds(when map[string][]string, values map[string]any) bool {
+	for key, accepted := range when {
+		if !slices.ContainsFunc(accepted, func(want string) bool {
+			if want == "" {
+				_, set := values[key]
+				field := r.ConfigSchema.Fields[key]
+				if !set && (field == nil || field.Default == nil) {
+					return true
+				}
+			}
+			return r.WhenConfigHolds(map[string]string{key: want}, values)
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 // McpPresetsFor returns the [[provides.mcp]] presets in force for the given
@@ -1425,7 +1512,9 @@ func (r *Recipe) BranchKeys() []string {
 		}
 	}
 	for _, dep := range r.CliDeps {
-		add(dep.WhenConfig)
+		for _, key := range dep.WhenKeys() {
+			seen[key] = ""
+		}
 	}
 	for _, preset := range r.MCP {
 		add(preset.WhenConfig)
@@ -1525,7 +1614,7 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 
 		allowedFieldKeys := map[string]bool{
 			"required": true, "required_when": true, "when_config": true, "type": true, "default": true,
-			"validation": true, "enum": true, "help_text": true,
+			"validation": true, "enum": true, "help_text": true, "prompt": true,
 		}
 		for _, fk := range keys(sub) {
 			if !allowedFieldKeys[fk] {
@@ -1590,6 +1679,12 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 			return nil, err
 		}
 
+		promptRaw := getOr(sub, "prompt", true)
+		prompt, isBool := promptRaw.(bool)
+		if !isBool {
+			return nil, ve("%s.config.%s.prompt: expected boolean, got %s", context, key, pyTypeName(promptRaw))
+		}
+
 		fields[key] = &ConfigField{
 			Required:     required,
 			RequiredWhen: requiredWhen,
@@ -1599,6 +1694,7 @@ func parseConfig(raw any, context string) (*ConfigSchema, error) {
 			Validation:   validation,
 			Enum:         enumValues,
 			HelpText:     helpText,
+			NoPrompt:     !prompt,
 		}
 	}
 	return &ConfigSchema{Fields: fields, Extra: extra, Tables: tables}, nil
@@ -1958,7 +2054,7 @@ func ValidateRecipeToml(data *toml.Table, recipeDir string) (*Recipe, error) {
 		return nil, err
 	}
 	for idx, dep := range cliDeps {
-		for _, key := range sortedKeys(dep.WhenConfig) {
+		for _, key := range dep.WhenKeys() {
 			if _, declared := configSchema.Fields[key]; !declared {
 				return nil, ve("[deps.cli][%d].when_config: key '%s' is not a declared [config] field", idx, key)
 			}

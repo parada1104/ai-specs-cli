@@ -450,6 +450,8 @@ func checkManagedBlockText(t *testing.T, text string, tc mcpRefCase) {
 // stdout, stderr and exit code across the Go port and the frozen records captured
 // from the REAL mcp-render.py (PR2-B S11).
 func TestMCPRenderDifferential(t *testing.T) {
+	// The frozen bytes pin the translation of entries left to the agent.
+	disableMCPLaunch(t)
 	golden := loadMCPGolden(t)
 
 	for _, tc := range mcpRenderCases() {

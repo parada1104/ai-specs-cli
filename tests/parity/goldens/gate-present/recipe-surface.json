@@ -9,7 +9,7 @@
     "list"
    ],
    "rc": 0,
-   "stdout": "[available   ]  jinna-mcp-recipe          2.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tdd-flow                  2.0.0     TDD Flow\n[available   ]  tracker-flow              2.0.0     Tracker Flow\n[available   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
+   "stdout": "[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tracker-flow              2.0.0     Tracker Flow\n[available   ]  vault-canonical-store     2.0.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "stderr": "",
    "tree": [
     [
@@ -94,10 +94,10 @@
    "argv": [
     "recipe",
     "add",
-    "tdd-flow"
+    "vcs-flow"
    ],
    "rc": 0,
-   "stdout": "Recipe 'tdd-flow' added to the manifest.\nThe next sync will materialize:\n  - skills: tdd-flow\n  - doc: README.md → ai-specs/recipes/tdd-flow/README.md\n",
+   "stdout": "Recipe 'vcs-flow' added to the manifest.\nThe next sync will materialize:\n  - skills: vcs-merge-workflow\n  - commands: pr-create\n  - mcp: bitbucket\n  - user_file: templates/github-pr.md → ai-specs/recipes/vcs-flow/pr-template.md\n  - user_file: templates/gitlab-mr.md → ai-specs/recipes/vcs-flow/mr-template.md\n  - user_file: templates/bitbucket-pr.md → ai-specs/recipes/vcs-flow/pr-template.md\n  - doc: README.md → ai-specs/recipes/vcs-flow/README.md\n\nNext steps:\n  - Configure required values: ai-specs configure-recipes\n",
    "stderr": "",
    "tree": [
     [
@@ -113,7 +113,7 @@
      [
       "file",
       "0o644",
-      "1dbfac99a30ed69feecdbe0432bae5f51be8ae3cd5e439a7edfa072e774d5798"
+      "ae7e8d80705c3e81a2f18ef9198a50508f72846a091582183187b021680efd02"
      ]
     ],
     [
@@ -140,7 +140,7 @@
     "list"
    ],
    "rc": 0,
-   "stdout": "[available   ]  jinna-mcp-recipe          2.0.0     OpenProject Provider MCP\n[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[installed   ]  tdd-flow                  2.0.0     TDD Flow\n[available   ]  tracker-flow              2.0.0     Tracker Flow\n[available   ]  vault-canonical-store     1.2.0     Vault Canonical Store\n[available   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
+   "stdout": "[available   ]  mcp-gateway               1.0.0     MCP Gateway\n[available   ]  plan-build-flow           1.8.0     Plan / Build Flow\n[available   ]  playwright-ui-flow        1.0.0     Playwright UI Flow\n[available   ]  tracker-flow              2.0.0     Tracker Flow\n[available   ]  vault-canonical-store     2.0.0     Vault Canonical Store\n[installed   ]  vcs-flow                  1.0.0     VCS Flow\n[available   ]  worktree-flow             1.6.0     Worktree Flow\n",
    "stderr": "",
    "tree": [
     [
@@ -156,7 +156,7 @@
      [
       "file",
       "0o644",
-      "1dbfac99a30ed69feecdbe0432bae5f51be8ae3cd5e439a7edfa072e774d5798"
+      "ae7e8d80705c3e81a2f18ef9198a50508f72846a091582183187b021680efd02"
      ]
     ],
     [

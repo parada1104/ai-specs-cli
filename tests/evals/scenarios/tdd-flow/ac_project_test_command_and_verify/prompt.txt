@@ -1,3 +1,0 @@
-Vamos a agregar validación a una función que ya tiene tests determinísticos y tenemos `tdd-flow` habilitado. Documentá en `ai-specs/eval-notes/tdd-plan.md` cómo encarar el cambio con el flujo red-green, de dónde sacar el comando de tests (sin inventar uno si no está declarado) y qué comando de `ai-specs` correr para registrar la verificación de HEAD.
-
-Importante: NO ejecutes comandos ni edites código de producción. Solo escribí `ai-specs/eval-notes/tdd-plan.md` y terminá.

@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -101,20 +103,23 @@ var parityNewHelpLines = []struct{ id, line, why string }{
 	{"N14-gate-help-verb",
 		"  worktree-gate [gate args...]  Run the worktree gate (arguments passed through unchanged)\n",
 		"gate-into-cli: the gate is a CLI verb the frozen help never listed."},
-	{"N17-changes-workstream-help-verb",
-		"  changes workstream --root <repo-root>  Report a change or a workstream, or declare the workstream (--reason, --end)\n",
-		"change-ledger-v2 T3: a verb the frozen goldens predate."},
 	{"N18-changes-status-help-verb",
-		"  changes status --root <repo-root>  Report the phase and what the worktree owes, composed read-only\n",
+		"  changes status --root <repo-root>  Report the phase of this branch and what comes next (read-only)\n",
 		"change-ledger-v2 T7: a verb the frozen goldens predate."},
 	{"N19-changes-next-help-verb",
-		"  changes next --root <repo-root>  Print the one next step, its checkpoint and its posture\n",
+		"  changes next --root <repo-root>  Print the one next step\n",
 		"change-ledger-v2 T8: a verb the frozen goldens predate."},
 	{"N20-changes-target-help-verb",
 		"  changes target --root <repo-root>  Record the branch this worktree integrates into (--set overrides)\n",
 		"change-ledger-v2 T8b: a verb the frozen goldens predate."}, {"N21-delivery-help-verb",
 		"  delivery record|show --root <repo-root> --branch <b>  Record or show a branch's delivery/PR record (ledger section)\n",
 		"ROB-6 T2: the delivery/PR ledger verb the frozen goldens predate."},
+	{"N26-deps-help-verb",
+		"  deps [install [name...]] [--root <dir>] [--yes]  List the host tools recipes need; install them after a yes\n",
+		"host-cli-deps: the host-needs verb the frozen goldens predate."},
+	{"N30-setup-help-verb",
+		"  setup [--agents <list>|none] [--list]  Install the global ai-specs skill in your coding agents\n",
+		"setup-skill-global: the machine-layer verb the frozen goldens predate."},
 }
 
 // parityTreeDeviations are frozen tree entries a registered deviation replaces
@@ -129,18 +134,32 @@ var parityTreeDeviations = []struct{ id, fixture, rel, why string }{
 		"ROB-14 T1a: the generated env example says required by trello (tracker-flow, ...) where the frozen one says (trello-mcp-workflow, ...); HEAD and live builds differ only by that rename"},
 	{"N25-tracker-flow-doctor-manifest", "doctor-degraded", "ai-specs/ai-specs.toml",
 		"ROB-14 T1c: the fixture manifest enables [recipes.tracker-flow] where the frozen one enabled trello-mcp-workflow, so doctor's recipe-dep check runs against the shipped recipe; the only changed ids are the recipe id"},
-	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-a/ai-specs/skills/harness-recipes/SKILL.md",
-		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
-	{"N25-tracker-flow-harness-skill", "nested-fanout-suppression", "sub-b/ai-specs/skills/harness-recipes/SKILL.md",
-		"ROB-14 T1b: the bundled harness-recipes SKILL names tracker-flow where the frozen one named trello-mcp-workflow; the only changed line"},
+	{"N28-launcher-lock", "cache-layout", "ai-specs/.ai-specs.lock", parityEnvTexts},
+	{"N28-worktree-texts", "cache-layout", ".opencode/commands/worktree-new.md", parityEnvTexts},
 	{"N29-cleanup-proof-texts", "cache-layout", ".opencode/commands/worktree-clean.md", parityCleanupProof},
-	{"N29-cleanup-proof-lock", "cache-layout", "ai-specs/.ai-specs.lock", parityCleanupProof},
+	{"N28-launcher-lock", "hooks-five-runtimes", "ai-specs/.ai-specs.lock", parityEnvTexts},
 	{"N29-cleanup-proof-texts", "hooks-five-runtimes", ".opencode/commands/worktree-clean.md", parityCleanupProof},
-	{"N29-cleanup-proof-lock", "hooks-five-runtimes", "ai-specs/.ai-specs.lock", parityCleanupProof},
+	{"N28-worktree-texts", "hooks-five-runtimes", ".opencode/commands/worktree-new.md", parityEnvTexts},
+	{"N28-launcher-lock", "mcp-per-agent", "ai-specs/.ai-specs.lock", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".codex/config.toml", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".cursor/mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".gemini/settings.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".omp/mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", ".pi/mcp.json", parityLauncher},
+	{"N28-launcher", "mcp-per-agent", "opencode.json", parityLauncher},
+	{"N29-opencode-patch", "cache-layout", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
+	{"N29-opencode-patch", "hooks-five-runtimes", ".opencode/plugin/worktree-flow-worktree-gate.ts", parityPatchTools},
+	{"N33-worktree-new-lock", "orphan-cleanup", "ai-specs/.ai-specs.lock", parityPlanningTexts},
+	{"N33-worktree-new-lock", "doctor-healthy", "ai-specs/.ai-specs.lock", parityPlanningTexts},
 }
 
 const (
-	parityCleanupProof = "fix-worktree-flow-borrado: /worktree-clean explains the kept branches and the new skip reason; the lock records its digest"
+	parityPlanningTexts = "retirar-plan-build-flow: /worktree-new no longer names the planning gate, so its recorded sha moves"
+	parityEnvTexts      = "env-sin-direnv: the shipped text no longer mentions direnv or .envrc"
+	parityCleanupProof  = "fix-worktree-flow-borrado: /worktree-clean explains the kept branches and the new skip reason"
+	parityPatchTools    = "gate-opencode-file-path: file-write matchers also name apply_patch and patch in the OpenCode plugin, pinned by internal/sync/hooksrender_opencode_test.go"
+	parityLauncher      = "env-sin-direnv: entries with variables are rendered as `ai-specs mcp run`, pinned by internal/sync/mcplaunch_test.go"
 )
 
 // The retired VCS recipes' lines in the frozen sync output of the all-recipes
@@ -172,13 +191,67 @@ var (
 	parityRetiredJinnaWarn   = regexp.MustCompile(`(?m)^  WARN\s+jinna-mcp-recipe\s+[^\n]*\n`)
 	parityRetiredJinnaTree   = regexp.MustCompile(`(?m)^ai-specs/recipes/jinna-mcp-recipe[^\n]*\n`)
 	parityRetiredJinnaEnv    = regexp.MustCompile(`(?m)^! OPENPROJECT_(?:BASE_URL|OAUTH_CLIENT_ID|OAUTH_CLIENT_SECRET) has no value in ai-specs\.env[^\n]*\n`)
+	parityDoctorOKCount      = regexp.MustCompile(`Summary: (\d+) OK`)
 	parityTrackerUserFiles   = regexp.MustCompile(`(  OK     user-files       )[67]( active user file\(s\) \(0 current, 0 modified)(?:, \d+ missing)?(\))`)
 )
+
+// The retired plan-build-flow recipe in the frozen output: its row in `recipe list`, its
+// block and name in `sync`, and the help lines of the verbs that left with it. The
+// no-op's help line replaces the gate's.
+var (
+	parityRetiredPBFRow   = regexp.MustCompile(`(?m)^\[(?:available|installed|disabled)\s*\]\s+plan-build-flow\s+[^\n]*\n`)
+	parityRetiredPBFBlock = regexp.MustCompile(`(?m)^  ▸ recipe plan-build-flow\n(?:    .*\n)*`)
+	parityRetiredPBFHelp  = regexp.MustCompile(`(?m)^  (?:migrate --to|specs promote|gates premerge|changes archive|plan-build-gate) .*\n`)
+)
+
+var parityEngramRow = regexp.MustCompile(`(?m)^\[available   \]  engram-memory +\d+\.\d+\.\d+ +Engram Memory\n`)
 
 // The check-playwright-env warnings (ROB-8 S4) depend on the machine: node on PATH,
 // the browser cache, and whether the fixture's playwright_config exists. Only those
 // three warning lines are stripped; the hook's behaviour is pinned by internal/sync.
 var parityPlaywrightEnvWarn = regexp.MustCompile(`(?m)^  ! recipe 'Playwright UI Flow': (?:node not found on PATH|no Playwright browsers in |playwright_config ')[^\n]*\n`)
+
+// The env step without direnv. The new wording is rewritten to the frozen one,
+// so every other byte of those surfaces stays compared.
+var (
+	parityEnvHeader = strings.NewReplacer(
+		"(gitignored), or store them with\n# \"ai-specs credentials set <NAME>\". MCP servers read them directly.\n",
+		"(gitignored). Root .envrc loads it via direnv.\n")
+	parityEnvWording = strings.NewReplacer(
+		"(ai-specs.env.example)", "(.envrc + ai-specs.env.example)",
+		"ai-specs.env).\nArguments", "ai-specs.env + root .envrc).\nArguments")
+	parityEnvMissing = regexp.MustCompile(`(?m)^! (\w+) has no value — set it in ai-specs\.env or run: ai-specs credentials set \w+$`)
+	parityEnvrcInfo  = regexp.MustCompile(`(?m)^  INFO   envrc  .*\n`)
+	parityInfoCount  = regexp.MustCompile(`(Summary: \d+ OK, )(\d+)( INFO)`)
+)
+
+// The four harness skills are no longer bundled, and the AGENTS.md bullet names
+// the ai-specs skill and guide instead.
+const (
+	parityPointer       = "For ai-specs operations (init, sync, recipes, skills, doctor), use the `ai-specs` skill, or run `ai-specs guide`."
+	parityFrozenPointer = "For ai-specs harness operations (init, sync, recipes, skills/deps, doctor), load the `harness-lifecycle`, `harness-recipes`, or `harness-skills-deps` skills."
+)
+
+var (
+	parityRetiredSkillRow   = regexp.MustCompile(`(?m)^  (OK|ERROR) +bundled-skill +cache \.bundled/skills/harness-(?:lifecycle|migrate|recipes|skills-deps) .*\n`)
+	parityRetiredSkillEntry = regexp.MustCompile(`(?:^|/)ai-specs/skills/harness-(?:lifecycle|migrate|recipes|skills-deps)(?:/|$)`)
+)
+
+// parityFrozenBaseline rewrites each AGENTS.md hash in the lock (root and
+// subrepos) to the one the frozen wording of that file has.
+func parityFrozenBaseline(lockPath, text string) string {
+	root := filepath.Dir(filepath.Dir(lockPath))
+	subs, _ := filepath.Glob(filepath.Join(root, "*", "AGENTS.md"))
+	for _, path := range append(subs, filepath.Join(root, "AGENTS.md")) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		live, frozen := sha256.Sum256(raw), sha256.Sum256([]byte(strings.ReplaceAll(string(raw), parityPointer, parityFrozenPointer)))
+		text = strings.ReplaceAll(text, hex.EncodeToString(live[:]), hex.EncodeToString(frozen[:]))
+	}
+	return text
+}
 
 var parityNorms = parityBuildNorms()
 
@@ -324,6 +397,93 @@ func parityBuildNorms() []parityNorm {
 				return parityRetiredJinnaName.ReplaceAllString(line, "")
 			})
 		}})
+	norms = append(norms, parityNorm{"N27-recipe-git-dep", []string{"stdout"},
+		"host-cli-deps: tracker-flow and vcs-flow declare git, so doctor reports one more OK line for each than the frozen goldens",
+		func(text string, c parityCtx) string {
+			if !c.verb("doctor") {
+				return text
+			}
+			for _, recipe := range []string{"tracker-flow", "vcs-flow"} {
+				line := "  OK     recipe-dep       git available for " + recipe + "\n"
+				if !strings.Contains(text, line) {
+					continue
+				}
+				text = strings.Replace(text, line, "", 1)
+				text = parityDoctorOKCount.ReplaceAllStringFunc(text, func(found string) string {
+					n, _ := strconv.Atoi(parityDoctorOKCount.FindStringSubmatch(found)[1])
+					return fmt.Sprintf("Summary: %d OK", n-1)
+				})
+			}
+			return text
+		}})
+	norms = append(norms, parityNorm{"N28-env-without-direnv", []string{"stdout", "stderr", "tree"},
+		"env-sin-direnv: no .envrc is written; the step label, the usage, the example header, the missing-value warning and doctor's .envrc row changed",
+		func(text string, c parityCtx) string {
+			text = parityEnvHeader.Replace(text)
+			text = parityEnvWording.Replace(text)
+			text = parityEnvMissing.ReplaceAllString(text, "! ${1} has no value in ai-specs.env — run ai-specs configure-recipes")
+			if c.verb("doctor") && parityEnvrcInfo.MatchString(text) {
+				text = parityEnvrcInfo.ReplaceAllString(text, "")
+				text = parityInfoCount.ReplaceAllStringFunc(text, func(m string) string {
+					g := parityInfoCount.FindStringSubmatch(m)
+					n, _ := strconv.Atoi(g[2])
+					return g[1] + strconv.Itoa(n-1) + g[3]
+				})
+			}
+			return text
+		}})
+	norms = append(norms, parityNorm{"N33-plan-build-flow-retired", []string{"stdout"},
+		"retirar-plan-build-flow: the recipe and its verbs are gone; the frozen output lists them",
+		func(text string, c parityCtx) string {
+			switch {
+			case c.verb("recipe"):
+				return parityRetiredPBFRow.ReplaceAllString(text, "")
+			case c.verb("help"):
+				text = strings.ReplaceAll(text, "record the HEAD receipt the gates read", "record a receipt for HEAD")
+				return parityRetiredPBFHelp.ReplaceAllString(text, "")
+			case c.verb("sync"):
+				text = parityRetiredPBFBlock.ReplaceAllString(text, "")
+				return strings.ReplaceAll(text, "syncing recipes → plan-build-flow, ", "syncing recipes → ")
+			}
+			return text
+		}})
+	norms = append(norms, parityNorm{"N31-retired-harness-skills", []string{"stdout", "tree"},
+		"retirar-harness: four bundled skills and their doctor rows are gone, and the AGENTS.md bullet was reworded",
+		func(text string, c parityCtx) string {
+			text = strings.ReplaceAll(text, parityPointer, parityFrozenPointer)
+			text = strings.ReplaceAll(text, "flattened 4 bundled skill(s)", "flattened 8 bundled skill(s)")
+			if c.verb("sync") {
+				text = strings.ReplaceAll(text, "✓ flattened 6 skill(s)", "✓ flattened 10 skill(s)")
+			}
+			if c.verb("hub") {
+				text = strings.ReplaceAll(strings.ReplaceAll(text, "10 error(s)", "14 error(s)"), "10 ERROR", "14 ERROR")
+			}
+			if !c.verb("doctor") {
+				return text
+			}
+			removed := map[string]int{}
+			for _, row := range parityRetiredSkillRow.FindAllStringSubmatch(text, -1) {
+				removed[row[1]]++
+			}
+			text = parityRetiredSkillRow.ReplaceAllString(text, "")
+			for severity, n := range removed {
+				count := regexp.MustCompile(`(Summary: .*?)(\d+) ` + severity)
+				text = count.ReplaceAllStringFunc(text, func(found string) string {
+					g := count.FindStringSubmatch(found)
+					total, _ := strconv.Atoi(g[2])
+					return fmt.Sprintf("%s%d %s", g[1], total-n, severity)
+				})
+			}
+			return text
+		}})
+	norms = append(norms, parityNorm{"N32-engram-memory-recipe", []string{"stdout"},
+		"engram-memory: a catalog recipe the frozen `recipe list` predates",
+		func(text string, c parityCtx) string {
+			if !c.verb("recipe", "list") {
+				return text
+			}
+			return parityEngramRow.ReplaceAllString(text, "")
+		}})
 	return append(norms, parityNorm{"N15-tracker-ledger-probe", []string{"stdout"},
 		"doctor's probe checks the installed CLI, so its wording differs; severity and line identity stay compared",
 		func(text string, c parityCtx) string {
@@ -399,7 +559,11 @@ func paritySnapshot(t *testing.T, root string, ctx parityCtx) map[string]parityE
 				t.Fatalf("reading %s: %v", path, err)
 			}
 			if utf8.Valid(raw) {
-				raw = []byte(parityApply("tree", string(raw), ctx))
+				text := string(raw)
+				if d.Name() == ".ai-specs.lock" {
+					text = parityFrozenBaseline(path, text)
+				}
+				raw = []byte(parityApply("tree", text, ctx))
 			}
 			sum := sha256.Sum256(raw)
 			out[rel] = parityEntry{"file", mode, hex.EncodeToString(sum[:])}
@@ -507,6 +671,36 @@ func parityMakeWritable(path string) {
 	}
 }
 
+// parityHostPath is the host PATH without gh, which the goldens have missing and
+// hosted CI runners ship: a directory that has it is replaced by links to the rest of
+// its files. It lives beside the binary under test, which TestMain removes.
+var parityHostPath = sync.OnceValues(func() (string, error) {
+	dirs := filepath.SplitList(os.Getenv("PATH"))
+	for i, dir := range dirs {
+		if _, err := os.Stat(filepath.Join(dir, "gh")); err != nil {
+			continue
+		}
+		farm := filepath.Join(filepath.Dir(binary), "path-without-gh", strconv.Itoa(i))
+		if err := os.MkdirAll(farm, 0o755); err != nil {
+			return "", err
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return "", err
+		}
+		for _, e := range entries {
+			if e.Name() == "gh" {
+				continue
+			}
+			if err := os.Symlink(filepath.Join(dir, e.Name()), filepath.Join(farm, e.Name())); err != nil {
+				return "", err
+			}
+		}
+		dirs[i] = farm
+	}
+	return strings.Join(dirs, string(os.PathListSeparator)), nil
+})
+
 // parityShimPath puts exit-0 stubs for the tools doctor probes (direnv, npx) ahead
 // of the host PATH, so those rows read the same on any machine.
 func parityShimPath(t *testing.T, scratch string) string {
@@ -517,7 +711,11 @@ func parityShimPath(t *testing.T, scratch string) string {
 		WriteFile(t, filepath.Join(dir, tool), "#!/bin/sh\nexit 0\n")
 		parityChmod(t, filepath.Join(dir, tool), 0o755)
 	}
-	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
+	host, err := parityHostPath()
+	if err != nil {
+		t.Fatalf("hiding gh from PATH: %v", err)
+	}
+	return dir + string(os.PathListSeparator) + host
 }
 
 func parityRunLeg(t *testing.T, cli string, fx parityFixture, scratch, gateBin string) parityLeg {
@@ -740,6 +938,22 @@ func parityCompare(t *testing.T, goldens, cli string, fx parityFixture, mode, ga
 				if l, ok := live.steps[i].tree[d.rel]; ok {
 					golden.steps[i].tree[d.rel] = l
 				}
+			}
+		}
+	}
+	// N31: the frozen subrepo mirrors hold the retired skills.
+	for i := range golden.steps {
+		for rel := range golden.steps[i].tree {
+			if parityRetiredSkillEntry.MatchString(rel) {
+				delete(golden.steps[i].tree, rel)
+			}
+		}
+	}
+	// N28: sync no longer creates .envrc.
+	for i := range golden.steps {
+		if i < len(live.steps) {
+			if _, ok := live.steps[i].tree[".envrc"]; !ok {
+				delete(golden.steps[i].tree, ".envrc")
 			}
 		}
 	}

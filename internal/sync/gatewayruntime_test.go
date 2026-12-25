@@ -382,7 +382,11 @@ func TestGatewayRuntimeHTTPRegistersEverywhere(t *testing.T) {
 
 // S9: config.image resolves trimmed, defaulting (absent or blank) to the pin.
 func TestGatewayManagedConfigImage(t *testing.T) {
-	const wantPin = "ghcr.io/parada1104/metamcp:ai-dev-5520bd3"
+	const wantPin = "ghcr.io/parada1104/metamcp:2.6.0@sha256:0b1f6d00f8403f462ff57701bd9ca85ffb351aea47f6c46dfda16cc609535d6f"
+	untagged := GatewayImagePin{Repository: "r", Tag: "1.0.0"}
+	if untagged.Ref() != "r:1.0.0" {
+		t.Fatalf("Ref() without digest = %q", untagged.Ref())
+	}
 	if GatewayMetaMCPImage != wantPin {
 		t.Fatalf("GatewayMetaMCPImage = %q, want %q", GatewayMetaMCPImage, wantPin)
 	}
@@ -625,28 +629,6 @@ func TestGatewayRuntimeConfigValidation(t *testing.T) {
 		root := rtProject(t, fake, "runtime = 'local'\n", rtStdio("npx"))
 		if cfg := GatewayManagedConfigFor(root); !cfg.Active || cfg.Runtime != "local" {
 			t.Fatalf("config = %+v, want active local runtime", cfg)
-		}
-	})
-	t.Run("runtime with endpoint mode", func(t *testing.T) {
-		for _, rt := range []string{"local", "remote", "docker"} {
-			manifest := gatewayManifest(t, "\n[mcp.fs]\ncommand = 'x'\n\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\nruntime = '"+rt+"'\n")
-			merged := mcpReadServers(manifest)
-			var stderr strings.Builder
-			err := applyGatewayRecipeMCP(merged, manifest, &stderr)
-			if err == nil || err.Error() != `mcp-gateway: runtime applies only to mode "managed"` {
-				t.Fatalf("runtime=%q error = %v", rt, err)
-			}
-		}
-	})
-	t.Run("endpoint mode allows default container runtime without false rejection", func(t *testing.T) {
-		manifest := gatewayManifest(t, "\n[mcp.fs]\ncommand = 'x'\n\n[recipes.mcp-gateway]\nenabled = true\n\n[recipes.mcp-gateway.config]\nmode = 'endpoint'\nprovider = 'composio'\nauth_env = 'K'\nruntime = 'container'\n")
-		merged := mcpReadServers(manifest)
-		var stderr strings.Builder
-		if err := applyGatewayRecipeMCP(merged, manifest, &stderr); err != nil {
-			t.Fatalf("endpoint mode with runtime='container' falsely rejected: %v", err)
-		}
-		if !merged.has("gateway") {
-			t.Fatalf("gateway entry missing: %v", merged.keys)
 		}
 	})
 	t.Run("managed mode defaults absent runtime to container", func(t *testing.T) {

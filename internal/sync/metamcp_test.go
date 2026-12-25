@@ -33,6 +33,7 @@ type fakeMetaMCP struct {
 	servers    []map[string]any
 	namespaces []map[string]any // each has "servers": []string of uuids
 	endpoints  []map[string]any
+	apiKeys    []map[string]any
 	calls      []fakeCall
 	signIns    int
 	badHeaders []string // management calls that carried an API-key header
@@ -184,6 +185,8 @@ func uuidList(v any) []string {
 
 func (f *fakeMetaMCP) dispatch(w http.ResponseWriter, proc string, in map[string]any) {
 	switch proc {
+	case "frontend.apiKeys.list":
+		f.reply(w, map[string]any{"apiKeys": f.apiKeys})
 	case "frontend.mcpServers.list":
 		f.reply(w, f.servers)
 	case "frontend.mcpServers.create":

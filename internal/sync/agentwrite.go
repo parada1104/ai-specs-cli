@@ -84,7 +84,6 @@ func projectTreePreflight(root, home string, targets []string, errW io.Writer) i
 	add(projectWriteGuard, root, filepath.Join(root, "ai-specs", ".gitignore"))
 	add(projectWriteGuard, root, filepath.Join(root, ".gitignore"))
 	add(projectWriteGuard, root, harnessEnvExamplePath(root))
-	add(projectWriteGuard, root, RootEnvRcPath(root))
 	add(projectWriteGuard, root, filepath.Join(root, "AGENTS.md"))
 	// The orphan cleanup deletes `<root>/<name>` under these trees, so a
 	// redirected root must refuse before the materialize step runs (T6e).

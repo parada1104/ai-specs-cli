@@ -586,9 +586,9 @@ var trackerLedgerCorpusDocs = map[string]string{
 }
 `,
 	"23-missing-binary-fails-open.json": `{
-  "label": "a missing binary fails open at the work-start host",
+  "label": "a missing binary fails open at the write host",
   "kind": "bridge",
-  "host": "plan-build-gate",
+  "host": "tracker-card-gate",
   "scenario": "missing-binary",
   "ledger_mode": "always",
   "expected_exit": 0
@@ -597,7 +597,7 @@ var trackerLedgerCorpusDocs = map[string]string{
 	"24-openspec-path-never-blocked.json": `{
   "label": "openspec/** is never blocked by the path host",
   "kind": "bridge",
-  "host": "plan-build-gate",
+  "host": "tracker-card-gate",
   "scenario": "openspec-path",
   "ledger_mode": "always",
   "expected_exit": 0

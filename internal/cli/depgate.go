@@ -1,23 +1,10 @@
 package cli
 
-// The native CLI-dep gate's CLI half — odd/tasks/go-20-u7-dep-gate.md T3. It
-// replaces S37's `runLegacyInitDepGate` seam: internal/deps owns the gate
-// itself, and these two adapters wire it to the three callers, which differ
-// only in who owns the raw-mode window.
-//
-//   - init's wizard already holds the terminal (OpenKeys), so the gate asks
-//     through the live KeySource and suspends that window around every install
-//     child (a brew/apt child may prompt for a password and needs a cooked
-//     terminal).
-//   - `recipe add` and `configure-recipes` hold no window when they gate (both
-//     open one per prompt), so the adapter opens ONE window for the gate's own
-//     questions and closes it before returning.
-//
-// Everything else — the probe, the plans, the panel, the offer, the recheck and
-// the frozen `Configure anyway?` confirm — is internal/deps'. The outcome
-// vocabulary is the callers': Proceed is "configure this recipe", Skip is the
-// declined confirm (each caller prints its own frozen line), and Err is the one
-// arm Python had no analogue for: a terminal that cannot be handed back.
+// The CLI-dep gate's CLI half: internal/deps owns the gate, this wires it to
+// the terminal for `recipe add` and `configure-recipes`. Neither holds a
+// raw-mode window when it gates, so the adapter opens one for the gate's own
+// questions and suspends it around every install child (a brew/apt child may
+// prompt for a password and needs a cooked terminal).
 
 import (
 	"errors"
@@ -30,11 +17,19 @@ import (
 	"ai-specs.dev/ai-specs/internal/tui"
 )
 
-// gateTerminal is the raw-mode window the gate suspends around a child; every
-// tui.Terminal satisfies it and a scripted KeySource need not.
-type gateTerminal interface {
-	Suspend()
-	Resume() error
+// wizardDepGate runs the CLI-dep gate (internal/deps.Gate) for one already-read
+// recipe.
+type wizardDepGate func(recipe *schema.Recipe) wizardDepGateOutcome
+
+// wizardDepGateOutcome is how one gate run answered:
+//
+//	Proceed — configure the recipe;
+//	!Proceed — the `Configure anyway?` confirm was declined: each caller
+//	           prints its own line and moves on;
+//	Err     — the gate could not run (no terminal).
+type wizardDepGateOutcome struct {
+	Proceed bool
+	Err     error
 }
 
 // gateOutcome folds deps.Gate's answer into the callers' vocabulary.
@@ -65,28 +60,12 @@ func gateRequest(home string, stdin io.Reader, stdout, stderr io.Writer, recipe 
 	}
 }
 
-// initDepGate is the init wizard's adapter: the raw-mode window is the
-// wizard's own, so the gate asks over its live keys and hands the terminal to
-// each install child.
-func initDepGate(req initWizardRequest, keys tui.KeySource, recipe *schema.Recipe) wizardDepGateOutcome {
-	if keys == nil {
-		return wizardDepGateOutcome{Err: errors.New("the CLI-dep gate has no terminal to prompt on")}
-	}
-	request := gateRequest(req.Home, req.Stdin, req.Stdout, req.Stderr, recipe, nil)
-	request.Prompt = func(message string, def bool) (bool, bool) {
-		return tui.Confirm(req.Stdout, keys, message, def)
-	}
-	if terminal, ok := keys.(gateTerminal); ok {
-		request.Suspend = terminal.Suspend
-		request.Resume = terminal.Resume
-	}
-	return gateOutcome(deps.Gate(request))
-}
-
-// recipeDepGate is the `recipe add` and `configure-recipes` adapter: no window
-// is open when the gate runs, so it opens one for its own questions and closes
-// it on the way out — the same per-prompt takeover the sibling confirms use.
+// recipeDepGate opens a window for the gate's questions and closes it on the way
+// out — the same per-prompt takeover the sibling confirms use.
 func recipeDepGate(home string, stdin io.Reader, stdout, stderr io.Writer, recipe *schema.Recipe, values map[string]any) wizardDepGateOutcome {
+	if vaultCLIOnly(recipe, values) {
+		return wizardDepGateOutcome{Proceed: true}
+	}
 	file, ok := stdin.(*os.File)
 	if !ok {
 		return wizardDepGateOutcome{Err: errors.New("the CLI-dep gate needs a terminal stdin")}
@@ -97,6 +76,8 @@ func recipeDepGate(home string, stdin io.Reader, stdout, stderr io.Writer, recip
 	}
 	defer terminal.Close()
 	request := gateRequest(home, stdin, stdout, stderr, recipe, values)
+	request.Suspend = terminal.Suspend
+	request.Resume = terminal.Resume
 	request.Prompt = func(message string, def bool) (bool, bool) {
 		return tui.Confirm(stdout, terminal, message, def)
 	}

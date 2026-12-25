@@ -14,7 +14,9 @@ package blackbox
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +79,7 @@ func TestRecipeAddTTYGateDeclineSkipsWizardAndWritesNothing(t *testing.T) {
 	recipeAddWantContains(t, "output", res.Output,
 		"Configure now? (Y/n) yes",
 		"1 required CLI tool(s) missing. Configure anyway? (y/N) no",
-		"Skipped jinna-flow (missing CLI deps)")
+		"Skipped jinna-flow (CLI deps not ready)")
 	recipeAddWantAbsent(t, "output", res.Output, "jinna-flow.board_id", "Next steps:")
 	recipeAddWantText(t, recipeAddManifestText(t, project), recipeAddTTYPlaceholder)
 }
@@ -221,6 +223,15 @@ func recipeAddTTYShOnlyPath(t *testing.T) string {
 	if err := os.Symlink("/bin/sh", filepath.Join(dir, "sh")); err != nil {
 		t.Fatalf("linking sh into the hermetic PATH: %v", err)
 	}
+	// git is a declared dep of the recipes under test; it is present so the
+	// counts name only the provider CLIs.
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(git, filepath.Join(dir, "git")); err != nil {
+		t.Fatalf("linking git into the hermetic PATH: %v", err)
+	}
 	return dir
 }
 
@@ -232,6 +243,19 @@ func recipeAddTTYAfter(output, marker string) string {
 		return ""
 	}
 	return output[i:]
+}
+
+// recipeAddTTYDeclineInstalls declines the official-release offers: on Linux the
+// gate offers gh, glab and jq even on a PATH without a package manager.
+func recipeAddTTYDeclineInstalls(tools ...string) []PTYStage {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	stages := make([]PTYStage, len(tools))
+	for i, tool := range tools {
+		stages[i] = PTYStage{Marker: "Install " + tool + " now?", Payload: "n\r"}
+	}
+	return stages
 }
 
 // recipeAddTTYVcsFlowAnswers answers the head of vcs-flow's ROB-15 tree: the
@@ -248,7 +272,8 @@ func recipeAddTTYVcsFlowAnswers(providerKeys string) []PTYStage {
 // gate runs after the answer: a gitlab pick is never asked about gh.
 func TestRecipeAddTTYVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
 	project := recipeAddProject(t, recipeAddManifest, nil)
-	stages := append(recipeAddTTYVcsFlowAnswers("j\r"), PTYStage{Marker: "Configure anyway?", Payload: "n\r"}) // github -> gitlab
+	stages := append(recipeAddTTYVcsFlowAnswers("j\r"), recipeAddTTYDeclineInstalls("glab", "jq")...) // github -> gitlab
+	stages = append(stages, PTYStage{Marker: "Configure anyway?", Payload: "n\r"})
 	res := recipeAddTTYRunPath(t, project, "vcs-flow", IsolatedHome(t, true), recipeAddTTYShOnlyPath(t), stages)
 
 	recipeAddTTYWantExit(t, res, 0)
@@ -258,19 +283,20 @@ func TestRecipeAddTTYVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
 	}
 	recipeAddWantContains(t, "output", res.Output,
 		"2 required CLI tool(s) missing. Configure anyway? (y/N) no",
-		"Skipped vcs-flow (missing CLI deps)")
+		"Skipped vcs-flow (CLI deps not ready)")
 }
 
 // The github default keeps gating gh: the answer is taken first, then the gate probes gh.
 func TestRecipeAddTTYVcsFlowGithubDefaultStillGatesGh(t *testing.T) {
 	project := recipeAddProject(t, recipeAddManifest, nil)
-	stages := append(recipeAddTTYVcsFlowAnswers("\r"), PTYStage{Marker: "Configure anyway?", Payload: "n\r"}) // keep github
+	stages := append(recipeAddTTYVcsFlowAnswers("\r"), recipeAddTTYDeclineInstalls("gh")...) // keep github
+	stages = append(stages, PTYStage{Marker: "Configure anyway?", Payload: "n\r"})
 	res := recipeAddTTYRunPath(t, project, "vcs-flow", IsolatedHome(t, true), recipeAddTTYShOnlyPath(t), stages)
 
 	recipeAddTTYWantExit(t, res, 0)
 	recipeAddWantContains(t, "output", res.Output,
 		"1 required CLI tool(s) missing. Configure anyway? (y/N) no",
-		"Skipped vcs-flow (missing CLI deps)")
+		"Skipped vcs-flow (CLI deps not ready)")
 	// The gate panel names the probed tools just before its question.
 	panel := recipeAddTTYAfter(res.Output, "vcs-flow.provider")
 	if i := strings.Index(panel, "Configure anyway?"); i >= 0 {
@@ -292,14 +318,13 @@ func TestConfigureRecipesVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
 		Dir:  project,
 		Home: IsolatedHome(t, true),
 		Env:  map[string]string{"PATH": recipeAddTTYShOnlyPath(t)},
-		Stages: []PTYStage{
+		Stages: append(append([]PTYStage{
 			{Marker: "vcs-flow.auto_switch_account", Payload: "\r"},
 			{Marker: "vcs-flow.base_branch", Payload: "\r"},
 			{Marker: "vcs-flow.expected_owner", Payload: "\r"},
 			{Marker: "vcs-flow.pr_template", Payload: "\r"},
 			{Marker: "vcs-flow.provider", Payload: "j\r"}, // github -> gitlab
-			{Marker: "Configure anyway?", Payload: "n\r"},
-		},
+		}, recipeAddTTYDeclineInstalls("glab", "jq")...), PTYStage{Marker: "Configure anyway?", Payload: "n\r"}),
 		Timeout: recipeAddTTYTimeout,
 	})
 
@@ -310,5 +335,5 @@ func TestConfigureRecipesVcsFlowGitlabPickNeverAsksAboutGh(t *testing.T) {
 	}
 	recipeAddWantContains(t, "output", res.Output,
 		"2 required CLI tool(s) missing. Configure anyway? (y/N) no",
-		"Skipped vcs-flow (missing CLI deps)")
+		"Skipped vcs-flow (CLI deps not ready)")
 }

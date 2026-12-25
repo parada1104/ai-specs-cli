@@ -39,11 +39,33 @@ type RuntimeSnapshot struct {
 	Protected         string
 	WorktreesDir      string
 	IntegrationBranch string
+	SyncOnCreate      bool
+	SyncOnCreateSet   bool
+	InheritEnv        string
+	InheritEnvSet     bool
 	TrackerGateMode   string
 	// AutoRemoveMergedSet is false for snapshots written before the field
 	// existed; cleanup then removes nothing, so there is no default.
 	AutoRemoveMerged    bool
 	AutoRemoveMergedSet bool
+}
+
+// EffectiveSyncOnCreate returns the persisted sync_on_create setting, defaulting
+// to true for snapshots written before the field existed.
+func (snap RuntimeSnapshot) EffectiveSyncOnCreate() bool {
+	if !snap.SyncOnCreateSet {
+		return true
+	}
+	return snap.SyncOnCreate
+}
+
+// EffectiveInheritEnv returns the persisted inherit_env setting, defaulting to
+// "ai-specs.env" for snapshots written before the field existed.
+func (snap RuntimeSnapshot) EffectiveInheritEnv() string {
+	if !snap.InheritEnvSet {
+		return "ai-specs.env"
+	}
+	return snap.InheritEnv
 }
 
 // RuntimeSnapshotPath is the snapshot location for a project. It does not
@@ -110,6 +132,20 @@ func renderRuntimeSnapshot(snap RuntimeSnapshot) string {
 				quoted = `""`
 			}
 			sb.WriteString(field.key + " = " + quoted + "\n")
+		}
+		if snap.SyncOnCreateSet {
+			if snap.SyncOnCreate {
+				sb.WriteString("sync_on_create = true\n")
+			} else {
+				sb.WriteString("sync_on_create = false\n")
+			}
+		}
+		if snap.InheritEnvSet {
+			quoted, err := toml.TOMLValue(snap.InheritEnv)
+			if err != nil {
+				quoted = `""`
+			}
+			sb.WriteString("inherit_env = " + quoted + "\n")
 		}
 		if snap.AutoRemoveMergedSet {
 			if snap.AutoRemoveMerged {
@@ -222,6 +258,20 @@ func ReadRuntimeSnapshot(projectRoot, cliHome string) (RuntimeSnapshot, bool, er
 			return RuntimeSnapshot{}, false, nil
 		}
 		*field.dest = text
+	}
+	// Optional bootstrap fields added after v1.0.0; older snapshots omit them
+	// and retain defaults via EffectiveSyncOnCreate / EffectiveInheritEnv.
+	if raw, present := table.Get("sync_on_create"); present {
+		if b, isBool := raw.(bool); isBool {
+			snap.SyncOnCreate = b
+			snap.SyncOnCreateSet = true
+		}
+	}
+	if raw, present := table.Get("inherit_env"); present {
+		if s, isString := raw.(string); isString {
+			snap.InheritEnv = s
+			snap.InheritEnvSet = true
+		}
 	}
 	if raw, present := table.Get("auto_remove_merged"); present {
 		if b, isBool := raw.(bool); isBool {

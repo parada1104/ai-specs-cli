@@ -32,7 +32,7 @@ Conservative compatibility rules in V1:
 - MCP `environment` is still accepted as a tolerated input alias and normalizes to `env`.
 - `env = ["VAR"]` is treated as an env-reference form and normalizes to `{ VAR = "$VAR" }`.
 - `env = { VAR = "literal" }` is preserved as a literal mapping.
-- Env reference values accept both `$VARIABLE_NAME` (canonical) and `${VARIABLE_NAME}` (tolerated fallback). Both produce the same rendered output per agent: `{env:VAR}` for OpenCode and `${VAR}` for Claude/Cursor. For OpenCode, the same `{env:VAR}` form is used in MCP `command` args (OpenCode does not expand shell `$VAR` / `${VAR}` in JSON). Variable names must follow shell convention (`[A-Z_][A-Z0-9_]*`); other strings pass through as literals.
+- Env reference values accept both `$VARIABLE_NAME` (canonical) and `${VARIABLE_NAME}` (tolerated fallback). An entry with references is rendered as `ai-specs mcp run` (see [Environment variables](#environment-variables-harness-env)); only the entries listed there as not launched keep the agent's own syntax (`{env:VAR}` for OpenCode, `${VAR}` for Claude/Cursor). Variable names must follow shell convention (`[A-Z_][A-Z0-9_]*`); other strings pass through as literals.
 - A manifest without `[recipes.*]`, `[recipes.<id>.config]`, or `[[bindings]]` remains valid.
 
 ## Field classification
@@ -58,8 +58,8 @@ Conservative compatibility rules in V1:
 | `[recipes.<id>]` | `version` | optional legacy; ignored with WARN — sync uses CLI catalog |
 | `[recipes.<id>.config]` | `<key> = <value>` | optional per-recipe overrides; unknown keys warn and are ignored |
 | `[[bindings]]` | `capability`, `recipe` | optional explicit capability binding |
-| `[brief]` | `render` | optional; boolean; default `true` — when `false`, `ai-specs sync`/`init` do not write `AGENTS.md` (manual brief; recipe fragments not merged) |
-| CLI | `--adopt-brief` | explicit one-time handoff; records the existing `AGENTS.md` bytes as the managed baseline |
+| `[brief]` | `render` | optional; boolean; default `true` — when `false`, `ai-specs sync` does not write `AGENTS.md` (manual brief; recipe fragments not merged) and `init` only leaves a one-line placeholder if the file is missing |
+| CLI | `--adopt-brief` | explicit one-time handoff of an existing `AGENTS.md`; refused while the file has a line the generated brief lacks |
 | `[brief]` | `intro` | optional; multi-line string; rendered as a `>` blockquote after H1 |
 | `[brief]` | `purpose` | optional; string; one-line project description in `## Project` |
 | `[brief]` | `runtime_flow` | optional; array of strings; bullets **appended after** recipe-contributed fragments in `## Runtime Flow` |
@@ -108,8 +108,8 @@ test_command = "./tests/validate.sh"   # or ["go test ./...", "npm test"]
 `ai-specs sync` renders these into the runtime brief's Useful Commands section,
 labelled with their scope (`- Tests (web): ...`). An empty value, a wrong type or
 a subrepo key that is not in `subrepos` is an invalid declaration and renders no
-command line. `ai-specs sync` also migrates the retired
-`[recipes.tdd-flow.config].test_command` into `test_command` here.
+command line. `ai-specs sync` also moves the `[recipes.tdd-flow.config].test_command`
+of old manifests here before it removes the retired `tdd-flow` recipe.
 
 `repo_topology` is CLI-owned: planning, materialization/stamping, brief
 rendering, `doctor`, `status`, recipe-configure grounding, and the init TUI all
@@ -125,36 +125,29 @@ compatibility alias for one migration window — the project field wins when bot
 are present, and a recipe-only value is reported with a deprecation marker
 (`doctor` WARN). New flows write the project field only.
 
-`artifact_scope` decides which repository holds the ODD artifacts (`odd/specs`,
-`odd/tasks/<change>.md`, `odd/changes/<change>/`). It is optional and
-retrocompatible: the default `"root"` keeps the artifact root at the repository
-root a command was given, exactly as before.
+`artifact_scope` decides which manifest a session inside a subrepo reads. It is
+optional: the default `"root"` reads the manifest of the repository the command was
+given.
 
-- `"subrepo"` makes the artifact root the repository the session runs in. Only a
-  session inside a subrepo of a `monorepo-submodules` project (declared in
-  `[project].subrepos`, registered as a Git submodule, or both) splits the roots;
-  a standalone repository, a `monorepo-apps` project and the superproject itself
-  keep manifest and artifacts together.
-- The manifest stays central. A session inside a submodule discovers
-  `ai-specs/ai-specs.toml` from the superproject, so mode, posture, tracker and
-  recipes keep one source; discovering it never moves the artifacts back to the
-  superproject.
-- With the key active the superproject owes no ODD artifact: a transversal docs or
-  config session there needs no plan and no change, and no artifact is synthesized
-  for it. Its own planning tree, if it holds one, is still graded when you run the
-  gates against it.
-- `ai-specs sync` keeps fanning derived configuration out of the superproject and
-  also scaffolds an empty `odd/{specs,tasks,changes}` in each subrepo target that
-  lacks one. It never copies the superproject's specs and never rewrites an existing
-  `odd/` tree.
+- `"subrepo"` applies to a session inside a subrepo of a `monorepo-submodules`
+  project (declared in `[project].subrepos`, registered as a Git submodule, or both):
+  it discovers `ai-specs/ai-specs.toml` in the superproject, so the tracker, the
+  integration branch and `product_exclude` keep one source. A standalone repository, a
+  `monorepo-apps` project and the superproject itself are unchanged.
 - An unknown value (for example `"workspace"`) resolves to `root` and is reported as
   an `ERROR` by `ai-specs doctor` (`artifact-scope`), never silently applied.
-- A change spanning two repositories is two changes with the same name, one per
-  repository. `ai-specs changes status` reports the same name found in a sibling
-  subrepo as a note (and in its JSON report) without changing the exit code.
 
-To move a project whose artifacts still live in the superproject root, follow
-[`artifact-scope.md`](artifact-scope.md).
+`product_exclude` lists repo-relative globs that are not product work. A branch that
+changes only those paths is a workstream for `ai-specs changes status` and owes no
+tracker item. Agent configuration, `odd/` and `openspec/` are always excluded.
+
+```toml
+[project]
+product_exclude = ["docs/**", "examples/**"]
+```
+
+`ai-specs sync` moves the value here from `[recipes.plan-build-flow.config]` before it
+removes that retired recipe.
 
 ### `[tool]`
 
@@ -238,7 +231,7 @@ board_id = "abc123"
 default_list = "In Progress"
 ```
 
-`provider` selects the tracker: `trello` (default), `linear` or `jinna`. `board_id`
+`provider` selects the tracker: `trello` (default), `linear`, `jinna` or `jira`. `board_id`
 is required when `provider = "trello"`, and `team_key` when `provider = "linear"`.
 `ai-specs sync` migrates an existing `[recipes.trello-mcp-workflow]` table to
 `[recipes.tracker-flow]` with `provider = "trello"`, keeping every other key. It
@@ -257,7 +250,7 @@ which proven repository owners the worktree gate protects:
 
 | `gate_scope` | Protected owner | Superrepo behavior |
 |---|---|---|
-| `auto` | Superrepo and initialized subrepos | Protects both; canonical superrepo `openspec/changes/**` is allowed |
+| `auto` | Superrepo and initialized subrepos | Protects both; the superrepo planning trees (`openspec/changes/**`, `odd/changes/**`, `odd/tasks/**`) are allowed |
 | `superrepo` | Proven superrepo | Protects superrepo; allows subrepo writes |
 | `subrepo` | Proven initialized subrepos | Protects subrepos; allows superrepo writes for the central workflow |
 
@@ -318,7 +311,9 @@ recipe = "tracker-flow"
 
 ### `[brief]`
 
-Supplies prose content for the generated `AGENTS.md` runtime brief. Structured
+`[brief]` is where this project extends the generated `AGENTS.md`; the enabled recipes
+extend it with their own rules. An entry added in either place reaches the file on the
+next `ai-specs sync`, so nobody needs to edit `AGENTS.md`. Structured
 values — board ID, integration branch, test command, vault scope — come from
 recipe configs; only prose with no structured home goes here.
 
@@ -485,8 +480,10 @@ match, but near-identical entries may both appear.
    in version control and does not want recipe fragments merged on each sync.
 
 4. **Use `ai-specs sync --adopt-brief`** — explicit one-time handoff when an existing
-   `AGENTS.md` should become managed. This records the current bytes as the provenance
-   baseline; future syncs refresh only when those bytes are unchanged.
+   `AGENTS.md` should become managed. It stops, and shows them, while the file has lines
+   that are not in `[brief]` or in a recipe (`ai-specs brief check` lists them too), because
+   the next sync regenerates the file. See
+   [runtime-brief-ownership.md](ai/runtime-brief-ownership.md).
 
 5. **Use the `<!-- ai-specs:runtime-brief -->` marker** — permanent file-level opt-out when
    `render` is not `false`. If the marker is present, `ai-specs sync`, `init`, and
@@ -514,15 +511,15 @@ Out of scope for this V1 contract (explicitly deferred to future changes):
 - [`templates/ai-specs.toml.tmpl`](../templates/ai-specs.toml.tmpl)
 - [`docs/recipe-schema.md`](recipe-schema.md)
 
-## Environment variables (harness env + direnv)
+## Environment variables (harness env)
 
-Enabled recipes may declare MCP env references under `[[provides.mcp]]`
-(e.g. `OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID"`). Interactive configure / init /
-`recipe add` collect values and scaffold:
+Enabled recipes (`[[provides.mcp]]`) and your own `[mcp.*]` entries may reference
+variables (e.g. `OPENPROJECT_OAUTH_CLIENT_ID = "$OPENPROJECT_OAUTH_CLIENT_ID"`).
+Interactive configure / `recipe add` collect the values recipes need:
 
 ```bash
 ai-specs configure-recipes
-# or accept the offer after `ai-specs init` / hub "Configure recipes"
+# or hub "Configure recipes"
 ```
 
 On a terminal, `ai-specs recipe add <id>` walks a recipe whose config has a
@@ -533,7 +530,7 @@ branch key (a key named by a `[[deps.cli]].when_config`, a
 1. `Configure now?`, then the branch key (`provider`).
 2. The CLI deps of that provider: a missing one is offered as
    `Install <binary> now?` (for example `gh` for GitHub); declining the gate
-   prints `Skipped <id> (missing CLI deps)` and writes nothing.
+   prints `Skipped <id> (CLI deps not ready)` and writes nothing.
 3. The remaining fields of that provider only (`board_id` and the list fields
    are asked for `trello`, `team_key` for `linear`, `project` for `jinna`). A
    field the provider requires is asked as `required` and refuses an empty answer.
@@ -547,22 +544,85 @@ for explicit values. `recipe add` writes the default provider's initial values
 (`board_id = ""` for trello); after switching the provider, `sync` ignores the
 fields that belong to another provider, so the leftover `board_id` needs no edit.
 
-Layout (app secrets stay separate from harness secrets):
+### Precedence
+
+A value comes from the first of these that has it:
+
+1. the process environment;
+2. `ai-specs.env` at the project root (in a linked worktree, the worktree's file,
+   then the primary checkout's);
+3. the global store, `ai-specs credentials set <NAME>`.
+
+No shell hook is needed: the values are read when the server starts.
 
 | Path | Role |
 |------|------|
 | `ai-specs.env` | Harness MCP values at project root (gitignored). Written by the wizard. |
 | `ai-specs.env.example` | Committed template (safe to regenerate; backed up to `ai-specs.env.example.bak`). |
-| Project-root `.envrc` | direnv entry with a merge-safe `# managed-by: ai-specs` block that runs `dotenv_if_exists .env` and `dotenv_if_exists ai-specs.env`. Custom direnv lines outside the block are preserved. |
-| Project-root `.env` | Application-owned — **never** written by ai-specs. |
+| Project-root `.env` | Application-owned, **never** written or read by ai-specs. |
 
-After scaffold the CLI runs `direnv allow` on the project root when `direnv` is
-available. When it is missing, the CLI prints the install command and never runs
-a package manager for it. Agents resolve MCP `$VAR` from
-the process environment — use a direnv-hooked shell, or set the same vars in the
-IDE environment. Secrets are never inlined into agent MCP JSON.
+### What the agent configs contain
+
+An MCP entry that references variables, or has an OAuth client, is written into
+every agent's config as a stdio server that ai-specs starts:
+
+```
+<path to ai-specs> mcp run <name> --root <project>
+```
+
+At start, `mcp run` reads the entry from the manifest and the enabled recipes,
+resolves the references, and then runs the command or connects to the HTTP server.
+The generated files name the server and the project, never a value. Restart the
+agent after changing a value. The path is the `ai-specs` on the `PATH`, or
+`<AI_SPECS_HOME>/bin/ai-specs` when sync runs without it, as in a Git hook.
+
+For an HTTP server with an OAuth client (`jinna`), log in once:
+
+```bash
+ai-specs mcp login <name>    # ai-specs mcp logout <name> forgets it
+```
+
+The OAuth redirect URI is `http://localhost:8787/callback` unless the entry sets
+`oauth.redirect_uri`. `ai-specs doctor` reports missing values and missing logins.
+
+Two kinds of entry are **not** launched. They are written in the agent's own
+reference syntax, work only when the agent already has the variables, and
+`sync` says so:
+
+- a variable whose name says it is a secret (it contains `TOKEN`, `SECRET`,
+  `PASSWORD`, `API_KEY` or `APIKEY`, has a word such as `PAT`, `PASS`, `PWD`,
+  `CREDENTIALS` or `JWT`, or ends in `_KEY`; `PWD` and identifiers such as
+  `JIRA_PROJECT_KEY` or `PUBLIC_KEY` do not count) in `command` or `args`, because a
+  command line is visible to every process; move it to `env`;
+- `type = "sse"`; use the server's Streamable HTTP address (`type = "http"`).
+
+Antigravity omits these entries when they reference variables or use SSE.
+
+Names do not always tell, so `mcp run` also looks at the value: it does not start a
+server when a variable in its command line holds a URL with a password, a
+`password=` or `api_key=` setting, or a well-known token (`ghp_…`, `glpat-…`,
+`sk-…`), and it names the variable. A secret with another name and another shape is
+not recognised: pass secrets in `env`.
+
+References in an entry are `$VAR`, `${VAR}` and `${VAR:-default}`; ai-specs resolves
+them, not a shell. In `env`, and inside a longer argument, only the braced forms
+count. The text of a `sh -c` (or `bash -lc`, `zsh -c`…) is the exception: it is passed
+as written, the shell expands it, and the variables reach it through the
+environment. What the script then puts in the command line of another program is up
+to the script.
+
+When the agent has only the system `PATH`, as when opened from the Dock, `PATH` is the
+one of your login shell. To extend it, `env = { PATH = "/opt/x:$PATH" }` works with or
+without braces; it is the only bare name that counts inside a longer `env` value.
+
+### Existing `.envrc` files
+
+ai-specs no longer needs direnv and does not create or edit `.envrc`. An old
+`# managed-by: ai-specs` block also loads the application's `.env` into your
+shell: keep it if you use that, otherwise delete the block. The one exception:
+bootstrapping a linked worktree outside the primary checkout copies the block
+into the worktree's gitignored `.envrc` when the primary one has it.
 
 Legacy `ai-specs/.envrc` (export lines) and nested `ai-specs/.env` migrate into
 root `ai-specs.env` on the next configure pass. `ai-specs/.env.example` and
 `ai-specs/.envrc.example` are deprecation stubs pointing at `ai-specs.env.example`.
-

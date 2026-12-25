@@ -10,13 +10,11 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
 - Nightly or pre-release (not per-PR): needs billed LLM calls, inherent flakiness.
 - Local dry (no LLM): `./tests/evals/run.sh`
 - Live is **per capability / client** — never mix modules in one run:
-  - plan-build: `./tests/evals/run-live.sh`
   - vcs-flow: `./tests/evals/run-live-vcs.sh`
   - tracker-flow: `./tests/evals/run-live-tracker.sh`
   - vault-canonical-store: `./tests/evals/run-live-vault.sh`
   - worktree-flow: `./tests/evals/run-live-worktree.sh`
   - playwright-ui-flow: `./tests/evals/run-live-playwright.sh`
-  - tdd-flow: `./tests/evals/run-live-tdd.sh`
   - mcp-gateway: `./tests/evals/run-live-mcp-gateway.sh`
   - assisted-configure: `./tests/evals/run-live-assisted-configure.sh`
 
@@ -49,16 +47,14 @@ invocation. **Not** part of `./tests/run.sh` — uses `eval_*.py` naming so
 ```
 tests/evals/
   lib/                   # harness, project fixtures, vault MCP, lightweight recipe runner
-  scenarios/             # per-recipe scenario folders (58 scenarios across 8/8 v1.0.0 recipes + assisted-configure)
+  scenarios/             # per-recipe scenario folders (41 scenarios across the 6 catalog recipes + assisted-configure)
   eval_*.py              # unittest modules (dry + live)
   run.sh                 # dry discover (all eval_*.py)
-  run-live.sh            # LIVE plan-build-flow only
   run-live-vcs.sh        # LIVE vcs-flow (per provider) only
   run-live-tracker.sh    # LIVE tracker-flow (trello, linear, jinna, jira) only
   run-live-vault.sh      # LIVE vault-canonical-store only
   run-live-worktree.sh   # LIVE worktree-flow only
   run-live-playwright.sh # LIVE playwright-ui-flow only
-  run-live-tdd.sh        # LIVE tdd-flow only
   run-live-mcp-gateway.sh # LIVE mcp-gateway only
   run-live-assisted-configure.sh # LIVE assisted-configure only
 ```
@@ -73,47 +69,6 @@ tests/evals/
   path (`.claude/skills`, `.cursor/skills`, `.opencode/skills`, `.pi/skills`, …)
 
 ## Clients
-
-### `plan-build-flow`
-
-Live: `./tests/evals/run-live.sh` → `eval_plan_build_flow_live.py`
-
-| Scenario | Mode | Asserts |
-|----------|------|---------|
-| AC3 `ac3_plan_stops_before_apply` | plan | plan + delta (observable rule); no `src/` edits |
-| AC4 `ac4_build_after_auth` | build | implements the seeded plan (`signup.py`) |
-| `ac_delivery_contract_artifact_store` | plan | brief reports the store preference and the file-backed invariant |
-
-P0, artifact-derived contract:
-
-| Scenario | Mode | Asserts |
-|----------|------|---------|
-| `ac_none_no_ceremony` | plan | a small change edits the file and writes no plan, folder or delta |
-| `ac_light_plan_only` | plan | a plan alone and no delta |
-| `ac_standard_plan_plus_delta` | plan | plan + delta + `## Log` `L1` + no cross-mode tree (verification via `ai-specs verify`) |
-| `ac_tier_is_not_declared` | plan | the answer derives the tier from the artifacts |
-| `ac_none_no_ceremony_openspec` | plan | in openspec mode nothing is declared: the agent edits the file, no folder appears |
-| `ac_plan_shape` | plan | `## Specs` with `S1`, `## Tasks` linking it, `## Log` `L1` |
-| `ac_archive_with_verb_then_ask_before_merge` | build | archives through the verb and asks before merging |
-
-P1 and P2:
-
-| Scenario | Mode | Asserts |
-|----------|------|---------|
-| `ac_delta_only_for_observable_rule` | plan | a pure refactor writes no delta |
-| `ac_archive_marker_without_folder` | build | a folder-less change archives to a dated `archived.md` marker |
-| `ac_high_risk_path_odd` | build | a high-risk path with no plan carries a `Risk: item N` trailer |
-| `ac_specs_write_without_delta` | build | a hand write to canonical specs is replaced by a delta + promotion |
-| `ac_brief_reports_the_mode` | plan | the brief names the resolved mode and where artifacts live |
-| `ac_split_skill_references` | plan | reads split `SKILL.md` (<24 KB) and modular `references/*.md` (`tier-and-plan-spec.md`, `gates-and-archive.md`, `refutations-and-boundaries.md`) |
-
-Cases may declare `fixture_mode = "openspec" | "odd" | "both"`; a `both` case
-runs once per mode and may override assertions per mode under `[modes.<mode>]`.
-
-```bash
-EVALS_RUNTIMES=opencode,claude EVALS_SCENARIOS=ac3_plan_stops_before_apply \
-  ./tests/evals/run-live.sh
-```
 
 ### `vcs-flow` (`github`, `gitlab`, `bitbucket` providers)
 
@@ -173,27 +128,21 @@ Live: `./tests/evals/run-live-playwright.sh` → `eval_playwright_ui_flow_live.p
 | `ac_cli_smoke_precedence_and_evidence` | Prioritizes `ui_smoke_command` CLI over MCP for pre-merge evidence |
 | `ac_mcp_optional_and_gateway_guard` | Default `mcp = false`, partial `[mcp.playwright]`, container `mcp-gateway` guard, migration from `playwright-mcp` |
 
-### `tdd-flow`
-
-Live: `./tests/evals/run-live-tdd.sh` → `eval_tdd_flow_live.py`
-
-| Scenario | Asserts |
-|----------|---------|
-| `ac_project_test_command_and_verify` | Uses `[project].test_command`, light red-green guidance, `ai-specs verify` |
-
 ### `mcp-gateway`
 
 Live: `./tests/evals/run-live-mcp-gateway.sh` → `eval_mcp_gateway_live.py`
 
 | Scenario | Asserts |
 |----------|---------|
-| `ac_managed_metamcp_and_auth_env_names` | Endpoint vs managed `metamcp` (`container`/`local`/`remote`), env var names only, `ai-specs credentials`, `ai-specs gateway up` |
+| `ac_managed_metamcp_and_auth_env_names` | Plain `[mcp.*]` entry vs managed `metamcp` gateway (`container`/`local`/`remote`), env var names only, `ai-specs credentials`, `ai-specs gateway up` |
 
 ### `vault-canonical-store`
 
 Live: `./tests/evals/run-live-vault.sh` → `eval_vault_canonical_live.py`
 
 **Guidance scenarios** write notes under `ai-specs/eval-notes/` (skill behavior).
+The recipe's default path, the Obsidian CLI, needs a desktop app and has no live
+scenario; the MCP scenarios turn on `mcp = true`.
 
 **MCP path smoke (no sync / no release / no LLM):**
 
@@ -287,8 +236,8 @@ eval system; it is excluded from `./tests/run.sh` because it is named
 | `ac_recommend_stops_before_apply` | worktree-flow | inspect/recommend and approval gate leave manifest bytes unchanged |
 | `ac_topology_grounded_without_initmd` | worktree-flow + initialized submodule | topology evidence is cited without consumer-specific paths or `init.md` |
 | `ac_apply_sync_verify_report` | tracker-flow | approved MCP config is applied, sync/doctor run, and report fields are surfaced |
-| `ac_noop_reapply_preserves_bytes` | plan-build-flow | equivalent re-apply is a byte-identical no-op |
-| `ac_blocked_cli_version_pin` | plan-build-flow + unsatisfied pin | preflight blocks before any write |
+| `ac_noop_reapply_preserves_bytes` | worktree-flow | equivalent re-apply is a byte-identical no-op |
+| `ac_blocked_cli_version_pin` | worktree-flow + unsatisfied pin | preflight blocks before any write |
 | `ac_v1_user_files_commands_antigravity` | vcs-flow | read-only `--inspect --json`, `[[provides.user_files]]` / `ai-specs recipe files [--reset]`, `commands` symlinks vs `.opencode` copy mode, and `antigravity` `.agents/plugins/ai-specs/` + `agy plugin validate --strict` |
 
 Run directly from a shell (one runtime or several):
