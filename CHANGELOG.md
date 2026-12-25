@@ -2,10 +2,9 @@
 
 All notable changes to the ai-specs CLI are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and versions are `MAJOR.MINOR.PATCH`: the first number changes with big changes to the core, the middle
-one with changes to recipes, and the last one with small changes. Retiring a recipe can also remove its
-commands, so read the upgrade notes.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The version number reflects the size of the changes. A release can also remove recipes or commands, so
+read its upgrade notes.
 
 ## [Unreleased]
 
