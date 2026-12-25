@@ -3,11 +3,12 @@
 All notable changes to the ai-specs CLI are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+and versions are `MAJOR.MINOR.PATCH`. The middle number changes when recipes are added, changed or
+removed, so a release that changes only that number can still remove commands: read its upgrade notes.
 
 ## [Unreleased]
 
-## [2.0.0] - 2026-12-25
+## [1.2.0] - 2026-12-25
 
 ### Upgrade notes
 1. Commit your work in each project, so that `git diff` shows what changes.
