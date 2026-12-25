@@ -2,12 +2,13 @@
 
 All notable changes to the ai-specs CLI are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The version number reflects the size of the changes. A release can also remove recipes or commands, so
+read its upgrade notes.
 
 ## [Unreleased]
 
-## [2.0.0] - 2026-12-25
+## [1.2.0] - 2026-12-25
 
 ### Upgrade notes
 1. Commit your work in each project, so that `git diff` shows what changes.
@@ -30,7 +31,7 @@ To reconfigure a project, start the skill in your agent: in Claude Code, `/ai-sp
 - **`ai-specs guide [topic]`**: the instructions a coding agent follows to set up a repository, change `AGENTS.md`, add recipes, skills and MCP servers, or diagnose a problem. They come from the binary, so they match its version. `guide init` starts with the state of the repository. It writes nothing.
 - **`ai-specs brief check`**: shows who maintains `AGENTS.md`, in the root and in each subrepo, and every line that only that file has. It writes nothing.
 - **`ai-specs setup`**: installs one global `ai-specs` skill in the coding agents you choose (claude, codex, pi, omp, opencode, cursor, gemini, copilot, antigravity). `install.sh` offers it in a terminal, `ai-specs upgrade` renews the copies, and files you edited or did not get from it are never touched. Coming from 1.0.1 or older, the first command in a terminal asks once. See `docs/machine-setup.md`.
-- **`engram-memory` recipe**: gives the agents a memory with [Engram](https://github.com/Gentleman-Programming/engram). `ai-specs setup` asks once which of Claude Code, Pi, Codex and OpenCode get it, installs Engram 3.9.0 if it is missing and runs Engram's own installer in them. If yours is older than 3.9.0, setup changes nothing and says how to update it. ai-specs adds no instructions or hooks of its own, and an integration that is already there is kept. Engram's installer edits the agent's configuration: setup copies those files first and puts back the settings of yours that it drops. `ai-specs doctor` shows the state of each agent and warns about a second Engram, with the command that removes it. In Codex you then approve the hooks with `/hooks`. Also without a terminal: `ai-specs setup --memory claude,pi`.
+- **`engram-memory` recipe**: offers to install [Engram](https://github.com/Gentleman-Programming/engram), a separate project that gives coding agents a memory. ai-specs does not manage that memory. `ai-specs setup` asks once which of Claude Code, Pi, Codex and OpenCode get it, downloads Engram 3.9.0 if it is missing and runs Engram's own installer in them. If yours is older than 3.9.0, setup changes nothing and says how to update it. ai-specs adds no instructions or hooks of its own, and an integration that is already there is kept. Engram's installer edits the agent's configuration: setup copies those files first and puts back the settings of yours that it drops. `ai-specs doctor` shows the state of each agent and warns about a second Engram, with the command that removes it. In Codex you then approve the hooks with `/hooks`. Also without a terminal: `ai-specs setup --memory claude,pi`.
 - **`vault-canonical-store` 2.0.0 works through the Obsidian CLI**: agents search, read and create notes with `ai-specs vault search|list|read|create`, which runs the official `obsidian` command. Setup asks only for the project folder and the vault, with no environment variables or direnv; the vault name stays on each machine, outside git. `ai-specs vault status` and `ai-specs doctor` tell apart a missing app, a version without the CLI, the CLI turned off, the app closed and an unknown vault.
 - **Pinned recipe skills**: `[[provides]].skills` accepts `ref`, a full commit SHA. The source is downloaded once per machine and later syncs work offline. The five `kepano/obsidian-skills` skills are pinned.
 - **`prompt = false` in recipe `[config]` fields** keeps a field out of the interactive wizards.
