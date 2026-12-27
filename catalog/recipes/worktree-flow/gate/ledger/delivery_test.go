@@ -281,6 +281,13 @@ func TestDeliveryRecordInvalidatesMergedSHAWhenThePROrTipChanges(t *testing.T) {
 			if got.MergedSHA != tc.wantMerged || stored.MergedSHA != tc.wantMerged {
 				t.Fatalf("merged_sha stored=%q returned=%q, want %q", got.MergedSHA, stored.MergedSHA, tc.wantMerged)
 			}
+			wantCleared := ""
+			if tc.wantMerged == "" {
+				wantCleared = deliverySHA2
+			}
+			if stored.ClearedMergedSHA != wantCleared {
+				t.Fatalf("cleared = %q, want %q", stored.ClearedMergedSHA, wantCleared)
+			}
 		})
 	}
 }

@@ -8,6 +8,18 @@ read its upgrade notes.
 
 ## [Unreleased]
 
+### Fixed
+- **A ledger file that cannot be read is reported as that**: `ai-specs doctor` names the file, says that `ai-specs sync` does not repair it, and explains how to restore it or move it aside. `ai-specs sync` warns and leaves the file as it is. `ai-specs changes status` says the card is unknown, instead of blaming git or answering `card: none`.
+- **A local `git merge --no-ff` no longer reports `failed: exit status 128`**: the post-merge cleanup skips the base sync while git has not concluded the merge, and says so. Any other git failure shows git's own message.
+- **An abandoned branch stays abandoned**: `changes tracker` and `--coverage` no longer ask it for an item (`needs-item`, `missing`) until it gets a new commit. Coverage has a new `abandoned` state.
+- **`changes status` and `changes tracker --coverage` agree after `--skip` and `--link`**: the last answer recorded for the branch counts, so a link after a skip no longer shows `archive-close opt-out`, and a skip after a link shows `card: none (skipped; was T-1)`.
+- **`ai-specs plan-build-gate` does not wait for the keyboard** when it runs in a terminal.
+
+### Changed
+- **A second `changes tracker --link` says what it replaced** (`T-1 replaced by T-2`), keeps the earlier id in the recorded decision, and warns when the delivery record still names the earlier item.
+- **A repeated `changes tracker --skip` records nothing** and answers `recorded: nothing`.
+- **`delivery record` and `delivery sync` say when they clear `merged_sha`**, with the value it had and how to record it again. The rule itself is unchanged.
+
 ## [1.2.0] - 2026-12-25
 
 ### Upgrade notes

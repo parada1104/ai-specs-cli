@@ -47,21 +47,26 @@ there would never close.
 
 Actions:
   --link <item-id>    Record the provider item the agent created for this change,
-                      binding it to the branch's lifecycle row.
+                      binding it to the branch's lifecycle row. A second --link
+                      replaces the item, says which one, and warns when the
+                      delivery record still names the old one. It also ends a --skip.
   --skip              Record the decline (a lifecycle opt-out): later checkpoints
-                      of this lifecycle are not asked again.
+                      of this lifecycle are not asked again. It replaces a --link;
+                      repeating it records nothing.
   --decide <choice>   Record one reconciliation decision for --checkpoint:
                       local, remote, code, git, exempt or continue.
   --close             Close the open lifecycle row (and targets) for --branch
                       (default: the current branch) when merge is proven via
                       local/delivery/VCS evidence or --merged-sha.
   --abandon           Explicitly close an orphaned or discarded open row (and
-                      targets) without claiming a merge; requires --reason.
+                      targets) without claiming a merge; requires --reason. The
+                      branch owes no item until it gets new commits.
   --compact           Archive closed worktree/tracker rows and closed targets
                       into <git-common-dir>/ai-specs/ledger/archive/YYYY-MM.json.
+                      An abandoned row stays while its branch exists.
   --coverage          Reconcile every local branch and open row against the
-                      store: link / skip / no-obligation / missing, plus stale
-                      rows and the advisory ceiling. Read-only.
+                      store: link / skip / abandoned / no-obligation /
+                      missing, plus stale rows and the advisory ceiling. Read-only.
   --observe-pr        Run a read-only advisory pr-review grade for change work
                       (skips workstreams and the integration branch; never opens
                       a ledger row).
@@ -79,7 +84,7 @@ Options:
   --reason <text>          Auditable reason for abandoning a row; belongs to --abandon.
   --dry-run                Preview --compact counts without writing files.
   --json                   Print one JSON object: provider, mode, item, url, decision,
-                           reason, recorded, decisions and recommended.
+                           reason, recorded, replaced, decisions and recommended.
   --help, -h               Show this help
 `
 
@@ -391,6 +396,7 @@ type changesTrackerReport struct {
 	Decision    string                        `json:"decision,omitempty"`
 	Reason      string                        `json:"reason,omitempty"`
 	Recorded    string                        `json:"recorded,omitempty"`
+	Replaced    string                        `json:"replaced,omitempty"`
 	Branch      string                        `json:"branch,omitempty"`
 	Decisions   []string                      `json:"decisions,omitempty"`
 	Recommended *changesTrackerRecommendation `json:"recommended,omitempty"`
@@ -544,6 +550,15 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 	if verdict.Item != nil {
 		report.Item, report.URL = verdict.Item.ItemID, verdict.Item.URL
 	}
+	if verdict.Write != nil {
+		report.Replaced = verdict.Write.Replaced
+		if request.skip && !verdict.Write.Applied {
+			report.Recorded = "nothing"
+		}
+	}
+	if request.linkSet {
+		changesTrackerWarnDelivery(root, request.link, stderr)
+	}
 	if verdict.Prompt != nil && verdict.Prompt.Reason == ledger.ReasonConflict {
 		choice, why := ledger.Recommend(ledger.Evidence{
 			Local:  verdict.Prompt.Evidence.Local,
@@ -555,6 +570,20 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 		report.Recommended = &changesTrackerRecommendation{Choice: choice, Why: why}
 	}
 	return changesTrackerPrint(stdout, stderr, request.asJSON, report)
+}
+
+// changesTrackerWarnDelivery says when the branch's delivery record names another item
+// than the one just linked. The record is evidence somebody wrote, so it is not rewritten.
+func changesTrackerWarnDelivery(root, item string, stderr io.Writer) {
+	branch := project.Branch(root)
+	record, ok, err := showDelivery(root, branch)
+	item = strings.TrimSpace(item)
+	if err != nil || !ok || record.TrackerItemID == "" || record.TrackerItemID == item {
+		return
+	}
+	fmt.Fprintf(stderr, "changes tracker: warning: the delivery record of %s still names %s; update it with "+
+		"`ai-specs delivery record --root %s --branch %s --tracker-item %s`\n", branch, record.TrackerItemID,
+		trackerGateQuote(root), trackerGateQuote(branch), trackerGateQuote(item))
 }
 
 // resolveChangesTrackerCloseTarget validates the target branch, integration-branch
@@ -797,6 +826,9 @@ func changesTrackerPrint(stdout, stderr io.Writer, asJSON bool, report changesTr
 	fmt.Fprintf(stdout, "verdict: %s\n", verdict)
 	if report.Recorded != "" {
 		fmt.Fprintf(stdout, "recorded: %s\n", report.Recorded)
+	}
+	if report.Replaced != "" {
+		fmt.Fprintf(stdout, "replaced: %s replaced by %s\n", report.Replaced, report.Item)
 	}
 	if len(report.Decisions) > 0 {
 		fmt.Fprintf(stdout, "decisions: %s\n", strings.Join(report.Decisions, ", "))

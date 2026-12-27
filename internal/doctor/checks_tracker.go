@@ -270,7 +270,11 @@ func (d *Doctor) checkTrackerLedger() {
 	if message == "" {
 		message = "tracker-ledger: " + reason
 	}
-	d.add(severity, "tracker-ledger", message, trackerLedgerGuidance(reason, severity))
+	guidance := ledgerText(finding["guidance"])
+	if guidance == "" {
+		guidance = trackerLedgerGuidance(reason, severity)
+	}
+	d.add(severity, "tracker-ledger", message, guidance)
 	d.checkTrackerCoverageHealth(binary)
 }
 

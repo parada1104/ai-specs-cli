@@ -39,6 +39,7 @@ const (
 	ReasonExempt            = "exempt"
 	ReasonOptOut            = "opt-out"
 	ReasonAdjudicated       = "adjudicated"
+	ReasonAbandoned         = "abandoned"
 	ReasonUnknownCheckpoint = "unknown-checkpoint"
 	// ReasonIntegrationBranch settles an allow: the declared integration branch owes
 	// the tracker ledger nothing (ledger-unbound L7), whatever rows it holds.
@@ -122,6 +123,8 @@ type DoctorFinding struct {
 	Severity string `json:"severity"`
 	Name     string `json:"name"`
 	Message  string `json:"message"`
+	// Guidance is what to do, when the host cannot know it from the reason alone.
+	Guidance string `json:"guidance,omitempty"`
 }
 
 // Input is everything the pure predicate needs. Loaders live in the dispatcher;
@@ -140,6 +143,9 @@ type Input struct {
 	// closed and therefore never primary (D17); a plain grade leaves it nil and
 	// still reports needs-item for a closed-only store.
 	ReportItem *Item
+	// Abandoned reports that the branch's work was closed as abandoned and nothing was
+	// committed since (WorktreeStore.Abandoned): it owes no item.
+	Abandoned bool
 	// IntegrationBranch is the integration branch the project declares, "" when it
 	// declares none. The identity on that branch owes nothing at any checkpoint.
 	IntegrationBranch string
@@ -198,7 +204,11 @@ func Grade(in Input) Verdict {
 		// fails open at every checkpoint and is surfaced by doctor (A5 spec).
 		v.Decision = DecisionUnevaluable
 		v.Reason = ReasonStoreCorrupt
-		v.Doctor = DoctorFinding{Severity: SeverityError, Name: CheckName, Message: "ledger store unreadable; run ai-specs sync"}
+		v.Doctor = DoctorFinding{Severity: SeverityError, Name: CheckName, Message: "the ledger cannot be read: " + in.StoreErr.Error()}
+		var corrupt *StoreCorruptError
+		if errors.As(in.StoreErr, &corrupt) {
+			v.Doctor.Guidance = UnreadableAdvice(corrupt.Path)
+		}
 		return v
 	}
 
@@ -227,15 +237,18 @@ func Grade(in Input) Verdict {
 		v.Conflict = newConflict(ev, in.Now)
 		v.outcome(ev, ReasonConflict)
 	case errors.Is(err, ErrNoPrimary):
-		branchKey := IdentityKey(in.Identity.CommonDir, in.Identity.Branch, "")
-		legacyBranchOptOut := in.Identity.Change != "" && len(in.View.OpenItemsForBranch(in.Identity.CommonDir, in.Identity.Branch)) == 0 && in.View.HasScopedOptOut(branchKey, in.Checkpoint)
-		if in.View.HasScopedOptOut(in.Identity.Key, in.Checkpoint) || legacyBranchOptOut {
+		switch {
+		case in.View.scopedOptOutStands(in.Identity.Key, in.Checkpoint):
 			// A fresh binding answered the ask prompt with an explicit opt-out
 			// (A5): the decline is remembered for the identity/change, so every
 			// checkpoint of this lifecycle proceeds. No item exists, so nothing
 			// else can be satisfied implicitly.
 			v.Decision, v.Reason = DecisionAllow, ReasonOptOut
-		} else {
+		case in.Abandoned && in.Checkpoint != CheckpointApplyStart:
+			// apply-start grades a write about to happen: that is new work on the
+			// branch, so it still owes its own answer.
+			v.Decision, v.Reason = DecisionAllow, ReasonAbandoned
+		default:
 			v.outcome(ev, ReasonNeedsItem)
 		}
 	case err != nil:
@@ -337,14 +350,9 @@ func hasDecision(item Item, kind, checkpoint string) bool {
 // hasOptOut reports whether the item carries an opt-out covering checkpoint. A
 // current opt-out is lifecycle-scoped and suppresses the remaining checkpoints
 // of the identity/change; a legacy scope-less record covers only its own
-// checkpoint (A5).
+// checkpoint (A5). A later link replaces both.
 func hasOptOut(item Item, checkpoint string) bool {
-	for _, d := range item.Decisions {
-		if d.Kind == DecisionOptOut && optOutCovers(d.Scope, d.Checkpoint, checkpoint) {
-			return true
-		}
-	}
-	return false
+	return standingOptOut(item, func(d Decision) bool { return optOutCovers(d.Scope, d.Checkpoint, checkpoint) })
 }
 
 // dormantReason is the reason carried by an inactive ledger.

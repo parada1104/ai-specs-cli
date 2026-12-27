@@ -6,6 +6,7 @@ package cli
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPlanBuildGateAllowsEverythingSilently(t *testing.T) {
@@ -46,5 +47,26 @@ func TestPlanBuildGateHelp(t *testing.T) {
 		if code != 0 || stderr != "" || !strings.Contains(stdout, "Does nothing and exits 0") {
 			t.Fatalf("%s = (%d, %q, %q), want the usage", flag, code, stdout, stderr)
 		}
+	}
+}
+
+// Typed in a terminal there is no event to read: the verb must not wait for the keyboard.
+func TestPlanBuildGateDoesNotWaitForATerminal(t *testing.T) {
+	master, terminal := openTestPTY(t)
+	defer master.Close()
+	defer terminal.Close()
+	done := make(chan int, 1)
+	home := t.TempDir()
+	go func() {
+		var stdout, stderr strings.Builder
+		done <- Run([]string{"plan-build-gate"}, home, terminal, &stdout, &stderr)
+	}()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("exit = %d, want 0", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("plan-build-gate waits for the keyboard")
 	}
 }

@@ -66,6 +66,23 @@ func TestTrackerLedgerWarnFromBinary(t *testing.T) {
 	})
 }
 
+// The verdict's own guidance wins: the generic "run ai-specs sync" repairs no ledger file.
+func TestTrackerLedgerPrintsTheGuidanceOfTheVerdict(t *testing.T) {
+	root := t.TempDir()
+	writeTrackingDeclaration(t, root)
+	home := t.TempDir()
+	gate := filepath.Join(home, "dist", "ai-specs")
+	if err := os.MkdirAll(filepath.Dir(gate), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeExecutableFile(t, gate, "#!/bin/sh\n[ \"$1\" = worktree-gate ] || exit 2\n"+
+		"printf '%s' '{\"reason\":\"store-corrupt\",\"doctor\":{\"severity\":\"ERROR\",\"message\":\"cannot read /x/state.json\",\"guidance\":\"restore /x/state.json\"}}'\n")
+
+	d := New(root, home)
+	d.checkTrackerLedger()
+	assertChecks(t, d, []Check{{ERROR, "tracker-ledger", "cannot read /x/state.json", "restore /x/state.json"}})
+}
+
 func TestTrackerLedgerUnreadableVerdict(t *testing.T) {
 	root := t.TempDir()
 	writeTrackingDeclaration(t, root)

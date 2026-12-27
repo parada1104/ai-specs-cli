@@ -125,6 +125,10 @@ type trackerGateVerdict struct {
 		ItemID string `json:"item_id"`
 		URL    string `json:"url"`
 	} `json:"item"`
+	Write *struct {
+		Applied  bool   `json:"applied"`
+		Replaced string `json:"replaced"`
+	} `json:"write"`
 	Identity struct {
 		Branch string  `json:"branch"`
 		Change *string `json:"change"`

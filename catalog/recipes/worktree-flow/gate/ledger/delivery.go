@@ -25,6 +25,9 @@ type DeliveryRecord struct {
 	MergedSHA       string `json:"merged_sha"`
 	TrackerItemID   string `json:"tracker_item_id,omitempty"`
 	UpdatedAt       string `json:"updated_at"`
+	// ClearedMergedSHA is the merge RecordDelivery dropped in this write because the pull
+	// request or the approved commit changed. It is an answer, never stored.
+	ClearedMergedSHA string `json:"-"`
 }
 
 // DeliverySection is the delivery section of the ledger file.
@@ -101,7 +104,7 @@ func RecordDelivery(loc StoreLocation, branch string, update DeliveryUpdate, now
 		// stored merge prove nothing about it, so it is cleared unless this write gives one.
 		changed := func(stored, given string) bool { return given != "" && given != stored }
 		if update.MergedSHA == "" && (changed(row.PRURL, update.PRURL) || changed(row.ApprovedHeadSHA, update.ApprovedHeadSHA)) {
-			row.MergedSHA = ""
+			row.ClearedMergedSHA, row.MergedSHA = row.MergedSHA, ""
 		}
 		setDeliveryField(&row.PRURL, update.PRURL)
 		setDeliveryField(&row.Provider, update.Provider)

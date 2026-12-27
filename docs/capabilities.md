@@ -197,8 +197,10 @@ the same predicate and share one exit contract (`0` allow/ask/dormant,
   delivery record or `--merged-sha`. Without proof it refuses and names `--abandon
   --reason` for work that was dropped. This does not query or close a provider card. None performs a provider or network call from a grade path.
 - **Coverage and retention.** `ai-specs changes tracker --root <repo> --coverage`
-  reports local branches as linked, skipped, no-obligation, missing, or unknown;
-  it also reports open rows whose local branches are absent. It never backfills or
+  reports local branches as linked, skipped, abandoned, no-obligation, missing, or
+  unknown. The last answer recorded for the branch counts, as in `changes status`, and
+  an abandoned branch owes no item until it gets a new commit. The report also lists
+  open rows whose local branches are absent. It never backfills or
   closes rows, and absence of a branch alone is not proof of a merge. The report
   warns above the advisory item-count or size ceiling. Retention is append-only:
   no rows are automatically deleted, and sharing a provider item across units is

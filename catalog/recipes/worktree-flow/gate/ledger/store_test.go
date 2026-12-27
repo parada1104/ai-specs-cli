@@ -622,7 +622,7 @@ func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 
 	persist := func(i int, checkpoint string) error {
 		_, err := PersistDecision(StoreAt(path), id.Key(), DecisionRequest{
-			Checkpoint: checkpoint, Kind: DecisionOptOut, Choice: "continue",
+			Checkpoint: checkpoint, Kind: DecisionAdjudicate, Choice: "local",
 		}, t0.Add(time.Duration(i)*time.Minute))
 		return err
 	}
@@ -650,7 +650,7 @@ func TestConcurrentAppendDoesNotLoseDecisions(t *testing.T) {
 		if errs[i] != nil {
 			t.Fatalf("append %s: %v (the %v budget must absorb a concurrent writer)", checkpoint, errs[i], lockBudget)
 		}
-		if !view.HasOptOut(id.Key(), checkpoint) {
+		if !hasDecision(primary, DecisionAdjudicate, checkpoint) {
 			t.Fatalf("lost decision for checkpoint %s: %+v", checkpoint, primary.Decisions)
 		}
 		landed++

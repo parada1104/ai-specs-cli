@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -52,8 +53,26 @@ func gitRawBytes(dir string, args ...string) []byte {
 	return out
 }
 
+// runGit runs one git command. A failure carries what git printed: the exit status alone
+// never says what went wrong.
 func runGit(dir string, args ...string) error {
-	return newGitCommand(dir, args...).Run()
+	cmd := newGitCommand(dir, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err == nil {
+		return nil
+	}
+	var said []string
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "hint:") {
+			said = append(said, line)
+		}
+	}
+	if len(said) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w: %s", err, strings.Join(said, "; "))
 }
 
 func execPatchID(patch []byte) string {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"slices"
+
+	"ai-specs.dev/ai-specs/internal/tty"
 )
 
 // planBuildGateUsage is the verb's help text.
@@ -11,7 +13,8 @@ const planBuildGateUsage = `Usage: ai-specs plan-build-gate [--format antigravit
 
 Does nothing and exits 0. The plan-build-flow recipe is retired; the verb stays for the
 projects whose installed hooks still call it. Run 'ai-specs sync' in the project to
-remove those hooks.
+remove those hooks. A hook sends its event on stdin, which is read and ignored; typed in a
+terminal, the command reads nothing and returns at once.
 
 Options:
   --format <name>  Output format: antigravity (prints an allow decision)
@@ -27,8 +30,10 @@ func runPlanBuildGate(args []string, stdin io.Reader, stdout io.Writer) int {
 		return 0
 	}
 	// The host writes the event before it reads the answer: leaving it unread could
-	// close the pipe under it.
-	_, _ = io.Copy(io.Discard, stdin)
+	// close the pipe under it. A terminal has no event to send, only a person waiting.
+	if !tty.IsTerminal(stdin) {
+		_, _ = io.Copy(io.Discard, stdin)
+	}
 	if format, _, err := extractHookFormat(args); err == nil && format == "antigravity" {
 		return writeAntigravityDecision(stdout, "allow", "")
 	}
