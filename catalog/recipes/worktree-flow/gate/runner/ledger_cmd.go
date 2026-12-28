@@ -87,7 +87,8 @@ func itemWithStatus(item *ledger.Item, status string) *ledgerItemJSON {
 }
 
 // ledgerOut is the design stdout contract consumed by hosts, doctor and parity.
-// Write is the DW4 sidecar: present only on a --write invocation that succeeded.
+// Write is the DW4 sidecar: present on a --write invocation that succeeded, and on a
+// --decide that had nothing to record because the same answer already stood.
 type ledgerOut struct {
 	Capability string               `json:"capability"`
 	Active     bool                 `json:"active"`
@@ -194,10 +195,15 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 	// open item already names a change, that slug wins over re-derivation.
 	ident = ledgerIdentityWithStoredSlug(ident, view, storeErr, dir, facts)
 
+	var writeOutcome *ledger.WriteOutcome
 	if opts.decide != "" && binding.Active() {
-		if err := persistLedgerDecision(loc, ident.Key, opts.checkpoint, opts.decide); err != nil {
+		recorded, err := persistLedgerDecision(loc, ident.Key, opts.checkpoint, opts.decide)
+		if err != nil {
 			fmt.Fprintf(stderr, "worktree-gate: ledger --decide failed: %v\n", err)
 			return 2
+		}
+		if recorded == (ledger.Decision{}) {
+			writeOutcome = &ledger.WriteOutcome{Kind: ledger.DecisionOptOut, Reason: ledger.WriteReasonUnchanged}
 		}
 		file, _, storeErr = loc.Load()
 		view = file.View()
@@ -206,7 +212,6 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 	// A write is explicit, so it is attempted whenever it was asked for: the
 	// post-write grade is what reflects the result, and a failure persists nothing
 	// and exits 2 with no stdout JSON (L6).
-	var writeOutcome *ledger.WriteOutcome
 	// reportItem is the just-closed row a close write hands to the post-write grade:
 	// a close leaves no open primary, so without it the grade would report
 	// needs-item for the row the same invocation just persisted (D17 keeps that row
@@ -245,6 +250,7 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 	}
 
 	now := time.Now()
+	_, abandoned := view.Worktree.Abandoned(ident.CommonDir, ident.Branch)
 	verdict := ledger.Grade(ledger.Input{
 		Checkpoint: opts.checkpoint,
 		Mode:       mode,
@@ -255,6 +261,7 @@ func runLedger(opts ledgerOptions, stdout, stderr io.Writer) int {
 		Evidence:   ev,
 		Now:        now,
 		ReportItem: reportItem,
+		Abandoned:  abandoned,
 
 		IntegrationBranch: shared.IntegrationBranch(dir),
 	})
@@ -463,17 +470,17 @@ func applyLedgerWrite(loc ledger.StoreLocation, ident ledger.Identity, binding l
 }
 
 // persistLedgerDecision parses and appends the human answer. The checkpoint flag
-// is the default when the payload omits it.
-func persistLedgerDecision(loc ledger.StoreLocation, key, checkpoint, raw string) error {
+// is the default when the payload omits it. The zero Decision means the same answer
+// already stood and nothing was written.
+func persistLedgerDecision(loc ledger.StoreLocation, key, checkpoint, raw string) (ledger.Decision, error) {
 	var req ledger.DecisionRequest
 	if err := json.Unmarshal([]byte(raw), &req); err != nil {
-		return fmt.Errorf("invalid --decide JSON: %w", err)
+		return ledger.Decision{}, fmt.Errorf("invalid --decide JSON: %w", err)
 	}
 	if req.Checkpoint == "" {
 		req.Checkpoint = checkpoint
 	}
-	_, err := ledger.PersistDecision(loc, key, req, time.Now())
-	return err
+	return ledger.PersistDecision(loc, key, req, time.Now())
 }
 
 // ledgerWriteSelftest exercises the machine-write surface in-process and offline:

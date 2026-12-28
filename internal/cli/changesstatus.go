@@ -49,11 +49,12 @@ backup, no creation token and no declaration.
 
 The phase is derived from the facts, first match wins: unknown (git cannot name the
 checkout) -> integration (this checkout is on the integration branch, so it is the
-line changes merge into, not a change worktree) -> cleaned (the lifecycle row is
-closed and none is open) -> merged (the local merge proof the cleanup owns holds and
-the lifecycle row is open) -> open (product paths diverge from the base) -> workstream
-(no product-path divergence, so it owes nothing). A squash merge the local proof
-cannot see stays open, and the next line says so.
+line changes merge into, not a change worktree) -> unknown (the ledger file cannot be
+read) -> cleaned (the lifecycle row is closed and none is open; a row closed with
+--abandon stops counting when the branch gets new commits) -> merged (the local merge
+proof the cleanup owns holds and the lifecycle row is open) -> open (product paths
+diverge from the base) -> workstream (no product-path divergence, so it owes nothing). A
+squash merge the local proof cannot see stays open, and the next line says so.
 
 Exit: 0 a resolved phase; 3 a fact the answer needs is unknown, because git or a
 ledger could not answer it. Usage errors keep the family's 2. The review receipt is
@@ -179,8 +180,10 @@ type statusReport struct {
 	// report is the ledger's own account of what reading it took. It is printed once on
 	// stderr and never persisted (T7.4).
 	report *ledger.StoreReport
-	// ledgerErr is a ledger section that could not be read at all.
-	ledgerErr error
+	// ledgerErr is a ledger section that could not be read at all. ledgerPath is set when
+	// Git named the checkout and it is the file itself that cannot be read.
+	ledgerErr  error
+	ledgerPath string
 	// scopeNotes names a product-scope declaration the predicate could not read. It is
 	// printed once on stderr and never persisted: a scope that changed because its
 	// declaration could not be read must never be silent (L8-1).
@@ -191,7 +194,9 @@ type statusReport struct {
 // fact of L5 item 1, so the precedence is testable without a repository.
 type statusEvidence struct {
 	Checkout bool
-	Base     string
+	// LedgerUnreadable is a checkout Git names whose ledger file cannot be read.
+	LedgerUnreadable bool
+	Base             string
 	// DivergenceKnown reports whether git answered the divergence. The last two phases
 	// are told apart by it alone, so an unanswered divergence cannot resolve either.
 	DivergenceKnown bool
@@ -215,6 +220,8 @@ func resolveStatusPhase(evidence statusEvidence) (phase, why string) {
 	case evidence.Integration != "":
 		return statusIntegration, "this checkout is on the integration branch " + evidence.Integration +
 			", the line changes merge into, so it is not a change worktree"
+	case evidence.LedgerUnreadable:
+		return statusUnknown, "the ledger file cannot be read, so whether this work is open or closed is unknown"
 	case !evidence.OpenRow && evidence.ClosedRow:
 		return statusCleaned, "the lifecycle row for this branch is closed and none is open, so the work is cleaned"
 	case evidence.Merged && evidence.OpenRow:
@@ -233,6 +240,9 @@ func resolveStatusPhase(evidence statusEvidence) (phase, why string) {
 
 // statusNext is the next step the phase implies, in the verb a human can run.
 func statusNext(report statusReport) string {
+	if report.ledgerPath != "" {
+		return "repair the ledger file: " + ledger.UnreadableAdvice(report.ledgerPath)
+	}
 	switch report.Phase {
 	case statusCleaned:
 		return "nothing — the work is closed"
@@ -324,13 +334,16 @@ func collectStatus(root, narrow string) statusReport {
 	// what an absent base option resolves to.
 	loaded, ledgerErr := planledger.Load(root)
 	if ledgerErr != nil {
-		report.ledgerErr = ledgerErr
+		report.ledgerErr, report.ledgerPath = ledgerErr, loaded.Path
 	} else {
 		note := loaded.Report
 		report.report = &note
 	}
 	target := targetOf(loaded.File.Worktree, loaded.Ident.CommonDir, branch, root)
 	report.Target, report.TargetSource = target.Target, target.Source
+	if report.ledgerPath != "" {
+		report.TargetSource += "; a recorded target cannot be read"
+	}
 	base := ""
 	if target.Open {
 		base = target.Target
@@ -341,25 +354,30 @@ func collectStatus(root, narrow string) statusReport {
 	view := loaded.File.View()
 	openRow, closedRow := statusRows(view, loaded.Ident.CommonDir, branch)
 	proof := runner.ProveMerged(root, worktreeGateGit(root, "rev-parse", "--verify", "HEAD"), facts.Base)
+	abandoned, stands := view.Worktree.Abandoned(loaded.Ident.CommonDir, branch)
 
 	evidence := statusEvidence{
-		Checkout:        ledgerErr == nil,
-		Base:            facts.Base,
-		DivergenceKnown: facts.Base != "" && facts.DiffKnown && facts.UntrackedKnown,
-		OpenRow:         openRow != nil,
-		ClosedRow:       closedRow != nil,
-		Merged:          proof.Merged,
-		Workstream:      facts.Workstream(),
-		Declared:        facts.Declared,
-		Integration:     statusIntegrationBranch(root, branch, facts.Base),
+		Checkout:         ledgerErr == nil || report.ledgerPath != "",
+		LedgerUnreadable: report.ledgerPath != "",
+		Base:             facts.Base,
+		DivergenceKnown:  facts.Base != "" && facts.DiffKnown && facts.UntrackedKnown,
+		OpenRow:          openRow != nil,
+		ClosedRow:        closedRow != nil && (!abandoned || stands),
+		Merged:           proof.Merged,
+		Workstream:       facts.Workstream(),
+		Declared:         facts.Declared,
+		Integration:      statusIntegrationBranch(root, branch, facts.Base),
 	}
 	report.Phase, report.Why = resolveStatusPhase(evidence)
 
 	report.Worktree, report.needed = statusWorktreeFacts(facts, loaded.Ident, branch, proof, openRow, closedRow,
 		ledgerErr, report.needed)
-	report.Tracker = statusTrackerFacts(root, loaded.Ident.CommonDir, view, openRow, closedRow)
+	report.Tracker = statusTrackerFacts(root, loaded.Ident.CommonDir, branch, view, openRow, closedRow)
 	report.Tracker = append(report.Tracker, statusLedgerHealthFacts(root, loaded.Ident.CommonDir, loaded.File, openRow)...)
 	report.Delivery = statusDeliveryFacts(loaded.File.Delivery, branch)
+	if report.ledgerPath != "" {
+		statusForgetTheLedger(&report)
+	}
 	for _, needed := range report.needed {
 		report.Unknown = append(report.Unknown, needed.Name+": "+needed.Reason)
 	}
@@ -373,6 +391,18 @@ func collectStatus(root, narrow string) statusReport {
 		report.Delivery = nil
 	}
 	return report
+}
+
+// statusForgetTheLedger marks as unknown every fact the unreadable file holds: an empty
+// ledger was read in its place, and its "none" is not an answer.
+func statusForgetTheLedger(report *statusReport) {
+	const reason = "the ledger file cannot be read"
+	for i, fact := range report.Tracker {
+		if fact.Source == statusSourceTracker {
+			report.Tracker[i] = unknownFact(fact.Name, fact.Source, reason)
+		}
+	}
+	report.Delivery = []statusFact{unknownFact("pr_url", string(ledger.SectionDelivery), reason)}
 }
 
 // statusNarrow keeps the one capability `--ledger` named: the phase and the exit are the
@@ -445,11 +475,11 @@ func statusWorktreeFacts(facts project.WorktreeFacts, ident ledger.PlanIdentity,
 		"HEAD is detached, so this checkout pairs no branch")
 	if branch != "" {
 		branchFact = knownFact("branch", branch, statusSourceBranch)
-	} else if ledgerErr != nil {
+	} else if ledgerErr != nil && ident.CommonDir == "" {
 		branchFact = unknownFact("branch", statusSourceBranch,
 			"git cannot name a branch of this root: it is not a Git repository or a worktree of one")
 	}
-	if ledgerErr != nil {
+	if ledgerErr != nil && ident.CommonDir == "" {
 		// One unknown names the checkout itself; the identity facts above carry the same
 		// reason, and the phase cannot resolve without it.
 		needed = append(needed, unknownFact("checkout", statusSourceCommonDir,
@@ -460,7 +490,7 @@ func statusWorktreeFacts(facts project.WorktreeFacts, ident ledger.PlanIdentity,
 	if facts.Base == "" {
 		reason := "no base ref resolves in this root: fetch the integration branch or declare base_branch"
 		switch {
-		case ledgerErr != nil:
+		case ledgerErr != nil && ident.CommonDir == "":
 			reason = "no base ref resolves: this root is not a Git repository or a worktree of one"
 		case facts.Unborn:
 			reason = "the branch has no commit yet, so there is no base to compare against"
@@ -527,11 +557,11 @@ func statusIdentityFact(name, value, source, reason string) statusFact {
 
 // statusTrackerFacts is the tracker capability's fact set: the provider recipe the
 // project enables, the row, the card it is bound to, its exemption, its conflict and
-// the archive-close opt-out. A branch with no row is `none`, which is an answer and not
-// an unknown, and whether that is even applicable is the project's own declaration
-// (L8-3): a tracker recipe enabled with no row names the real state, never
-// `not-applicable`.
-func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, closedRow *ledger.Item) []statusFact {
+// whether the standing answer is a decline (the same answer --coverage reports). A branch
+// with no row is `none`, which is an answer and not an unknown, and whether that is even
+// applicable is the project's own declaration (L8-3): a tracker recipe enabled with no
+// row names the real state, never `not-applicable`.
+func statusTrackerFacts(root, commonDir, branch string, view ledger.View, openRow, closedRow *ledger.Item) []statusFact {
 	enabled := statusTrackerRecipe(root, commonDir)
 	recipe := knownFact("recipe", "none", statusSourceTrackerRecipe)
 	if enabled != "" {
@@ -552,6 +582,10 @@ func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, close
 	exemption := knownFact("exemption", "none", statusSourceTracker)
 	conflict := knownFact("conflict", "none", statusSourceTracker)
 	optOut := knownFact("opt-out", "none", statusSourceTracker)
+	skipped := view.StandingAnswer(commonDir, branch) == ledger.AnswerSkip
+	if skipped {
+		optOut.Value = "yes"
+	}
 	if item == nil {
 		return []statusFact{recipe, witness, row, itemFact, exemption, conflict, optOut}
 	}
@@ -569,11 +603,9 @@ func statusTrackerFacts(root, commonDir string, view ledger.View, openRow, close
 	if trimmed := strings.TrimSpace(string(item.Conflict)); trimmed != "" && trimmed != "null" {
 		conflict = knownFact("conflict", trimmed, statusSourceTracker)
 	}
-	covered := "no"
-	if view.HasScopedOptOut(item.Key(), ledger.CheckpointArchiveClose) {
-		covered = "yes"
+	if !skipped {
+		optOut.Value = "no"
 	}
-	optOut = knownFact("opt-out", covered, statusSourceTracker)
 	return []statusFact{recipe, witness, row, itemFact, exemption, conflict, optOut}
 }
 
@@ -854,6 +886,9 @@ func statusDeliveryFacts(section ledger.DeliverySection, branch string) []status
 }
 
 func statusDeliveryLine(facts []statusFact) string {
+	if pr := statusFind(facts, "pr_url"); pr != nil && !pr.Known {
+		return statusFactValue(facts, "pr_url")
+	}
 	parts := []string{"pr: " + statusFactValue(facts, "pr_url")}
 	if sha := statusFactValue(facts, "merged_sha"); sha != "none" {
 		parts = append(parts, "merged_sha: "+sha)
@@ -880,11 +915,22 @@ func statusTrackerItemFact(facts []statusFact) (label, value string) {
 func statusTrackerLine(facts []statusFact) string {
 	row := statusFactValue(facts, "row")
 	label, itemVal := statusTrackerItemFact(facts)
+	noRecipe := statusFactValue(facts, "recipe") == "none"
+	if fact := statusFind(facts, "row"); fact != nil && !fact.Known {
+		return label + ": " + itemVal
+	}
+	if statusFactValue(facts, "opt-out") == "yes" {
+		if itemVal == "none" {
+			itemVal = "none (skipped)"
+		} else {
+			itemVal = "none (skipped; was " + itemVal + ")"
+		}
+	}
 	if row == "none" {
-		if statusFactValue(facts, "recipe") == "none" {
+		if noRecipe {
 			return "not-applicable (no tracker recipe enabled)"
 		}
-		return "no item bound, " + label + ": none"
+		return "no item bound, " + label + ": " + itemVal
 	}
 	parts := []string{row, label + ": " + itemVal}
 	if exemption := statusFactValue(facts, "exemption"); exemption != "none" {
@@ -892,9 +938,6 @@ func statusTrackerLine(facts []statusFact) string {
 	}
 	if conflict := statusFactValue(facts, "conflict"); conflict != "none" {
 		parts = append(parts, "conflict: "+conflict)
-	}
-	if optOut := statusFactValue(facts, "opt-out"); optOut == "yes" {
-		parts = append(parts, "archive-close opt-out")
 	}
 	return strings.Join(parts, ", ")
 }

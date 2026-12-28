@@ -24,7 +24,8 @@ const deliveryUsage = `Usage: ai-specs delivery <subcommand> [args]
 Subcommands:
   record --root <repo-root> --branch <branch> [--pr-url <url>] [--provider github|gitlab|bitbucket]
          [--base <branch>] [--approved-sha <sha>] [--merged-sha <sha>] [--tracker-item <id>]
-                             Record the delivery/PR evidence of one branch (only the given fields change)
+                             Record the delivery/PR evidence of one branch (only the given fields
+                             change, but a new PR or approved commit clears merged_sha)
   show --root <repo-root> --branch <branch> [--json]
                              Print the delivery/PR record of one branch
   sync --root <repo-root> [--branch <branch>] [--provider github|gitlab|bitbucket] [--json]
@@ -40,8 +41,11 @@ const deliveryRecordUsage = `Usage: ai-specs delivery record --root <repo-root> 
 
 Upsert the delivery/PR record of one branch in the checkout's ledger file. Only the
 options you give change; the rest of the record and the other ledger sections stay as
-they are, and updated_at is refreshed. When --tracker-item is omitted and the branch
-has a single open tracker item in state.json, its item_id is linked automatically.
+they are, and updated_at is refreshed. One exception: a new --pr-url or --approved-sha
+clears merged_sha, because the recorded merge says nothing about the new one; the command
+says so, and you record it again with --merged-sha. When --tracker-item is omitted and
+the branch has a single open tracker item in state.json, its item_id is linked
+automatically.
 
 --approved-sha is the head the pull request was approved at; --merged-sha is the commit
 that landed the branch in the base. Cleanup removes a branch only when merged_sha is in
@@ -51,10 +55,11 @@ the base and approved-sha is the branch tip being removed. Both take a full comm
 Options:
   --root <path>          Resolved repository root. Required.
   --branch <branch>      The branch the record is keyed by. Required.
-  --pr-url <url>         The pull request's URL.
+  --pr-url <url>         The pull request's URL. A new value clears merged_sha.
   --provider <name>      github, gitlab or bitbucket.
   --base <branch>        The branch the pull request merges into.
-  --approved-sha <sha>   Full commit id the pull request was approved at.
+  --approved-sha <sha>   Full commit id the pull request was approved at. A new value
+                         clears merged_sha.
   --merged-sha <sha>     Full commit id that landed the branch in the base.
   --tracker-item <id>    Tracker item id linked to this delivery.
   --help, -h             Show this help
@@ -228,7 +233,17 @@ func runDeliveryRecord(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "delivery: recorded %s\n", record.Branch)
+	noteClearedMerge("delivery record", record, update, stderr)
 	return 0
+}
+
+// noteClearedMerge says that this write dropped the recorded merge, and why.
+func noteClearedMerge(verb string, record ledger.DeliveryRecord, update ledger.DeliveryUpdate, stderr io.Writer) {
+	if record.ClearedMergedSHA == "" {
+		return
+	}
+	fmt.Fprintf(stderr, "%s: merged_sha cleared (it was %s): the pull request or the approved commit changed; "+
+		"record it again with --merged-sha\n", verb, record.ClearedMergedSHA)
 }
 
 // containsProvider reports whether name is in the closed provider vocabulary.
@@ -337,6 +352,7 @@ func runDeliverySync(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "delivery sync: cannot write the ledger %s: %s\n", deliveryStorePath(root), err)
 		return 1
 	}
+	noteClearedMerge("delivery sync", record, update, stderr)
 	if req.asJSON {
 		encoded, err := json.Marshal(record)
 		if err != nil {

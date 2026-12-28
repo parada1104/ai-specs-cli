@@ -81,6 +81,10 @@ type options struct {
 	verbose           bool
 }
 
+// LedgerLine answers the line sync prints when a project's ledger cannot be read, "" when
+// there is nothing to say. The CLI sets it: only the CLI reads the ledger store (S14).
+var LedgerLine func(projectRoot string) string
+
 // Run is the in-process entry point for the `sync` verb. args[0] is the verb
 // itself and is dropped, exactly like runRefreshBundled.
 func Run(args []string, home string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -750,6 +754,11 @@ func (r *runner) run(opts options) int {
 	}
 	if line := memoryLine(root); line != "" {
 		fmt.Fprintln(r.stderr, line)
+	}
+	if LedgerLine != nil {
+		if line := LedgerLine(root); line != "" {
+			fmt.Fprintln(r.stderr, line)
+		}
 	}
 
 	fmt.Fprintln(r.stdout, "")

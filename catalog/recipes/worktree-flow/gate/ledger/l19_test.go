@@ -48,7 +48,7 @@ func TestStaleV1OptOutSurvivesTheUpgrade(t *testing.T) {
 	}
 
 	// The first write must carry the opt-out into the v2 file, not lose it.
-	if _, err := PersistDecision(LedgerAt(root), ident("other").Key(), DecisionRequest{
+	if _, err := PersistDecision(LedgerAt(root), IdentityKey(ident("").CommonDir, "feat/other", ""), DecisionRequest{
 		Checkpoint: CheckpointApplyStart, Kind: DecisionOptOut, Choice: "continue",
 	}, time.Now()); err != nil {
 		t.Fatalf("PersistDecision: %v", err)

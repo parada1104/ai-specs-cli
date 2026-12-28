@@ -2,7 +2,7 @@ package cli
 
 // Tracker coverage reconciliation (ledger-profunda): `changes tracker --coverage`
 // reconciles every local branch and open row against the tracker store and
-// distinguishes link / skip / no-obligation / missing, flags stale open rows whose
+// distinguishes link / skip / abandoned / no-obligation / missing, flags stale open rows whose
 // branch is gone, and reports the advisory ceiling. Read-only: it never writes,
 // backfills, or closes anything. This is the entrypoint-owned store reader the
 // S14 contract allows; nothing outside internal/cli reaches the store.
@@ -22,8 +22,9 @@ import (
 
 // Coverage states, one per local branch.
 const (
-	coverageLink         = "link"
-	coverageSkip         = "skip"
+	coverageLink         = ledger.AnswerLink
+	coverageSkip         = ledger.AnswerSkip
+	coverageAbandoned    = ledger.AnswerAbandoned
 	coverageNoObligation = "no-obligation"
 	coverageMissing      = "missing"
 	coverageUnknown      = "unknown"
@@ -82,9 +83,13 @@ func runChangesTrackerCoverage(request changesTrackerArgs, root string, stdout, 
 	if len(report.MissingProvider) > 0 {
 		fmt.Fprintf(stdout, "missing-provider: %d open row(s) without tracker_provider (%s)\n", len(report.MissingProvider), strings.Join(report.MissingProvider, ", "))
 	}
-	fmt.Fprintf(stdout, "coverage: link=%d skip=%d no-obligation=%d missing=%d unknown=%d\n",
+	abandoned := ""
+	if n := report.Counts[coverageAbandoned]; n > 0 {
+		abandoned = fmt.Sprintf(" abandoned=%d", n)
+	}
+	fmt.Fprintf(stdout, "coverage: link=%d skip=%d no-obligation=%d missing=%d unknown=%d%s\n",
 		report.Counts[coverageLink], report.Counts[coverageSkip],
-		report.Counts[coverageNoObligation], report.Counts[coverageMissing], report.Counts[coverageUnknown])
+		report.Counts[coverageNoObligation], report.Counts[coverageMissing], report.Counts[coverageUnknown], abandoned)
 	return 0
 }
 
@@ -102,7 +107,7 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 	report := trackerCoverageReport{
 		Ceiling:       view.Tracker.OverCeiling(),
 		DeliveryCount: len(file.Delivery.Items),
-		Counts:        map[string]int{coverageLink: 0, coverageSkip: 0, coverageNoObligation: 0, coverageMissing: 0, coverageUnknown: 0},
+		Counts:        map[string]int{coverageLink: 0, coverageSkip: 0, coverageNoObligation: 0, coverageMissing: 0, coverageUnknown: 0, coverageAbandoned: 0},
 	}
 	out, ok := coverageGit(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/heads")
 	if !ok {
@@ -174,30 +179,16 @@ func trackerCoverage(root string) (trackerCoverageReport, error) {
 	return report, nil
 }
 
-// coverageState classifies one branch: a linked row proves link, a lifecycle
-// opt-out proves skip, no product divergence means nothing was owed, and product
-// work with neither record is missing.
+// coverageState classifies one branch: its standing answer (link, skip or abandoned)
+// settles it, no product divergence means nothing was owed, and product work with no
+// answer is missing.
 func coverageState(view ledger.View, root, integration, branch, common string, scope project.ProductScope) trackerCoverageUnit {
 	open := view.OpenItemsForBranch(common, branch)
 	if len(open) > 1 {
 		return trackerCoverageUnit{Branch: branch, State: coverageUnknown, Action: "resolve multiple open tracker rows"}
 	}
-	if len(open) == 1 {
-		for _, decision := range open[0].Decisions {
-			if decision.Kind == ledger.DecisionOptOut && decision.Scope == ledger.ScopeLifecycle {
-				return trackerCoverageUnit{Branch: branch, State: coverageSkip}
-			}
-		}
-		if open[0].ProviderBacked() {
-			return trackerCoverageUnit{Branch: branch, State: coverageLink}
-		}
-	} else {
-		base := ledger.IdentityKey(common, branch, "")
-		for _, opt := range view.Tracker.OptOuts {
-			if opt.Scope == ledger.ScopeLifecycle && (opt.Key == base || strings.HasPrefix(opt.Key, base+"\x1f")) {
-				return trackerCoverageUnit{Branch: branch, State: coverageSkip}
-			}
-		}
+	if answer := view.StandingAnswer(common, branch); answer != ledger.AnswerNone {
+		return trackerCoverageUnit{Branch: branch, State: answer}
 	}
 	diverges, known := branchProductDiverges(root, integration, branch, scope)
 	if !known {

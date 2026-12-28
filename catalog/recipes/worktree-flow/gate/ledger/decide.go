@@ -94,6 +94,8 @@ func (r DecisionRequest) Validate() error {
 // a missing key, a collided identity, a corrupt ledger, or an invalid request, so the
 // CLI can exit 2.
 //
+// Repeating a decline that already stands writes nothing and returns the zero Decision.
+//
 // The answer is the tracker section's row; the file is written once (L14).
 func PersistDecision(loc StoreLocation, key string, req DecisionRequest, now time.Time) (Decision, error) {
 	req = req.Normalize()
@@ -114,6 +116,11 @@ func PersistDecision(loc StoreLocation, key string, req DecisionRequest, now tim
 		view := file.View()
 		item, err := view.Primary(key)
 		if errors.Is(err, ErrNoPrimary) && req.Kind == DecisionOptOut {
+			// No checkpoint of its own: only a lifecycle decline makes this one redundant.
+			if view.scopedOptOutStands(key, "") {
+				persisted = Decision{}
+				return nil
+			}
 			// A fresh binding has no item yet (A5): record the explicit human opt-out
 			// on its own, without inventing an item `always` would then call satisfied.
 			file.Tracker.OptOuts = append(file.Tracker.OptOuts, ScopedOptOut{
@@ -125,6 +132,10 @@ func PersistDecision(loc StoreLocation, key string, req DecisionRequest, now tim
 		}
 		if err != nil {
 			return err
+		}
+		if req.Kind == DecisionOptOut && item.Declined() {
+			persisted = Decision{}
+			return nil
 		}
 		if err := file.Tracker.AppendDecision(item.ID, persisted); err != nil {
 			return err

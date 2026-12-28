@@ -1194,6 +1194,12 @@ func syncBaseCleanup(repoRoot string, submodulePass bool, cfg cleanupConfig, out
 		formatCleanupStatus(out, "skipped base sync %s (no remote)", base)
 		return nil
 	}
+	// Git runs post-merge before it concludes a merge commit, and it refuses a pull until
+	// then. The merge is fine, so there is nothing to report as a failure.
+	if git(repoRoot, "rev-parse", "--verify", "--quiet", "MERGE_HEAD") != "" {
+		formatCleanupStatus(out, "skipped base sync %s (git has not concluded the merge yet; the next pull or push syncs it)", base)
+		return nil
+	}
 	tip, err := remoteBranchTip(repoRoot, remote, base)
 	if err != nil {
 		return fmt.Errorf("worktree-cleanup: base remote verification %s/%s failed: %w", remote, base, err)

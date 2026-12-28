@@ -274,7 +274,7 @@ ledger_mode = \"$mode\""
             fail "d-$mode: sync wrote no bound tracker witness" "$S/sync.log"
         "$BIN" changes tracker --root "$C" >"$S/d-$mode.out" 2>&1
         code "d-$mode" 0 $? "$S/d-$mode.out"
-        has "d-$mode" "$S/d-$mode.out" '^provider: tracker-flow' "^mode: $mode"
+        has "d-$mode" "$S/d-$mode.out" '^provider: trello' "^mode: $mode"
 
         "$BIN" changes tracker --root "$C" --link "$CARD_ID" \
             >"$S/d-$mode.link.out" 2>"$S/d-$mode.link.err"

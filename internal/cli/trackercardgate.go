@@ -122,9 +122,15 @@ type trackerGateVerdict struct {
 	Mode     string `json:"mode"`
 	Active   bool   `json:"active"`
 	Item     *struct {
-		ItemID string `json:"item_id"`
-		URL    string `json:"url"`
+		ItemID          string `json:"item_id"`
+		ProviderID      string `json:"provider_id"`
+		TrackerProvider string `json:"tracker_provider"`
+		URL             string `json:"url"`
 	} `json:"item"`
+	Write *struct {
+		Applied  bool   `json:"applied"`
+		Replaced string `json:"replaced"`
+	} `json:"write"`
 	Identity struct {
 		Branch string  `json:"branch"`
 		Change *string `json:"change"`

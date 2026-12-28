@@ -180,7 +180,10 @@ the code.
   graded as a file.
 - **A merged PR or MR proves a merge only when its head is the branch's current tip.**
 - **`delivery record` with a new PR or approved commit clears the recorded merge,** so a
-  branch reused after a squash is not cleaned on old evidence.
+  branch reused after a squash is not cleaned on old evidence. The command says so and asks to
+  record it again with `--merged-sha`.
+- **A ledger that cannot be read is never overwritten or replaced by an empty one.** `doctor` and
+  `sync` name the file and how to restore it or move it aside.
 - **The branch is the ledger's identity, and it is never guessed.** On a detached HEAD, an
   unborn branch or outside Git the verdict is `identity_unavailable` and no item is picked or
   created. A renamed branch is a new identity; one branch in two worktrees is one.

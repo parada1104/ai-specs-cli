@@ -132,6 +132,8 @@ type Decision struct {
 	Kind       string `json:"kind"`
 	Choice     string `json:"choice"`
 	Note       string `json:"note"`
+	// Replaced is the item id a link took the place of.
+	Replaced string `json:"replaced,omitempty"`
 }
 
 // ScopedOptOut is a human opt-out recorded for an identity that has no open item yet.
@@ -141,6 +143,8 @@ type ScopedOptOut struct {
 	Scope      string `json:"scope,omitempty"`
 	Choice     string `json:"choice"`
 	At         string `json:"at"`
+	// Superseded is when a later link replaced this decline; empty while it stands.
+	Superseded string `json:"superseded,omitempty"`
 }
 
 // Item is one tracker row. It carries no status and no close decision: the lifecycle
@@ -258,6 +262,8 @@ type WriteOutcome struct {
 	Kind    string `json:"kind"`
 	Applied bool   `json:"applied"`
 	Reason  string `json:"reason"`
+	// Replaced is the item id a link took the place of, when it changed.
+	Replaced string `json:"replaced,omitempty"`
 }
 
 // ApplyWriteRequest is one write against one identity at one checkpoint.
@@ -303,7 +309,7 @@ func ApplyWrite(loc StoreLocation, req ApplyWriteRequest, now time.Time) (WriteO
 			return err
 		}
 		view := file.View()
-		applied, reason, err := applyWriteToView(&view, ident, req, write, now)
+		applied, reason, err := applyWriteToView(&view, ident, req, write, now, &out)
 		if err != nil {
 			return err
 		}
@@ -328,7 +334,7 @@ func ApplyWrite(loc StoreLocation, req ApplyWriteRequest, now time.Time) (WriteO
 
 // applyWriteToView is the design lifecycle: refuse → verb → save. It mutates the
 // in-memory sections and reports whether the caller must persist them.
-func applyWriteToView(view *View, ident ItemIdentity, req ApplyWriteRequest, write WriteRequest, now time.Time) (bool, string, error) {
+func applyWriteToView(view *View, ident ItemIdentity, req ApplyWriteRequest, write WriteRequest, now time.Time, out *WriteOutcome) (bool, string, error) {
 	stamp := rfc3339Stamp(now)
 	key := ident.Key()
 	providerID := req.ProviderID
@@ -353,7 +359,7 @@ func applyWriteToView(view *View, ident ItemIdentity, req ApplyWriteRequest, wri
 
 	case WriteBind:
 		if write.Change == "" {
-			return applyBranchBindToView(view, ident, req, write, now, stamp)
+			return applyBranchBindToView(view, ident, req, write, now, stamp, out)
 		}
 		if err != nil {
 			if !errors.Is(err, ErrNoPrimary) {
@@ -365,18 +371,18 @@ func applyWriteToView(view *View, ident ItemIdentity, req ApplyWriteRequest, wri
 			if err != nil {
 				return false, "", err
 			}
-			if _, _, err := applyLinkToView(view, item, req, write, stamp); err != nil {
+			if _, _, err := applyLinkToView(view, item, req, write, stamp, out); err != nil {
 				return false, "", err
 			}
 			return true, "", nil
 		}
-		return applyLinkToView(view, item, req, write, stamp)
+		return applyLinkToView(view, item, req, write, stamp, out)
 
 	case WriteLink:
 		if err != nil {
 			return false, "", err
 		}
-		return applyLinkToView(view, item, req, write, stamp)
+		return applyLinkToView(view, item, req, write, stamp, out)
 
 	case WriteClose:
 		if err == nil {
@@ -419,7 +425,7 @@ func applyWriteToView(view *View, ident ItemIdentity, req ApplyWriteRequest, wri
 // item whose identity shares the common dir and branch, or opens a fresh branch-only
 // primary when none exists. Two open rows cannot be disambiguated by branch alone, so
 // it refuses rather than guessing (D17).
-func applyBranchBindToView(view *View, ident ItemIdentity, req ApplyWriteRequest, write WriteRequest, now time.Time, stamp string) (bool, string, error) {
+func applyBranchBindToView(view *View, ident ItemIdentity, req ApplyWriteRequest, write WriteRequest, now time.Time, stamp string, out *WriteOutcome) (bool, string, error) {
 	matching := view.OpenItemsForBranch(ident.CommonDir, ident.Branch)
 	switch len(matching) {
 	case 0:
@@ -430,25 +436,26 @@ func applyBranchBindToView(view *View, ident ItemIdentity, req ApplyWriteRequest
 		if err != nil {
 			return false, "", err
 		}
-		if _, _, err := applyLinkToView(view, item, req, write, stamp); err != nil {
+		if _, _, err := applyLinkToView(view, item, req, write, stamp, out); err != nil {
 			return false, "", err
 		}
 		return true, "", nil
 	case 1:
-		return applyLinkToView(view, matching[0], req, write, stamp)
+		return applyLinkToView(view, matching[0], req, write, stamp, out)
 	default:
 		return false, "", ErrMultipleOpen
 	}
 }
 
 // applyLinkToView writes the link fields onto the selected open item and appends the
-// link decision, or reports unchanged when the payload is already its link state.
-func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRequest, stamp string) (bool, string, error) {
+// link decision, or reports unchanged when the payload is already its link state. A link
+// also ends a decline, so relinking the same item after a skip is a change.
+func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRequest, stamp string, out *WriteOutcome) (bool, string, error) {
 	resolvedProvider := write.TrackerProvider
 	if resolvedProvider == "" {
 		resolvedProvider = strings.TrimSpace(req.TrackerProvider)
 	}
-	if sameLink(item, write, resolvedProvider) {
+	if sameLink(item, write, resolvedProvider) && !item.Declined() {
 		return false, WriteReasonUnchanged, nil
 	}
 	at, ok := view.Tracker.itemAt(item.ID)
@@ -456,6 +463,9 @@ func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRe
 		return false, "", ErrNoPrimary
 	}
 	row := &view.Tracker.Items[at]
+	if row.ItemID != write.ItemID {
+		out.Replaced = row.ItemID
+	}
 	row.ItemID = write.ItemID
 	row.URL = write.URL
 	row.NativeType = write.NativeType
@@ -464,7 +474,8 @@ func applyLinkToView(view *View, item Item, req ApplyWriteRequest, write WriteRe
 	}
 	row.State = write.State
 	row.Provider = json.RawMessage(canonicalProvider(write.Provider))
-	row.Decisions = append(row.Decisions, Decision{At: stamp, Checkpoint: req.Checkpoint, Kind: DecisionLink})
+	row.Decisions = append(row.Decisions, Decision{At: stamp, Checkpoint: req.Checkpoint, Kind: DecisionLink, Replaced: out.Replaced})
+	view.Tracker.supersedeOptOuts(item.Identity, stamp)
 	return true, "", nil
 }
 
@@ -488,7 +499,7 @@ func AbandonBranchItem(loc StoreLocation, commonDir, branch, checkpoint, reason 
 	if reason == "" {
 		return WriteOutcome{}, StoreReport{}, fmt.Errorf("%w: abandon requires a reason", ErrInvalidWrite)
 	}
-	return closeBranchItem(loc, commonDir, branch, checkpoint, "abandon", reason, now, true)
+	return closeBranchItem(loc, commonDir, branch, checkpoint, closeChoiceAbandon, reason, now, true)
 }
 
 // CloseBranchTrackerItem closes only the tracker lifecycle and leaves targets intact.
@@ -533,7 +544,11 @@ func closeBranchItem(loc StoreLocation, commonDir, branch, checkpoint, choice, n
 			}
 			return nil
 		case 1:
-			if err := file.Worktree.closeItemWithDecision(matching[0].ID, rfc3339Stamp(now), checkpoint, choice, note); err != nil {
+			closing := WorktreeDecision{At: rfc3339Stamp(now), Checkpoint: checkpoint, Choice: choice, Note: note}
+			if choice == closeChoiceAbandon {
+				closing.Tip = branchTip(commonDir, branch)
+			}
+			if err := file.Worktree.closeItemWith(matching[0].ID, closing); err != nil {
 				return err
 			}
 			saveReport, err := loc.Save(file, SectionWorktree)
@@ -650,10 +665,10 @@ func NewItemID(identityKey, openedAt string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// HasScopedOptOut reports whether key recorded a scoped opt-out covering checkpoint.
+// HasScopedOptOut reports whether key has a standing scoped opt-out covering checkpoint.
 func (s Store) HasScopedOptOut(key, checkpoint string) bool {
 	for _, o := range s.OptOuts {
-		if o.Key == key && optOutCovers(o.Scope, o.Checkpoint, checkpoint) {
+		if o.Superseded == "" && o.Key == key && optOutCovers(o.Scope, o.Checkpoint, checkpoint) {
 			return true
 		}
 	}

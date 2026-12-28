@@ -42,7 +42,7 @@ func TestChangesTrackerSkipRecordsOnceAndTheGateStopsAsking(t *testing.T) {
 
 	code, stdout, stderr := runChangesTrackerCLI(t, home,
 		"tracker", "--root", repo, "--checkpoint", "pre-merge", "--skip")
-	want := "provider: tracker-flow\nmode: ask\nverdict: allow (opt-out)\nrecorded: skip\n"
+	want := "provider: trello\nmode: ask\nverdict: allow (opt-out)\nrecorded: skip\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("skip = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
@@ -130,7 +130,7 @@ func TestChangesTrackerDecideRecordsOnceAndTheCheckpointIsNotAskedAgain(t *testi
 
 	code, stdout, stderr = runChangesTrackerCLI(t, home,
 		"tracker", "--root", repo, "--checkpoint", "pre-merge", "--decide", "continue")
-	want := "provider: tracker-flow\nmode: ask\nverdict: allow (adjudicated)\nrecorded: decide\n"
+	want := "provider: trello\nmode: ask\nverdict: allow (adjudicated)\nrecorded: decide\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("decide = (%d, %q, %q), want (0, %q, %q)", code, stdout, stderr, want, "")
 	}
@@ -363,5 +363,73 @@ func TestTrackerCardGateIntegrationBranchIsNotAskedForAnItem(t *testing.T) {
 	_, _, stderr := runTrackerGateHost(t, home, "--root", repo, "--checkpoint", "pre-merge")
 	if !strings.Contains(stderr, "needs-item at pre-merge for "+branch) {
 		t.Fatalf("a branch that is not the declared integration branch must still report needs-item, got %q", stderr)
+	}
+}
+
+// The human `provider:` line names the tracker itself; --json keeps the recipe id.
+func TestChangesTrackerShowsTheRealProvider(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		recipe     string // the recipe the witness binds
+		configured string // the provider in the project's manifest, "" for none
+		item, row  string // the linked item and the tracker_provider its row recorded
+		want       string
+	}{
+		{"no item, configured provider", "tracker-flow", "linear", "", "", "provider: linear\nmode: "},
+		{"no item, recipe default", "tracker-flow", "", "", "", "provider: trello\nmode: "},
+		{"no item, unknown provider falls back", "tracker-flow", "other", "", "", "provider: tracker-flow\nmode: "},
+		{"linked item", "tracker-flow", "jira", "J-1", "jira", "provider: jira\nmode: "},
+		{"the row wins over a changed config", "tracker-flow", "linear", "T-1", "trello", "provider: trello\nmode: "},
+		{"a row without tracker_provider falls back", "tracker-flow", "linear", "T-1", "", "provider: tracker-flow\nmode: "},
+		{"another recipe adds its line", "my-linear", "", "L-1", "linear", "provider: linear\nrecipe: my-linear\nmode: "},
+		{"another recipe without provider says it once", "my-board", "", "B-1", "", "provider: my-board\nmode: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, common, branch := trackerGateFixtureRepo(t)
+			bindTrackerLedger(t, common, branch, tc.item != "")
+			witness := ledger.WitnessPath(common)
+			body, err := os.ReadFile(witness)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changesWrite(t, witness, strings.ReplaceAll(string(body), "tracker-flow", tc.recipe))
+			if tc.configured != "" {
+				changesWrite(t, filepath.Join(repo, "ai-specs", "ai-specs.toml"),
+					"[recipes.tracker-flow]\nenabled = true\n[recipes.tracker-flow.config]\nprovider = \""+tc.configured+"\"\n")
+			}
+			if tc.item != "" {
+				file, _, err := ledger.StoreAt(ledger.StorePath(common)).Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				row := &file.Tracker.Items[0]
+				row.ItemID, row.ProviderID, row.TrackerProvider = tc.item, tc.recipe, tc.row
+				if _, err := ledger.StoreAt(ledger.StorePath(common)).Save(file, ledger.SectionTracker); err != nil {
+					t.Fatal(err)
+				}
+			}
+			home := t.TempDir()
+			code, stdout, stderr := runChangesTrackerCLI(t, home, "tracker", "--root", repo)
+			if code != 0 || !strings.HasPrefix(stdout, tc.want) {
+				t.Fatalf("report = (%d, %q, %q), want it to start with %q", code, stdout, stderr, tc.want)
+			}
+			_, stdout, _ = runChangesTrackerCLI(t, home, "tracker", "--root", repo, "--json")
+			if want := `{"provider":"` + tc.recipe + `","mode":`; !strings.HasPrefix(stdout, want) || strings.Contains(stdout, "recipe") {
+				t.Fatalf("json = %q, want it to start with %q and gain no key", stdout, want)
+			}
+		})
+	}
+}
+
+// A link keeps writing both ids to the ledger.
+func TestChangesTrackerLinkKeepsBothProviderIDs(t *testing.T) {
+	repo, common, branch := trackerGateFixtureRepo(t)
+	bindTrackerLedger(t, common, branch, false)
+	code, stdout, stderr := runChangesTrackerCLI(t, t.TempDir(), "tracker", "--root", repo, "--link", "T-1")
+	if code != 0 || !strings.HasPrefix(stdout, "provider: trello\nmode: ask\nitem: T-1\n") {
+		t.Fatalf("link = (%d, %q, %q)", code, stdout, stderr)
+	}
+	if row := trackerLoadStore(t, common).Items[0]; row.ProviderID != "tracker-flow" || row.TrackerProvider != "trello" {
+		t.Fatalf("row = provider_id %q, tracker_provider %q", row.ProviderID, row.TrackerProvider)
 	}
 }

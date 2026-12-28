@@ -56,7 +56,8 @@ type Ledger struct {
 }
 
 // Load reads the whole ledger once, in the read form: it never mints the creation token,
-// never writes and never takes the lock.
+// never writes and never takes the lock. When the file cannot be read, the result still
+// names the checkout and the file: Git answered, the ledger did not.
 func Load(root string) (Ledger, error) {
 	loc, ident, err := readWork(root)
 	if err != nil {
@@ -64,7 +65,7 @@ func Load(root string) (Ledger, error) {
 	}
 	file, report, err := loc.Load()
 	if err != nil {
-		return Ledger{}, err
+		return Ledger{Ident: ident, Path: loc.Path}, err
 	}
 	return Ledger{File: file, Report: report, Ident: ident, Path: loc.Path}, nil
 }

@@ -84,7 +84,7 @@ func Compact(loc StoreLocation, dryRun bool, now time.Time) (CompactReport, Stor
 		}
 
 		for _, wt := range file.Worktree.Items {
-			if wt.Status == StatusClosed {
+			if wt.Status == StatusClosed && !file.Worktree.abandonedOnLiveBranch(wt) {
 				month := archiveMonthForWorktree(wt, now)
 				closedIDs[wt.ID] = month
 				af := monthFor(month)
