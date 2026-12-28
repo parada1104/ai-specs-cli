@@ -17,6 +17,7 @@ read its upgrade notes.
 
 ### Changed
 - **A second `changes tracker --link` says what it replaced** (`T-1 replaced by T-2`), keeps the earlier id in the recorded decision, and warns when the delivery record still names the earlier item.
+- **`changes tracker` shows the real tracker in `provider:`** (`trello`, `linear`, `jinna` or `jira`), taken from the linked item. A linked item recorded without one still shows its recipe id, and `recipe:` appears only when the recipe is not `tracker-flow`. `state.json` and `--json` are unchanged: there `provider` is still the recipe id.
 - **A repeated `changes tracker --skip` records nothing** and answers `recorded: nothing`.
 - **`delivery record` and `delivery sync` say when they clear `merged_sha`**, with the value it had and how to record it again. The rule itself is unchanged.
 

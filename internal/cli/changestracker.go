@@ -85,6 +85,8 @@ Options:
   --dry-run                Preview --compact counts without writing files.
   --json                   Print one JSON object: provider, mode, item, url, decision,
                            reason, recorded, replaced, decisions and recommended.
+                           There provider is the recipe id (tracker-flow); the text
+                           output shows the tracker itself (trello, linear...).
   --help, -h               Show this help
 `
 
@@ -389,7 +391,10 @@ func parseChangesTracker(args []string, stdout, stderr io.Writer) (changesTracke
 
 // changesTrackerReport is the verb's answer, in its one human and machine shape.
 type changesTrackerReport struct {
+	// Provider is the bound recipe's id, the value --json has always carried. Tracker is
+	// the service behind it ("trello", "linear"...), what the human lines show.
 	Provider    string                        `json:"provider,omitempty"`
+	Tracker     string                        `json:"-"`
 	Mode        string                        `json:"mode,omitempty"`
 	Item        string                        `json:"item,omitempty"`
 	URL         string                        `json:"url,omitempty"`
@@ -535,7 +540,8 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 			return 1
 		}
 		return changesTrackerPrint(stdout, stderr, request.asJSON, changesTrackerReport{
-			Provider: provider, Mode: trackerGateResolvedMode(home, root), Decision: ledger.DecisionDormant,
+			Provider: provider, Tracker: trackerItemProvider(root, provider),
+			Mode: trackerGateResolvedMode(home, root), Decision: ledger.DecisionDormant,
 		})
 	}
 	var verdict trackerGateVerdict
@@ -544,11 +550,16 @@ func runChangesTracker(home string, args []string, stdout, stderr io.Writer) int
 		return 2
 	}
 	report := changesTrackerReport{
-		Provider: provider, Mode: verdict.Mode,
+		Provider: provider, Tracker: trackerItemProvider(root, provider), Mode: verdict.Mode,
 		Decision: verdict.Decision, Reason: verdict.Reason, Recorded: action,
 	}
 	if verdict.Item != nil {
 		report.Item, report.URL = verdict.Item.ItemID, verdict.Item.URL
+		// The row says where its item lives. The project may have changed provider since,
+		// so a linked row that does not name one shows its recipe, never a guess.
+		if verdict.Item.TrackerProvider != "" || verdict.Item.ItemID != "" {
+			report.Tracker = trackerGateOr(verdict.Item.TrackerProvider, verdict.Item.ProviderID)
+		}
 	}
 	if verdict.Write != nil {
 		report.Replaced = verdict.Write.Replaced
@@ -810,7 +821,12 @@ func changesTrackerPrint(stdout, stderr io.Writer, asJSON bool, report changesTr
 		fmt.Fprintf(stdout, "owed: %s\n", report.Owed)
 		return 0
 	}
-	fmt.Fprintf(stdout, "provider: %s\n", trackerGateOr(report.Provider, "none"))
+	tracker := trackerGateOr(report.Tracker, trackerGateOr(report.Provider, "none"))
+	fmt.Fprintf(stdout, "provider: %s\n", tracker)
+	// tracker-flow is the catalog's recipe: only another one is worth a line.
+	if report.Provider != "" && report.Provider != "tracker-flow" && report.Provider != tracker {
+		fmt.Fprintf(stdout, "recipe: %s\n", report.Provider)
+	}
 	fmt.Fprintf(stdout, "mode: %s\n", trackerGateOr(report.Mode, "off"))
 	if report.Item != "" {
 		line := "item: " + report.Item
